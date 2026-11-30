@@ -17,6 +17,7 @@ import { app, BrowserWindow, Menu, nativeImage, shell, Tray } from "electron";
 import electronUpdater from "electron-updater";
 import { carregarCatalogo } from "../../nucleo/src/node";
 import { Armazem } from "../../servidor/src/armazem";
+import { capturarRegistros } from "../../servidor/src/diagnostico";
 import { type Atualizador, type EstadoAtualizacao, iniciarServidor, type ServidorHub } from "../../servidor/src/http";
 
 /** Porta do hub (HUBAGENTES_PORTA muda; os testes usam outra, para nunca encostar no hub de verdade). */
@@ -95,6 +96,7 @@ function criarAtualizador(): Atualizador | undefined {
 }
 
 async function subirHub(): Promise<string> {
+  capturarRegistros(); // D49: as últimas linhas de erro e aviso, para o diagnóstico
   const catalogo = await carregarCatalogo(join(recursos, "agentes-nativos"));
   const pastaHud = join(recursos, "hud");
   try {

@@ -2128,3 +2128,52 @@ pré-lançamento com o instalador do Windows (`hubagentes-Setup-0.2.0-beta.1.exe
 blockmap e os arquivos de atualização:
 https://github.com/gabriellduarte-hash/hubagentes/releases/tag/v0.2.0-beta.1
 
+
+## D49. O ícone do app, "Enviar diagnóstico" e o Codex com as ferramentas do hub (2026-11-30)
+
+**Contexto.** O Gabriel pediu: "faça todos os passos faltantes". Ficam com ele os passos que
+precisam da conta dele: o projeto no Google Cloud (D45), o projeto no PostHog (D48) e instalar o
+beta para testar a atualização. Estes eram os que dependiam só do código.
+
+**Decisão.**
+
+- **O ícone do app** (em aberto desde a D32) é o Loop da bandeja: um quadrado de tinta com dois
+  olhos.
+  - `scripts/icone.mjs` desenha o PNG de 512×512, com bordas suaves e sem editor de imagem, em
+    `pacotes/desktop/build/icon.png`. O `electron-builder` faz dele o `.ico` do Windows e o ícone
+    do AppImage.
+  - Uma borda clara por fora some no fundo claro e destaca o ícone na barra de tarefas escura.
+- **"Enviar diagnóstico":** um pacote técnico para a pessoa anexar quando relatar um problema
+  (`/api/diagnostico`, Ferramentas › Diagnóstico, e o atalho em "Mais opções"). Ela vê tudo,
+  baixa o .json e, se quiser, abre um e-mail para o contato do beta. Nada sai sozinho.
+  - **O que vai:**
+    - a versão, o sistema, o formato dos dados e a atualização;
+    - quais IAs e ferramentas estão conectadas (nunca as chaves);
+    - a política;
+    - os números de uso de 7 dias;
+    - os erros recentes;
+    - as últimas 100 linhas de erro e aviso do hub (guardadas em memória pelo `servir` e pelo
+      app).
+  - **O que não vai:** pedidos, arquivos e resultados.
+  - **A limpeza** (`limparTexto`): a pasta pessoal vira `~` (com `\` ou `/`, sem diferenciar
+    maiúsculas); somem e-mails, chaves e tokens conhecidos, parâmetros de endereço e sequências
+    longas que parecem segredo.
+- **O Codex com as ferramentas do hub: ainda não.** A documentação do app-server (que agora mora
+  em learn.chatgpt.com) mostra:
+  - o `thread/start` não tem um campo para ligar um servidor MCP só naquela conversa;
+  - os servidores MCP do Codex vêm da configuração global da pessoa (`config.toml`,
+    `[mcp_servers.<nome>] url = …`), e o hub não mexe nela;
+  - existe o `dynamicTools` (ferramentas que o próprio cliente oferece), mas é experimental, pede
+    `experimentalApi` e o formato da chamada não estava documentado no que deu para ler. O GitHub
+    do Codex não respondeu.
+
+  Sem o Codex instalado para conferir, seria chute. O caminho mais provável é o `dynamicTools`.
+  Fica para testar com o Codex instalado: no Windows do Gabriel, ou liberando a instalação aqui.
+  Até lá, com o Codex, o envio é do hub com a confirmação da pessoa (D44), e as outras
+  ferramentas não chegam a ele.
+
+**Testado.**
+- **A limpeza:** caminhos do Windows com maiúsculas trocadas, e-mails, chaves de sete serviços e
+  parâmetros de endereço.
+- **O diagnóstico pelo hub:** sem a chave guardada, sem o texto do pedido, e com o erro limpo.
+- **O ícone,** conferido sobre fundo escuro e claro, grande e pequeno.

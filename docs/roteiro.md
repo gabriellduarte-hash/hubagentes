@@ -260,7 +260,7 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [x] Claude pela API com o SDK oficial (`@anthropic-ai/sdk` 1.8.0): streaming, ferramentas do hub, erros com o que fazer, teste completo
 - [x] Claude Code da pessoa: detectar, conferir o login, "Verificar", rodar sem tela e sem as ferramentas próprias
 - [x] Tool Gateway: um endereço MCP por etapa com as ferramentas do agente, pela mesma caixa de permissão
-- [ ] Ligar o Tool Gateway no Codex (falta confirmar a configuração MCP por conversa com `codex app-server generate-json-schema`)
+- [ ] Ligar as ferramentas do hub no Codex: o `thread/start` não liga MCP por conversa; o caminho provável é o `dynamicTools` (experimental). Testar com o Codex instalado (D49)
 - [ ] Teste de verdade com o Claude Code e com uma chave da API (o Gabriel)
 
 ### Etapa C. Inteligência operacional (D40), feita em 2026-11-29
@@ -317,7 +317,8 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [ ] Testar a atualização de verdade: instalar a 0.2.0-beta.1 e receber a 0.2.0-beta.2 (o Gabriel)
 - [x] Passo 4: coleta de uso com aceite, anônima e sem conteúdo, e "O que é enviado" (D48); inativa até haver destino
 - [ ] Ligar a coleta: o projeto no PostHog (UE, grátis), a URL e a chave no build, e a política atualizada antes (o Gabriel)
-- [ ] "Enviar diagnóstico" sob demanda (registros limpos para anexar a um relato)
+- [x] "Enviar diagnóstico" sob demanda, com os registros limpos para anexar a um relato (D49)
+- [x] O ícone do app: o Loop (D49)
 
 ### Roteiro v0.2: Connectors Hub e Agent Operations, a planejar
 

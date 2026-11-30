@@ -50,6 +50,7 @@ import { chamarGithub, type ContaEmail, enviarEmail, lerConfig, mudarConfig, tes
 import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
 import { gravarLimites, inicios, lerLimites } from "./limites";
 import { criarPermissoes, type Permissoes } from "./permissoes";
+import { montarDiagnostico } from "./diagnostico";
 import { criarTelemetria } from "./telemetria";
 import { buscarNaTavily, buscarNaWeb } from "./web";
 import { pastaDeSaidasPadrao, salvarArquivosPendentes } from "./saidas";
@@ -696,6 +697,28 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (pathname === "/api/versao") return enviarJson(res, 200, { versao: VERSAO, canal: canalDaVersao(), formato: FORMATO_DO_BANCO });
       if (pathname === "/api/atualizacao" || pathname.startsWith("/api/atualizacao/")) return await tratarAtualizacao(pathname, req, res);
       if (pathname === "/api/telemetria" || pathname.startsWith("/api/telemetria/")) return await tratarTelemetria(pathname, req, res);
+      // D49: o diagnóstico para a pessoa ver, baixar e anexar a um relato (nada sai sozinho).
+      if (pathname === "/api/diagnostico" && req.method === "GET") {
+        return enviarJson(
+          res,
+          200,
+          montarDiagnostico({
+            armazem: op.armazem,
+            ias: () => ia.estado(),
+            ferramentas: () => {
+              const email = lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email;
+              return {
+                busca: cofre.chave("tavily") !== undefined,
+                email: !email || cofre.chave("email") === undefined ? "nenhum" : email.tipo === "google" ? "google" : "smtp",
+                github: cofre.chave("github_api") !== undefined,
+                mcp: mcp.servidores().length,
+              };
+            },
+            ...(op.atualizacao ? { atualizacao: () => op.atualizacao?.estado() } : {}),
+            desktop: !!op.atualizacao,
+          }),
+        );
+      }
       if (pathname === "/oauth/google" && req.method === "GET") return await voltaDoGoogle(new URL(req.url ?? "/", "http://localhost"), res);
       if (pathname === "/api/anexos") {
         // O original de um arquivo anexado ao pedido (D35). O nome vem no cabeçalho X-Nome.

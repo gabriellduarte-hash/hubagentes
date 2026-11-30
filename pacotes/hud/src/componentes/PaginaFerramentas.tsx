@@ -12,6 +12,7 @@ import { useMotores } from "../motores/conexoes";
 import { Integracoes } from "./Integracoes";
 import { ConectarTavily } from "./ConectarTavily";
 import { CartaoDadosDeUso } from "./DadosDeUso";
+import { CartaoDiagnostico } from "./Diagnostico";
 import { Personagem } from "./Personagem";
 import { corDoCargo, cx } from "./util";
 
@@ -321,6 +322,7 @@ export function PaginaFerramentas() {
           <Pastas />
           <BuscaNaWeb />
       <CartaoDadosDeUso />
+      <CartaoDiagnostico />
           <Integracoes />
         </>
       ) : (

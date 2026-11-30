@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { validarEquipe } from "@hubagentes/contratos";
 import { analisarPlanta, canalDaVersao, ErroHub, Espaco, type PacoteDeAgente, VERSAO } from "@hubagentes/nucleo";
+import { capturarRegistros } from "./diagnostico";
 import { carregarCatalogo, lerPacoteDeAgente, lerPacotesDeAgente, PASTA_AGENTES_NATIVOS } from "@hubagentes/nucleo/node";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Armazem, PASTA_PADRAO } from "./armazem";
@@ -96,6 +97,7 @@ async function principal() {
       return;
     }
     case "servir": {
+      capturarRegistros(); // D49: as últimas linhas de erro e aviso, para o diagnóstico
       const catalogo = await carregarCatalogo();
       const pastaHud = fileURLToPath(new URL("../../hud/dist/", import.meta.url));
       const hub = await iniciarServidor({

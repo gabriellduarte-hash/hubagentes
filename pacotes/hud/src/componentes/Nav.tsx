@@ -4,7 +4,7 @@
  * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
  */
 import { analisarPlanta, canalDaVersao, daTarefa, formatarQuando, proximosDisparos, VERSAO } from "@hubagentes/nucleo";
-import { Building, Cpu, Download, Ellipsis, Gauge, House, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
+import { Building, Cpu, Download, Ellipsis, Gauge, House, LifeBuoy, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { Agente } from "@hubagentes/nucleo";
@@ -263,6 +263,23 @@ export function Nav() {
               </button>
               <button type="button" role="menuitem" onClick={() => (setMais(false), acoes().carregarExemplo())}>
                 <Sparkles size={14} /> Adicionar o exemplo
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMais(false);
+                  acoes().navegar({ pagina: "ferramentas" });
+                  setTimeout(() => {
+                    const cartao = document.getElementById("diagnostico") as HTMLDetailsElement | null;
+                    if (cartao) {
+                      cartao.open = true;
+                      cartao.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }
+                  }, 150);
+                }}
+              >
+                <LifeBuoy size={14} /> Enviar diagnóstico…
               </button>
               {atualizacao?.disponivel && (
                 <button type="button" role="menuitem" onClick={() => (setMais(false), void procurarAtualizacao())}>
