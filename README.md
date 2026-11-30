@@ -338,7 +338,8 @@ ficam em `pacotes/contratos`, sem depender do núcleo nem da interface.
 - [`docs/decisoes.md`](docs/decisoes.md): registro das decisões, com o porquê de cada uma.
 - [`LICENSE`](LICENSE): todos os direitos reservados (beta fechado, D47). Quem participa do beta
   usa os instaladores nos [termos do beta](docs/termos-do-beta.md); a
-  [política de privacidade](docs/privacidade.md) diz o que fica no computador e o que sai.
+  [política de privacidade](docs/privacidade.md) diz o que fica no computador e o que sai. As duas
+  estão publicadas em https://gabriellduarte-hash.github.io/hubagentes/.
 - [`CHANGELOG.md`](CHANGELOG.md): o que muda em cada versão (beta: `0.2.0-beta.N`; `hubagentes versao` mostra a sua).
 - [`docs/roteiro-conectores-v0.2.md`](docs/roteiro-conectores-v0.2.md): o roteiro do Connectors
   Hub e do comportamento dos agentes (v0.2), a referência para as próximas fases (D44).

@@ -1,7 +1,10 @@
-# App desktop (etapa 9): testa e gera os instaladores de Windows e Linux numa máquina de cada
-# sistema. Roda à mão (Actions › desktop › Run workflow) ou numa tag v*. Os instaladores ficam
-# como artefatos da execução; publicar (Releases) e atualizar sozinho esperam a decisão de
-# licença e distribuição (docs/decisoes.md, D32).
+# App desktop (etapa 9; D46): testa e gera os instaladores de Windows e Linux numa máquina de
+# cada sistema.
+# - À mão (Actions › desktop › Run workflow): os instaladores ficam como artefatos da execução.
+# - Numa tag v* (por exemplo v0.2.0-beta.2): publica a versão. Primeiro um Release em rascunho;
+#   cada sistema sobe o instalador e o arquivo de atualização (beta.yml / beta-linux.yml); no
+#   fim, o Release vira pré-lançamento, com as notas do CHANGELOG. Só aí o app enxerga a versão
+#   nova e se atualiza sozinho.
 name: desktop
 
 on:
@@ -10,10 +13,22 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
+  rascunho:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release em rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --prerelease --title "hubagentes $GITHUB_REF_NAME" --notes "Em preparação."
+
   instalador:
+    needs: rascunho
+    if: ${{ !cancelled() && (needs.rascunho.result == 'success' || needs.rascunho.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,7 +44,9 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Instalador
-        run: npm run empacotar -w @hubagentes/desktop -- --publish never
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run empacotar -w @hubagentes/desktop -- --publish ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
       - name: Verificar o app empacotado (sem janela)
         if: runner.os == 'Linux'
         run: HUBAGENTES_PORTA=4399 HUBAGENTES_DADOS=$RUNNER_TEMP/dados HUBAGENTES_COFRE=arquivo xvfb-run ./pacotes/desktop/release/linux-unpacked/hubagentes --verificar --no-sandbox || true
@@ -40,3 +57,16 @@ jobs:
             pacotes/desktop/release/*.exe
             pacotes/desktop/release/*.AppImage
           if-no-files-found: warn
+
+  publicar:
+    needs: instalador
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pré-lançamento, com as notas do CHANGELOG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/notas.mjs "${GITHUB_REF_NAME#v}" > notas.md
+          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --notes-file notas.md --title "hubagentes $GITHUB_REF_NAME"

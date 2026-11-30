@@ -74,6 +74,26 @@ export interface OpcoesHttp {
   esperasIa?: readonly number[];
   /** Envio de e-mail simulado nos testes. */
   criarTransporte?: Parameters<typeof enviarEmail>[3];
+  /** D46: a atualização sozinha, quando o hub roda dentro do app desktop (o app é quem atualiza). */
+  atualizacao?: Atualizador;
+}
+
+/** O estado da atualização do app (D46), para o painel mostrar. */
+export interface EstadoAtualizacao {
+  estado: "parada" | "procurando" | "em_dia" | "baixando" | "pronta" | "erro";
+  /** A versão nova, quando há. */
+  versao?: string | undefined;
+  /** De 0 a 100, enquanto baixa. */
+  progresso?: number | undefined;
+  erro?: string | undefined;
+}
+
+/** O que o app desktop dá ao hub para a atualização (D46). */
+export interface Atualizador {
+  estado(): EstadoAtualizacao;
+  procurar(): Promise<void>;
+  /** Fecha o app, instala e abre de novo. */
+  instalar(): void;
 }
 
 export interface ServidorHub {
@@ -382,6 +402,28 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     return enviarJson(res, 200, { pastas: comCurto() });
   }
 
+  /**
+   * D46: a atualização do app. Fora do app desktop (npm run hub), não há: atualiza-se pelo git.
+   * Instalar fecha o app; com etapa em andamento, espera (os agentes rodam aqui dentro).
+   */
+  async function tratarAtualizacao(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const atual = { versao_atual: VERSAO, canal: canalDaVersao() };
+    if (!op.atualizacao) return enviarJson(res, 200, { ...atual, disponivel: false, estado: "parada" });
+    if (req.method === "POST" && caminho.endsWith("/procurar")) {
+      void op.atualizacao.procurar();
+    } else if (req.method === "POST" && caminho.endsWith("/instalar")) {
+      if (op.atualizacao.estado().estado !== "pronta") throw new ErroHttp(409, "Ainda não há atualização pronta para instalar.");
+      const rodando = Object.keys(ia.estado().trabalhos).length;
+      if (rodando) throw new ErroHttp(409, `${rodando === 1 ? "Uma etapa está" : `${rodando} etapas estão`} em andamento: a atualização espera terminar (ou pare a execução).`);
+      enviarJson(res, 200, { ...atual, disponivel: true, ...op.atualizacao.estado(), instalando: true });
+      setTimeout(() => op.atualizacao?.instalar(), 300);
+      return;
+    } else if (req.method !== "GET") {
+      throw new ErroHttp(405, "Método não permitido.");
+    }
+    return enviarJson(res, 200, { ...atual, disponivel: true, ...op.atualizacao.estado() });
+  }
+
   /** D45: a volta do login do Google. A página diz o que aconteceu; o painel percebe sozinho. */
   async function voltaDoGoogle(url: URL, res: ServerResponse) {
     const pagina = (titulo: string, texto: string, ok: boolean) => {
@@ -583,6 +625,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (pathname === "/api/eventos") return abrirEventos(req, res);
       // D46: a versão deste hub (o painel compara com a dele).
       if (pathname === "/api/versao") return enviarJson(res, 200, { versao: VERSAO, canal: canalDaVersao(), formato: FORMATO_DO_BANCO });
+      if (pathname === "/api/atualizacao" || pathname.startsWith("/api/atualizacao/")) return await tratarAtualizacao(pathname, req, res);
       if (pathname === "/oauth/google" && req.method === "GET") return await voltaDoGoogle(new URL(req.url ?? "/", "http://localhost"), res);
       if (pathname === "/api/anexos") {
         // O original de um arquivo anexado ao pedido (D35). O nome vem no cabeçalho X-Nome.

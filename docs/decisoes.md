@@ -2013,10 +2013,9 @@ fechado por enquanto.
   uso comercial. O caminho de volta não existe, porque o que sai aberto continua aberto naquela
   versão. Assim, as opções de distribuição e de venda ficam livres.
 - **Quem participa do beta** pode instalar e usar os instaladores oficiais nos termos de
-  [termos-do-beta.md](termos-do-beta.md). O texto é um rascunho, para o Gabriel revisar e
-  preencher o contato.
-- **A política de privacidade** está em [privacidade.md](privacidade.md), também um rascunho. Ela
-  descreve o que o app faz hoje:
+  [termos-do-beta.md](termos-do-beta.md).
+- **A política de privacidade** está em [privacidade.md](privacidade.md). Ela descreve o que o
+  app faz hoje:
   - tudo fica no computador, sem servidor e sem telemetria;
   - o que sai vai só para os serviços que a pessoa conecta;
   - o login com o Google pede só `gmail.send` e o e-mail da conta, e traz o texto de Uso Limitado
@@ -2029,11 +2028,44 @@ fechado por enquanto.
 
   Num beta fechado, cada pessoa usa as próprias contas, pelos caminhos oficiais.
 
+- **Os dois textos** foram aprovados pelo Gabriel em 2026-11-30, com o contato
+  gabrielduarty@hotmail.com.
+
 **Em aberto.**
 
-- O e-mail de contato nos dois textos.
 - Publicar a política de privacidade num endereço (o GitHub Pages serve). A verificação do Google
   pede esse endereço.
 - ~~O repositório continua público ou vira privado?~~ **Decidido (2026-11-30): continua
   público,** com o código visível e todos os direitos reservados, que também serve de portfólio.
   O passo 3 da D46 usa os Releases de pré-lançamento do próprio repositório.
+
+**O passo 3 (feito em 2026-11-30, com o "siga com tudo" do Gabriel).**
+
+- **A página pública:** o workflow `paginas` monta, com `scripts/paginas.ts` (o mesmo Markdown dos
+  e-mails), um site só com a política de privacidade e os termos do beta, e publica no GitHub
+  Pages: https://gabriellduarte-hash.github.io/hubagentes/. Esse é o endereço que a verificação
+  do Google pede.
+- **Publicar uma versão:** a tag `v*` faz o workflow `desktop`:
+  1. criar um Release em rascunho;
+  2. subir, de cada sistema, o instalador e o arquivo de atualização (`beta.yml`,
+     `beta-linux.yml`);
+  3. publicar o Release como pré-lançamento, com as notas da versão tiradas do CHANGELOG
+     (`scripts/notas.mjs`).
+
+  O rascunho evita que Windows e Linux criem dois Releases ao mesmo tempo, e o app só enxerga
+  a versão depois do último passo.
+- **O app se atualiza sozinho** (`electron-updater` 6.8.12, o par do `electron-builder` 26.18.1),
+  e só no app instalado.
+  - **Quando confere:** 15 s depois de abrir e uma vez por dia, no canal da versão (beta, na
+    beta).
+  - **O resto:** baixa em segundo plano. Fechar o app pela bandeja também instala o que já
+    baixou. `HUBAGENTES_SEM_ATUALIZAR=1` desliga.
+- **O hub conta ao painel** o estado da atualização (`/api/atualizacao`): procurando, em dia,
+  baixando com a porcentagem, pronta, erro.
+  - **No rodapé do menu:** "baixando…" e o botão "Atualizar para X".
+  - **"Procurar atualização"** fica em "Mais opções".
+  - **Instalar passa pelo hub,** que recusa enquanto houver etapa em andamento: os agentes rodam
+    dentro do app.
+- **Os termos do beta no instalador:** a pessoa aceita ao instalar (a página de licença do NSIS,
+  em texto com BOM, para os acentos).
+

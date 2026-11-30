@@ -6,14 +6,18 @@
  * - Se um hub já estiver rodando na porta 4321 (npm run hub), a janela abre o painel dele.
  * - Links de fora abrem no navegador do sistema; o login do OpenRouter acontece na janela.
  * - `--verificar`: sobe o hub sem janela, confere que o painel responde e sai (para testes e CI).
+ * - D46: atualiza sozinho pelos Releases do GitHub, no canal da versão (beta, na beta): confere ao
+ *   abrir e uma vez por dia, baixa em segundo plano, e o painel mostra "atualizar". Instalar
+ *   passa pelo hub, que espera as etapas em andamento terminarem.
  */
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, Menu, nativeImage, shell, Tray } from "electron";
+import electronUpdater from "electron-updater";
 import { carregarCatalogo } from "../../nucleo/src/node";
 import { Armazem } from "../../servidor/src/armazem";
-import { iniciarServidor, type ServidorHub } from "../../servidor/src/http";
+import { type Atualizador, type EstadoAtualizacao, iniciarServidor, type ServidorHub } from "../../servidor/src/http";
 
 /** Porta do hub (HUBAGENTES_PORTA muda; os testes usam outra, para nunca encostar no hub de verdade). */
 const PORTA = Number(process.env.HUBAGENTES_PORTA ?? 4321);
@@ -43,6 +47,53 @@ function iconeDaBandeja() {
   return nativeImage.createFromBitmap(pixels, { width: lado, height: lado });
 }
 
+/** Erros da atualização numa frase (sem o detalhe técnico, que vai para o console). */
+function erroDeAtualizacao(erro: unknown): string {
+  const texto = erro instanceof Error ? erro.message : String(erro);
+  console.error("atualização:", texto);
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|net::|network/i.test(texto)) return "Sem internet para procurar a atualização.";
+  if (/404|Cannot find|No published versions/i.test(texto)) return "Ainda não há versão publicada para este canal.";
+  return "Não deu para atualizar agora. Tente de novo mais tarde.";
+}
+
+/**
+ * D46: o atualizador do app (electron-updater, pelos Releases do GitHub). Só no app instalado:
+ * em desenvolvimento, na verificação ou com HUBAGENTES_SEM_ATUALIZAR=1, não há.
+ */
+function criarAtualizador(): Atualizador | undefined {
+  if (!app.isPackaged || verificar || process.env.HUBAGENTES_SEM_ATUALIZAR === "1") return undefined;
+  const { autoUpdater } = electronUpdater;
+  let estado: EstadoAtualizacao = { estado: "parada" };
+  autoUpdater.autoDownload = true;
+  // Fechar o app pela bandeja também instala o que já baixou.
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = /-beta\b/.test(app.getVersion());
+  autoUpdater.on("checking-for-update", () => (estado = { estado: "procurando" }));
+  autoUpdater.on("update-not-available", () => (estado = { estado: "em_dia" }));
+  autoUpdater.on("update-available", (info) => (estado = { estado: "baixando", versao: info.version, progresso: 0 }));
+  autoUpdater.on("download-progress", (p) => (estado = { ...estado, estado: "baixando", progresso: Math.round(p.percent) }));
+  autoUpdater.on("update-downloaded", (info) => (estado = { estado: "pronta", versao: info.version }));
+  autoUpdater.on("error", (erro) => (estado = { estado: "erro", erro: erroDeAtualizacao(erro) }));
+  const procurar = async () => {
+    if (estado.estado === "baixando" || estado.estado === "pronta") return;
+    try {
+      await autoUpdater.checkForUpdates();
+    } catch (erro) {
+      estado = { estado: "erro", erro: erroDeAtualizacao(erro) };
+    }
+  };
+  setTimeout(() => void procurar(), 15_000);
+  setInterval(() => void procurar(), 24 * 60 * 60_000);
+  return {
+    estado: () => estado,
+    procurar,
+    instalar: () => {
+      saindo = true;
+      autoUpdater.quitAndInstall(false, true);
+    },
+  };
+}
+
 async function subirHub(): Promise<string> {
   const catalogo = await carregarCatalogo(join(recursos, "agentes-nativos"));
   const pastaHud = join(recursos, "hud");
@@ -55,6 +106,7 @@ async function subirHub(): Promise<string> {
       // Os resultados vão para os Documentos de verdade da pessoa: no Windows, a pasta pode estar
       // no OneDrive, e o Electron pergunta ao sistema onde ela fica (D43).
       pastaSaidas: process.env.HUBAGENTES_SAIDAS ?? join(app.getPath("documents"), "hubagentes"),
+      atualizacao: criarAtualizador(),
     });
     return hub.url;
   } catch (erro) {

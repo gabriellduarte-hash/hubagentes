@@ -311,9 +311,10 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 
 - [x] Passo 1: versão única 0.2.0-beta.1 (script `npm run versao`), à vista no menu, no terminal e na bandeja; CHANGELOG.md; formato dos dados com cópia antes de mudar, migrações e recusa de dados mais novos
 - [x] Passo 2: projeto fechado, todos os direitos reservados (D47); rascunhos dos termos do beta e da política de privacidade
-- [ ] Revisar os rascunhos, preencher o contato e publicar a política num endereço (GitHub Pages) (o Gabriel)
+- [x] Os textos aprovados, com o contato; publicados em https://gabriellduarte-hash.github.io/hubagentes/ (workflow paginas)
 - [x] O código continua público (visível, todos os direitos reservados); os betas saem como Releases do próprio repositório
-- [ ] Passo 3: Releases de pré-lançamento no GitHub (pela tag) e a atualização sozinha no canal beta
+- [x] Passo 3: Releases de pré-lançamento pela tag (rascunho → instaladores → publicação com as notas do CHANGELOG); o app se atualiza sozinho no canal beta; termos do beta no instalador
+- [ ] Testar a atualização de verdade: instalar a 0.2.0-beta.1 e receber a 0.2.0-beta.2 (o Gabriel)
 - [ ] Passo 4: coleta de uso com aceite, anônima e sem conteúdo; "O que é enviado"; diagnóstico sob demanda
 
 ### Roteiro v0.2: Connectors Hub e Agent Operations, a planejar

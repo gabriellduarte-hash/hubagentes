@@ -1,7 +1,9 @@
 # Empacotamento do app desktop (etapa 9, D23). Gera o instalador de cada sistema:
 #   npm run empacotar -w @hubagentes/desktop
 # O instalador do Windows sai pelo CI (.github/workflows/desktop.yml), numa máquina Windows.
-# Publicar e atualizar sozinho (electron-updater) dependem da decisão de licença e distribuição.
+# D46: numa tag v*, o CI publica no Release (rascunho criado antes; publicado como pré-lançamento
+# no fim). Versão com "-beta.N" gera beta.yml / beta-linux.yml, que o electron-updater lê no
+# canal beta.
 appId: dev.hubagentes.app
 productName: hubagentes
 executableName: hubagentes
@@ -26,7 +28,13 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  # D47: os termos do beta, para aceitar ao instalar (montado por scripts/construir.mjs).
+  license: dist/termos-do-beta.txt
 mac:
   target: [dmg]
   category: public.app-category.productivity
-publish: null
+publish:
+  provider: github
+  owner: gabriellduarte-hash
+  repo: hubagentes
+  releaseType: draft

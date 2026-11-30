@@ -1,10 +1,7 @@
 # Termos do beta do hubagentes
 
-> **Rascunho para revisão (D47).** Antes de convidar pessoas, preencha o contato e revise com
-> cuidado; este texto não substitui orientação jurídica.
-
 **Versão:** beta, 30/11/2026
-**Contato:** [e-mail de contato]
+**Contato:** gabrielduarty@hotmail.com
 
 Ao instalar ou usar o hubagentes durante o beta, você concorda com estes termos.
 

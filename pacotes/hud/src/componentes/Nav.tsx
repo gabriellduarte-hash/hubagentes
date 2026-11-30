@@ -4,7 +4,7 @@
  * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
  */
 import { analisarPlanta, canalDaVersao, daTarefa, formatarQuando, proximosDisparos, VERSAO } from "@hubagentes/nucleo";
-import { Building, Cpu, Download, Ellipsis, Gauge, House, LoaderCircle, Moon, Plus, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
+import { Building, Cpu, Download, Ellipsis, Gauge, House, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { Agente } from "@hubagentes/nucleo";
@@ -72,13 +72,45 @@ export function Nav() {
   const [mais, setMais] = useState(false);
   // D46: a versão do hub; diferente da deste painel (hub antigo rodando), o rodapé avisa.
   const [versaoDoHub, setVersaoDoHub] = useState<string | null>(null);
+  // D46: a atualização do app (só no app desktop): baixando, pronta, ou erro.
+  const [atualizacao, setAtualizacao] = useState<{ disponivel?: boolean; estado?: string; versao?: string; progresso?: number; erro?: string } | null>(null);
+  const [instalando, setInstalando] = useState(false);
+  const lerAtualizacao = () =>
+    fetch("/api/atualizacao")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setAtualizacao(d))
+      .catch(() => undefined);
   useEffect(() => {
     if (conexao !== "conectado") return;
     fetch("/api/versao")
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { versao?: string } | null) => setVersaoDoHub(d?.versao ?? null))
       .catch(() => setVersaoDoHub(null));
+    void lerAtualizacao();
+    const relogio = setInterval(() => void lerAtualizacao(), 60_000);
+    return () => clearInterval(relogio);
   }, [conexao]);
+
+  async function procurarAtualizacao() {
+    await fetch("/api/atualizacao/procurar", { method: "POST" }).catch(() => undefined);
+    setTimeout(async () => {
+      const d = (await fetch("/api/atualizacao").then((r) => r.json()).catch(() => null)) as typeof atualizacao;
+      setAtualizacao(d);
+      if (d?.estado === "em_dia") acoes().avisar("Você já está na versão mais nova.");
+      else if (d?.estado === "erro") acoes().avisar(d.erro ?? "Não deu para procurar a atualização.", "erro");
+      else if (d?.estado === "baixando") acoes().avisar(`Baixando a versão ${d.versao}: o botão aparece quando terminar.`);
+    }, 4000);
+  }
+
+  async function instalarAtualizacao() {
+    setInstalando(true);
+    const r = await fetch("/api/atualizacao/instalar", { method: "POST" }).catch(() => undefined);
+    if (!r?.ok) {
+      const d = (await r?.json().catch(() => ({}))) as { erro?: string } | undefined;
+      acoes().avisar(d?.erro ?? "Não deu para atualizar agora.", "erro");
+      setInstalando(false);
+    }
+  }
   const agora = new Date();
 
   function exportar() {
@@ -214,7 +246,13 @@ export function Nav() {
             {canalDaVersao() === "beta" ? "beta " : ""}
             {VERSAO}
             {versaoDoHub && versaoDoHub !== VERSAO && <span className="nav-versao-aviso"> · hub {versaoDoHub}</span>}
+            {atualizacao?.estado === "baixando" && <span> · baixando {atualizacao.versao} ({atualizacao.progresso ?? 0}%)</span>}
           </span>
+          {atualizacao?.estado === "pronta" && (
+            <button type="button" className="botao botao-primario botao-p nav-atualizar" disabled={instalando} onClick={() => void instalarAtualizacao()}>
+              {instalando ? "Reiniciando…" : `Atualizar para ${atualizacao.versao}`}
+            </button>
+          )}
           {mais && (
             <div className="nav-mais" role="menu">
               <button type="button" role="menuitem" onClick={() => (setMais(false), exportar())}>
@@ -226,6 +264,11 @@ export function Nav() {
               <button type="button" role="menuitem" onClick={() => (setMais(false), acoes().carregarExemplo())}>
                 <Sparkles size={14} /> Adicionar o exemplo
               </button>
+              {atualizacao?.disponivel && (
+                <button type="button" role="menuitem" onClick={() => (setMais(false), void procurarAtualizacao())}>
+                  <RefreshCw size={14} /> Procurar atualização
+                </button>
+              )}
             </div>
           )}
         </div>

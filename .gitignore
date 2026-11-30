@@ -7,3 +7,5 @@ coverage/
 # app desktop (etapa 9): gerados
 pacotes/desktop/dist/
 pacotes/desktop/release/
+# site público montado pelo scripts/paginas.ts (D47)
+site/

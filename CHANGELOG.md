@@ -31,6 +31,9 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 - **O app** para Windows e Linux, que fica na bandeja (D32, D43).
 - **Versões:** a versão aparece no menu, e o hub guarda uma cópia dos seus dados antes de mudar
   de versão (D46).
+- **Atualização sozinha:** o app procura versões novas do canal beta, baixa em segundo plano e
+  mostra "Atualizar para…" no menu. Nunca reinicia no meio de uma execução (D46).
+- **Termos do beta** no instalador, e a política de privacidade publicada (D47).
 
 **Limites conhecidos:**
 

@@ -4356,6 +4356,10 @@ code {
   font: 400 11px/1.4 var(--fonte-mono);
 }
 
+.nav-atualizar {
+  flex-basis: 100%;
+}
+
 .nav-versao-aviso {
   color: var(--aviso, var(--texto-2));
 }

@@ -1,10 +1,7 @@
 # Política de privacidade do hubagentes
 
-> **Rascunho para revisão (D47).** Descreve o que o app faz hoje, no beta. Antes de publicar,
-> preencha o contato e revise com cuidado; este texto não substitui orientação jurídica.
-
 **Versão:** beta, 30/11/2026
-**Contato:** [e-mail de contato]
+**Contato:** gabrielduarty@hotmail.com
 
 ## Em uma frase
 

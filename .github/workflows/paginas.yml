@@ -1,0 +1,41 @@
+# O site público (D47): a política de privacidade e os termos do beta, no GitHub Pages.
+# Publica quando esses textos mudam no main, ou à mão (Actions › paginas › Run workflow).
+# Endereço: https://gabriellduarte-hash.github.io/hubagentes/
+name: paginas
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/privacidade.md", "docs/termos-do-beta.md", "scripts/paginas.ts"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: paginas
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicado.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      # Só o necessário para converter os textos (sem baixar o Electron).
+      - run: npm ci --ignore-scripts
+      - run: npx tsx scripts/paginas.ts
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: publicado
+        uses: actions/deploy-pages@v4

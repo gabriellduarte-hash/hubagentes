@@ -2,8 +2,10 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { VERSAO } from "@hubagentes/nucleo";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Armazem, FORMATO_DO_BANCO } from "../src/armazem";
+import { type EstadoAtualizacao, iniciarServidor, type ServidorHub } from "../src/http";
+import { armazemDeTeste, catalogo } from "./apoio";
 import { pastaTemporaria } from "./apoio";
 
 const formato = (a: Armazem) => (a.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
@@ -67,3 +69,43 @@ describe("versões dos dados (D46)", () => {
     expect(copias(pasta)).toEqual([]);
   });
 });
+
+describe("a atualização do app, pelo hub (D46)", () => {
+  const abertos: ServidorHub[] = [];
+  afterEach(async () => {
+    for (const h of abertos.splice(0)) await h.fechar();
+  });
+
+  it("fora do app desktop, não há atualização (atualiza-se pelo git)", async () => {
+    const hub = await iniciarServidor({ armazem: armazemDeTeste(), catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria() });
+    abertos.push(hub);
+    expect(await (await fetch(`${hub.url}/api/atualizacao`)).json()).toMatchObject({ disponivel: false, versao_atual: VERSAO, canal: "beta" });
+  });
+
+  it("procurar pede ao app; instalar só com a versão pronta, e então o app instala", async () => {
+    let estado: EstadoAtualizacao = { estado: "baixando", versao: "0.2.0-beta.2", progresso: 40 };
+    let procurou = 0;
+    let instalou = 0;
+    const hub = await iniciarServidor({
+      armazem: armazemDeTeste(),
+      catalogo,
+      porta: 0,
+      agendar: false,
+      pastaSaidas: pastaTemporaria(),
+      atualizacao: { estado: () => estado, procurar: async () => void procurou++, instalar: () => void instalou++ },
+    });
+    abertos.push(hub);
+    const post = (acao: string) => fetch(`${hub.url}/api/atualizacao/${acao}`, { method: "POST" });
+    expect(await (await fetch(`${hub.url}/api/atualizacao`)).json()).toMatchObject({ disponivel: true, estado: "baixando", versao: "0.2.0-beta.2", progresso: 40 });
+    await post("procurar");
+    expect(procurou).toBe(1);
+    const cedo = await post("instalar");
+    expect(cedo.status).toBe(409);
+    expect(instalou).toBe(0);
+    estado = { estado: "pronta", versao: "0.2.0-beta.2" };
+    expect((await post("instalar")).status).toBe(200);
+    await new Promise((pronto) => setTimeout(pronto, 400));
+    expect(instalou).toBe(1);
+  });
+});
+
