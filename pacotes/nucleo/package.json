@@ -1,6 +1,7 @@
 {
   "name": "@hubagentes/nucleo",
   "version": "0.2.0-beta.1",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "description": "Núcleo sem IA: cargos, caderno da empresa, montador de instruções, validação do fluxo e máquina de execução.",

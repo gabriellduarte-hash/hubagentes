@@ -1,6 +1,7 @@
 {
   "name": "@hubagentes/contratos",
   "version": "0.2.0-beta.1",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "description": "Hub Package Specification (HPS): os contratos dos pacotes (agente, skill, ferramenta, integração, fluxo), as permissões, as faixas de versão e o validador. Não depende do núcleo nem da interface.",

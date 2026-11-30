@@ -1,0 +1,19 @@
+Copyright (c) 2026 Gabriel Duarte. Todos os direitos reservados.
+
+O hubagentes é software proprietário, em beta fechado.
+
+O código está visível neste repositório só para consulta. Nenhuma licença é concedida para usar,
+copiar, modificar, publicar, distribuir, sublicenciar ou vender este software, no todo ou em
+parte, sem a autorização por escrito do autor.
+
+Quem participa do beta pode instalar e usar os instaladores oficiais, nos termos de
+docs/termos-do-beta.md.
+
+Os componentes de terceiros incluídos (Electron, nodemailer, pdf.js e outros) continuam sob as
+licenças deles.
+
+---
+
+All rights reserved. This is proprietary software in a closed beta. The source is visible for
+reference only; no license is granted to use, copy, modify or distribute it without written
+permission. Beta participants may use the official installers under docs/termos-do-beta.md.

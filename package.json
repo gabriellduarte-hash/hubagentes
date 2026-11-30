@@ -1,6 +1,7 @@
 {
   "name": "hubagentes",
   "version": "0.2.0-beta.1",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "description": "Equipe de agentes de IA no seu computador: você pede, o Dot planeja, a equipe faz com ferramentas, sob as suas permissões.",

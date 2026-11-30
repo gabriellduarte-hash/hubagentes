@@ -1993,3 +1993,47 @@ para ver o código no GitHub, mas ninguém tem direito de usar, mudar ou redistr
     intactos;
   - só as 5 cópias mais novas ficam;
   - dados de uma versão mais nova: recusa, sem mexer em nada.
+
+## D47. Projeto fechado por enquanto: todos os direitos reservados (2026-11-30)
+
+**Contexto.** A licença estava em aberto desde a D32 (arquitetura §2: não assumir MIT, GPL,
+AGPL nem outra antes de definir a distribuição). Com o beta (D46), o Gabriel decidiu: projeto
+fechado por enquanto.
+
+**Decisão.**
+
+- **Todos os direitos reservados.**
+  - O `LICENSE` diz que o software é proprietário, em beta fechado, e que o código fica visível no
+    repositório só para consulta. Ninguém pode usar, copiar, modificar ou distribuir sem
+    autorização por escrito.
+  - Os componentes de terceiros continuam sob as licenças deles.
+  - Os `package.json` marcam `"license": "UNLICENSED"` (a convenção do npm para software
+    proprietário).
+- **Por que fechado agora.** Abrir depois é fácil: MIT, Apache, AGPL ou só o código visível sem
+  uso comercial. O caminho de volta não existe, porque o que sai aberto continua aberto naquela
+  versão. Assim, as opções de distribuição e de venda ficam livres.
+- **Quem participa do beta** pode instalar e usar os instaladores oficiais nos termos de
+  [termos-do-beta.md](termos-do-beta.md). O texto é um rascunho, para o Gabriel revisar e
+  preencher o contato.
+- **A política de privacidade** está em [privacidade.md](privacidade.md), também um rascunho. Ela
+  descreve o que o app faz hoje:
+  - tudo fica no computador, sem servidor e sem telemetria;
+  - o que sai vai só para os serviços que a pessoa conecta;
+  - o login com o Google pede só `gmail.send` e o e-mail da conta, e traz o texto de Uso Limitado
+    que a verificação do Google exige.
+- **Os termos de terceiros,** para rever antes de distribuir além do beta:
+  - o uso do plano do ChatGPT por outros apps é para apps abertos e locais (D33);
+  - os Termos Comerciais da Anthropic, com o Claude Code (D39);
+  - a Tavily sem chave (D42);
+  - a verificação do Google (D45).
+
+  Num beta fechado, cada pessoa usa as próprias contas, pelos caminhos oficiais.
+
+**Em aberto.**
+
+- O e-mail de contato nos dois textos.
+- Publicar a política de privacidade num endereço (o GitHub Pages serve). A verificação do Google
+  pede esse endereço.
+- O repositório continua público (o código visível) ou vira privado? Isso muda o passo 3 da D46.
+  Com o código privado, os instaladores e a atualização precisam de um repositório público só de
+  versões (os Releases de um repositório privado exigiriam uma senha dentro do app).

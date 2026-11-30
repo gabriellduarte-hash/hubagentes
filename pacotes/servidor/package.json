@@ -1,6 +1,7 @@
 {
   "name": "@hubagentes/servidor",
   "version": "0.2.0-beta.1",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "description": "Servidor local do hubagentes: guarda o espaço em arquivo, serve o HUD e expõe as ferramentas MCP.",
