@@ -74,7 +74,8 @@ describe("IA da equipe no hub", () => {
       if (existsSync(caminho)) expect(readFileSync(caminho).toString("latin1")).not.toContain(CHAVE);
     }
     expect(JSON.stringify(ia.estado())).not.toContain(CHAVE);
-    expect(statSync(join(pasta, "chaves.json")).mode & 0o777).toBe(0o600);
+    // Só dono lê e grava (o Windows não tem essas permissões de arquivo; lá o app usa o cofre do sistema).
+    if (process.platform !== "win32") expect(statSync(join(pasta, "chaves.json")).mode & 0o777).toBe(0o600);
     expect(ia.estado().conexoes).toEqual([expect.objectContaining({ provedor: "groq", onde: "arquivo" })]);
   });
 

@@ -10,6 +10,7 @@
 import { spawn } from "node:child_process";
 import { platform, totalmem } from "node:os";
 import { PROVEDORES } from "@hubagentes/nucleo";
+import { comandoParaRodar, encerrarProcesso } from "./programas";
 
 /** A base nativa (sem o /v1 do formato OpenAI). Segue HUBAGENTES_OLLAMA_URL, como o núcleo. */
 export const baseOllama = () => PROVEDORES.ollama.base.replace(/\/v1\/?$/, "");
@@ -58,10 +59,10 @@ const plataformaAtual = (): EstadoOllama["plataforma"] =>
 
 /** `ollama --version` responde? (instalado, mesmo que desligado) */
 function temOComando(comando: string[]): Promise<boolean> {
-  const [programa, ...args] = comando;
+  const [programa, ...args] = comandoParaRodar(comando);
   return new Promise((ok) => {
-    const filho = spawn(programa!, [...args, "--version"], { stdio: "ignore" });
-    const relogio = setTimeout(() => filho.kill(), 5_000);
+    const filho = spawn(programa!, [...args, "--version"], { stdio: "ignore", windowsHide: true });
+    const relogio = setTimeout(() => encerrarProcesso(filho), 5_000);
     filho.on("error", () => (clearTimeout(relogio), ok(false)));
     filho.on("close", (codigo) => (clearTimeout(relogio), ok(codigo === 0)));
   });

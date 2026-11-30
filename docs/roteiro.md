@@ -285,6 +285,16 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [ ] Rótulos de fonte na conversa e buscas por fonte no Desempenho
 - [ ] Confirmar os termos da Tavily sem chave para um app distribuído
 
+### O app no Windows (D43), começada em 2026-11-29
+
+- [x] Programas da pessoa no Windows: atalhos .cmd do npm, pastas de instalação comuns, sem janela de console, fechar a árvore de processos
+- [x] Travas do Windows: a raiz do disco, as pastas do sistema e os comandos perigosos do cmd e do PowerShell
+- [x] Resultados nos Documentos que o sistema indicar (OneDrive incluído)
+- [x] Guia: docs/windows.md (testar do zero, desenvolver, continuar numa máquina nova)
+- [ ] Primeira execução do workflow no Windows: os testes passando lá e o instalador gerado
+- [ ] Teste do zero na Área Restrita do Windows, pelo roteiro do guia (o Gabriel)
+- [ ] Ícone do app; assinatura do instalador quando houver distribuição
+
 ### Etapa 11. Skills e a página de cada agente. Arquitetura v0.3: §6.12, §6.15, §8.3
 
 - [ ] Registro de skills no formato Agent Skills (`SKILL.md`): o agente vê o nome e a descrição e carrega o texto quando precisa

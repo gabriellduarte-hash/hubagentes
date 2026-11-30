@@ -161,7 +161,7 @@ describe("agente com ferramentas no hub (etapa 3)", () => {
     const [promessa] = ia.rodar();
     await new Promise((r) => setTimeout(r, 20));
     const [pedido] = Object.values(ia.estado().pedidos);
-    expect(pedido?.caminho).toBe("~/fora/planilha.csv"); // o cofre nem chegou a perguntar
+    expect(pedido?.caminho).toBe(join("~", "fora", "planilha.csv")); // o cofre nem chegou a perguntar (no Windows, com \)
     ia.responder(TAREFA.id, pedido!.id, false);
     await promessa;
     expect(eventos(armazem, "entrega")[0]?.texto).toBe("Resultados: recusado, recusado");

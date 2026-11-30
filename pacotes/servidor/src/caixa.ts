@@ -8,7 +8,7 @@
  */
 import { type Dirent, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join, sep } from "node:path";
 import { arquivosDaSaida, emailsNoTexto, LIMITE_DE_TEXTO, lerArquivo, markdownParaHtml, markdownParaTexto } from "@hubagentes/nucleo";
 import { executarCodigo } from "./codigo";
 import { chamarGithub, type ContaEmail, enviarEmail, previaDoEmail } from "./integracoes";
@@ -74,7 +74,7 @@ const LIMITE_ITENS = 200;
 
 /** "~/Documentos/x.docx": mais curto para a tela e para o modelo. */
 export const curto = (caminho: string, casa = homedir()) =>
-  caminho === casa ? "~" : caminho.startsWith(`${casa}/`) ? `~/${caminho.slice(casa.length + 1)}` : caminho;
+  caminho === casa ? "~" : caminho.startsWith(`${casa}${sep}`) ? `~${sep}${caminho.slice(casa.length + 1)}` : caminho;
 
 const numero = (n: number) => n.toLocaleString("pt-BR");
 const tamanho = (bytes: number) =>

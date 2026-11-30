@@ -333,5 +333,7 @@ ficam em `pacotes/contratos`, sem depender do núcleo nem da interface.
 - [`docs/roteiro.md`](docs/roteiro.md): o que já foi feito e as próximas etapas: depois do app
   desktop e da conexão fluida, as etapas 10 a 14 (pacotes, skills, gerenciador, código isolado, SDK).
 - [`docs/decisoes.md`](docs/decisoes.md): registro das decisões, com o porquê de cada uma.
+- [`docs/windows.md`](docs/windows.md): o app no Windows: gerar o instalador, testar do zero,
+  desenvolver e continuar o projeto numa máquina nova.
 - [`docs/motores-gratuitos.md`](docs/motores-gratuitos.md): pesquisa dos planos gratuitos e
   dos conectores, com data, fontes e o teste no navegador.

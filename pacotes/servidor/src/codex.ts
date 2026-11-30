@@ -17,6 +17,7 @@
  */
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { comandoParaRodar, encerrarProcesso } from "./programas";
 
 export interface PedidoDoCodex {
   tipo: "comando" | "arquivos";
@@ -82,8 +83,8 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
   function iniciar(): Promise<void> {
     if (pronto) return pronto;
     pronto = new Promise<void>((ok, falha) => {
-      const [programa, ...args] = comando;
-      const filho = spawn(programa!, [...args, "app-server"], { stdio: ["pipe", "pipe", "pipe"] });
+      const [programa, ...args] = comandoParaRodar(comando);
+      const filho = spawn(programa!, [...args, "app-server"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       processo = filho;
       filho.on("error", (e) => {
         pronto = null;
@@ -146,11 +147,11 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
 
   return {
     async detectar() {
-      const [programa, ...args] = comando;
+      const [programa, ...args] = comandoParaRodar(comando);
       return new Promise((ok) => {
-        const filho = spawn(programa!, [...args, "--version"], { stdio: ["ignore", "pipe", "ignore"] });
+        const filho = spawn(programa!, [...args, "--version"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
         let saida = "";
-        const relogio = setTimeout(() => filho.kill(), 8_000);
+        const relogio = setTimeout(() => encerrarProcesso(filho), 8_000);
         filho.stdout.on("data", (d: Buffer) => (saida += d.toString()));
         filho.on("error", () => (clearTimeout(relogio), ok({ instalado: false })));
         filho.on("close", (codigo) => {
@@ -248,7 +249,7 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
     },
 
     fechar() {
-      processo?.kill();
+      if (processo) encerrarProcesso(processo);
       processo = null;
       pronto = null;
     },

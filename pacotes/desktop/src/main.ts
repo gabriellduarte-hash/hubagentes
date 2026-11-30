@@ -52,6 +52,9 @@ async function subirHub(): Promise<string> {
       catalogo,
       porta: PORTA,
       pastaHud: existsSync(pastaHud) ? pastaHud : undefined,
+      // Os resultados vão para os Documentos de verdade da pessoa: no Windows, a pasta pode estar
+      // no OneDrive, e o Electron pergunta ao sistema onde ela fica (D43).
+      pastaSaidas: process.env.HUBAGENTES_SAIDAS ?? join(app.getPath("documents"), "hubagentes"),
     });
     return hub.url;
   } catch (erro) {

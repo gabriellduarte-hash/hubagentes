@@ -1631,3 +1631,68 @@ Falta:
 - a etapa de ferramentas no primeiro uso;
 - os rótulos de fonte novos;
 - as buscas por fonte no Desempenho.
+
+## D43. O app no Windows: instalador para testar do zero e o projeto migrando (2026-11-29)
+
+**Contexto.** O repositório foi para o GitHub (público, como os outros projetos do Gabriel).
+O próximo passo é gerar o .exe, testar o app do zero no Windows e passar a continuar o projeto
+e os testes lá. O aviso do Windows para instalador sem assinatura fica, por enquanto: se ele
+deixar usar, seguimos.
+
+**Decisão.**
+
+- **O instalador** sai pelo workflow `desktop` (Actions › Run workflow), que já existia. Ele não
+  é assinado: no aviso do Windows, "Mais informações › Executar assim mesmo". Assinar fica para
+  quando houver distribuição.
+- **Programas da pessoa no Windows** (`servidor/src/programas.ts`):
+  - o hub procura o Codex, o Claude Code e o Ollama no PATH e também nas pastas onde os
+    instaladores costumam pô-los (`~/.local/bin`, `%APPDATA%\npm`, a pasta do Ollama, os links
+    do WinGet). Um app aberto pelo menu pode não ter o PATH completo;
+  - os atalhos `.cmd` do npm são lidos, e o hub roda o script com o Node ou o `.exe` de
+    destino, sem passar pelo cmd.exe. O Node não roda `.cmd` sem shell, e o cmd mexeria nos
+    argumentos (como o JSON do MCP). Só um `.cmd` que não é do npm vai pelo cmd.exe;
+  - nenhuma janela de console pisca (`windowsHide`);
+  - ao parar uma etapa ou passar do tempo, o hub fecha o processo e o que ele abriu (`taskkill
+    /T` no Windows).
+- **Travas de pasta:**
+  - a raiz de qualquer disco (`C:\`) é recusada, como a `/`;
+  - `C:\Windows`, `Program Files`, `ProgramData` e as credenciais do GitHub CLI ficam entre as
+    pastas protegidas;
+  - os caminhos são comparados com as maiúsculas do disco (`realpath` nativo);
+  - `~\pasta` também vale.
+- **O terminal do Patch no Windows:**
+  - `dir`, `type` e `findstr` rodam sem perguntar;
+  - são negados:
+    - apagar um disco ou a pasta pessoal (`del /s C:\`, `Remove-Item -Recurse ~`);
+    - `format X:`, `diskpart`, `bcdedit`;
+    - `runas` e `-Verb RunAs`;
+    - `irm … | iex`;
+    - `reg delete HKLM`;
+    - desligar o computador;
+  - caminhos com disco (`C:\…`) e `..\` perguntam, como `/…` e `../`. As opções do Windows
+    (`/s`, `/q`) não contam como caminho.
+- **Os resultados** vão para os Documentos que o sistema indicar. O app pergunta ao Electron,
+  e no Windows a pasta pode estar no OneDrive.
+- **Os testes no Windows.** Dois testes que eram só do Linux foram ajustados:
+  - o caminho curto com `\`;
+  - a permissão 600 do cofre, que não existe no Windows (lá o cofre é o do sistema).
+
+  A primeira execução do workflow no Windows mostra o que mais falta.
+  - **Tentativa recusada:** deixar os testes falharem no Windows sem barrar o instalador. O
+    controle de permissões da sessão recusou, por enfraquecer a verificação. O caminho é fazer
+    os testes passarem lá.
+- **Continuar o projeto no Windows:** [windows.md](windows.md) explica:
+  - como gerar e instalar o app;
+  - um roteiro de teste do zero (na Área Restrita do Windows, se for o Windows Pro);
+  - como montar o ambiente de desenvolvimento, com as regras dos testes (hub na 4399, Ollama de
+    mentira na 4398, dados temporários) em PowerShell;
+  - como retomar o trabalho numa conversa nova a partir dos documentos do repositório.
+
+**Testado.**
+- 420 testes no Linux. Os novos cobrem:
+  - o programa achado no PATH;
+  - o atalho do npm (os dois formatos) virando Node + script ou o `.exe`;
+  - o `.cmd` que não é do npm indo pelo cmd.exe;
+  - os comandos do Windows negados, permitidos e perguntados;
+  - a raiz do disco recusada.
+- No Windows: na primeira execução do workflow.

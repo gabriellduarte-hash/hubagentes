@@ -20,7 +20,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 export interface PastaAutorizada {
   caminho: string;
@@ -58,7 +58,7 @@ function real(caminho: string): string {
   }
   let base = atual;
   try {
-    base = realpathSync(atual);
+    base = realpathSync.native(atual); // no Windows, com as maiúsculas do disco (D43)
   } catch {
     base = atual;
   }
@@ -81,6 +81,12 @@ export function criarPermissoes(pastaDados: string, casa = homedir()): Permissoe
     "/proc",
     "/sys",
     "/dev",
+    // Windows (D43): o sistema, os programas e as credenciais do GitHub CLI.
+    ...(process.platform === "win32"
+      ? [process.env.SystemRoot, process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramData, join(process.env.APPDATA ?? join(casa, "AppData", "Roaming"), "GitHub CLI")].filter(
+          (p): p is string => typeof p === "string",
+        )
+      : []),
   ].map(real);
 
   const ler = (): PastaAutorizada[] => {
@@ -98,7 +104,7 @@ export function criarPermissoes(pastaDados: string, casa = homedir()): Permissoe
   };
 
   const expandir = (caminho: string) =>
-    caminho === "~" ? casa : caminho.startsWith("~/") ? join(casa, caminho.slice(2)) : caminho;
+    caminho === "~" ? casa : caminho.startsWith("~/") || caminho.startsWith("~\\") ? join(casa, caminho.slice(2)) : caminho;
 
   return {
     casa: real(casa),
@@ -107,7 +113,8 @@ export function criarPermissoes(pastaDados: string, casa = homedir()): Permissoe
     autorizar(caminho, escrita, codigo = false) {
       const absoluto = real(resolve(expandir(caminho.trim())));
       if (!existsSync(absoluto) || !statSync(absoluto).isDirectory()) throw new Error(`"${caminho}" não é uma pasta que existe.`);
-      if (absoluto === real(casa) || absoluto === "/") {
+      // A raiz de qualquer disco: "/" e, no Windows, C:\ (D43).
+      if (absoluto === real(casa) || absoluto === parse(absoluto).root) {
         throw new Error("Autorize uma pasta de trabalho, não a pasta pessoal inteira nem o sistema.");
       }
       if (proibidas.some((p) => dentroDe(p, absoluto) || dentroDe(absoluto, p))) {

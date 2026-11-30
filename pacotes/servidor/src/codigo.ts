@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { type ContextoCaixa, curto, type Feito, liberar } from "./caixa";
+import { encerrarProcesso } from "./programas";
 
 const LIMITE_SAIDA = 30_000;
 const TEMPO_COMANDO = 120_000;
@@ -35,11 +36,19 @@ const PERIGOSOS: [RegExp, string][] = [
   [/\bchmod\s+(-R\s+)?777\s+\//, "abre permissões do sistema"],
   [/\bgit\s+push\b/, "publicar (push) fica com você"],
   [/\.ssh\b|\.gnupg\b|\.aws\b|\.hubagentes\b|\.git-credentials\b/, "encosta em credenciais ou no cofre do hub"],
+  // Windows (D43): o cmd e o PowerShell.
+  [/\brunas\b|-verb\s+runas\b/i, "pede privilégio de administrador"],
+  [/\b(del|erase|rd|rmdir|remove-item|ri)\b[^|&;]*\s("?[a-z]:\\?\*?"?|%userprofile%|%homepath%|\$env:userprofile|\$home|~)(\s|$)/i, "apagaria um disco ou a pasta pessoal"],
+  [/\bformat(\.com)?\s+[a-z]:|\b(diskpart|bcdedit)\b|\bvssadmin\s+delete\b|\bcipher\s+\/w\b/i, "mexe direto em discos ou no sistema"],
+  [/\b(restart|stop)-computer\b/i, "desliga ou reinicia o computador"],
+  [/\b(iwr|irm|invoke-webrequest|invoke-restmethod)\b[^;&]*\|\s*(iex|invoke-expression)\b/i, "baixa e roda um script da internet"],
+  [/\breg(\.exe)?\s+delete\s+hk(lm|ey_local_machine)\b/i, "apaga configurações do sistema"],
 ];
 
 /** Começos de comando que só leem, testam ou constroem. */
 const SEGUROS = [
   /^(ls|pwd|cat|head|tail|wc|grep|rg|tree|which|echo|true|stat|file|du -s?h?|diff)\b/,
+  /^(dir|type|where|findstr)\b/i, // Windows: listar, ler e procurar
   /^find\b(?!.*(-delete|-exec))/,
   /^git (status|diff|log|show|branch( --list)?$|rev-parse|ls-files|blame)\b/,
   /^(npm|pnpm|yarn|bun) (test|t|run [\w:.-]+|ls|outdated|-v|--version)\b/,
@@ -55,7 +64,10 @@ const SEGUROS = [
 export function classificarComando(comando: string): DecisaoComando {
   for (const [padrao, motivo] of PERIGOSOS) if (padrao.test(comando)) return { tipo: "negar", motivo };
   if (/(^|[^>])>{1,2}(?!&)/.test(comando.replace(/2>&1|>\s*\/dev\/null/g, ""))) return { tipo: "pedir", motivo: "grava a saída num arquivo" };
-  if (/\.\.\//.test(comando) || /(^|\s)\/(?!dev\/null)[\w.]/.test(comando)) return { tipo: "pedir", motivo: "usa caminhos fora do projeto" };
+  // Caminhos fora do projeto: "../", "/etc" ou "C:\" (opções do Windows, como /s e /q, não contam).
+  if (/\.\.[\\/]/.test(comando) || /(^|\s)\/(?!dev\/null)(?![a-z?]{1,2}(?:[\s:]|$))[\w.]/i.test(comando) || /(^|[\s"'=])[a-z]:[\\/]/i.test(comando)) {
+    return { tipo: "pedir", motivo: "usa caminhos fora do projeto" };
+  }
   const pedacos = comando.split(/&&|\|\||;|\|/).map((p) => p.trim()).filter(Boolean);
   const desconhecido = pedacos.find((p) => !SEGUROS.some((s) => s.test(p)));
   if (desconhecido) return { tipo: "pedir", motivo: `"${desconhecido.split(/\s+/).slice(0, 3).join(" ")}" pode mudar coisas` };
@@ -73,8 +85,8 @@ function ambienteLimpo(): NodeJS.ProcessEnv {
 function rodar(comando: string, args: string[] | null, pasta: string, tempo = TEMPO_COMANDO): Promise<{ codigo: number | null; saida: string; estourou: boolean }> {
   return new Promise((pronto) => {
     const filho = args
-      ? spawn(comando, args, { cwd: pasta, env: ambienteLimpo(), detached: process.platform !== "win32" })
-      : spawn(comando, { cwd: pasta, env: ambienteLimpo(), shell: true, detached: process.platform !== "win32" });
+      ? spawn(comando, args, { cwd: pasta, env: ambienteLimpo(), detached: process.platform !== "win32", windowsHide: true })
+      : spawn(comando, { cwd: pasta, env: ambienteLimpo(), shell: true, detached: process.platform !== "win32", windowsHide: true });
     let saida = "";
     let estourou = false;
     const juntar = (d: Buffer) => {
@@ -85,12 +97,8 @@ function rodar(comando: string, args: string[] | null, pasta: string, tempo = TE
     filho.stderr?.on("data", juntar);
     const relogio = setTimeout(() => {
       estourou = true;
-      try {
-        if (filho.pid && process.platform !== "win32") process.kill(-filho.pid, "SIGKILL");
-        else filho.kill("SIGKILL");
-      } catch {
-        // já terminou
-      }
+      // O comando e o que ele abriu (no Windows, pelo taskkill /T).
+      encerrarProcesso(filho, true);
     }, tempo);
     filho.on("error", (e) => {
       clearTimeout(relogio);

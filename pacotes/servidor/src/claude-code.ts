@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { ErroMotor, PROVEDORES } from "@hubagentes/nucleo";
 import { NOME_NO_MOTOR } from "./gateway";
+import { comandoParaRodar, encerrarProcesso } from "./programas";
 
 export interface ContaClaudeCode {
   logado: boolean;
@@ -64,11 +65,12 @@ function executar(comando: string[], args: string[], ms = 15_000): Promise<{ cod
     let saida = "";
     let filho: ReturnType<typeof spawn>;
     try {
-      filho = spawn(comando[0]!, [...comando.slice(1), ...args], { stdio: ["ignore", "pipe", "pipe"] });
+      const [programa, ...antes] = comandoParaRodar(comando);
+      filho = spawn(programa!, [...antes, ...args], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     } catch {
       return pronto({ codigo: null, saida: "" });
     }
-    const tempo = setTimeout(() => filho.kill("SIGTERM"), ms);
+    const tempo = setTimeout(() => encerrarProcesso(filho), ms);
     filho.stdout?.on("data", (d: Buffer) => (saida += d.toString()));
     filho.on("error", () => {
       clearTimeout(tempo);
@@ -155,7 +157,8 @@ export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCode
       const limpar = () => rmSync(pasta, { recursive: true, force: true });
 
       return new Promise((pronto, falhar) => {
-        const filho = spawn(comando[0]!, [...comando.slice(1), ...argumentosDaEtapa(op, arquivo)], { cwd: op.cwd, stdio: ["pipe", "pipe", "pipe"] });
+        const [programa, ...antes] = comandoParaRodar(comando);
+        const filho = spawn(programa!, [...antes, ...argumentosDaEtapa(op, arquivo)], { cwd: op.cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
         let final: Evento | undefined;
         let erroTexto = "";
         let terminou = false;
@@ -167,7 +170,7 @@ export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCode
           else pronto(valor!);
         };
         const parar = () => {
-          filho.kill("SIGTERM");
+          encerrarProcesso(filho);
           acabar(op.sinal?.reason ?? new Error("A etapa foi interrompida."));
         };
         if (op.sinal?.aborted) return parar();
