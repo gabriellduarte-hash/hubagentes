@@ -1,0 +1,30 @@
+{
+  "$schema": "../../pacotes/contratos/esquemas/manifest.schema.json",
+  "schema_version": "1.0",
+  "id": "com.hubagentes.agent.estrategista",
+  "name": "Estrategista",
+  "version": "1.0.0",
+  "type": "agent",
+  "description": "Estrutura problemas, monta planos e cronogramas, acompanha projetos e cuida de pessoas e vagas.",
+  "publisher": {
+    "id": "com.hubagentes",
+    "name": "hubagentes"
+  },
+  "compatibility": {
+    "hub": ">=0.1.0 <1.0.0",
+    "sdk": "^0.1.0"
+  },
+  "entrypoint": {
+    "definition": "agent/agent.yaml"
+  },
+  "runtime": {
+    "type": "declarative"
+  },
+  "permissions": [
+    "files.read",
+    "files.write",
+    "artifacts.create",
+    "agents.delegate"
+  ],
+  "readme": "README.md"
+}

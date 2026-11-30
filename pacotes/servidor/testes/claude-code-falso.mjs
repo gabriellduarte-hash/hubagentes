@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+/**
+ * Um Claude Code de mentira, para os testes (D39). Responde como o programa oficial no modo sem
+ * tela: `--version`, `auth status` (código 0 = logado) e `-p` com stream-json. Com --mcp-config,
+ * conecta no Tool Gateway do hub, lista as ferramentas e (com CLAUDE_FALSO_LER) lê um arquivo.
+ *
+ * CLAUDE_FALSO_SEM_LOGIN=1 imita quem ainda não entrou na conta.
+ */
+import { readFileSync } from "node:fs";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+const args = process.argv.slice(2);
+const sai = (linha) => process.stdout.write(`${JSON.stringify(linha)}\n`);
+const semLogin = process.env.CLAUDE_FALSO_SEM_LOGIN === "1";
+
+if (args[0] === "--version") {
+  console.log("2.1.400 (Claude Code)");
+  process.exit(0);
+}
+if (args[0] === "auth" && args[1] === "status") {
+  console.log(JSON.stringify({ authMethod: semLogin ? "none" : "claude.ai" }));
+  process.exit(semLogin ? 1 : 0);
+}
+if (args[0] !== "-p") process.exit(2);
+
+const valor = (flag) => {
+  const i = args.indexOf(flag);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const pedido = readFileSync(0, "utf8");
+const instrucoes = readFileSync(valor("--append-system-prompt-file"), "utf8");
+if (semLogin) {
+  sai({ type: "result", subtype: "success", is_error: true, result: "Not logged in · Please run /login" });
+  process.exit(1);
+}
+sai({ type: "system", subtype: "init", mcp_servers: [] });
+
+let texto = pedido.includes("pronto") ? "pronto" : "Triagem feita pelo Claude Code.";
+const mcp = valor("--mcp-config");
+if (mcp) {
+  const url = JSON.parse(mcp).mcpServers.hubagentes.url;
+  const cliente = new Client({ name: "claude-falso", version: "0.0.0" });
+  await cliente.connect(new StreamableHTTPClientTransport(new URL(url)));
+  const { tools } = await cliente.listTools();
+  const liberadas = (valor("--allowedTools") ?? "").split(",");
+  texto += `\nferramentas: ${tools.map((t) => t.name).join(", ")}`;
+  const alvo = process.env.CLAUDE_FALSO_LER;
+  if (alvo && liberadas.includes("mcp__hubagentes__ler_arquivo")) {
+    const r = await cliente.callTool({ name: "ler_arquivo", arguments: { caminho: alvo } });
+    texto += `\nleu: ${String(r.content?.[0]?.text ?? "").replace(/\s+/g, " ").slice(0, 80)}`;
+  }
+  await cliente.close();
+}
+texto += `\nsem ferramentas próprias: ${valor("--tools") === ""}; instruções: ${instrucoes.split("\n")[0]}`;
+
+for (const pedaco of texto.match(/[\s\S]{1,12}/g) ?? []) {
+  sai({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: pedaco } } });
+}
+sai({ type: "result", subtype: "success", is_error: false, result: texto, usage: { input_tokens: 40, output_tokens: 9 }, modelUsage: { "claude-opus-5-5": {} }, total_cost_usd: 0 });

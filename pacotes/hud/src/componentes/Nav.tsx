@@ -1,0 +1,222 @@
+/**
+ * Menu da esquerda (v5, D33), no jeito de uma IDE: discreto, uma linha por item. As tarefas são
+ * uma lista de conversas; a situação aparece só quando importa (um ponto que chama, girando ou a
+ * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
+ */
+import { analisarPlanta, daTarefa, formatarQuando, proximosDisparos } from "@hubagentes/nucleo";
+import { Building, Cpu, Download, Ellipsis, Gauge, House, LoaderCircle, Moon, Plus, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
+import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import type { Agente } from "@hubagentes/nucleo";
+import { blocoAberto } from "../estado/atividade";
+import { espacoParaExportar, temaEfetivo, useLoja } from "../estado/loja";
+import { type Falha, useMotores } from "../motores/conexoes";
+import type { TarefaHud, VidaTarefa } from "../estado/tipos";
+import { cx } from "./util";
+
+export interface Situacao {
+  texto: string;
+  tom: string;
+  /** Execução aberta: etapas feitas e total, para a barrinha. */
+  progresso?: { feitas: number; total: number };
+}
+
+export function situacaoDaTarefa(
+  t: TarefaHud,
+  vida: VidaTarefa | undefined,
+  agentes: readonly Agente[],
+  agora: Date,
+  falha: Falha | undefined,
+): Situacao {
+  const aberto = blocoAberto(vida, t, agentes);
+  if (aberto) {
+    const progresso = { feitas: aberto.feitas, total: aberto.total };
+    const contagem = `${aberto.feitas}/${aberto.total}`;
+    const parado = falha && aberto.atividades.find((a) => a.noId === falha.noId && a.status === "trabalhando");
+    if (parado) return { texto: `Parado · ${parado.nome}`, tom: "aviso", progresso };
+    if (aberto.estado === "em_andamento") return { texto: `Executando · ${contagem}`, tom: "trabalhando", progresso };
+    const esperando = aberto.atividades.find((a) => a.status === "esperando_voce");
+    return { texto: `Esperando você · ${esperando?.nome ?? contagem}`, tom: "aviso", progresso };
+  }
+  if (t.agendamento.tipo === "manual") return { texto: "Manual", tom: "neutro" };
+  if (!t.ativa) return { texto: "Pausada", tom: "neutro" };
+  const proxima = proximosDisparos(t.agendamento, agora, 1)[0];
+  return proxima ? { texto: `Próxima: ${formatarQuando(proxima, agora)}`, tom: "ok" } : { texto: "Sem horário futuro", tom: "neutro" };
+}
+
+function baixar(nomeArquivo: string, conteudo: string) {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: "application/json" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: nomeArquivo });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function Nav() {
+  const { tarefas, vidas, agentes, rota, tema, aberta, conexao } = useLoja(
+    useShallow((s) => ({
+      tarefas: s.tarefas,
+      vidas: s.vidas,
+      agentes: s.agentes,
+      rota: s.rota,
+      tema: s.tema,
+      aberta: s.navAberta,
+      conexao: s.conexao,
+    })),
+  );
+  const acoes = useLoja.getState;
+  const pedidosAbertos = useMotores((s) => Object.keys(s.pedidos).length);
+  const motorDaEquipe = useLoja((s) => s.caderno.motor_padrao);
+  const temIaDaEquipe = useMotores((s) => !!motorDaEquipe && !!s.conexoes[motorDaEquipe.provedor]);
+  const falhas = useMotores((s) => s.falhas);
+  const arquivo = useRef<HTMLInputElement>(null);
+  const [mais, setMais] = useState(false);
+  const agora = new Date();
+
+  function exportar() {
+    baixar("hubagentes-espaco.json", `${JSON.stringify(espacoParaExportar(acoes()), null, 2)}\n`);
+    acoes().avisar("Espaço exportado: caderno, equipe e tarefas.");
+  }
+
+  async function importar(e: ChangeEvent<HTMLInputElement>) {
+    const escolhido = e.target.files?.[0];
+    e.target.value = "";
+    if (!escolhido) return;
+    try {
+      const dados: unknown = JSON.parse(await escolhido.text());
+      const eEspaco = typeof dados === "object" && dados !== null && (dados as { versao?: unknown }).versao === 2;
+      if (eEspaco && !window.confirm("Este arquivo é um espaço inteiro. Ele substitui caderno, equipe e tarefas atuais. Continuar?")) return;
+      if (!eEspaco) analisarPlanta(dados, escolhido.name); // valida antes de mexer em algo
+      acoes().importar(dados, escolhido.name);
+    } catch (erro) {
+      acoes().avisar(erro instanceof Error ? erro.message : "Arquivo inválido.", "erro");
+    }
+  }
+
+  const ir = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "inicio") => acoes().navegar({ pagina });
+  const item = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho", Icone: typeof Users, texto: string, extra?: ReactNode) => (
+    <button type="button" className={cx("nav-item", rota.pagina === pagina && "ativo")} aria-current={rota.pagina === pagina ? "page" : undefined} onClick={() => ir(pagina)}>
+      <Icone size={15} strokeWidth={1.75} /> {texto}
+      {extra}
+    </button>
+  );
+
+  return (
+    <nav className="nav" data-aberta={aberta} aria-label="Menu">
+      <div className="nav-topo">
+        <button type="button" className="marca" onClick={() => ir("inicio")} aria-label="Início">
+          <span className="marca-sinal" aria-hidden="true" />
+          hubagentes
+        </button>
+        <button type="button" className="botao botao-icone botao-fantasma" onClick={() => acoes().abrirCriacao()} title="Nova tarefa" aria-label="Nova tarefa">
+          <Plus size={16} strokeWidth={1.75} />
+        </button>
+      </div>
+
+      <button type="button" className={cx("nav-item", rota.pagina === "inicio" && "ativo")} aria-current={rota.pagina === "inicio" ? "page" : undefined} onClick={() => ir("inicio")}>
+        <House size={15} strokeWidth={1.75} /> Início
+      </button>
+
+      <h2 className="secao-titulo nav-secao">
+        Tarefas <span>{tarefas.length || ""}</span>
+      </h2>
+      <ul className="nav-tarefas">
+        {tarefas.length === 0 && <li className="vazio">Nada por aqui ainda.</li>}
+        {tarefas.map((t) => {
+          const s = situacaoDaTarefa(t, vidas[t.id], agentes, agora, daTarefa(falhas, t.id)[0]);
+          const ativa = rota.pagina === "tarefa" && rota.id === t.id;
+          return (
+            <li key={t.id}>
+              <button
+                type="button"
+                className={cx("nav-tarefa", ativa && "ativo")}
+                aria-current={ativa ? "page" : undefined}
+                title={s.texto}
+                onClick={() => acoes().navegar({ pagina: "tarefa", id: t.id, aba: "conversa" })}
+              >
+                <span className="nav-tarefa-nome">{t.nome || "Tarefa sem nome"}</span>
+                {s.tom === "trabalhando" ? (
+                  <LoaderCircle size={12} className="girando nav-girando" aria-label={s.texto} />
+                ) : s.tom === "aviso" ? (
+                  <span className="sinal sinal-esperando nav-sinal" aria-label={s.texto} />
+                ) : s.tom === "ok" ? (
+                  <small className="nav-tarefa-quando">{s.texto.replace(/^Próxima: /, "")}</small>
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="nav-rodape">
+        {item("equipe", Users, "Equipe")}
+        {item("caderno", Building, "Caderno")}
+        {item(
+          "motores",
+          Cpu,
+          "IA",
+          temIaDaEquipe ? (
+            <span className="nav-estado" title="A equipe tem uma IA conectada">
+              <span className="ponto ponto-ok" />
+            </span>
+          ) : (
+            <span className="nav-estado nav-estado-falta" title="Nenhuma IA conectada: as etapas esperam você">
+              conectar
+            </span>
+          ),
+        )}
+        {item(
+          "ferramentas",
+          Wrench,
+          "Ferramentas",
+          pedidosAbertos > 0 ? (
+            <span className="nav-estado nav-estado-falta" title="Um agente pediu sua permissão">
+              {pedidosAbertos}
+            </span>
+          ) : undefined,
+        )}
+        {item("desempenho", Gauge, "Desempenho")}
+        <div className="nav-base">
+          <span
+            className={cx("conexao", `conexao-${conexao}`)}
+            title={
+              conexao === "local"
+                ? "Os dados ficam só neste navegador. Para a equipe trabalhar sozinha, rode npm run hub e abra o endereço que ele mostrar."
+                : "Sincronizado com o hub local."
+            }
+          >
+            <span className="ponto" />
+            {conexao === "local" ? "Só neste navegador" : conexao === "conectado" ? "Hub local" : "Reconectando…"}
+          </span>
+          <span className="nav-ferramentas">
+            <button
+              type="button"
+              className="botao botao-icone botao-fantasma botao-p"
+              onClick={() => acoes().alternarTema()}
+              aria-label={temaEfetivo(tema) === "escuro" ? "Usar tema claro" : "Usar tema escuro"}
+              title={temaEfetivo(tema) === "escuro" ? "Tema claro" : "Tema escuro"}
+            >
+              {temaEfetivo(tema) === "escuro" ? <Sun size={14} /> : <Moon size={14} />}
+            </button>
+            <button type="button" className="botao botao-icone botao-fantasma botao-p" onClick={() => setMais(!mais)} aria-expanded={mais} aria-label="Mais opções" title="Mais opções">
+              <Ellipsis size={14} />
+            </button>
+          </span>
+          {mais && (
+            <div className="nav-mais" role="menu">
+              <button type="button" role="menuitem" onClick={() => (setMais(false), exportar())}>
+                <Download size={14} /> Exportar o espaço
+              </button>
+              <button type="button" role="menuitem" onClick={() => (setMais(false), arquivo.current?.click())}>
+                <Upload size={14} /> Importar espaço ou planta
+              </button>
+              <button type="button" role="menuitem" onClick={() => (setMais(false), acoes().carregarExemplo())}>
+                <Sparkles size={14} /> Adicionar o exemplo
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      <input ref={arquivo} type="file" accept=".json,application/json" hidden onChange={importar} />
+    </nav>
+  );
+}

@@ -1,0 +1,30 @@
+{
+  "name": "hubagentes",
+  "private": true,
+  "type": "module",
+  "description": "Equipe de agentes de IA no seu computador: você pede, o Dot planeja, a equipe faz com ferramentas, sob as suas permissões.",
+  "workspaces": [
+    "pacotes/*"
+  ],
+  "scripts": {
+    "hub": "npm run build -w @hubagentes/hud && node pacotes/servidor/bin/hubagentes.mjs servir",
+    "hud": "npm run dev -w @hubagentes/hud",
+    "build": "npm run build -w @hubagentes/hud",
+    "test": "npm run test --workspaces --if-present",
+    "tipos": "npm run tipos --workspaces --if-present",
+    "demo": "npm run demo -w @hubagentes/nucleo --",
+    "app": "npm run build -w @hubagentes/hud && npm run app -w @hubagentes/desktop"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  },
+  "allowScripts": {
+    "electron@45.3.0": true
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+.idea/
+# app desktop (etapa 9): gerados
+pacotes/desktop/dist/
+pacotes/desktop/release/

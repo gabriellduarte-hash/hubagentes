@@ -1,0 +1,256 @@
+/**
+ * Codex como motor (rodada v5): usa o plano do ChatGPT da pessoa pelo Codex que ELA instalou.
+ * O hub conversa com `codex app-server` (JSON-RPC em linhas, sem o cabeçalho "jsonrpc"), do
+ * jeito da documentação oficial:
+ *
+ *   initialize → initialized
+ *   account/read                     quem está logado (chatgpt, apiKey ou ninguém)
+ *   account/login/start {chatgpt}    devolve authUrl; o login termina em account/login/completed
+ *   thread/start {cwd, approvalPolicy, sandbox} → turn/start {threadId, input}
+ *   item/agentMessage/delta          o texto chegando (streaming)
+ *   item/completed {agentMessage}    o texto final
+ *   turn/completed                   fim (completed, interrupted ou failed)
+ *   item/commandExecution/requestApproval, item/fileChange/requestApproval
+ *                                    pedidos de aprovação → a mesma caixa de permissão do hub
+ *
+ * O login é do próprio Codex (fica em ~/.codex); o hub nunca vê a senha nem o token.
+ */
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+
+export interface PedidoDoCodex {
+  tipo: "comando" | "arquivos";
+  motivo: string;
+  detalhe: string;
+  cwd: string;
+}
+
+export interface ContaCodex {
+  tipo: "chatgpt" | "apiKey" | null;
+  email?: string | null;
+  plano?: string | null;
+}
+
+export interface CodexDoHub {
+  /** O Codex está instalado? (roda `codex --version`) */
+  detectar(): Promise<{ instalado: boolean; versao?: string }>;
+  conta(): Promise<ContaCodex>;
+  /** Começa o login com o ChatGPT; `aoTerminar` avisa quando a pessoa termina no navegador. */
+  entrar(aoTerminar: (ok: boolean, erro?: string) => void): Promise<{ authUrl: string }>;
+  sair(): Promise<void>;
+  rodar(op: {
+    instrucoes: string;
+    pedido: string;
+    cwd: string;
+    sinal?: AbortSignal;
+    aoTexto?: (pedaco: string) => void;
+    /** `sinal` aborta quando o Codex desiste do pedido (resolvido por ele, ou o turno acabou). */
+    perguntar: (p: PedidoDoCodex, sinal: AbortSignal) => Promise<boolean>;
+  }): Promise<{ texto: string; ms: number }>;
+  fechar(): void;
+}
+
+type Mensagem = { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message?: string } };
+
+/** O comando do Codex: `codex`, ou o que HUBAGENTES_CODEX disser (os testes usam um Codex de mentira). */
+function comandoPadrao(): string[] {
+  const env = process.env.HUBAGENTES_CODEX;
+  return env ? (JSON.parse(env) as string[]) : ["codex"];
+}
+
+export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
+  let processo: ChildProcessWithoutNullStreams | null = null;
+  let pronto: Promise<void> | null = null;
+  let proximoId = 1;
+  const esperando = new Map<number | string, { ok: (r: unknown) => void; falha: (e: Error) => void }>();
+  const ouvintes = new Set<(m: Mensagem) => void>();
+  /** Pedidos do Codex ao hub (aprovações), por thread. */
+  const aprovadores = new Map<string, (m: Mensagem, sinal: AbortSignal) => Promise<unknown>>();
+  /** Aprovações ainda sem resposta: o Codex pode desistir delas (serverRequest/resolved, fim do turno). */
+  const abertas = new Map<string, { threadId: string; controle: AbortController }>();
+
+  const escrever = (m: Mensagem) => processo?.stdin.write(`${JSON.stringify(m)}\n`);
+
+  function pedir<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    const id = proximoId++;
+    return new Promise<T>((ok, falha) => {
+      esperando.set(id, { ok: ok as (r: unknown) => void, falha });
+      escrever({ id, method, params });
+    });
+  }
+
+  function iniciar(): Promise<void> {
+    if (pronto) return pronto;
+    pronto = new Promise<void>((ok, falha) => {
+      const [programa, ...args] = comando;
+      const filho = spawn(programa!, [...args, "app-server"], { stdio: ["pipe", "pipe", "pipe"] });
+      processo = filho;
+      filho.on("error", (e) => {
+        pronto = null;
+        processo = null;
+        falha(new Error(/ENOENT/.test(e.message) ? "O Codex não está instalado." : e.message));
+      });
+      filho.on("exit", () => {
+        pronto = null;
+        processo = null;
+        for (const e of esperando.values()) e.falha(new Error("O Codex fechou."));
+        esperando.clear();
+      });
+      filho.stderr.on("data", () => undefined);
+      createInterface({ input: filho.stdout }).on("line", (linha) => {
+        let m: Mensagem;
+        try {
+          m = JSON.parse(linha) as Mensagem;
+        } catch {
+          return;
+        }
+        if (m.id !== undefined && m.method) {
+          // Pedido do Codex para o hub (aprovação).
+          const threadId = String(m.params?.threadId ?? "");
+          const aprovador = aprovadores.get(threadId);
+          if (!aprovador) {
+            escrever({ id: m.id, result: { decision: "decline" } });
+            return;
+          }
+          const controle = new AbortController();
+          abertas.set(String(m.id), { threadId, controle });
+          void aprovador(m, controle.signal).then((result) => {
+            if (!abertas.delete(String(m.id))) return; // o Codex já desistiu: não responde
+            escrever({ id: m.id, result });
+          });
+          return;
+        }
+        if (m.method === "serverRequest/resolved") {
+          const id = String(m.params?.requestId ?? "");
+          abertas.get(id)?.controle.abort();
+          abertas.delete(id);
+        }
+        if (m.id !== undefined) {
+          const e = esperando.get(m.id);
+          esperando.delete(m.id);
+          if (m.error) e?.falha(new Error(m.error.message ?? "erro do Codex"));
+          else e?.ok(m.result);
+          return;
+        }
+        for (const o of ouvintes) o(m);
+      });
+      pedir("initialize", { clientInfo: { name: "hubagentes", title: "hubagentes", version: "0.1.0" } })
+        .then(() => {
+          escrever({ method: "initialized", params: {} });
+          ok();
+        })
+        .catch(falha);
+    });
+    return pronto;
+  }
+
+  return {
+    async detectar() {
+      const [programa, ...args] = comando;
+      return new Promise((ok) => {
+        const filho = spawn(programa!, [...args, "--version"], { stdio: ["ignore", "pipe", "ignore"] });
+        let saida = "";
+        const relogio = setTimeout(() => filho.kill(), 8_000);
+        filho.stdout.on("data", (d: Buffer) => (saida += d.toString()));
+        filho.on("error", () => (clearTimeout(relogio), ok({ instalado: false })));
+        filho.on("close", (codigo) => {
+          clearTimeout(relogio);
+          ok(codigo === 0 ? { instalado: true, versao: saida.trim().split(/\s+/).at(-1) ?? "" } : { instalado: false });
+        });
+      });
+    },
+
+    async conta() {
+      await iniciar();
+      const r = await pedir<{ account: { type?: string; email?: string | null; planType?: string | null } | null }>("account/read", {});
+      const tipo = r.account?.type === "chatgpt" || r.account?.type === "apiKey" ? r.account.type : null;
+      return { tipo, email: r.account?.email ?? null, plano: r.account?.planType ?? null };
+    },
+
+    async entrar(aoTerminar) {
+      await iniciar();
+      const r = await pedir<{ loginId: string; authUrl: string }>("account/login/start", { type: "chatgpt" });
+      const ouvir = (m: Mensagem) => {
+        if (m.method !== "account/login/completed" || (m.params?.loginId && m.params.loginId !== r.loginId)) return;
+        ouvintes.delete(ouvir);
+        aoTerminar(m.params?.success === true, typeof m.params?.error === "string" ? m.params.error : undefined);
+      };
+      ouvintes.add(ouvir);
+      return { authUrl: r.authUrl };
+    },
+
+    async sair() {
+      await iniciar();
+      await pedir("account/logout", {});
+    },
+
+    async rodar(op) {
+      await iniciar();
+      const inicio = Date.now();
+      const { thread } = await pedir<{ thread: { id: string } }>("thread/start", {
+        cwd: op.cwd,
+        approvalPolicy: "on-request",
+        sandbox: "workspace-write",
+        ephemeral: true,
+        developerInstructions: op.instrucoes,
+      });
+      aprovadores.set(thread.id, async (m, sinal) => {
+        const p = m.params ?? {};
+        const comandoTexto = Array.isArray(p.command) ? (p.command as string[]).join(" ") : String(p.command ?? "");
+        const ok = await op.perguntar(
+          m.method === "item/fileChange/requestApproval"
+            ? { tipo: "arquivos", motivo: String(p.reason ?? "o Codex quer mudar arquivos"), detalhe: String(p.reason ?? ""), cwd: op.cwd }
+            : { tipo: "comando", motivo: String(p.reason ?? "o Codex quer rodar um comando"), detalhe: `$ ${comandoTexto}`, cwd: String(p.cwd ?? op.cwd) },
+          sinal,
+        );
+        return { decision: ok ? "accept" : "decline" };
+      });
+      try {
+        return await new Promise<{ texto: string; ms: number }>((ok, falha) => {
+          let parcial = "";
+          let final = "";
+          const ouvir = (m: Mensagem) => {
+            const p = m.params ?? {};
+            if (p.threadId !== thread.id) return;
+            if (m.method === "item/agentMessage/delta" && typeof p.delta === "string") {
+              parcial += p.delta;
+              op.aoTexto?.(p.delta);
+            } else if (m.method === "item/completed") {
+              const item = p.item as { type?: string; text?: string; phase?: string } | undefined;
+              if (item?.type === "agentMessage" && item.text && (item.phase !== "commentary" || !final)) final = item.text;
+            } else if (m.method === "turn/completed") {
+              ouvintes.delete(ouvir);
+              const turno = p.turn as { status?: string; error?: { message?: string } | null } | undefined;
+              if (turno?.status === "completed") ok({ texto: (final || parcial).trim(), ms: Date.now() - inicio });
+              else falha(new Error(turno?.error?.message ?? (turno?.status === "interrupted" ? "O Codex parou a tarefa." : "O Codex não conseguiu terminar.")));
+            }
+          };
+          ouvintes.add(ouvir);
+          op.sinal?.addEventListener("abort", () => {
+            ouvintes.delete(ouvir);
+            void pedir("turn/interrupt", { threadId: thread.id }).catch(() => undefined);
+            falha(new DOMException("parado", "AbortError"));
+          }, { once: true });
+          pedir("turn/start", { threadId: thread.id, input: [{ type: "text", text: op.pedido }] }).catch((e: unknown) => {
+            ouvintes.delete(ouvir);
+            falha(e instanceof Error ? e : new Error(String(e)));
+          });
+        });
+      } finally {
+        aprovadores.delete(thread.id);
+        // Turno acabou com aprovação sem resposta: some da caixa do hub.
+        for (const [id, a] of abertas) {
+          if (a.threadId !== thread.id) continue;
+          a.controle.abort();
+          abertas.delete(id);
+        }
+      }
+    },
+
+    fechar() {
+      processo?.kill();
+      processo = null;
+      pronto = null;
+    },
+  };
+}

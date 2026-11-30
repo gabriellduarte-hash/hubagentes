@@ -1,0 +1,422 @@
+/**
+ * Armazém do hub: um banco SQLite (~/.hubagentes/espaco.db, etapa 4) que o HUD, o servidor
+ * HTTP e o processo MCP (stdio) compartilham.
+ *
+ * - Cada seção (caderno, agentes, tarefas, a vida de cada tarefa) é um documento com revisão.
+ *   Quem escreve diz em qual revisão se baseou; se outra pessoa mudou a seção nesse meio-tempo,
+ *   a escrita daquela seção é recusada (conflito) e quem escreveu recebe a versão atual.
+ * - Dois processos podem escrever ao mesmo tempo (o servidor e o MCP aberto por uma IA): cada
+ *   escrita é uma transação do SQLite (modo WAL), e quem chega depois espera até 5 s.
+ * - Só as seções que mudaram são gravadas (antes, o arquivo inteiro era reescrito).
+ * - Na primeira vez, o espaco.json de antes é importado e guardado como espaco.json.migrado.
+ *
+ * Usa o SQLite que já vem no Node (`node:sqlite`): sem módulo nativo para compilar (D23).
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { type Agente, type Caderno, ErroHub, Espaco, type Tarefa, Vida } from "@hubagentes/nucleo";
+
+export interface Secao<T> {
+  rev: number;
+  valor: T;
+}
+
+interface ArquivoHub {
+  formato: 1;
+  revisao: number;
+  caderno: Secao<Caderno>;
+  agentes: Secao<Agente[]>;
+  tarefas: Secao<Tarefa[]>;
+  vidas: Record<string, Secao<Vida>>;
+}
+
+/** O estado inteiro, como o HUD e as ferramentas leem. */
+export interface Retrato {
+  revisao: number;
+  revisoes: Record<string, number>;
+  espaco: { caderno: Caderno; agentes: Agente[]; tarefas: Tarefa[] };
+  vidas: Record<string, Vida>;
+}
+
+/** Uma seção mudada pelo HUD: "caderno", "agentes", "tarefas" ou "vidas/<id da tarefa>". */
+export interface Mudanca {
+  secao: string;
+  /** Revisão da seção em que a mudança se baseou (0 = a seção não existia). */
+  base: number;
+  /** Valor novo; null apaga (só para vidas). */
+  valor: unknown;
+}
+
+export const PASTA_PADRAO = process.env.HUBAGENTES_DADOS ?? join(homedir(), ".hubagentes");
+
+const cadernoVazio = (): Caderno => ({
+  empresa: "",
+  sobre: "",
+  pontos_chave: [],
+  regras: [],
+  glossario: [],
+  documentos: [],
+});
+
+const arquivoVazio = (): ArquivoHub => ({
+  formato: 1,
+  revisao: 0,
+  caderno: { rev: 0, valor: cadernoVazio() },
+  agentes: { rev: 0, valor: [] },
+  tarefas: { rev: 0, valor: [] },
+  vidas: {},
+});
+
+// ─── checagens de forma ───
+// O HUD manda rascunhos (nome vazio enquanto se digita, por exemplo), então aqui só
+// conferimos a forma. As regras completas valem na hora de executar (diagnosticarPlanta).
+
+const eObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+const eTexto = (x: unknown) => typeof x === "string";
+
+function formaCaderno(x: unknown): x is Caderno {
+  return (
+    eObjeto(x) &&
+    eTexto(x.empresa) &&
+    eTexto(x.sobre) &&
+    Array.isArray(x.pontos_chave) &&
+    Array.isArray(x.regras) &&
+    Array.isArray(x.glossario) &&
+    Array.isArray(x.documentos)
+  );
+}
+
+function formaAgentes(x: unknown): x is Agente[] {
+  return (
+    Array.isArray(x) &&
+    x.every(
+      (a) =>
+        eObjeto(a) && eTexto(a.id) && eTexto(a.arquetipo) && eTexto(a.nome) && eObjeto(a.respostas) && Array.isArray(a.regras),
+    )
+  );
+}
+
+function formaTarefas(x: unknown): x is Tarefa[] {
+  return (
+    Array.isArray(x) &&
+    x.every(
+      (t) =>
+        eObjeto(t) &&
+        eTexto(t.id) &&
+        eTexto(t.nome) &&
+        eObjeto(t.agendamento) &&
+        eTexto(t.agendamento.tipo) &&
+        typeof t.ativa === "boolean" &&
+        eTexto(t.criada_em) &&
+        eObjeto(t.fluxo) &&
+        Array.isArray(t.fluxo.nos) &&
+        Array.isArray(t.fluxo.ligacoes),
+    )
+  );
+}
+
+/** Um registro de consumo (etapa 4): uma chamada a um modelo. */
+export interface RegistroUso {
+  em: string;
+  tarefa_id: string;
+  execucao_id?: string | undefined;
+  no_id?: string | undefined;
+  agente_id?: string | undefined;
+  provedor: string;
+  modelo: string;
+  tokens_entrada: number;
+  tokens_saida: number;
+  ms: number;
+  ferramentas: number;
+  ok: boolean;
+}
+
+type Linha = { nome: string; rev: number; valor: string };
+
+export class Armazem {
+  /** O banco (espaco.db). */
+  readonly arquivo: string;
+  readonly db: DatabaseSync;
+
+  constructor(readonly pasta: string = PASTA_PADRAO) {
+    mkdirSync(pasta, { recursive: true });
+    this.arquivo = join(pasta, "espaco.db");
+    this.db = new DatabaseSync(this.arquivo);
+    this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS secoes (nome TEXT PRIMARY KEY, rev INTEGER NOT NULL, valor TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS uso (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        em TEXT NOT NULL,
+        tarefa_id TEXT NOT NULL,
+        execucao_id TEXT,
+        no_id TEXT,
+        agente_id TEXT,
+        provedor TEXT NOT NULL,
+        modelo TEXT NOT NULL,
+        tokens_entrada INTEGER NOT NULL DEFAULT 0,
+        tokens_saida INTEGER NOT NULL DEFAULT 0,
+        ms INTEGER NOT NULL DEFAULT 0,
+        ferramentas INTEGER NOT NULL DEFAULT 0,
+        ok INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE INDEX IF NOT EXISTS uso_em ON uso (em);
+    `);
+    this.importarJsonAntigo();
+  }
+
+  /** O espaco.json de antes da etapa 4 vira o banco, uma vez só; o arquivo fica de backup. */
+  private importarJsonAntigo() {
+    const antigo = join(this.pasta, "espaco.json");
+    if (!existsSync(antigo)) return;
+    this.emTransacao(() => {
+      const ja = (this.db.prepare("SELECT COUNT(*) AS n FROM secoes").get() as { n: number }).n;
+      if (ja > 0 || !existsSync(antigo)) return;
+      const dados = JSON.parse(readFileSync(antigo, "utf8")) as ArquivoHub;
+      if (dados.formato !== 1) throw new ErroHub(`${antigo}: formato desconhecido.`);
+      this.escrever("caderno", dados.caderno);
+      this.escrever("agentes", dados.agentes);
+      this.escrever("tarefas", dados.tarefas);
+      for (const [id, secao] of Object.entries(dados.vidas)) this.escrever(`vidas/${id}`, secao);
+      this.definirRevisao(dados.revisao);
+    });
+    if (existsSync(antigo)) renameSync(antigo, `${antigo}.migrado`);
+  }
+
+  /** Uma escrita por vez, entre processos (o SQLite espera a vez até 5 s). */
+  private emTransacao<T>(fazer: () => T): T {
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+    } catch (erro) {
+      if (/busy|locked/i.test(String((erro as Error).message))) throw new ErroHub("O banco do hub está ocupado por outro processo.");
+      throw erro;
+    }
+    try {
+      const resultado = fazer();
+      this.db.exec("COMMIT");
+      return resultado;
+    } catch (erro) {
+      this.db.exec("ROLLBACK");
+      throw erro;
+    }
+  }
+
+  private escrever(nome: string, secao: Secao<unknown>) {
+    this.db.prepare("INSERT OR REPLACE INTO secoes (nome, rev, valor) VALUES (?, ?, ?)").run(nome, secao.rev, JSON.stringify(secao.valor));
+  }
+
+  private definirRevisao(revisao: number) {
+    this.db.prepare("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('revisao', ?)").run(String(revisao));
+  }
+
+  private lerArquivo(): ArquivoHub {
+    const dados = arquivoVazio();
+    dados.revisao = this.revisao();
+    for (const l of this.db.prepare("SELECT nome, rev, valor FROM secoes").all() as Linha[]) {
+      const valor = JSON.parse(l.valor) as never;
+      if (l.nome === "caderno" || l.nome === "agentes" || l.nome === "tarefas") dados[l.nome] = { rev: l.rev, valor };
+      else if (l.nome.startsWith("vidas/")) dados.vidas[l.nome.slice(6)] = { rev: l.rev, valor };
+    }
+    return dados;
+  }
+
+  private retratoDe(d: ArquivoHub): Retrato {
+    const revisoes: Record<string, number> = { caderno: d.caderno.rev, agentes: d.agentes.rev, tarefas: d.tarefas.rev };
+    const vidas: Record<string, Vida> = {};
+    for (const [id, s] of Object.entries(d.vidas)) {
+      revisoes[`vidas/${id}`] = s.rev;
+      vidas[id] = s.valor;
+    }
+    return {
+      revisao: d.revisao,
+      revisoes,
+      espaco: { caderno: d.caderno.valor, agentes: d.agentes.valor, tarefas: d.tarefas.valor },
+      vidas,
+    };
+  }
+
+  retrato(): Retrato {
+    return this.retratoDe(this.lerArquivo());
+  }
+
+  /** Só a revisão geral (barato: para saber se algo mudou). */
+  revisao(): number {
+    const linha = this.db.prepare("SELECT valor FROM meta WHERE chave = 'revisao'").get() as { valor: string } | undefined;
+    return Number(linha?.valor ?? 0);
+  }
+
+  /**
+   * Transação das ferramentas e do agendador: lê o estado, decide, e grava as vidas
+   * que mudaram. Tudo dentro de uma transação, então ninguém escreve no meio.
+   */
+  transacao<T>(fazer: (atual: Retrato) => { vidas?: Record<string, Vida>; resultado: T }): T {
+    return this.emTransacao(() => {
+      const dados = this.lerArquivo();
+      const { vidas, resultado } = fazer(this.retratoDe(dados));
+      const mudadas = Object.entries(vidas ?? {});
+      if (mudadas.length) {
+        let revisao = dados.revisao;
+        for (const [id, vida] of mudadas) this.escrever(`vidas/${id}`, { rev: ++revisao, valor: vida });
+        this.definirRevisao(revisao);
+      }
+      return resultado;
+    });
+  }
+
+  /** Mudanças vindas do HUD, seção a seção. Seção com revisão desatualizada vira conflito. */
+  aplicar(mudancas: readonly Mudanca[]): { retrato: Retrato; conflitos: string[]; recusadas: string[] } {
+    return this.emTransacao(() => {
+      const dados = this.lerArquivo();
+      const conflitos: string[] = [];
+      const recusadas: string[] = [];
+      let revisao = dados.revisao;
+
+      for (const m of mudancas) {
+        const atual =
+          m.secao === "caderno" || m.secao === "agentes" || m.secao === "tarefas"
+            ? dados[m.secao].rev
+            : m.secao.startsWith("vidas/")
+              ? (dados.vidas[m.secao.slice(6)]?.rev ?? 0)
+              : null;
+        if (atual === null) {
+          recusadas.push(m.secao);
+          continue;
+        }
+        if (m.base !== atual) {
+          conflitos.push(m.secao);
+          continue;
+        }
+
+        if (m.secao === "caderno" && formaCaderno(m.valor)) {
+          dados.caderno = { rev: ++revisao, valor: m.valor };
+          this.escrever("caderno", dados.caderno);
+        } else if (m.secao === "agentes" && formaAgentes(m.valor)) {
+          dados.agentes = { rev: ++revisao, valor: m.valor };
+          this.escrever("agentes", dados.agentes);
+        } else if (m.secao === "tarefas" && formaTarefas(m.valor)) {
+          dados.tarefas = { rev: ++revisao, valor: m.valor };
+          this.escrever("tarefas", dados.tarefas);
+        } else if (m.secao.startsWith("vidas/")) {
+          const id = m.secao.slice(6);
+          if (m.valor === null) {
+            delete dados.vidas[id];
+            this.db.prepare("DELETE FROM secoes WHERE nome = ?").run(m.secao);
+            revisao++;
+          } else {
+            const vida = Vida.safeParse(m.valor);
+            if (!vida.success) {
+              recusadas.push(m.secao);
+              continue;
+            }
+            dados.vidas[id] = { rev: ++revisao, valor: vida.data };
+            this.escrever(m.secao, dados.vidas[id]);
+          }
+        } else {
+          recusadas.push(m.secao);
+          continue;
+        }
+      }
+
+      if (revisao !== dados.revisao) this.definirRevisao(revisao);
+      dados.revisao = revisao;
+      return { retrato: this.retratoDe(dados), conflitos, recusadas };
+    });
+  }
+
+  /** Troca tudo por um espaço importado (as vidas começam vazias). */
+  substituir(espaco: Espaco): Retrato {
+    const valido = Espaco.parse(espaco);
+    return this.emTransacao(() => {
+      const rev = this.revisao() + 1;
+      this.db.exec("DELETE FROM secoes");
+      const novo: ArquivoHub = {
+        formato: 1,
+        revisao: rev,
+        caderno: { rev, valor: valido.caderno },
+        agentes: { rev, valor: valido.agentes },
+        tarefas: { rev, valor: valido.tarefas },
+        vidas: {},
+      };
+      this.escrever("caderno", novo.caderno);
+      this.escrever("agentes", novo.agentes);
+      this.escrever("tarefas", novo.tarefas);
+      this.definirRevisao(rev);
+      return this.retratoDe(novo);
+    });
+  }
+
+  // ─── consumo (etapa 4) ───
+
+  /** Guarda uma chamada a um modelo: tokens, tempo e quantas ferramentas usou. */
+  registrarUso(uso: RegistroUso) {
+    this.db
+      .prepare(
+        `INSERT INTO uso (em, tarefa_id, execucao_id, no_id, agente_id, provedor, modelo, tokens_entrada, tokens_saida, ms, ferramentas, ok)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        uso.em,
+        uso.tarefa_id,
+        uso.execucao_id ?? null,
+        uso.no_id ?? null,
+        uso.agente_id ?? null,
+        uso.provedor,
+        uso.modelo,
+        uso.tokens_entrada,
+        uso.tokens_saida,
+        uso.ms,
+        uso.ferramentas,
+        uso.ok ? 1 : 0,
+      );
+  }
+
+  /** Somas do consumo desde uma data (ISO), por provedor. Filtra por tarefa ou execução se pedir. */
+  consumo(desde: string, filtro: { tarefa_id?: string; execucao_id?: string } = {}) {
+    const condicoes = ["em >= ?"];
+    const valores: (string | number)[] = [desde];
+    if (filtro.tarefa_id) {
+      condicoes.push("tarefa_id = ?");
+      valores.push(filtro.tarefa_id);
+    }
+    if (filtro.execucao_id) {
+      condicoes.push("execucao_id = ?");
+      valores.push(filtro.execucao_id);
+    }
+    return this.db
+      .prepare(
+        `SELECT provedor, COUNT(*) AS chamadas, SUM(tokens_entrada) AS entrada, SUM(tokens_saida) AS saida, SUM(ms) AS ms
+         FROM uso WHERE ${condicoes.join(" AND ")} GROUP BY provedor ORDER BY chamadas DESC`,
+      )
+      .all(...valores) as { provedor: string; chamadas: number; entrada: number; saida: number; ms: number }[];
+  }
+
+  /**
+   * Os números do desempenho (D40) desde uma data: o total, por agente, por IA e por dia. Os
+   * planos e roteiros (sem tarefa) ficam de fora: não são etapas.
+   */
+  desempenho(desde: string) {
+    type Linha = { etapas: number; falhas: number; ms_medio: number; tokens: number; ferramentas: number };
+    const campos = `COUNT(*) AS etapas, SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END) AS falhas, CAST(AVG(ms) AS INTEGER) AS ms_medio,
+      SUM(tokens_entrada + tokens_saida) AS tokens, SUM(ferramentas) AS ferramentas`;
+    const onde = "em >= ? AND tarefa_id NOT LIKE '(%'";
+    const limpar = <T extends Partial<Linha>>(l: T) => ({ ...l, etapas: l.etapas ?? 0, falhas: l.falhas ?? 0, ms_medio: l.ms_medio ?? 0, tokens: l.tokens ?? 0, ferramentas: l.ferramentas ?? 0 });
+    const total = limpar(this.db.prepare(`SELECT ${campos} FROM uso WHERE ${onde}`).get(desde) as Partial<Linha>);
+    const por_agente = (
+      this.db.prepare(`SELECT agente_id, ${campos} FROM uso WHERE ${onde} AND agente_id IS NOT NULL GROUP BY agente_id ORDER BY etapas DESC`).all(desde) as (Linha & { agente_id: string })[]
+    ).map(limpar);
+    const por_ia = (
+      this.db.prepare(`SELECT provedor, modelo, ${campos} FROM uso WHERE ${onde} GROUP BY provedor, modelo ORDER BY etapas DESC`).all(desde) as (Linha & { provedor: string; modelo: string })[]
+    ).map(limpar);
+    const por_dia = this.db
+      .prepare(`SELECT substr(em, 1, 10) AS dia, COUNT(*) AS etapas, SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END) AS falhas FROM uso WHERE ${onde} GROUP BY dia ORDER BY dia`)
+      .all(desde) as { dia: string; etapas: number; falhas: number }[];
+    return { total, por_agente, por_ia, por_dia };
+  }
+
+  fechar() {
+    this.db.close();
+  }
+}

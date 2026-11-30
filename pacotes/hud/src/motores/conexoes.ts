@@ -1,0 +1,478 @@
+/**
+ * As IAs conectadas e o trabalho que elas estão fazendo (D11, D25).
+ *
+ * Dois modos, a mesma tela:
+ * - **hub** (painel servido por `npm run hub`): a chave vai para o hub, que guarda no cofre do
+ *   sistema e faz as etapas sozinho, mesmo com o painel fechado. Aqui só chega QUAIS IAs estão
+ *   conectadas e o que elas estão fazendo (`/api/ia`), nunca a chave.
+ * - **navegador** (painel sozinho): a chave fica neste navegador, só na memória por padrão
+ *   ("lembrar" grava no localStorage, com aviso), e o próprio painel faz as etapas.
+ *
+ * Em qualquer modo, quem conecta a primeira IA já a vê virar a IA da equipe.
+ */
+import {
+  type Ajuda,
+  desafioS256,
+  enderecoDeConexao,
+  ErroMotor,
+  listarModelos,
+  type ModeloIa,
+  nomeCurto,
+  novoVerificador,
+  montarRoteiro,
+  motorEfetivo,
+  type Roteiro,
+  type Provedor,
+  PROVEDORES,
+  type ResultadoTeste,
+  testarIa,
+  type TipoErroMotor,
+  trocarCodigo,
+  chaveDaEtapa,
+  distribuir,
+  politicaDe,
+  PORTA_DE_ENTRADA,
+} from "@hubagentes/nucleo";
+import { create } from "zustand";
+import { type BlocoExecucao, fraseDoMomento } from "../estado/atividade";
+import { catalogo } from "../dados/catalogo";
+import { armazenamento } from "../estado/armazenamento";
+import { useLoja } from "../estado/loja";
+import { modoDeExecucao } from "../estado/modo";
+
+export interface Conexao {
+  desde: string;
+  /** Onde a chave está: no cofre do sistema ou num arquivo protegido (hub), ou neste navegador. */
+  onde: "sistema" | "arquivo" | "navegador";
+  /** Só no modo navegador. */
+  chave?: string;
+  lembrar?: boolean;
+}
+
+/** Uma etapa que uma IA está fazendo agora. */
+export interface Trabalho {
+  noId: string;
+  tentativa: number;
+  provedor: Provedor;
+  modelo: string;
+  inicio: string;
+  /** Tentativa automática (2 = tentando de novo sozinho). */
+  vez?: number;
+  /** Só no modo navegador: para cancelar. */
+  controle?: AbortController;
+  /** Com o hub (etapa 3): pensando, usando uma ferramenta, esperando você permitir, ou com a ajuda de um colega. */
+  fase?: "pensando" | "ferramenta" | "permissao" | "delegando";
+  ferramenta?: string;
+  alvo?: string;
+  /** O texto chegando ao vivo (streaming), com o hub: os últimos 4000 caracteres. */
+  parcial?: string;
+}
+
+/** Uma ferramenta esperando você permitir (a etapa está parada nisso). */
+export interface PedidoPermissao {
+  id: string;
+  /** De qual tarefa (D38: os mapas são por etapa, `chaveDaEtapa(tarefa, bloco)`). */
+  tarefaId?: string;
+  noId: string;
+  agente: string;
+  ferramenta: string;
+  acao: "ler" | "listar" | "escrever" | "editar" | "executar" | "enviar";
+  caminho: string;
+  motivo: string;
+  /** O comando, ou o diff do commit (etapa 7). */
+  detalhe?: string;
+  /** O que merece atenção antes de permitir (D36): um destinatário que não está no pedido. */
+  alerta?: string;
+  desde: string;
+}
+
+/** A etapa parou: a IA falhou e espera a pessoa decidir (tentar de novo, trocar, manual). */
+export interface Falha {
+  noId: string;
+  tentativa: number;
+  provedor: Provedor;
+  modelo?: string;
+  tipo: TipoErroMotor;
+  mensagem: string;
+  ajuda?: Ajuda | undefined;
+}
+
+export interface ResultadoConexao {
+  teste: ResultadoTeste;
+  /** Virou a IA da equipe. */
+  daEquipe: boolean;
+}
+
+interface EstadoMotores {
+  modo: "navegador" | "hub";
+  /** Já se sabe se há hub e quais IAs estão conectadas (evita mostrar a introdução à toa). */
+  pronto: boolean;
+  conexoes: Partial<Record<Provedor, Conexao>>;
+  /** Por etapa (D38): a chave é chaveDaEtapa(tarefa, bloco); daTarefa() junta os de uma tarefa. */
+  trabalhos: Record<string, Trabalho>;
+  falhas: Record<string, Falha>;
+  /** A ferramenta esperando você permitir (só com o hub), por etapa. */
+  pedidos: Record<string, PedidoPermissao>;
+  responderPermissao(tarefaId: string, id: string, permitir: boolean, lembrar?: boolean): Promise<void>;
+  /**
+   * O roteiro do pedido (D37), já com quem faz cada etapa (D38). `cargo`: quem a pessoa escolheu;
+   * sem ele, o automático, e o que ficar sem dono vai para `sugerido`. Lança ErroMotor (aí vale o simples).
+   */
+  roteiro(pedido: string, anexos: readonly string[], cargo?: string, sugerido?: string): Promise<Roteiro>;
+  /**
+   * Conecta, testa de verdade e, se for a primeira, vira a IA da equipe. `modelo`: testa este
+   * (o do Ollama escolhido); sem ele, o recomendado. Lança ErroMotor.
+   */
+  conectar(provedor: Provedor, chave: string, lembrar?: boolean, modelo?: string): Promise<ResultadoConexao>;
+  desconectar(provedor: Provedor): Promise<void>;
+  testar(provedor: Provedor, modelo?: string): Promise<ResultadoTeste>;
+  modelos(provedor: Provedor): Promise<ModeloIa[]>;
+  tentarDeNovo(tarefaId: string): void;
+  // Usadas pelo executor do navegador. `chave`: chaveDaEtapa(tarefa, bloco).
+  iniciar(chave: string, trabalho: Trabalho): void;
+  terminar(chave: string, controle: AbortController): void;
+  falhar(chave: string, falha: Falha): void;
+}
+
+const LEMBRADAS = "hubagentes:motores";
+
+function lerLembradas(): Partial<Record<Provedor, Conexao>> {
+  try {
+    const salvo = JSON.parse(armazenamento.ler(LEMBRADAS) ?? "{}") as Record<string, Conexao>;
+    return Object.fromEntries(
+      Object.entries(salvo)
+        .filter(([p, c]) => p in PROVEDORES && typeof c?.chave === "string")
+        .map(([p, c]) => [p, { ...c, onde: "navegador" as const, lembrar: true }]),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function gravarLembradas(conexoes: Partial<Record<Provedor, Conexao>>) {
+  const lembradas = Object.fromEntries(Object.entries(conexoes).filter(([, c]) => c?.lembrar && c.chave));
+  if (Object.keys(lembradas).length) armazenamento.gravar(LEMBRADAS, JSON.stringify(lembradas));
+  else armazenamento.apagar(LEMBRADAS);
+}
+
+/** Pedido ao hub; erro de IA volta como ErroMotor, com o tipo e a ajuda. */
+async function hub<T>(caminho: string, corpo?: unknown): Promise<T> {
+  let resposta: Response;
+  try {
+    resposta = await fetch(`/api/ia${caminho}`, {
+      method: corpo === undefined ? "GET" : "POST",
+      headers: { "Content-Type": "application/json" },
+      ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
+    });
+  } catch {
+    throw new ErroMotor("rede", "O hub não respondeu.", undefined, { texto: "Confira se o hub está ligado (npm run hub)." });
+  }
+  const dados = (await resposta.json().catch(() => ({}))) as {
+    erro?: string;
+    tipo?: TipoErroMotor;
+    ajuda?: Ajuda;
+  };
+  if (!resposta.ok) {
+    if (resposta.status === 404 && !dados.tipo) {
+      throw new ErroMotor("resposta", "Este hub é de uma versão anterior.", 404, {
+        texto: "Reinicie o hub: Ctrl+C no terminal e npm run hub.",
+      });
+    }
+    throw new ErroMotor(dados.tipo ?? "resposta", dados.erro ?? `O hub respondeu ${resposta.status}.`, resposta.status, dados.ajuda);
+  }
+  return dados as T;
+}
+
+/** Sem IA da equipe (ou a dela saiu): esta passa a ser. No modo hub, quem faz isso é o hub. */
+function virarDaEquipe(provedor: Provedor, modelo: string): boolean {
+  const { caderno } = useLoja.getState();
+  const atual = caderno.motor_padrao;
+  if (atual && useMotores.getState().conexoes[atual.provedor]) return false;
+  useLoja.getState().atualizarCaderno({ motor_padrao: { provedor, modelo } });
+  return true;
+}
+
+export const useMotores = create<EstadoMotores>()((set, get) => ({
+  modo: "navegador",
+  pronto: false,
+  conexoes: lerLembradas(),
+  trabalhos: {},
+  falhas: {},
+  pedidos: {},
+
+  async roteiro(pedido, anexos, cargo, sugerido) {
+    // D38: `cargo` é quem a pessoa escolheu; sem ele, o automático (a IA distribui pela equipe).
+    if (get().modo === "hub") return (await hub<{ roteiro: Roteiro }>("/roteiro", { pedido, anexos, cargo, sugerido })).roteiro;
+    const { agentes, caderno } = useLoja.getState();
+    const motor = motorEfetivo(
+      agentes.find((a) => a.arquetipo === (cargo ?? PORTA_DE_ENTRADA)),
+      caderno,
+    );
+    const chave = motor ? get().conexoes[motor.provedor]?.chave : undefined;
+    if (!motor || chave === undefined) throw new ErroMotor("config", "Sem IA conectada: o roteiro fica o simples.");
+    const montado = await montarRoteiro({ provedor: motor.provedor, chave, modelo: motor.modelo, pedido, anexos, equipe: cargo ? undefined : catalogo });
+    return distribuir(montado, { catalogo, politica: politicaDe(caderno), escolhido: cargo, sugerido });
+  },
+
+  async responderPermissao(tarefaId, id, permitir, lembrar = false) {
+    set({ pedidos: Object.fromEntries(Object.entries(get().pedidos).filter(([, p]) => p.id !== id)) });
+    await hub("/permitir", { tarefa: tarefaId, id, permitir, lembrar });
+    await atualizarIaDoHub();
+  },
+
+  async conectar(provedor, chave, lembrar = false, modelo) {
+    if (get().modo === "hub") {
+      const r = await hub<ResultadoConexao>("/conectar", { provedor, chave, ...(modelo ? { modelo } : {}) });
+      await atualizarIaDoHub();
+      return r;
+    }
+    if (!PROVEDORES[provedor].navegador) {
+      throw new ErroMotor("config", `O ${PROVEDORES[provedor].nome} só funciona com o hub ligado.`, undefined, {
+        texto: "Ligue o hub (npm run hub) e abra o painel por ele: http://localhost:4321",
+      });
+    }
+    const teste = await testarIa(provedor, chave.trim(), { completo: true, ...(modelo ? { modelo } : {}) });
+    const conexoes = { ...get().conexoes, [provedor]: { chave: chave.trim(), lembrar, desde: new Date().toISOString(), onde: "navegador" as const } };
+    gravarLembradas(conexoes);
+    // Conectou de novo: as falhas daquela IA podem ser tentadas outra vez.
+    const falhas = Object.fromEntries(Object.entries(get().falhas).filter(([, f]) => f.provedor !== provedor));
+    set({ conexoes, falhas });
+    return { teste, daEquipe: virarDaEquipe(provedor, teste.modelo) };
+  },
+
+  async desconectar(provedor) {
+    if (get().modo === "hub") {
+      await hub("/desconectar", { provedor });
+      await atualizarIaDoHub();
+      return;
+    }
+    const { [provedor]: _removida, ...conexoes } = get().conexoes;
+    gravarLembradas(conexoes);
+    for (const t of Object.values(get().trabalhos)) if (t.provedor === provedor) t.controle?.abort();
+    set({ conexoes });
+  },
+
+  async testar(provedor, modelo) {
+    if (get().modo === "hub") return (await hub<{ teste: ResultadoTeste }>("/testar", { provedor, modelo })).teste;
+    const chave = get().conexoes[provedor]?.chave;
+    if (chave === undefined) throw new ErroMotor("chave", `O ${PROVEDORES[provedor].nome} não está conectado.`);
+    return testarIa(provedor, chave, modelo ? { modelo } : {});
+  },
+
+  async modelos(provedor) {
+    if (get().modo === "hub") return (await hub<{ modelos: ModeloIa[] }>(`/modelos?provedor=${provedor}`)).modelos;
+    return listarModelos(provedor, get().conexoes[provedor]?.chave);
+  },
+
+  tentarDeNovo(tarefaId) {
+    const prefixo = chaveDaEtapa(tarefaId, "");
+    set({ falhas: Object.fromEntries(Object.entries(get().falhas).filter(([chave]) => !chave.startsWith(prefixo))) });
+    if (get().modo === "hub") void hub("/tentar", { tarefa: tarefaId }).then(atualizarIaDoHub, () => undefined);
+  },
+
+  iniciar(chave, trabalho) {
+    set((s) => ({ trabalhos: { ...s.trabalhos, [chave]: trabalho } }));
+  },
+
+  terminar(chave, controle) {
+    // Só tira o trabalho se ainda for o mesmo (outro pode ter começado no lugar).
+    if (get().trabalhos[chave]?.controle !== controle) return;
+    const { [chave]: _feito, ...trabalhos } = get().trabalhos;
+    set({ trabalhos });
+  },
+
+  falhar(chave, falha) {
+    set((s) => ({ falhas: { ...s.falhas, [chave]: falha } }));
+  },
+}));
+
+// ───────────── Modo hub ─────────────
+
+interface EstadoDoHub {
+  conexoes: { provedor: Provedor; desde: string; onde: "sistema" | "arquivo" }[];
+  trabalhos: Record<string, Trabalho>;
+  falhas: Record<string, Falha>;
+  pedidos?: Record<string, PedidoPermissao>;
+}
+
+/** Traz do hub quais IAs estão conectadas e o que estão fazendo. */
+export async function atualizarIaDoHub(): Promise<void> {
+  try {
+    const resposta = await fetch("/api/ia");
+    if (!resposta.ok) return; // hub antigo: o painel avisa em outro lugar
+    const e = (await resposta.json()) as EstadoDoHub;
+    useMotores.setState({
+      conexoes: Object.fromEntries(e.conexoes.map((c) => [c.provedor, { desde: c.desde, onde: c.onde }])),
+      trabalhos: e.trabalhos,
+      falhas: e.falhas,
+      pedidos: e.pedidos ?? {},
+    });
+  } catch {
+    // sem hub agora: a sincronia mostra "reconectando"
+  }
+}
+
+/**
+ * O painel achou o hub: a partir daqui, quem guarda as chaves e faz as etapas é ele. Chaves que
+ * estavam neste navegador vão para o cofre do sistema (mais seguro) e saem daqui.
+ */
+export async function ativarModoHub(): Promise<void> {
+  const locais = Object.entries(useMotores.getState().conexoes).filter(([, c]) => c?.chave) as [Provedor, Conexao][];
+  for (const t of Object.values(useMotores.getState().trabalhos)) t.controle?.abort();
+  useMotores.setState({ modo: "hub", conexoes: {}, trabalhos: {}, falhas: {}, pedidos: {} });
+  modoDeExecucao.hub = true;
+  armazenamento.apagar(LEMBRADAS);
+  await atualizarIaDoHub();
+  const levadas: string[] = [];
+  for (const [provedor, c] of locais) {
+    if (useMotores.getState().conexoes[provedor]) continue;
+    try {
+      await hub("/conectar", { provedor, chave: c.chave });
+      levadas.push(PROVEDORES[provedor].nome);
+    } catch {
+      // chave que não passa mais no teste: a pessoa conecta de novo pela tela
+    }
+  }
+  if (levadas.length) {
+    await atualizarIaDoHub();
+    useLoja.getState().avisar(`${levadas.join(" e ")}: chave levada deste navegador para o cofre do sistema, guardado pelo hub.`);
+  }
+}
+
+// ───────────── O que já existe no computador (v5, D33) ─────────────
+
+export interface ModeloOllama {
+  id: string;
+  tamanhoGb: number;
+  ferramentas?: boolean;
+  pensa?: boolean;
+}
+
+export interface EstadoOllama {
+  instalado: boolean;
+  rodando: boolean;
+  versao?: string;
+  modelos: ModeloOllama[];
+  recomendado: { id: string; tamanhoGb: number; motivo: string };
+  memoriaGb: number;
+  plataforma: "linux" | "windows" | "mac" | "outro";
+}
+
+export interface Deteccao {
+  codex: { instalado: boolean; versao?: string; conta?: { tipo: "chatgpt" | "apiKey" | null; email?: string | null; plano?: string | null } };
+  ollama: EstadoOllama;
+  /** D39: o Claude Code instalado, e se a pessoa já entrou nele (o hub conecta sozinho se sim). */
+  claudeCode?: { instalado: boolean; versao?: string; conta?: { logado: boolean; metodo?: string } };
+}
+
+/** Sem hub não dá para procurar nada no computador. */
+const NADA_DETECTADO: Deteccao = {
+  codex: { instalado: false },
+  claudeCode: { instalado: false },
+  ollama: { instalado: false, rodando: false, modelos: [], recomendado: { id: "qwen3:4b", tamanhoGb: 2.5, motivo: "equilibrado" }, memoriaGb: 0, plataforma: "outro" },
+};
+
+/**
+ * Procura, pelo hub, o Codex (e se já tem conta) e o Ollama neste computador. Se o Codex já
+ * estiver logado, o hub conecta sozinho. Sem hub, não dá para procurar: devolve nada achado.
+ */
+export async function detectarNoComputador(): Promise<Deteccao> {
+  if (useMotores.getState().modo !== "hub") return NADA_DETECTADO;
+  const d = await hub<Deteccao>("/detectar");
+  await atualizarIaDoHub();
+  return d;
+}
+
+export interface ProgressoOllama {
+  modelo: string;
+  status: string;
+  total: number;
+  feito: number;
+  pronto: boolean;
+  erro?: string;
+}
+
+/** Baixar um modelo no Ollama pelo hub (D35): começa, acompanha e cancela. */
+export const downloadOllama = {
+  comecar: async (modelo: string) => (await hub<{ progresso: ProgressoOllama }>("/ollama/baixar", { modelo })).progresso,
+  progresso: async () => (await hub<{ progresso: ProgressoOllama | null }>("/ollama/baixar")).progresso,
+  cancelar: async () => void (await hub("/ollama/cancelar", {})),
+};
+
+/** Começa o login com o ChatGPT pelo Codex: devolve o endereço para abrir no navegador. */
+export async function entrarNoCodex(): Promise<string> {
+  return (await hub<{ authUrl: string }>("/codex/entrar", {})).authUrl;
+}
+
+// ───────────── Conectar a conta do OpenRouter (volta do login) ─────────────
+
+const PENDENTE = "hubagentes:openrouter-pendente";
+
+/** Leva para o login do OpenRouter. Na volta, concluirConexaoPendente() troca o código pela chave. */
+export async function conectarOpenRouter(lembrar = false, volta: "motores" | "inicio" = "motores"): Promise<void> {
+  const verificador = novoVerificador();
+  // O verificador vai para o sessionStorage (só esta aba), como sugere o OpenRouter.
+  sessionStorage.setItem(PENDENTE, JSON.stringify({ verificador, lembrar, volta }));
+  // Sem o "#/...": o OpenRouter acrescenta ?code= ao endereço, e ele tem que vir antes do #.
+  const retorno = `${location.origin}${location.pathname}`;
+  location.assign(enderecoDeConexao(retorno, await desafioS256(verificador)));
+}
+
+/**
+ * Se a página abriu na volta do login (?code=...), troca o código pela chave, conecta (no hub
+ * ou aqui) e limpa o endereço. Devolve o resultado, undefined se não havia nada pendente, e
+ * lança ErroMotor se falhou. Chame depois de saber se há hub (o modo decide onde a chave fica).
+ */
+export async function concluirConexaoPendente(): Promise<(ResultadoConexao & { volta: "motores" | "inicio" }) | undefined> {
+  const codigo = new URLSearchParams(location.search).get("code");
+  const pendente = sessionStorage.getItem(PENDENTE);
+  if (!codigo || !pendente) return undefined;
+  sessionStorage.removeItem(PENDENTE);
+  const { verificador, lembrar, volta = "motores" } = JSON.parse(pendente) as { verificador: string; lembrar: boolean; volta?: "motores" | "inicio" };
+  history.replaceState(null, "", `${location.pathname}#/${volta === "inicio" ? "" : "motores"}`);
+  const chave = await trocarCodigo(codigo, verificador);
+  return { ...(await useMotores.getState().conectar("openrouter", chave, lembrar)), volta };
+}
+
+// ───────────── A frase do momento, sabendo das IAs ─────────────
+
+/**
+ * O que está acontecendo agora numa execução aberta, com as IAs: quem está trabalhando em
+ * qual IA, ou quem parou e por quê. `parada` = a etapa espera a pessoa decidir.
+ */
+export function fraseViva(
+  bloco: BlocoExecucao,
+  trabalho: Trabalho | undefined,
+  falha: Falha | undefined,
+  /** D38: todos os trabalhos da tarefa (ramos em paralelo). Com dois ou mais, a frase cita todos. */
+  todos: readonly Trabalho[] = [],
+): { texto: string; parada: boolean } {
+  const linha = (noId: string) => bloco.atividades.find((a) => a.noId === noId);
+  const juntos = todos.filter((t) => linha(t.noId)?.status === "trabalhando" && t.fase !== "permissao");
+  if (!falha && juntos.length > 1 && trabalho?.fase !== "permissao") {
+    const nomes = juntos.map((t) => linha(t.noId)!.nome);
+    const lista = `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
+    const ias = [...new Set(juntos.map((t) => nomeCurto(t.provedor)))].join(" e ");
+    return { texto: `${lista} estão trabalhando ao mesmo tempo, com ${ias}`, parada: false };
+  }
+  if (falha && linha(falha.noId)?.status === "trabalhando") {
+    return { texto: `${linha(falha.noId)!.nome} parou: ${falha.mensagem.replace(/\.$/, "")}`, parada: true };
+  }
+  if (trabalho && linha(trabalho.noId)?.status === "trabalhando" && trabalho.fase === "permissao") {
+    return { texto: `${linha(trabalho.noId)!.nome} pediu sua permissão`, parada: true };
+  }
+  if (trabalho && linha(trabalho.noId)?.status === "trabalhando" && trabalho.fase === "delegando" && trabalho.alvo) {
+    return { texto: `${linha(trabalho.noId)!.nome} pediu ajuda ao ${trabalho.alvo}`, parada: false };
+  }
+  if (trabalho && linha(trabalho.noId)?.status === "trabalhando" && trabalho.fase === "ferramenta" && trabalho.ferramenta) {
+    const verbo = trabalho.ferramenta === "salvar_arquivo" ? "salvando" : trabalho.ferramenta === "listar_pasta" ? "olhando a pasta" : "lendo";
+    const alvo = trabalho.alvo ? ` ${trabalho.alvo.split("/").at(-1)}` : "";
+    return { texto: `${linha(trabalho.noId)!.nome} está ${verbo}${trabalho.ferramenta === "listar_pasta" ? "" : alvo}`, parada: false };
+  }
+  if (trabalho && linha(trabalho.noId)?.status === "trabalhando") {
+    const nome = nomeCurto(trabalho.provedor);
+    const de_novo = (trabalho.vez ?? 1) > 1 ? " (tentando de novo)" : "";
+    return { texto: `${linha(trabalho.noId)!.nome} está trabalhando com ${nome}${de_novo}`, parada: false };
+  }
+  return { texto: fraseDoMomento(bloco), parada: false };
+}

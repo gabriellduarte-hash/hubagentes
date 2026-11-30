@@ -1,0 +1,649 @@
+/**
+ * Uma execução na conversa, como um turno de chat de IA: em cima, o carregamento (estado,
+ * "2 de 6 etapas", barra por etapa, cronômetro e a frase do que está acontecendo, com o
+ * brilho de "pensando"); embaixo, a atividade, uma linha por etapa. Só a etapa da vez vem
+ * aberta (v5, D33): o texto chega ao vivo, as ações das ferramentas e a instrução ficam em
+ * toggles, e os avisos cabem numa linha.
+ */
+import { chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, FERRAMENTAS, type IdFerramenta, motorEfetivo, politicaDe, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
+import {
+  ArrowUpRight,
+  Ban,
+  Check,
+  ChevronDown,
+  CircleDashed,
+  CircleX,
+  FileOutput,
+  FileText,
+  FolderOpen,
+  Inbox,
+  LoaderCircle,
+  Paperclip,
+  Save,
+  ShieldEllipsis,
+  Square,
+  UserCheck,
+  Users,
+  SquareTerminal,
+  TriangleAlert,
+  FilePen,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { catalogo } from "../dados/catalogo";
+import { type Atividade, type BlocoExecucao as Bloco, duracao, type StatusAtividade } from "../estado/atividade";
+import { useLoja } from "../estado/loja";
+import type { TarefaHud } from "../estado/tipos";
+import { fraseViva, useMotores } from "../motores/conexoes";
+import { nomeCurto, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
+import { Personagem } from "./Personagem";
+import { PreviaInstrucoes } from "./PreviaInstrucoes";
+import { type DadosSaida, SaidaFinal } from "./SaidaFinal";
+import { BotaoCopiar, TextoLongo } from "./Textos";
+import { corDoCargo, cx } from "./util";
+
+/** Sem execução aberta: nada a mostrar (o mesmo objeto, para o seletor não mudar à toa). */
+const SEM_NADA = {} as Record<string, never>;
+
+const doisDigitos = (n: number) => String(n).padStart(2, "0");
+const horaCurta = (iso: string) => {
+  const d = new Date(iso);
+  return `${doisDigitos(d.getHours())}:${doisDigitos(d.getMinutes())}`;
+};
+
+/** Relógio que anda sozinho (só enquanto `ativo`), para o cronômetro da execução aberta. */
+function useAgora(ativo: boolean, intervalo = 1000): Date {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    if (!ativo) return;
+    const id = setInterval(() => setAgora(new Date()), intervalo);
+    return () => clearInterval(id);
+  }, [ativo, intervalo]);
+  return agora;
+}
+
+const ESTADO: Record<Bloco["estado"], { rotulo: string; icone: ReactNode }> = {
+  coletando: { rotulo: "Esperando você", icone: <span className="sinal sinal-esperando" /> },
+  aguardando_voce: { rotulo: "Esperando você", icone: <span className="sinal sinal-esperando" /> },
+  em_andamento: { rotulo: "Executando", icone: <LoaderCircle size={14} className="girando" /> },
+  concluida: { rotulo: "Concluída", icone: <Check size={14} /> },
+  cancelada: { rotulo: "Cancelada", icone: <CircleX size={14} /> },
+  erro: { rotulo: "Com problema", icone: <CircleX size={14} /> },
+};
+
+const ICONE_STATUS: Record<StatusAtividade, ReactNode> = {
+  pendente: <CircleDashed size={14} />,
+  trabalhando: <LoaderCircle size={14} className="girando" />,
+  esperando_voce: <span className="sinal sinal-esperando" />,
+  feito: <Check size={14} />,
+  interrompido: <CircleX size={14} />,
+};
+
+const ROTULO_STATUS: Record<StatusAtividade, string> = {
+  pendente: "na fila",
+  trabalhando: "trabalhando",
+  esperando_voce: "esperando você",
+  feito: "feito",
+  interrompido: "interrompido",
+};
+
+/** Título e linha de apoio de cada etapa, no jeito de um registro de agente. */
+function textos(a: Atividade): { titulo: ReactNode; apoio?: string | undefined } {
+  switch (a.tipo) {
+    case "entrada":
+      if (a.status === "feito") return { titulo: "Material recebido", apoio: a.nome };
+      if (a.status === "esperando_voce") return { titulo: "Esperando o material", apoio: a.nome };
+      return { titulo: a.nome, apoio: "material de entrada" };
+    case "agente":
+      // A instrução fica num toggle no corpo; aqui, só o cargo (v5: menos texto).
+      return { titulo: a.nome, apoio: a.status === "pendente" ? "na fila" : catalogo.get(a.cargoId ?? "")?.nome };
+    case "aprovacao":
+      if (a.status === "esperando_voce") return { titulo: "Sua aprovação", apoio: a.nome };
+      if (a.status === "feito") return { titulo: "Aprovado por você", apoio: a.nome };
+      return { titulo: a.nome, apoio: a.ajuste ? `Ajuste pedido: ${a.ajuste}` : "aprovação" };
+    case "saida":
+      return a.status === "feito" ? { titulo: "Resultado pronto", apoio: a.nome } : { titulo: a.nome, apoio: "resultado" };
+  }
+}
+
+function IconeDaAtividade({ a }: { a: Atividade }) {
+  if (a.tipo === "agente") {
+    return <Personagem cargo={a.cargoId} tamanho={22} estado={a.status === "trabalhando" ? "trabalhando" : "parado"} />;
+  }
+  if (a.tipo === "entrada") return <Inbox size={15} />;
+  if (a.tipo === "aprovacao") return <UserCheck size={15} />;
+  return <FileOutput size={15} />;
+}
+
+function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; children?: ReactNode }) {
+  const { a, ativa } = props;
+  // Abre sozinha quando é a vez dela; depois, quem manda é o clique.
+  const [escolha, setEscolha] = useState<boolean | undefined>();
+  const aberta = escolha ?? ativa;
+  const { titulo, apoio } = textos(a);
+  const tempo = a.inicio && (a.fim || a.status === "trabalhando") ? duracao(a.inicio, a.fim ?? props.agora) : undefined;
+  const temCorpo = !!props.children;
+  return (
+    <li className={cx("atividade", `atividade-${a.status}`, ativa && "atividade-ativa")} style={corDoCargo(a.cargoId)}>
+      <button
+        type="button"
+        className="atividade-topo"
+        aria-expanded={temCorpo ? aberta : undefined}
+        disabled={!temCorpo}
+        onClick={() => setEscolha(!aberta)}
+      >
+        <span className="atividade-icone">
+          <IconeDaAtividade a={a} />
+        </span>
+        <span className="atividade-texto">
+          <strong>{titulo}</strong>
+          {apoio && <small>{apoio}</small>}
+        </span>
+        <span className="atividade-meta">
+          {a.via && <span className="via">via {a.via}</span>}
+          {a.tentativa > 1 && <span className="via">tentativa {a.tentativa}</span>}
+          {tempo && <time>{tempo}</time>}
+          <span className="atividade-status" title={ROTULO_STATUS[a.status]}>
+            {ICONE_STATUS[a.status]}
+          </span>
+          {temCorpo && <ChevronDown size={14} className="seta" />}
+        </span>
+      </button>
+      {aberta && temCorpo && <div className="atividade-corpo">{props.children}</div>}
+    </li>
+  );
+}
+
+/** O roteiro que a pessoa confirmou (D37), recolhido em "Material recebido". */
+function roteiroDaEntrada(bruto: unknown): ReactNode {
+  const r = Roteiro.safeParse(bruto);
+  if (!r.success) return null;
+  return (
+    <details className="atividade-pedido roteiro-confirmado">
+      <summary>Roteiro confirmado</summary>
+      <ol>
+        {r.data.etapas.map((e, i) => (
+          <li key={`${i}-${e.descricao}`}>
+            {e.descricao}
+            {e.para.length ? ` → ${e.para.join(", ")}` : ""}
+          </li>
+        ))}
+      </ol>
+      <p className="dica">Quando: {r.data.quando.descricao}</p>
+    </details>
+  );
+}
+
+/** O texto da IA chegando ao vivo (streaming), sempre mostrando o fim. */
+function AoVivo({ texto }: { texto: string }) {
+  const caixa = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rola a cada pedaço novo
+  useEffect(() => {
+    const c = caixa.current;
+    if (c) c.scrollTop = c.scrollHeight;
+  }, [texto]);
+  return (
+    <div className="ao-vivo" ref={caixa} aria-live="off">
+      <p>
+        {texto}
+        <span className="cursor-vivo" aria-hidden="true" />
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Passa o resultado adiante: escolhida a tarefa, a conversa dela abre com o resultado já
+ * anexado no campo de baixo, pronto para "Começar".
+ */
+function MandarParaOutra({ bloco, tarefa, saidas }: { bloco: Bloco; tarefa: TarefaHud; saidas: readonly DadosSaida[] }) {
+  const outras = useLoja(useShallow((s) => s.tarefas.filter((t) => t.id !== tarefa.id)));
+  if (!outras.length) return null;
+  function mandar(destino: string) {
+    const acoes = useLoja.getState();
+    acoes.deixarRascunho(destino, {
+      texto: "",
+      anexos: saidas.map((s) => ({
+        nome: `${s.rotulo} (${tarefa.nome}, execução #${bloco.numero})`,
+        texto: s.conteudo,
+      })),
+    });
+    acoes.navegar({ pagina: "tarefa", id: destino, aba: "conversa" });
+  }
+  return (
+    <label className="mandar-para">
+      <span>Mandar para</span>
+      <select value="" onChange={(e) => e.target.value && mandar(e.target.value)} aria-label="Mandar o resultado para outra tarefa">
+        <option value="">outra tarefa…</option>
+        {outras.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.nome}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function BlocoExecucao(props: {
+  bloco: Bloco;
+  tarefa: TarefaHud;
+  expandido: boolean;
+  aoAlternar: () => void;
+  /** As etapas em andamento (D38: mais de uma com ramos em paralelo). */
+  etapas: readonly Etapa[];
+  aprovacoes: readonly string[];
+  aoPedirAjuste: (noId: string) => void;
+}) {
+  const { bloco, tarefa } = props;
+  const acoes = useLoja.getState;
+  const agora = useAgora(bloco.aberta);
+  const [verInstrucoes, setVerInstrucoes] = useState(false);
+  // D38: com ramos em paralelo, cada etapa tem o seu trabalho, a sua falha e o seu pedido.
+  const trabalhos = useMotores((s) => (bloco.aberta ? s.trabalhos : SEM_NADA));
+  const falhas = useMotores((s) => (bloco.aberta ? s.falhas : SEM_NADA));
+  const pedidos = useMotores((s) => (bloco.aberta ? s.pedidos : SEM_NADA));
+  const trabalho = daTarefa(trabalhos, tarefa.id)[0];
+  const falha = daTarefa(falhas, tarefa.id)[0];
+  const conexoes = useMotores((s) => s.conexoes);
+  const agentes = useLoja((s) => s.agentes);
+  const caderno = useLoja((s) => s.caderno);
+  const agenteDe = (a: Atividade) => (a.tipo === "agente" ? agentes.find((x) => x.arquetipo === a.cargoId) : undefined);
+  const estado = ESTADO[bloco.estado];
+  // A frase do momento sabe dos motores: quem está trabalhando em qual, e quem parou.
+  const frase = fraseViva(bloco, trabalho, falha, daTarefa(trabalhos, tarefa.id));
+  const gatilho = bloco.abertura?.replace(/^Execução #\d+,\s*/, "").replace(/\.$/, "");
+  const tempo = bloco.aberta ? duracao(bloco.inicio, agora) : bloco.fim ? duracao(bloco.inicio, bloco.fim) : undefined;
+  const saidas = (bloco.concluida?.dados?.saidas ?? []) as DadosSaida[];
+  // Os endereços que a pessoa escreveu no pedido (D36): o "Enviar por e-mail" já vem com eles e
+  // avisa se o destino digitado for outro.
+  const emailsDaExecucao = emailsDoPedido(
+    bloco.atividades
+      .filter((a) => a.tipo === "entrada")
+      .flatMap((a) => a.eventos.filter((e) => e.tipo === "entrada").map((e) => e.texto))
+      .join("\n\n"),
+  );
+  const salvos = (bloco.concluida?.dados?.arquivos ?? []) as string[];
+
+  /** O que a IA do agente está fazendo nesta etapa, ou por que ninguém está (e o que fazer). */
+  function avisoDoMotor(a: Atividade): ReactNode {
+    if (a.tipo !== "agente") return null;
+    const chaveEtapa = chaveDaEtapa(tarefa.id, a.noId);
+    const pedido = pedidos[chaveEtapa];
+    const falha = falhas[chaveEtapa];
+    const trabalho = trabalhos[chaveEtapa];
+    const agente = agenteDe(a);
+    const motor = motorEfetivo(agente, caderno);
+    const irParaIa = () => acoes().navegar({ pagina: "motores" });
+    if (pedido) {
+      const verbo =
+        pedido.ferramenta === "git" && pedido.acao === "escrever"
+          ? "fazer um commit em"
+          : pedido.ferramenta === "enviar_email"
+            ? "enviar um e-mail para"
+            : pedido.ferramenta === "github"
+              ? "publicar no GitHub em"
+          : pedido.acao === "executar"
+            ? "rodar um comando em"
+            : pedido.acao === "editar"
+              ? "editar"
+              : pedido.acao === "escrever"
+                ? "salvar"
+                : pedido.acao === "listar"
+                  ? "ver a pasta"
+                  : "abrir";
+      const responder = (permitir: boolean, lembrar = false) =>
+        void useMotores.getState().responderPermissao(tarefa.id, pedido.id, permitir, lembrar);
+      return (
+        <div className="permissao" role="alert">
+          <strong>
+            <ShieldEllipsis size={15} /> {pedido.agente} quer {verbo} <code>{pedido.caminho}</code>
+          </strong>
+          {pedido.alerta && (
+            <p className="permissao-alerta">
+              <TriangleAlert size={14} /> {pedido.alerta}
+            </p>
+          )}
+          {pedido.detalhe && <pre className="permissao-detalhe">{pedido.detalhe}</pre>}
+          <small className="dica">{pedido.motivo}</small>
+          <div className="acoes-balao">
+            <button type="button" className="botao botao-primario botao-p" onClick={() => responder(true)}>
+              Permitir
+            </button>
+            {pedido.ferramenta !== "git" && pedido.acao !== "executar" && (
+              <button type="button" className="botao botao-p" onClick={() => responder(true, true)}>
+                Sempre nesta pasta
+              </button>
+            )}
+            <button type="button" className="botao botao-perigo botao-p" onClick={() => responder(false)}>
+              Negar
+            </button>
+          </div>
+        </div>
+      );
+    }
+    if (falha) {
+      const nome = nomeCurto(falha.provedor);
+      return (
+        <div className="motor-falha" role="alert">
+          <strong>
+            {nome} não fez esta etapa: {falha.mensagem}
+          </strong>
+          {falha.ajuda && (
+            <p className="ia-ajuda">
+              {falha.ajuda.texto}{" "}
+              {falha.ajuda.link && (
+                <a className="link" href={falha.ajuda.link} target="_blank" rel="noreferrer">
+                  {falha.ajuda.rotulo ?? "Abrir"} <ArrowUpRight size={12} />
+                </a>
+              )}
+            </p>
+          )}
+          <div className="acoes-balao">
+            <button type="button" className="botao botao-primario botao-p" onClick={() => useMotores.getState().tentarDeNovo(tarefa.id)}>
+              Tentar de novo
+            </button>
+            <button type="button" className="botao botao-p" onClick={irParaIa}>
+              Trocar a IA
+            </button>
+          </div>
+        </div>
+      );
+    }
+    if (trabalho) {
+      const fazendo =
+        trabalho.fase === "delegando" && trabalho.alvo
+          ? `pediu ajuda ao ${trabalho.alvo}`
+          : trabalho.fase === "ferramenta" && trabalho.ferramenta
+            ? `${FERRAMENTAS[trabalho.ferramenta as IdFerramenta]?.nome.toLowerCase() ?? trabalho.ferramenta}${trabalho.alvo ? ` · ${trabalho.alvo.split("/").at(-1)}` : ""}`
+            : (trabalho.vez ?? 1) > 1
+              ? "tentando de novo"
+              : undefined;
+      return (
+        <p className="motor-aviso">
+          {rotuloDoMotor(trabalho.provedor, trabalho.modelo)}
+          {fazendo ? ` · ${fazendo}` : ""}
+        </p>
+      );
+    }
+    if (bloco.iniciadaPor) {
+      return (
+        <p className="motor-aviso">Com {bloco.iniciadaPor} (MCP).</p>
+      );
+    }
+    if (agente?.motor === "manual") return null; // o modo manual logo abaixo já explica
+    // D38: a IA está no limite de etapas ao mesmo tempo; esta espera a vez (começa sozinha).
+    if (motor && conexoes[motor.provedor] && Object.values(trabalhos).some((t) => t.provedor === motor.provedor)) {
+      const vagas = simultaneasDo(motor.provedor, politicaDe(caderno));
+      return (
+        <p className="motor-aviso">
+          Na fila: {nomeCurto(motor.provedor)} faz {vagas === 1 ? "uma etapa por vez" : `${vagas} etapas por vez`}. Esta começa sozinha quando abrir a vez.
+        </p>
+      );
+    }
+    if (motor && !conexoes[motor.provedor]) {
+      return (
+        <p className="motor-aviso motor-aviso-desligado">
+          {nomeCurto(motor.provedor)} não está conectada.{" "}
+          <button type="button" className="link" onClick={irParaIa}>
+            Conectar
+          </button>
+        </p>
+      );
+    }
+    if (!motor) {
+      return (
+        <p className="motor-aviso motor-aviso-desligado">
+          Sem IA na equipe: esta etapa espera você.{" "}
+          <button type="button" className="link" onClick={irParaIa}>
+            Conectar uma IA
+          </button>
+        </p>
+      );
+    }
+    return null;
+  }
+
+  function corpo(a: Atividade): ReactNode {
+    const etapaAqui = bloco.aberta ? props.etapas.find((e) => e.no_id === a.noId) : undefined;
+    const ativaAgente = !!etapaAqui;
+    const trabalho = trabalhos[chaveDaEtapa(tarefa.id, a.noId)];
+    switch (a.tipo) {
+      case "entrada": {
+        const entrada = a.eventos.findLast((e) => e.tipo === "entrada");
+        if (entrada) {
+          // Os arquivos anexados (D35): o original ficou guardado no hub para o agente usar.
+          const anexos = Array.isArray(entrada.dados?.anexos) ? (entrada.dados.anexos as { nome?: unknown }[]).filter((x) => typeof x.nome === "string") : [];
+          return (
+            <>
+              {anexos.length > 0 && (
+                <ul className="anexos" aria-label="Arquivos anexados">
+                  {anexos.map((x) => (
+                    <li key={String(x.nome)} className="anexo anexo-fixo" title="O original está guardado no hub: o agente pode anexar num e-mail ou consultar">
+                      <Paperclip size={12} />
+                      <span>{String(x.nome)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <TextoLongo texto={entrada.texto} linhas={4} />
+              {roteiroDaEntrada(entrada.dados?.roteiro)}
+            </>
+          );
+        }
+        return a.status === "esperando_voce" ? <p className="dica">Cole o material no campo lá embaixo e envie.</p> : null;
+      }
+      case "agente": {
+        const entregas = a.eventos.filter((e) => e.tipo === "entrega");
+        const usos = a.eventos.filter((e) => e.tipo === "ferramenta");
+        if (!a.tarefa && !entregas.length && !usos.length && !ativaAgente && !(trabalho?.noId === a.noId && trabalho.parcial)) return null;
+        return (
+          <>
+            {usos.length > 0 && (
+              <details className="usos" open={ativaAgente && !!trabalho && trabalho.noId === a.noId && usos.length <= 3}>
+                <summary>
+                  {usos.length} {usos.length === 1 ? "ação" : "ações"}
+                  {usos.some((e) => e.dados?.ok === false) ? " · alguma recusada" : ""}
+                </summary>
+              <ul className="usos-ferramenta" aria-label="Ferramentas usadas">
+                {usos.map((e) => {
+                  const Icone =
+                    e.dados?.ok === false
+                      ? Ban
+                      : e.dados?.ferramenta === "pedir_ajuda"
+                        ? Users
+                        : e.dados?.ferramenta === "terminal" || e.dados?.ferramenta === "git"
+                          ? SquareTerminal
+                          : e.dados?.ferramenta === "editar_codigo"
+                            ? FilePen
+                            : e.dados?.ferramenta === "salvar_arquivo"
+                          ? Save
+                          : e.dados?.ferramenta === "listar_pasta"
+                            ? FolderOpen
+                            : FileText;
+                  return (
+                    <li key={e.id} className={cx(e.dados?.ok === false && "uso-recusado")}>
+                      <Icone size={13} />
+                      <span>
+                        {e.texto.split("\n")[0]}
+                        {e.texto.includes("\n") && (
+                          <details className="uso-detalhe">
+                            <summary>ver o diff</summary>
+                            <pre>{e.texto.split("\n").slice(1).join("\n")}</pre>
+                          </details>
+                        )}
+                      </span>
+                      <time>{horaCurta(e.em)}</time>
+                    </li>
+                  );
+                })}
+              </ul>
+              </details>
+            )}
+            {entregas.map((e) => (
+              <div key={e.id} className="atividade-entrega">
+                {typeof e.dados?.aviso === "string" && (
+                  <p className="entrega-aviso" role="note">
+                    <TriangleAlert size={14} /> {e.dados.aviso}
+                  </p>
+                )}
+                <span className="rotulo-mono">
+                  Entrega{Number(e.dados?.tentativa ?? 1) > 1 ? ` · tentativa ${String(e.dados?.tentativa)}` : ""} · {horaCurta(e.em)}
+                </span>
+                <TextoLongo texto={e.texto} linhas={5} markdown />
+              </div>
+            ))}
+            {trabalho?.noId === a.noId && trabalho.parcial && a.status === "trabalhando" && <AoVivo texto={trabalho.parcial} />}
+            {ativaAgente && avisoDoMotor(a)}
+            {a.tarefa && (
+              <details className="atividade-pedido">
+                <summary>{a.padrao ? "Trabalho de sempre" : "Instrução da etapa"}</summary>
+                <p>{a.tarefa}</p>
+              </details>
+            )}
+            {etapaAqui && !trabalho && (
+              <div className="atividade-acoes">
+                <div className="acoes-balao">
+                  <BotaoCopiar texto={`${etapaAqui.instrucoes.texto}\n\n---\n\n${etapaAqui.pedido.texto}`} rotulo="Copiar instruções" />
+                  <button type="button" className="botao botao-fantasma botao-p" onClick={() => setVerInstrucoes(!verInstrucoes)}>
+                    {verInstrucoes ? "Esconder" : "Ver instruções"}
+                  </button>
+                </div>
+                <p className="dica">Modo manual: cole numa IA e traga a resposta no campo de baixo.</p>
+                {verInstrucoes && (
+                  <PreviaInstrucoes
+                    partes={[
+                      { titulo: `Quem ${etapaAqui.agente.nome} é`, texto: etapaAqui.instrucoes },
+                      { titulo: "Pedido desta etapa", texto: etapaAqui.pedido },
+                    ]}
+                  />
+                )}
+              </div>
+            )}
+          </>
+        );
+      }
+      case "aprovacao": {
+        const pedido = a.eventos.findLast((e) => e.tipo === "aprovacao_pedida");
+        const ajustes = a.eventos.filter((e) => e.tipo === "ajuste");
+        const pendente = bloco.aberta && props.aprovacoes.includes(a.noId);
+        if (!pedido && !ajustes.length) return null;
+        return (
+          <>
+            {ajustes.map((e) => (
+              <p key={e.id} className="atividade-ajuste">
+                <span className="rotulo-mono">Ajuste pedido · {horaCurta(e.em)}</span> {e.texto}
+              </p>
+            ))}
+            {pedido && a.status !== "pendente" && (
+              <>
+                {pedido.dados?.de ? <p className="dica">Entregue por {String(pedido.dados.de)}:</p> : null}
+                {typeof pedido.dados?.conteudo === "string" && <TextoLongo texto={pedido.dados.conteudo} linhas={6} markdown />}
+              </>
+            )}
+            {pendente && (
+              <div className="acoes-balao">
+                <button type="button" className="botao botao-primario" onClick={() => acoes().aprovar(tarefa.id, a.noId)}>
+                  <Check size={14} /> Aprovar
+                </button>
+                <button type="button" className="botao" onClick={() => props.aoPedirAjuste(a.noId)}>
+                  Pedir ajuste
+                </button>
+              </div>
+            )}
+          </>
+        );
+      }
+      case "saida":
+        return null;
+    }
+  }
+
+  return (
+    <section className="exec" data-estado={bloco.estado} id={`exec-${bloco.id}`} aria-label={`Execução ${bloco.numero}`}>
+      {/* O carregamento fica preso no topo enquanto a atividade rola por baixo. */}
+      <div className="exec-cabeca">
+        <button type="button" className="exec-topo" aria-expanded={props.expandido} onClick={props.aoAlternar}>
+          <span className={cx("exec-estado", `exec-estado-${bloco.estado}`)}>
+            {estado.icone}
+            {estado.rotulo}
+          </span>
+          <strong>Execução #{bloco.numero}</strong>
+          {gatilho && <span className="exec-gatilho">{gatilho}</span>}
+          <span className="exec-meta">
+            <span>
+              {bloco.feitas} de {bloco.total} etapas
+            </span>
+            <time dateTime={bloco.inicio}>
+              {horaCurta(bloco.inicio)}
+              {tempo ? ` · ${tempo}` : ""}
+            </time>
+            <ChevronDown size={15} className="seta" />
+          </span>
+        </button>
+
+        <div className="exec-barra" aria-hidden="true">
+          {bloco.atividades.map((a) => (
+            <span key={a.noId} className={`seg seg-${a.status}`} />
+          ))}
+        </div>
+
+        {bloco.aberta && (
+          <div className="exec-agora" role="status">
+            <span className={cx("brilho-texto", frase.parada && "frase-parada")}>
+            {frase.texto}
+            {frase.parada ? "." : "…"}
+          </span>
+            <button type="button" className="botao botao-p" onClick={() => acoes().cancelarExecucao(tarefa.id)}>
+              <Square size={11} /> Parar
+            </button>
+          </div>
+        )}
+      </div>
+
+      {props.expandido && (
+        <>
+          <ol className="exec-atividades">
+            {bloco.atividades.map((a) => {
+              const ativa =
+                bloco.aberta &&
+                (a.status === "esperando_voce" || (a.tipo === "agente" && props.etapas.some((e) => e.no_id === a.noId)));
+              return (
+                <LinhaAtividade key={a.noId} a={a} ativa={ativa} agora={agora}>
+                  {corpo(a)}
+                </LinhaAtividade>
+              );
+            })}
+          </ol>
+
+          {bloco.problema && (
+            <div className="exec-problema">
+              <p>
+                <CircleX size={14} /> {bloco.problema.texto}
+              </p>
+              {Array.isArray(bloco.problema.dados?.problemas) && (
+                <ul>
+                  {(bloco.problema.dados.problemas as string[]).map((p, i) => (
+                    <li key={i}>{p}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {saidas.length > 0 && (
+            <div className="exec-resultado">
+              <div className="exec-resultado-topo">
+                <span className="rotulo-mono">Resultado</span>
+                <MandarParaOutra bloco={bloco} tarefa={tarefa} saidas={saidas} />
+              </div>
+              {saidas.map((s) => (
+                <SaidaFinal key={s.no_id} saida={s} salvos={salvos} tarefa={tarefa.nome} onde={{ tarefaId: tarefa.id, execucaoId: bloco.id }} emailsDoPedido={emailsDaExecucao} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

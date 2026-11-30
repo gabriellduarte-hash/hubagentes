@@ -1,0 +1,649 @@
+/**
+ * Servidor local do hub (só em 127.0.0.1):
+ *
+ *   /              o HUD (arquivos de pacotes/hud/dist)
+ *   /api/espaco    GET: o estado inteiro; PATCH: mudanças do HUD, seção a seção
+ *   /api/eventos   SSE: avisa a revisão nova quando algo muda (inclusive pelo processo MCP)
+ *                  e "ia" quando a IA da equipe começa, termina ou para uma etapa
+ *   /api/ia        a IA da equipe (D25): conexões (sem as chaves), trabalhos e falhas;
+ *                  POST /api/ia/conectar, /desconectar, /testar, /tentar, /permitir, /planejar, /roteiro, /codex/entrar;
+ *                  GET /api/ia/modelos, /api/ia/detectar (Codex e Ollama no computador);
+ *                  POST /api/ia/ollama/baixar {modelo} e /ollama/cancelar, GET /ollama/baixar (progresso)
+ *   /api/permissoes as pastas que os agentes podem usar (etapa 3); POST /pastas e /remover
+ *   /api/consumo   o que a equipe gastou hoje e no mês, e os limites (etapa 4); POST /limites
+ *   /api/desempenho  como a equipe está indo (D40): ?dias=7
+ *   /api/busca     a busca na web (D41: funciona sem conta, pelo DuckDuckGo): a Tavily (opcional)
+ *                  está conectada?; POST /testar (uma busca de verdade), /conectar e /desconectar
+ *   /api/email     a conta de e-mail (etapa 8): POST /conectar, /desconectar, /enviar-saida
+ *   /api/github    o token do GitHub (etapa 8): POST /conectar, /desconectar
+ *   /api/mcp       servidores MCP de fora (etapa 8): POST /adicionar, /remover
+ *   /api/anexos    POST: o original de um arquivo anexado ao pedido (D35), nome em X-Nome
+ *   /mcp           MCP por HTTP (Streamable HTTP, com sessão)
+ *   /mcp/etapa/<token>  Tool Gateway (D39): as ferramentas de uma etapa para o Claude Code (sem sessão)
+ *
+ * Segurança: só responde a Host localhost/127.0.0.1 na porta certa (contra "DNS rebinding")
+ * e recusa requisições vindas de páginas de outra origem.
+ */
+import { randomUUID } from "node:crypto";
+import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { extname, join, resolve, sep } from "node:path";
+import { type Buscar, type Catalogo, type Desempenho, emailDaSaida, ErroMotor, numerosDaConversa, ProvedorMotor, registrarNaTarefa, vidaNova } from "@hubagentes/nucleo";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { conferirAgendas } from "./agendador";
+import { guardarAnexo, LIMITE_ANEXO } from "./anexos";
+import type { Armazem, Mudanca } from "./armazem";
+import { curto } from "./caixa";
+import { type Cofre, criarCofre } from "./cofre";
+import { fixarEquipeDoHub } from "./equipe";
+import { criarServidorMcp } from "./ferramentas";
+import { criarCodex } from "./codex";
+import { criarClaudeCode } from "./claude-code";
+import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
+import { criarIa } from "./ia";
+import { chamarGithub, type ContaEmail, enviarEmail, lerConfig, mudarConfig, testarContaEmail } from "./integracoes";
+import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
+import { gravarLimites, inicios, lerLimites } from "./limites";
+import { criarPermissoes, type Permissoes } from "./permissoes";
+import { buscarNaTavily, buscarNaWeb } from "./web";
+import { pastaDeSaidasPadrao, salvarArquivosPendentes } from "./saidas";
+
+export interface OpcoesHttp {
+  armazem: Armazem;
+  catalogo: Catalogo;
+  /** 0 = qualquer porta livre (útil em testes). */
+  porta: number;
+  host?: string;
+  /** Pasta com o build do HUD. Sem ela, só API e MCP. */
+  pastaHud?: string | undefined;
+  /** Liga o agendador (padrão: sim). */
+  agendar?: boolean;
+  intervaloAgenda?: number;
+  pastaSaidas?: string | undefined;
+  /** Onde ficam as chaves das IAs (padrão: cofre do sistema, ver cofre.ts). */
+  cofre?: Cofre;
+  /** As pastas autorizadas (padrão: `<dados>/permissoes.json`). */
+  permissoes?: Permissoes;
+  /** Para os testes simularem os provedores. */
+  buscar?: Buscar;
+  esperasIa?: readonly number[];
+  /** Envio de e-mail simulado nos testes. */
+  criarTransporte?: Parameters<typeof enviarEmail>[3];
+}
+
+export interface ServidorHub {
+  url: string;
+  porta: number;
+  fechar(): Promise<void>;
+}
+
+const TIPOS: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  // O worker do pdf.js (leitura de PDF anexado) é um módulo .mjs: sem este tipo, o navegador recusa.
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+};
+
+const LIMITE_CORPO = 10 * 1024 * 1024;
+
+class ErroHttp extends Error {
+  constructor(
+    readonly status: number,
+    mensagem: string,
+  ) {
+    super(mensagem);
+  }
+}
+
+function enviarJson(res: ServerResponse, status: number, corpo: unknown) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "X-Content-Type-Options": "nosniff" });
+  res.end(JSON.stringify(corpo));
+}
+
+function erroJsonRpc(res: ServerResponse, status: number, mensagem: string) {
+  enviarJson(res, status, { jsonrpc: "2.0", error: { code: -32000, message: mensagem }, id: null });
+}
+
+async function lerCorpo(req: IncomingMessage): Promise<unknown> {
+  const partes: Buffer[] = [];
+  let tamanho = 0;
+  for await (const parte of req) {
+    tamanho += (parte as Buffer).length;
+    if (tamanho > LIMITE_CORPO) throw new ErroHttp(413, "Corpo grande demais.");
+    partes.push(parte as Buffer);
+  }
+  try {
+    return JSON.parse(Buffer.concat(partes).toString("utf8") || "null");
+  } catch {
+    throw new ErroHttp(400, "JSON inválido.");
+  }
+}
+
+/** O corpo cru (um arquivo), até o limite. */
+async function lerBytes(req: IncomingMessage, limite: number): Promise<Uint8Array> {
+  const partes: Buffer[] = [];
+  let tamanho = 0;
+  for await (const parte of req) {
+    tamanho += (parte as Buffer).length;
+    if (tamanho > limite) throw new ErroHttp(413, "O anexo passa de 25 MB.");
+    partes.push(parte as Buffer);
+  }
+  return new Uint8Array(Buffer.concat(partes));
+}
+
+export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
+  const host = op.host ?? "127.0.0.1";
+  let porta = op.porta;
+  const sessoes = new Map<string, StreamableHTTPServerTransport>();
+  const ouvintes = new Set<ServerResponse>();
+  const pastaSaidas = op.pastaSaidas ?? pastaDeSaidasPadrao(op.armazem.pasta);
+  /** Execução concluída pelo painel também ganha arquivos no computador. */
+  const salvarPendentes = () => {
+    try {
+      salvarArquivosPendentes(op.armazem, pastaSaidas);
+    } catch (erro) {
+      console.error("Arquivos das saídas:", erro instanceof Error ? erro.message : erro);
+    }
+  };
+  salvarPendentes();
+  try {
+    const juntados = fixarEquipeDoHub(op.armazem, op.catalogo);
+    if (juntados) console.log(`Equipe fixa: ${juntados} agente(s) repetido(s) juntado(s) ao personagem do cargo.`);
+  } catch (erro) {
+    console.error("Equipe:", erro instanceof Error ? erro.message : erro);
+  }
+  let ultimaRevisao = op.armazem.revisao();
+
+  // ── a IA da equipe: faz as etapas sozinha e avisa o painel do que está fazendo ──
+  let esperaIa: NodeJS.Timeout | undefined;
+  const permissoes = op.permissoes ?? criarPermissoes(op.armazem.pasta);
+  const cofre = op.cofre ?? criarCofre(op.armazem.pasta);
+  const mcp = criarClientesMcp(op.armazem.pasta);
+  // D39: o Tool Gateway (as ferramentas do hub por MCP, um endereço por etapa) e o Claude Code da pessoa.
+  const gateway = criarGateway(() => `http://127.0.0.1:${porta}`);
+  const ia = criarIa({
+    mcp,
+    codex: criarCodex(),
+    claudeCode: criarClaudeCode(),
+    gateway,
+    ...(op.criarTransporte ? { criarTransporte: op.criarTransporte } : {}),
+    armazem: op.armazem,
+    catalogo: op.catalogo,
+    cofre,
+    permissoes,
+    pastaSaidas,
+    ...(op.buscar ? { buscar: op.buscar } : {}),
+    ...(op.esperasIa ? { esperas: op.esperasIa } : {}),
+    aoMudar: () => {
+      clearTimeout(esperaIa);
+      esperaIa = setTimeout(() => {
+        for (const o of ouvintes) o.write("event: ia\ndata: 1\n\n");
+      }, 40);
+    },
+  });
+  const rodarIa = () => {
+    try {
+      ia.rodar();
+    } catch (erro) {
+      console.error("IA da equipe:", erro instanceof Error ? erro.message : erro);
+    }
+  };
+
+  const hostsPermitidos = () => new Set([`localhost:${porta}`, `127.0.0.1:${porta}`, `[::1]:${porta}`]);
+  const origemPermitida = (origem: string) => [...hostsPermitidos()].some((h) => origem === `http://${h}`);
+  const urlHud = () => `http://localhost:${porta}`;
+
+  // ── eventos (SSE): avisa o HUD quando a revisão muda ──
+  const avisar = () => {
+    let rev: number;
+    try {
+      rev = op.armazem.revisao();
+    } catch {
+      return; // arquivo sendo trocado: o próximo aviso pega
+    }
+    if (rev === ultimaRevisao) return;
+    ultimaRevisao = rev;
+    for (const o of ouvintes) o.write(`event: revisao\ndata: ${rev}\n\n`);
+    rodarIa();
+  };
+  let espera: NodeJS.Timeout | undefined;
+  const avisarEmBreve = () => {
+    clearTimeout(espera);
+    espera = setTimeout(avisar, 60);
+  };
+  // O processo MCP (stdio) grava no mesmo arquivo: vigiar a pasta pega essas mudanças também.
+  let vigia: FSWatcher | undefined;
+  try {
+    vigia = watch(op.armazem.pasta, avisarEmBreve);
+  } catch {
+    vigia = undefined;
+  }
+  const batimento = setInterval(() => {
+    for (const o of ouvintes) o.write(": ping\n\n");
+  }, 25_000);
+
+  function abrirEventos(req: IncomingMessage, res: ServerResponse) {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+    res.write(`event: revisao\ndata: ${ultimaRevisao}\n\n`);
+    ouvintes.add(res);
+    req.on("close", () => ouvintes.delete(res));
+  }
+
+  // ── MCP por HTTP, com sessão (assim o registro sabe qual IA está conectada) ──
+  async function tratarMcp(req: IncomingMessage, res: ServerResponse) {
+    const cabecalho = req.headers["mcp-session-id"];
+    const id = Array.isArray(cabecalho) ? cabecalho[0] : cabecalho;
+    if (req.method === "POST") {
+      const corpo = await lerCorpo(req);
+      let transporte = id ? sessoes.get(id) : undefined;
+      if (!transporte) {
+        if (id) return erroJsonRpc(res, 404, "Sessão não encontrada. Conecte de novo.");
+        if (!isInitializeRequest(corpo)) return erroJsonRpc(res, 400, "Comece pela inicialização (initialize).");
+        const novo = new StreamableHTTPServerTransport({
+          sessionIdGenerator: () => randomUUID(),
+          onsessioninitialized: (sid) => {
+            sessoes.set(sid, novo);
+          },
+        });
+        novo.onclose = () => {
+          if (novo.sessionId) sessoes.delete(novo.sessionId);
+        };
+        await criarServidorMcp({
+          armazem: op.armazem,
+          catalogo: op.catalogo,
+          urlHud: urlHud(),
+          pastaSaidas,
+        }).connect(novo);
+        transporte = novo;
+      }
+      await transporte.handleRequest(req, res, corpo);
+      avisarEmBreve();
+      return;
+    }
+    if (req.method === "GET" || req.method === "DELETE") {
+      const transporte = id ? sessoes.get(id) : undefined;
+      if (!transporte) return erroJsonRpc(res, id ? 404 : 400, "Sessão inválida.");
+      return transporte.handleRequest(req, res);
+    }
+    erroJsonRpc(res, 405, "Método não permitido.");
+  }
+
+  // ── a IA da equipe (D25) ──
+  async function tratarIa(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const acao = caminho.slice("/api/ia".length).replace(/^\//, "");
+    const provedorDe = (valor: unknown) => {
+      const p = ProvedorMotor.safeParse(valor);
+      if (!p.success) throw new ErroHttp(400, "IA desconhecida.");
+      return p.data;
+    };
+    try {
+      if (req.method === "GET" && acao === "") return enviarJson(res, 200, ia.estado());
+      if (req.method === "GET" && acao === "modelos") {
+        const provedor = provedorDe(new URL(req.url ?? "/", "http://localhost").searchParams.get("provedor"));
+        return enviarJson(res, 200, { modelos: await ia.modelos(provedor) });
+      }
+      if (req.method === "GET" && acao === "detectar") return enviarJson(res, 200, await ia.detectar());
+      // Baixar um modelo no Ollama (D35): POST começa, GET mostra o progresso.
+      if (req.method === "GET" && acao === "ollama/baixar") return enviarJson(res, 200, { progresso: ia.ollama.progresso() });
+      if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+      const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
+      if (acao === "conectar") {
+        const resultado = await ia.conectar(
+          provedorDe(corpo.provedor),
+          typeof corpo.chave === "string" ? corpo.chave : "",
+          typeof corpo.modelo === "string" && corpo.modelo.trim() ? corpo.modelo.trim() : undefined,
+        );
+        avisarEmBreve();
+        return enviarJson(res, 200, resultado);
+      }
+      if (acao === "desconectar") {
+        ia.desconectar(provedorDe(corpo.provedor));
+        return enviarJson(res, 200, ia.estado());
+      }
+      if (acao === "testar") {
+        const modelo = typeof corpo.modelo === "string" && corpo.modelo ? corpo.modelo : undefined;
+        return enviarJson(res, 200, { teste: await ia.testar(provedorDe(corpo.provedor), modelo) });
+      }
+      if (acao === "codex/entrar") return enviarJson(res, 200, await ia.entrarNoCodex());
+      if (acao === "ollama/baixar") {
+        if (typeof corpo.modelo !== "string") throw new ErroHttp(400, "Diga qual modelo baixar.");
+        return enviarJson(res, 200, { progresso: ia.ollama.comecar(corpo.modelo.trim()) });
+      }
+      if (acao === "ollama/cancelar") {
+        ia.ollama.cancelar();
+        return enviarJson(res, 200, { progresso: ia.ollama.progresso() });
+      }
+      if (acao === "roteiro") {
+        if (typeof corpo.pedido !== "string" || !corpo.pedido.trim()) throw new ErroHttp(400, "Escreva o pedido.");
+        const anexos = Array.isArray(corpo.anexos) ? corpo.anexos.filter((a): a is string => typeof a === "string").slice(0, 20) : [];
+        // D38: `cargo` é quem a pessoa escolheu; sem ele, o automático (a IA distribui pela equipe).
+        const cargo = typeof corpo.cargo === "string" && corpo.cargo ? corpo.cargo : undefined;
+        const sugerido = typeof corpo.sugerido === "string" && corpo.sugerido ? corpo.sugerido : undefined;
+        return enviarJson(res, 200, { roteiro: await ia.roteiro(corpo.pedido, anexos, cargo, sugerido) });
+      }
+      if (acao === "planejar") {
+        if (typeof corpo.pedido !== "string" || !corpo.pedido.trim()) throw new ErroHttp(400, "Escreva o pedido.");
+        return enviarJson(res, 200, { plano: await ia.planejar(corpo.pedido) });
+      }
+      if (acao === "permitir") {
+        if (typeof corpo.tarefa !== "string" || typeof corpo.id !== "string") throw new ErroHttp(400, "Diga a tarefa e o pedido.");
+        ia.responder(corpo.tarefa, corpo.id, corpo.permitir === true, corpo.lembrar === true);
+        return enviarJson(res, 200, ia.estado());
+      }
+      if (acao === "tentar") {
+        if (typeof corpo.tarefa !== "string") throw new ErroHttp(400, "Diga qual tarefa.");
+        ia.tentarDeNovo(corpo.tarefa);
+        return enviarJson(res, 200, ia.estado());
+      }
+      throw new ErroHttp(404, "Não encontrado.");
+    } catch (erro) {
+      // Erro de IA vai com o tipo e a ajuda, para a tela dizer o que fazer.
+      if (erro instanceof ErroMotor) {
+        return enviarJson(res, 400, { erro: erro.message, tipo: erro.tipo, ...(erro.ajuda ? { ajuda: erro.ajuda } : {}) });
+      }
+      throw erro;
+    }
+  }
+
+  // ── pastas que os agentes podem usar (etapa 3) ──
+  async function tratarPermissoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const acao = caminho.slice("/api/permissoes".length).replace(/^\//, "");
+    const comCurto = () => permissoes.pastas().map((p) => ({ ...p, curto: curto(p.caminho, permissoes.casa) }));
+    if (req.method === "GET" && acao === "") return enviarJson(res, 200, { pastas: comCurto() });
+    if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+    const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
+    if (typeof corpo.caminho !== "string" || !corpo.caminho.trim()) throw new ErroHttp(400, "Diga o caminho da pasta.");
+    try {
+      if (acao === "pastas") permissoes.autorizar(corpo.caminho, corpo.escrita === true, corpo.codigo === true);
+      else if (acao === "remover") permissoes.remover(corpo.caminho);
+      else throw new ErroHttp(404, "Não encontrado.");
+    } catch (erro) {
+      if (erro instanceof ErroHttp) throw erro;
+      throw new ErroHttp(400, erro instanceof Error ? erro.message : String(erro));
+    }
+    return enviarJson(res, 200, { pastas: comCurto() });
+  }
+
+  // ── integrações (etapa 8) ──
+  async function tratarIntegracoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const corpo = req.method === "POST" ? (((await lerCorpo(req)) ?? {}) as Record<string, unknown>) : {};
+    const texto = (k: string) => (typeof corpo[k] === "string" ? (corpo[k] as string).trim() : "");
+    const falha = (erro: unknown) => enviarJson(res, 400, { erro: erro instanceof Error ? erro.message : String(erro) });
+
+    if (caminho.startsWith("/api/email")) {
+      const acao = caminho.slice("/api/email".length);
+      const conta = () => lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email;
+      if (acao === "/conectar") {
+        const nova: ContaEmail = {
+          host: texto("host"),
+          porta: Number(corpo.porta) || 465,
+          seguro: corpo.seguro !== false,
+          usuario: texto("usuario"),
+          ...(texto("remetente") ? { remetente: texto("remetente") } : {}),
+        };
+        if (!nova.host || !nova.usuario || !texto("senha")) return falha(new Error("Preencha o servidor, o usuário e a senha."));
+        try {
+          await testarContaEmail(nova, texto("senha"), op.criarTransporte);
+        } catch (erro) {
+          return falha(erro);
+        }
+        cofre.guardar("email", texto("senha"));
+        mudarConfig(op.armazem.pasta, { email: nova });
+      } else if (acao === "/desconectar") {
+        cofre.apagar("email");
+        mudarConfig(op.armazem.pasta, { email: undefined });
+      } else if (acao === "/enviar-saida") {
+        // Mandar o resultado de uma execução concluída: o clique é a aprovação.
+        const senha = cofre.chave("email");
+        const c = conta();
+        if (!c || !senha) return falha(new Error("Conecte o e-mail em Ferramentas."));
+        const r = op.armazem.retrato();
+        const tarefa = r.espaco.tarefas.find((t) => t.id === texto("tarefa"));
+        const vida = tarefa ? (r.vidas[tarefa.id] ?? vidaNova()) : undefined;
+        const concluida = vida?.eventos.find((e) => e.tipo === "concluida" && e.execucao_id === texto("execucao_id"));
+        const saidas = (concluida?.dados?.saidas ?? []) as { no_id: string; rotulo: string; formato: "texto" | "documento" | "planilha" | "email"; conteudo: string }[];
+        const saida = saidas.find((x) => x.no_id === texto("no_id"));
+        const montado = saida && tarefa ? emailDaSaida(saida, tarefa.nome, texto("para")) : undefined;
+        if (!montado || !texto("para")) return falha(new Error("Não achei o resultado para mandar."));
+        try {
+          await enviarEmail(c, senha, { ...montado.email, anexos: montado.anexos.map((a) => ({ nome: a.nome, dados: a.dados, tipo: a.tipo })) }, op.criarTransporte);
+        } catch (erro) {
+          return falha(erro);
+        }
+        op.armazem.transacao((atual) => {
+          const t = atual.espaco.tarefas.find((x) => x.id === tarefa!.id)!;
+          const ctx = { agora: new Date(), novoId: () => randomUUID(), catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          const nota = `E-mail "${montado.email.assunto}" enviado para ${texto("para")}${montado.anexos.length ? ", com o anexo" : ""}.`;
+          return { vidas: { [t.id]: registrarNaTarefa(atual.vidas[t.id] ?? vidaNova(), ctx, "nota", nota) }, resultado: undefined };
+        });
+        avisarEmBreve();
+      } else if (acao !== "" || req.method !== "GET") {
+        throw new ErroHttp(404, "Não encontrado.");
+      }
+      const c = conta();
+      return enviarJson(res, 200, { conectada: !!c && cofre.chave("email") !== undefined, conta: c ?? null });
+    }
+
+    if (caminho.startsWith("/api/github")) {
+      const acao = caminho.slice("/api/github".length);
+      if (acao === "/conectar") {
+        try {
+          const usuario = (await chamarGithub(texto("token"), "GET", "/user", undefined, op.buscar)) as { login?: string };
+          cofre.guardar("github_api", texto("token"));
+          mudarConfig(op.armazem.pasta, { github: { login: usuario.login ?? "" } });
+        } catch (erro) {
+          return falha(erro);
+        }
+      } else if (acao === "/desconectar") {
+        cofre.apagar("github_api");
+        mudarConfig(op.armazem.pasta, { github: undefined });
+      } else if (acao !== "" || req.method !== "GET") {
+        throw new ErroHttp(404, "Não encontrado.");
+      }
+      const gh = lerConfig<{ github?: { login: string } }>(op.armazem.pasta).github;
+      return enviarJson(res, 200, { conectado: cofre.chave("github_api") !== undefined, login: gh?.login ?? null });
+    }
+
+    const acao = caminho.slice("/api/mcp".length);
+    if (acao === "/adicionar") {
+      const servidor: ServidorMcp = {
+        nome: texto("nome"),
+        tipo: corpo.tipo === "http" ? "http" : "stdio",
+        confiavel: corpo.confiavel === true,
+        ...(corpo.tipo === "http" ? { url: texto("url") } : { comando: texto("comando"), args: Array.isArray(corpo.args) ? (corpo.args as string[]).map(String) : [] }),
+      };
+      try {
+        await mcp.adicionar(servidor);
+      } catch (erro) {
+        return falha(erro);
+      }
+    } else if (acao === "/remover") {
+      await mcp.remover(texto("nome"));
+    } else if (acao !== "" || req.method !== "GET") {
+      throw new ErroHttp(404, "Não encontrado.");
+    }
+    const ferramentas = await mcp.ferramentas().catch(() => []);
+    return enviarJson(res, 200, {
+      servidores: mcp.servidores().map((s) => ({ ...s, ferramentas: ferramentas.filter((f) => f.servidor.nome === s.nome).map((f) => f.nomeOriginal) })),
+    });
+  }
+
+  // ── arquivos do HUD ──
+  function servirArquivo(caminho: string, res: ServerResponse) {
+    if (!op.pastaHud) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      return res.end("O HUD ainda não foi gerado. Rode: npm run build");
+    }
+    const raiz = resolve(op.pastaHud);
+    let alvo = resolve(raiz, `.${decodeURIComponent(caminho)}`);
+    if (alvo !== raiz && !alvo.startsWith(raiz + sep)) throw new ErroHttp(403, "Caminho fora do HUD.");
+    if (existsSync(alvo) && statSync(alvo).isDirectory()) alvo = join(alvo, "index.html");
+    if (!existsSync(alvo)) alvo = join(raiz, "index.html"); // as rotas do HUD ficam no #, mas por garantia
+    const eIndice = alvo.endsWith("index.html");
+    res.writeHead(200, {
+      "Content-Type": TIPOS[extname(alvo)] ?? "application/octet-stream",
+      "Cache-Control": eIndice ? "no-cache" : "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end(readFileSync(alvo));
+  }
+
+  const servidor = createServer(async (req, res) => {
+    try {
+      if (!hostsPermitidos().has(req.headers.host ?? "")) throw new ErroHttp(403, "Host não permitido.");
+      const origem = req.headers.origin;
+      if (origem && !origemPermitida(origem)) throw new ErroHttp(403, "Origem não permitida.");
+
+      const { pathname } = new URL(req.url ?? "/", "http://localhost");
+      if (pathname === "/mcp") return await tratarMcp(req, res);
+      if (pathname.startsWith(PREFIXO_DO_GATEWAY)) return await gateway.tratar(req, res, req.method === "POST" ? await lerCorpo(req) : undefined);
+      if (pathname === "/api/espaco") {
+        if (req.method === "GET") return enviarJson(res, 200, op.armazem.retrato());
+        if (req.method === "PATCH") {
+          const corpo = (await lerCorpo(req)) as { mudancas?: unknown } | null;
+          if (!Array.isArray(corpo?.mudancas)) throw new ErroHttp(400, "Envie { mudancas: [...] }.");
+          const resultado = op.armazem.aplicar(corpo.mudancas as Mudanca[]);
+          salvarPendentes();
+          avisarEmBreve();
+          return enviarJson(res, 200, resultado);
+        }
+        throw new ErroHttp(405, "Método não permitido.");
+      }
+      if (pathname === "/api/eventos") return abrirEventos(req, res);
+      if (pathname === "/api/anexos") {
+        // O original de um arquivo anexado ao pedido (D35). O nome vem no cabeçalho X-Nome.
+        if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+        let nome = "";
+        try {
+          nome = decodeURIComponent(String(req.headers["x-nome"] ?? "")).trim().slice(0, 200);
+        } catch {
+          throw new ErroHttp(400, "Nome de arquivo inválido.");
+        }
+        if (!nome) throw new ErroHttp(400, "Diga o nome do arquivo (cabeçalho X-Nome).");
+        const bytes = await lerBytes(req, LIMITE_ANEXO);
+        if (!bytes.length) throw new ErroHttp(400, "O arquivo está vazio.");
+        return enviarJson(res, 200, { ...guardarAnexo(op.armazem.pasta, nome, bytes), nome });
+      }
+      if (pathname === "/api/ia" || pathname.startsWith("/api/ia/")) return await tratarIa(pathname, req, res);
+      if (pathname === "/api/permissoes" || pathname.startsWith("/api/permissoes/")) return await tratarPermissoes(pathname, req, res);
+      if (pathname === "/api/busca" || pathname.startsWith("/api/busca/")) {
+        const cofreBusca = cofre;
+        if (req.method === "POST" && pathname.endsWith("/conectar")) {
+          const corpo = ((await lerCorpo(req)) ?? {}) as { chave?: unknown };
+          const chave = typeof corpo.chave === "string" ? corpo.chave.trim() : "";
+          if (!chave) throw new ErroHttp(400, "Cole a chave da Tavily.");
+          try {
+            await buscarNaTavily("hubagentes teste de conexão", chave, op.buscar);
+          } catch (erro) {
+            return enviarJson(res, 400, { erro: erro instanceof Error ? erro.message : String(erro) });
+          }
+          cofreBusca.guardar("tavily", chave);
+        } else if (req.method === "POST" && pathname.endsWith("/desconectar")) {
+          cofreBusca.apagar("tavily");
+        } else if (req.method === "POST" && pathname.endsWith("/testar")) {
+          // Uma busca de verdade, para a pessoa ver que funciona (e por onde foi).
+          const corpo = ((await lerCorpo(req)) ?? {}) as { consulta?: unknown };
+          const consulta = typeof corpo.consulta === "string" && corpo.consulta.trim() ? corpo.consulta.trim().slice(0, 200) : "previsão do tempo hoje";
+          try {
+            const r = await buscarNaWeb(consulta, { chave: cofreBusca.chave("tavily"), ...(op.buscar ? { buscar: op.buscar } : {}) });
+            return enviarJson(res, 200, { consulta, fonte: r.fonte, resultados: r.resultados.slice(0, 3), ...(r.aviso ? { aviso: r.aviso } : {}) });
+          } catch (erro) {
+            return enviarJson(res, 502, { erro: erro instanceof Error ? erro.message : String(erro) });
+          }
+        } else if (req.method !== "GET") {
+          throw new ErroHttp(405, "Método não permitido.");
+        }
+        const conectada = cofreBusca.chave("tavily") !== undefined;
+        return enviarJson(res, 200, { conectada, fonte: conectada ? "Tavily" : "DuckDuckGo" });
+      }
+      if (pathname.startsWith("/api/email") || pathname.startsWith("/api/github") || pathname.startsWith("/api/mcp")) {
+        return await tratarIntegracoes(pathname, req, res);
+      }
+      if (pathname === "/api/desempenho") {
+        // D40: como a equipe está indo (consumo de cada chamada + a conversa das tarefas).
+        const dias = Math.min(90, Math.max(1, Number(new URL(req.url ?? "/", "http://localhost").searchParams.get("dias")) || 7));
+        const desde = new Date(Date.now() - dias * 86_400_000).toISOString();
+        const r = op.armazem.retrato();
+        const desempenho: Desempenho = { desde, dias, ...op.armazem.desempenho(desde), conversa: numerosDaConversa(r.vidas, r.espaco.agentes, desde) };
+        return enviarJson(res, 200, desempenho);
+      }
+      if (pathname === "/api/consumo" || pathname === "/api/consumo/limites") {
+        if (req.method === "POST" && pathname.endsWith("/limites")) {
+          gravarLimites(op.armazem.pasta, ((await lerCorpo(req)) ?? {}) as Record<string, number>);
+          ia.limitesMudaram(); // limite maior destrava as etapas que pararam por ele
+        } else if (req.method !== "GET") {
+          throw new ErroHttp(405, "Método não permitido.");
+        }
+        const { dia, mes } = inicios(new Date());
+        return enviarJson(res, 200, { hoje: op.armazem.consumo(dia), mes: op.armazem.consumo(mes), limites: lerLimites(op.armazem.pasta) });
+      }
+      if (req.method === "GET" || req.method === "HEAD") return servirArquivo(pathname, res);
+      throw new ErroHttp(404, "Não encontrado.");
+    } catch (erro) {
+      const status = erro instanceof ErroHttp ? erro.status : 500;
+      if (status === 500) console.error("Erro no servidor:", erro);
+      if (!res.headersSent) enviarJson(res, status, { erro: erro instanceof Error ? erro.message : String(erro) });
+      else res.end();
+    }
+  });
+
+  await new Promise<void>((pronto, falha) => {
+    servidor.once("error", (erro: NodeJS.ErrnoException) =>
+      falha(
+        erro.code === "EADDRINUSE"
+          ? new Error(`A porta ${op.porta} já está em uso: talvez o hub já esteja rodando. Para outra porta: --porta 4322`)
+          : erro,
+      ),
+    );
+    servidor.listen(op.porta, host, pronto);
+  });
+  porta = (servidor.address() as AddressInfo).port;
+
+  // ── agendador ──
+  let agenda: NodeJS.Timeout | undefined;
+  if (op.agendar !== false) {
+    const conferir = () => {
+      try {
+        const disparadas = conferirAgendas(op.armazem, op.catalogo);
+        if (disparadas.length) console.log(`Agendamento: começou ${disparadas.join(", ")}.`);
+      } catch (erro) {
+        console.error("Agendador:", erro instanceof Error ? erro.message : erro);
+      }
+    };
+    conferir();
+    agenda = setInterval(conferir, op.intervaloAgenda ?? 30_000);
+  }
+  // A IA confere de tempos em tempos também (uma etapa que parou por cota pode voltar).
+  rodarIa();
+  const cicloIa = setInterval(rodarIa, op.intervaloAgenda ?? 30_000);
+
+  return {
+    url: urlHud(),
+    porta,
+    async fechar() {
+      clearInterval(agenda);
+      clearInterval(cicloIa);
+      clearTimeout(esperaIa);
+      ia.parar();
+      await mcp.fechar();
+      clearInterval(batimento);
+      clearTimeout(espera);
+      vigia?.close();
+      for (const o of ouvintes) o.end();
+      await Promise.all([...sessoes.values()].map((t) => t.close()));
+      await new Promise<void>((fim) => {
+        servidor.close(() => fim());
+        servidor.closeAllConnections();
+      });
+    },
+  };
+}

@@ -1,0 +1,861 @@
+/**
+ * IA da equipe (D11, D25, v5 D33): em cima, no modo automático, com qual IA a equipe trabalha
+ * (com o teste completo), as IAs conectadas e "Conectar outra IA" (a mesma conversa da
+ * introdução). O resto (modelo, perfis, o guia de cada IA, consumo e limites) fica em "Avançado".
+ *
+ * - Cada IA é um guia: o que é, como conseguir a chave (passo a passo, com o link certo),
+ *   onde colar e "Conectar e testar". O teste é de verdade: pede uma resposta ao modelo.
+ * - A primeira IA conectada vira a IA da equipe, com o modelo recomendado já escolhido.
+ * - Com o hub, a chave vai para o cofre do sistema e o hub faz as etapas mesmo com o painel
+ *   fechado. Sem o hub, a chave fica neste navegador.
+ */
+import { modeloDoPerfil, motorEfetivo, PERFIS, type Politica, POLITICA_PADRAO, politicaDe, type ResultadoTeste } from "@hubagentes/nucleo";
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, KeyRound, LoaderCircle, LogIn, Minus, Plug, Plus, ShieldAlert, TriangleAlert, Unplug } from "lucide-react";
+import { type FormEvent, useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { cargos, catalogo } from "../dados/catalogo";
+import { useLoja } from "../estado/loja";
+import { conectarOpenRouter, detectarNoComputador, useMotores } from "../motores/conexoes";
+import { type Ajuda, ErroMotor, type ModeloIa, nomeCurto, ORDEM_PROVEDORES, type Provedor, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
+import { armazenamento } from "../estado/armazenamento";
+import { Personagem } from "./Personagem";
+import { PrimeiroUso } from "./PrimeiroUso";
+import { corDoCargo, cx } from "./util";
+
+type Retorno = { tom: "ok" | "erro"; texto: string; ajuda?: Ajuda | undefined } | null;
+
+const segundos = (ms: number) => (ms < 100 ? "menos de 0,1 s" : `${(ms / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s`);
+
+function retornoDeErro(erro: unknown): Retorno {
+  if (erro instanceof ErroMotor) return { tom: "erro", texto: erro.message, ajuda: erro.ajuda };
+  return { tom: "erro", texto: erro instanceof Error ? erro.message : "Não deu certo." };
+}
+
+function MensagemRetorno({ retorno }: { retorno: Retorno }) {
+  if (!retorno) return null;
+  return (
+    <div className={cx("ia-retorno", retorno.tom === "erro" && "ia-retorno-erro")} role={retorno.tom === "erro" ? "alert" : "status"}>
+      <p>
+        {retorno.tom === "ok" ? <Check size={14} /> : <TriangleAlert size={14} />} {retorno.texto}
+      </p>
+      {retorno.ajuda && (
+        <p className="ia-ajuda">
+          {retorno.ajuda.texto}{" "}
+          {retorno.ajuda.link && (
+            <a className="link" href={retorno.ajuda.link} target="_blank" rel="noreferrer">
+              {retorno.ajuda.rotulo ?? "Abrir"} <ArrowUpRight size={12} />
+            </a>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A lista de modelos de uma IA conectada, lida ao vivo (o recomendado primeiro). */
+function useModelos(provedor: Provedor | undefined, conectado: boolean) {
+  const [modelos, setModelos] = useState<ModeloIa[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => {
+    setModelos(null);
+    setErro(null);
+    if (!provedor || !conectado) return;
+    let vivo = true;
+    useMotores
+      .getState()
+      .modelos(provedor)
+      .then((lista) => vivo && setModelos(lista))
+      .catch((e: unknown) => vivo && setErro(e instanceof Error ? e.message : "Não deu para carregar os modelos."));
+    return () => {
+      vivo = false;
+    };
+  }, [provedor, conectado]);
+  return { modelos, erro };
+}
+
+export function rotuloModelo(m: ModeloIa): string {
+  return `${m.nome}${m.recomendado ? " · recomendado" : ""}${m.gratis === true ? " · grátis" : m.gratis === false ? " · pago" : ""}`;
+}
+
+/** O teste completo como uma linha de itens (conta, modelos, resposta, ferramentas, streaming). */
+function LinhaDoTeste({ t }: { t: ResultadoTeste }) {
+  const itens: [string, boolean | undefined][] = [
+    ["Conta", true],
+    ["Modelos", true],
+    ["Resposta", true],
+    ["Ferramentas", t.ferramentas],
+    ["Streaming", t.streaming],
+  ];
+  return (
+    <ul className="linha-teste" aria-label="Resultado do teste">
+      {itens.map(([nome, ok]) => (
+        <li key={nome} className={cx(ok === false && "nao", ok === undefined && "nao")}>
+          {ok ? <Check size={12} /> : <Minus size={12} />} {nome}
+        </li>
+      ))}
+      <li className="linha-teste-tempo">
+        {t.respondeu} · {segundos(t.ms)}
+      </li>
+    </ul>
+  );
+}
+
+/** Em cima (automático): com qual IA a equipe trabalha e se está funcionando. */
+function ResumoIa() {
+  const motor = useLoja((s) => s.caderno.motor_padrao);
+  const conexoes = useMotores((s) => s.conexoes);
+  const conectado = !!motor && !!conexoes[motor.provedor];
+  const [ocupado, setOcupado] = useState(false);
+  const [teste, setTeste] = useState<ResultadoTeste | null>(null);
+  const [retorno, setRetorno] = useState<Retorno>(null);
+
+  async function testar() {
+    if (!motor) return;
+    setOcupado(true);
+    setRetorno(null);
+    setTeste(null);
+    try {
+      setTeste(await useMotores.getState().testar(motor.provedor, motor.modelo));
+    } catch (e) {
+      setRetorno(retornoDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <section className={cx("ia-resumo-equipe", !conectado && "vazia")} aria-label="IA da equipe agora">
+      <span className="rotulo-mono">A equipe trabalha com</span>
+      <div className="ia-resumo-linha">
+        <strong>{conectado ? rotuloDoMotor(motor.provedor, motor.modelo) : motor ? `${PROVEDORES[motor.provedor].nome} (desconectada)` : "Nenhuma IA ainda"}</strong>
+        {conectado ? (
+          <span className="pilula pilula-ok">Conectada</span>
+        ) : (
+          <span className="pilula pilula-aviso">As etapas esperam você</span>
+        )}
+        {conectado && (
+          <button type="button" className="botao botao-p ia-resumo-testar" disabled={ocupado} onClick={() => void testar()}>
+            {ocupado ? <LoaderCircle size={13} className="girando" /> : <Plug size={13} />} {ocupado ? "Testando…" : "Testar"}
+          </button>
+        )}
+      </div>
+      {teste && <LinhaDoTeste t={teste} />}
+      <MensagemRetorno retorno={retorno} />
+    </section>
+  );
+}
+
+/** As IAs conectadas, uma por linha, com usar na equipe e desconectar. */
+function ListaDeConexoes() {
+  const conexoes = useMotores((s) => s.conexoes);
+  const motor = useLoja((s) => s.caderno.motor_padrao);
+  const conectadas = ORDEM_PROVEDORES.filter((p) => conexoes[p]);
+  const [retorno, setRetorno] = useState<Retorno>(null);
+  if (!conectadas.length) return null;
+
+  async function usar(provedor: Provedor) {
+    try {
+      const lista = await useMotores.getState().modelos(provedor);
+      if (!lista[0]) throw new ErroMotor("modelo", `Nenhum modelo disponível no ${PROVEDORES[provedor].nome}.`);
+      useLoja.getState().atualizarCaderno({ motor_padrao: { provedor, modelo: lista[0].id } });
+      setRetorno(null);
+    } catch (e) {
+      setRetorno(retornoDeErro(e));
+    }
+  }
+
+  return (
+    <section className="conexoes-ia" aria-label="IAs conectadas">
+      <h2 className="secao-titulo">Conectadas</h2>
+      <ul className="lista-linhas">
+        {conectadas.map((p) => {
+          const c = conexoes[p]!;
+          const daEquipe = motor?.provedor === p;
+          return (
+            <li key={p}>
+              <span className="lista-linhas-nome">
+                <strong>{PROVEDORES[p].nome}</strong>
+                <small>
+                  {p === "codex" ? "login do ChatGPT" : p === "claude_code" ? "login do próprio Claude Code" : c.onde === "sistema" ? "cofre do sistema" : c.onde === "arquivo" ? "arquivo protegido" : "neste navegador"}
+                </small>
+              </span>
+              {daEquipe ? (
+                <span className="pilula">da equipe</span>
+              ) : (
+                <button type="button" className="botao botao-fantasma botao-p" onClick={() => void usar(p)}>
+                  Usar na equipe
+                </button>
+              )}
+              <button
+                type="button"
+                className="botao botao-icone botao-fantasma botao-p"
+                title={`Desconectar ${PROVEDORES[p].nome}`}
+                aria-label={`Desconectar ${PROVEDORES[p].nome}`}
+                onClick={() => void useMotores.getState().desconectar(p)}
+              >
+                <Unplug size={14} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <MensagemRetorno retorno={retorno} />
+    </section>
+  );
+}
+
+/** Avançado: trocar a IA e o modelo da equipe, e os perfis por trabalho. */
+function ModeloDaEquipe() {
+  const motor = useLoja((s) => s.caderno.motor_padrao);
+  const conexoes = useMotores((s) => s.conexoes);
+  const conectadas = ORDEM_PROVEDORES.filter((p) => conexoes[p]);
+  const conectado = !!motor && !!conexoes[motor.provedor];
+  const { modelos, erro } = useModelos(motor?.provedor, conectado);
+  const [ocupado, setOcupado] = useState(false);
+  const [retorno, setRetorno] = useState<Retorno>(null);
+
+  function usar(provedor: Provedor, modelo: string, porPerfil = !!motor?.por_perfil) {
+    useLoja.getState().atualizarCaderno({ motor_padrao: { provedor, modelo, ...(porPerfil ? { por_perfil: true } : {}) } });
+    setRetorno(null);
+  }
+
+  async function trocarIa(provedor: Provedor) {
+    setOcupado(true);
+    try {
+      const lista = await useMotores.getState().modelos(provedor);
+      if (!lista[0]) throw new ErroMotor("modelo", `Nenhum modelo disponível no ${PROVEDORES[provedor].nome}.`);
+      usar(provedor, lista[0].id);
+    } catch (e) {
+      setRetorno(retornoDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (!motor || !conectado) return null;
+
+  return (
+    <section className="cartao ia-agora" aria-label="Modelo da equipe">
+      <header className="cartao-topo">
+        <h3>Modelo da equipe</h3>
+      </header>
+      <div className="ia-agora-campos">
+        {conectadas.length > 1 && (
+          <label className="campo">
+            <span className="rotulo">IA</span>
+            <select value={motor.provedor} disabled={ocupado} onChange={(e) => void trocarIa(e.target.value as Provedor)}>
+              {conectadas.map((p) => (
+                <option key={p} value={p}>
+                  {PROVEDORES[p].nome}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="campo">
+          <span className="rotulo">Modelo</span>
+          {modelos ? (
+            <select value={motor.modelo} onChange={(e) => usar(motor.provedor, e.target.value)}>
+              {!modelos.some((m) => m.id === motor.modelo) && <option value={motor.modelo}>{motor.modelo} (não está mais na lista)</option>}
+              {modelos.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {rotuloModelo(m)}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="dica">{erro ?? `${motor.modelo} · carregando a lista…`}</span>
+          )}
+        </label>
+      </div>
+      <label className="motor-lembrar">
+        <input type="checkbox" checked={!!motor.por_perfil} onChange={(e) => usar(motor.provedor, motor.modelo, e.target.checked)} />
+        Escolher o modelo pelo trabalho de cada um (perfis)
+      </label>
+      {motor.por_perfil && modelos && (
+        <ul className="perfis-equipe" aria-label="Modelo de cada um">
+          {cargos.map((c) => (
+            <li key={c.id} style={corDoCargo(c.id)}>
+              <Personagem cargo={c.id} tamanho={16} />
+              <strong>{c.personagem.nome}</strong>
+              <span className="dica">{PERFIS[c.perfil_modelo].nome}</span>
+              <code>{modeloDoPerfil(motor.provedor, c.perfil_modelo, modelos, motor.modelo)}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+      <MensagemRetorno retorno={retorno} />
+    </section>
+  );
+}
+
+interface LinhaConsumo {
+  provedor: string;
+  chamadas: number;
+  entrada: number;
+  saida: number;
+  ms: number;
+}
+interface DadosConsumo {
+  hoje: LinhaConsumo[];
+  mes: LinhaConsumo[];
+  limites: { chamadas_por_dia?: number; tokens_por_dia?: number; tokens_por_mes?: number };
+}
+
+const numero = (n: number) => n.toLocaleString("pt-BR");
+
+/** Consumo e limites (etapa 4): quanto a equipe gastou hoje e no mês, e até onde pode ir. */
+function Consumo() {
+  const trabalhando = useMotores((s) => Object.keys(s.trabalhos).length);
+  const [dados, setDados] = useState<DadosConsumo | null>(null);
+  const [limites, setLimites] = useState({ chamadas_por_dia: "", tokens_por_dia: "", tokens_por_mes: "" });
+  const [retorno, setRetorno] = useState<Retorno>(null);
+
+  const carregar = async (corpo?: unknown) => {
+    const resposta = await fetch(corpo ? "/api/consumo/limites" : "/api/consumo", {
+      method: corpo ? "POST" : "GET",
+      headers: { "Content-Type": "application/json" },
+      ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+    });
+    if (!resposta.ok) throw new Error(resposta.status === 404 ? "Este hub é de uma versão anterior: reinicie o hub." : "O hub recusou.");
+    const d = (await resposta.json()) as DadosConsumo;
+    setDados(d);
+    setLimites({
+      chamadas_por_dia: d.limites.chamadas_por_dia ? String(d.limites.chamadas_por_dia) : "",
+      tokens_por_dia: d.limites.tokens_por_dia ? String(d.limites.tokens_por_dia) : "",
+      tokens_por_mes: d.limites.tokens_por_mes ? String(d.limites.tokens_por_mes) : "",
+    });
+  };
+
+  // Recarrega quando uma etapa termina (o número de trabalhos muda).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recarregar ao mudar o trabalho é o objetivo
+  useEffect(() => {
+    carregar().catch((e: unknown) => setRetorno(retornoDeErro(e)));
+  }, [trabalhando]);
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    const n = (v: string) => (v.trim() ? Number(v.replace(/\D/g, "")) : undefined);
+    try {
+      await carregar({ chamadas_por_dia: n(limites.chamadas_por_dia), tokens_por_dia: n(limites.tokens_por_dia), tokens_por_mes: n(limites.tokens_por_mes) });
+      setRetorno({ tom: "ok", texto: "Limites salvos." });
+    } catch (erro) {
+      setRetorno(retornoDeErro(erro));
+    }
+  }
+
+  const tabela = (linhas: LinhaConsumo[]) =>
+    linhas.length ? (
+      <ul className="consumo-linhas">
+        {linhas.map((l) => (
+          <li key={l.provedor}>
+            <strong>{l.provedor in PROVEDORES ? nomeCurto(l.provedor as Provedor) : l.provedor}</strong>
+            <span>{numero(l.chamadas)} etapas</span>
+            <span>{numero(l.entrada + l.saida)} tokens</span>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="dica">Nada ainda.</p>
+    );
+
+  return (
+    <section className="cartao consumo" aria-label="Consumo e limites">
+      <header className="cartao-topo">
+        <h3>Consumo e limites</h3>
+      </header>
+      {dados && (
+        <div className="consumo-periodos">
+          <div>
+            <span className="rotulo-mono">Hoje</span>
+            {tabela(dados.hoje)}
+          </div>
+          <div>
+            <span className="rotulo-mono">Neste mês</span>
+            {tabela(dados.mes)}
+          </div>
+        </div>
+      )}
+      <form className="limites" onSubmit={salvar}>
+        <label className="campo">
+          <span className="rotulo">Etapas por dia</span>
+          <input inputMode="numeric" placeholder="sem limite" value={limites.chamadas_por_dia} onChange={(e) => setLimites({ ...limites, chamadas_por_dia: e.target.value })} />
+        </label>
+        <label className="campo">
+          <span className="rotulo">Tokens por dia</span>
+          <input inputMode="numeric" placeholder="sem limite" value={limites.tokens_por_dia} onChange={(e) => setLimites({ ...limites, tokens_por_dia: e.target.value })} />
+        </label>
+        <label className="campo">
+          <span className="rotulo">Tokens por mês</span>
+          <input inputMode="numeric" placeholder="sem limite" value={limites.tokens_por_mes} onChange={(e) => setLimites({ ...limites, tokens_por_mes: e.target.value })} />
+        </label>
+        <button type="submit" className="botao">
+          Salvar limites
+        </button>
+      </form>
+      <p className="dica">Ao chegar num limite, a etapa para com o motivo e espera: aumente o limite ou espere virar o dia.</p>
+      <MensagemRetorno retorno={retorno} />
+    </section>
+  );
+}
+
+/** Um número da política, com os limites dele (o que passar do limite volta para o limite). */
+function CampoPolitica(props: { rotulo: string; ajuda: string; valor: number; min: number; max: number; aoMudar: (n: number) => void; sufixo?: string }) {
+  return (
+    <label className="campo politica-campo">
+      <span className="rotulo">{props.rotulo}</span>
+      <span className="politica-valor">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={props.min}
+          max={props.max}
+          value={props.valor}
+          onChange={(e) => {
+            const n = Math.round(Number(e.target.value));
+            if (Number.isFinite(n)) props.aoMudar(Math.min(props.max, Math.max(props.min, n)));
+          }}
+        />
+        {props.sufixo && <small>{props.sufixo}</small>}
+      </span>
+      <small className="dica">{props.ajuda}</small>
+    </label>
+  );
+}
+
+/**
+ * Como a equipe divide o trabalho (D38): quantas etapas ao mesmo tempo em cada tipo de IA, até
+ * onde vai a ajuda entre agentes, quantas vezes tentar de novo, a revisão antes de sair e o
+ * orçamento por execução. Fica no caderno da equipe: o hub e o painel usam a mesma.
+ */
+function Orquestracao() {
+  const caderno = useLoja((s) => s.caderno);
+  const politica = politicaDe(caderno);
+  const mudar = (mudanca: Partial<Politica>) => useLoja.getState().atualizarCaderno({ politica: { ...politica, ...mudanca } });
+  const simultaneas = (tipo: keyof Politica["simultaneas"], n: number) => mudar({ simultaneas: { ...politica.simultaneas, [tipo]: n } });
+  const padrao = JSON.stringify(politica) === JSON.stringify(POLITICA_PADRAO);
+  return (
+    <section className="cartao politica" aria-label="Como a equipe divide o trabalho">
+      <header className="cartao-topo">
+        <h3>Como a equipe divide o trabalho</h3>
+        {!padrao && (
+          <button type="button" className="link" onClick={() => useLoja.getState().atualizarCaderno({ politica: POLITICA_PADRAO })}>
+            Voltar ao padrão
+          </button>
+        )}
+      </header>
+      <p className="dica">Etapas que não dependem uma da outra rodam ao mesmo tempo, até estes limites. A que passar espera a vez e começa sozinha.</p>
+      <div className="politica-grade">
+        <CampoPolitica rotulo="No seu computador" ajuda="Ollama: o processador é um só." sufixo="por vez" valor={politica.simultaneas.local} min={1} max={4} aoMudar={(n) => simultaneas("local", n)} />
+        <CampoPolitica rotulo="Na nuvem" ajuda="Groq, Gemini, OpenRouter..." sufixo="por vez" valor={politica.simultaneas.nuvem} min={1} max={6} aoMudar={(n) => simultaneas("nuvem", n)} />
+        <CampoPolitica rotulo="Na sua assinatura" ajuda="Codex: para não esbarrar no limite do plano." sufixo="por vez" valor={politica.simultaneas.assinatura} min={1} max={3} aoMudar={(n) => simultaneas("assinatura", n)} />
+      </div>
+      <div className="politica-grade">
+        <CampoPolitica rotulo="Níveis de ajuda" ajuda="1: o agente pede a um colega. 2: o colega também pode pedir. 0: ninguém pede." valor={politica.profundidade} min={0} max={3} aoMudar={(n) => mudar({ profundidade: n })} />
+        <CampoPolitica rotulo="Pedidos de ajuda" ajuda="Quantas vezes cada agente pode pedir numa etapa." sufixo="por etapa" valor={politica.ajudas} min={0} max={5} aoMudar={(n) => mudar({ ajudas: n })} />
+        <CampoPolitica rotulo="Tentar de novo" ajuda="Quando a IA falha de um jeito que costuma passar." sufixo="vez(es)" valor={politica.tentativas} min={0} max={3} aoMudar={(n) => mudar({ tentativas: n })} />
+      </div>
+      <label className="campo politica-campo">
+        <span className="rotulo">Orçamento por execução</span>
+        <span className="politica-valor">
+          <input
+            inputMode="numeric"
+            placeholder="sem limite"
+            value={politica.orcamento_tokens ? String(politica.orcamento_tokens) : ""}
+            onChange={(e) => {
+              const n = Number(e.target.value.replace(/\D/g, "") || 0);
+              mudar({ orcamento_tokens: Math.min(10_000_000, n) });
+            }}
+          />
+          <small>tokens</small>
+        </span>
+        <small className="dica">Passou, as próximas etapas param com o motivo. Vazio: sem limite (valem os de consumo).</small>
+      </label>
+      <label className="opcao-linha">
+        <input type="checkbox" checked={politica.revisao_externa} onChange={(e) => mudar({ revisao_externa: e.target.checked })} />
+        <span>
+          <strong>Revisão antes de sair</strong>
+          <small className="dica">O que vai por e-mail passa antes pelo Hex, que entrega só a versão final.</small>
+        </span>
+      </label>
+      <label className="opcao-linha">
+        <input type="checkbox" checked={politica.reserva} onChange={(e) => mudar({ reserva: e.target.checked })} />
+        <span>
+          <strong>Reserva quando a IA do agente falhar</strong>
+          <small className="dica">Se a IA própria de um agente estiver no limite ou fora do ar, a IA da equipe faz a etapa. A conversa avisa.</small>
+        </span>
+      </label>
+    </section>
+  );
+}
+
+function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: boolean; alternar: () => void }) {
+  const info = PROVEDORES[provedor];
+  const modo = useMotores((s) => s.modo);
+  const conexao = useMotores((s) => s.conexoes[provedor]);
+  const daEquipe = useLoja((s) => s.caderno.motor_padrao?.provedor === provedor);
+  const [chave, setChave] = useState("");
+  const [lembrar, setLembrar] = useState(false);
+  const [colar, setColar] = useState(info.conecta !== "oauth");
+  const [ocupado, setOcupado] = useState(false);
+  const [retorno, setRetorno] = useState<Retorno>(null);
+  const soComHub = modo === "navegador" && !info.navegador;
+  const prefixoEstranho = !!info.prefixo && chave.trim().length > 6 && !chave.trim().startsWith(info.prefixo);
+
+  async function conectar() {
+    setOcupado(true);
+    setRetorno(null);
+    try {
+      const r = await useMotores.getState().conectar(provedor, chave, lembrar);
+      setChave("");
+      setRetorno({
+        tom: "ok",
+        texto: `Funcionou: ${r.teste.respondeu} respondeu em ${segundos(r.teste.ms)}.${r.daEquipe ? " A equipe já trabalha com esta IA." : ""}`,
+      });
+    } catch (e) {
+      setRetorno(retornoDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  /**
+   * D39: um programa que a pessoa instalou e em que ELA entrou (Claude Code). O hub só confere:
+   * instalado? logado? Se sim, conecta e testa; se não, diz o que falta.
+   */
+  async function verificar() {
+    setOcupado(true);
+    setRetorno(null);
+    try {
+      const d = await detectarNoComputador();
+      const cc = d.claudeCode;
+      if (!cc?.instalado) {
+        setRetorno({ tom: "erro", texto: "O Claude Code não foi encontrado neste computador. Instale pelo guia oficial e clique em Verificar de novo." });
+        return;
+      }
+      if (!cc.conta?.logado) {
+        setRetorno({ tom: "erro", texto: `Achei o Claude Code ${cc.versao ?? ""}, mas ninguém entrou nele. No terminal: claude auth login. Depois, Verificar.`.replace("  ", " ") });
+        return;
+      }
+      const r = await useMotores.getState().conectar(provedor, "", false);
+      setRetorno({ tom: "ok", texto: `Funcionou: o Claude Code ${cc.versao ?? ""} respondeu em ${segundos(r.teste.ms)}.${r.daEquipe ? " A equipe já trabalha com ele." : ""}`.replace("  ", " ") });
+    } catch (e) {
+      setRetorno(retornoDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function testar() {
+    setOcupado(true);
+    setRetorno(null);
+    try {
+      const t = await useMotores.getState().testar(provedor);
+      setRetorno({ tom: "ok", texto: `Funcionando: ${t.respondeu} respondeu em ${segundos(t.ms)} (${t.totalModelos} modelos).` });
+    } catch (e) {
+      setRetorno(retornoDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function usarNaEquipe() {
+    setOcupado(true);
+    try {
+      const lista = await useMotores.getState().modelos(provedor);
+      if (!lista[0]) throw new ErroMotor("modelo", `Nenhum modelo disponível no ${info.nome}.`);
+      useLoja.getState().atualizarCaderno({ motor_padrao: { provedor, modelo: lista[0].id } });
+      setRetorno({ tom: "ok", texto: `A equipe agora trabalha com ${info.nome} (${lista[0].id}).` });
+    } catch (e) {
+      setRetorno(retornoDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const onde =
+    provedor === "claude_code"
+      ? "o login fica no próprio Claude Code"
+      : conexao?.onde === "sistema"
+      ? "chave no cofre do sistema"
+      : conexao?.onde === "arquivo"
+        ? "chave num arquivo protegido do hub"
+        : conexao?.lembrar
+          ? "chave lembrada neste navegador"
+          : "chave só nesta aba";
+
+  return (
+    <section className={cx("cartao", "ia-cartao", conexao && "ia-conectada", aberto && "ia-aberta")} aria-label={info.nome}>
+      <button type="button" className="ia-cabeca" aria-expanded={aberto} onClick={alternar}>
+        <span className="ia-nome">
+          <strong>{info.nome}</strong>
+          <span className={cx("etiqueta-ia", `etiqueta-${info.plano}`)}>
+            {info.plano === "gratis" ? "Grátis" : info.plano === "local" ? "No computador" : info.plano === "assinatura" ? "Seu plano" : "Pago"}
+          </span>
+          {provedor === "openrouter" && !conexao && <span className="etiqueta-ia etiqueta-dica">Mais fácil</span>}
+        </span>
+        <span className="ia-estado">
+          {daEquipe && conexao ? (
+            <span className="pilula pilula-ok">Da equipe</span>
+          ) : conexao ? (
+            <span className="pilula pilula-ok">Conectada</span>
+          ) : null}
+          <ChevronDown size={16} className="ia-seta" />
+        </span>
+        <span className="ia-resumo">{info.resumo}</span>
+      </button>
+
+      {aberto && (
+        <div className="ia-corpo">
+          {conexao ? (
+            <>
+              <p className="dica">
+                Conectada desde {new Date(conexao.desde).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · {onde}.
+              </p>
+              <div className="linha-botoes">
+                {!daEquipe && (
+                  <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void usarNaEquipe()}>
+                    Usar na equipe
+                  </button>
+                )}
+                <button type="button" className="botao" disabled={ocupado} onClick={() => void testar()}>
+                  <Plug size={14} /> {ocupado ? "Testando…" : "Testar"}
+                </button>
+                <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => void useMotores.getState().desconectar(provedor)}>
+                  <Unplug size={14} /> Desconectar
+                </button>
+              </div>
+            </>
+          ) : soComHub ? (
+            <p className="dica dica-aviso">
+              Esta IA só funciona com o hub ligado. No terminal: <code>npm run hub</code>, e abra o painel em http://localhost:4321.
+            </p>
+          ) : (
+            <>
+              {info.conecta === "oauth" && (
+                <div className="ia-oauth">
+                  <button type="button" className="botao botao-primario botao-grande" disabled={ocupado} onClick={() => void conectarOpenRouter(lembrar)}>
+                    <LogIn size={16} /> Conectar com o {info.nome}
+                  </button>
+                  {!colar && (
+                    <button type="button" className="link" onClick={() => setColar(true)}>
+                      ou colar uma chave
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {(info.conecta !== "oauth" || colar) && (
+                <>
+                  <ol className="ia-passos">
+                    {(info.conecta === "oauth"
+                      ? [
+                          "Abra as chaves do OpenRouter e entre na conta.",
+                          'Clique em "Create Key" e copie a chave (começa com sk-or-).',
+                          "Cole aqui.",
+                        ]
+                      : info.passos
+                    ).map((passo) => (
+                      <li key={passo}>{passo}</li>
+                    ))}
+                  </ol>
+                  <a className="botao ia-abrir" href={info.criarChave} target="_blank" rel="noreferrer">
+                    {info.rotuloCriar} <ArrowUpRight size={14} />
+                  </a>
+                  {info.conecta === "app" ? (
+                    <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void verificar()}>
+                      <Plug size={14} /> {ocupado ? "Verificando…" : "Verificar"}
+                    </button>
+                  ) : info.conecta === "local" ? (
+                    <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void conectar()}>
+                      <Plug size={14} /> {ocupado ? "Testando…" : "Conectar"}
+                    </button>
+                  ) : (
+                    <div className="linha-editavel ia-colar">
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={info.prefixo ? `Cole a chave (${info.prefixo}…)` : "Cole a chave"}
+                        value={chave}
+                        onChange={(e) => setChave(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && chave.trim() && !ocupado && void conectar()}
+                        aria-label={`Chave do ${info.nome}`}
+                      />
+                      <button type="button" className="botao botao-primario" disabled={!chave.trim() || ocupado} onClick={() => void conectar()}>
+                        <KeyRound size={14} /> {ocupado ? "Testando…" : "Conectar e testar"}
+                      </button>
+                    </div>
+                  )}
+                  {prefixoEstranho && (
+                    <p className="dica dica-aviso">
+                      Essa chave não parece do {info.nome}: costuma começar com {info.prefixo}. Confira se copiou a certa.
+                    </p>
+                  )}
+                </>
+              )}
+
+              {info.ajuste && (
+                <p className="ia-ajuste">
+                  <TriangleAlert size={14} />
+                  <span>
+                    {info.ajuste.texto}{" "}
+                    {info.ajuste.link && (
+                      <a className="link" href={info.ajuste.link} target="_blank" rel="noreferrer">
+                        {info.ajuste.rotulo} <ArrowUpRight size={12} />
+                      </a>
+                    )}
+                  </span>
+                </p>
+              )}
+
+              {modo === "navegador" && info.conecta !== "local" && info.conecta !== "app" && (
+                <>
+                  <label className="motor-lembrar">
+                    <input type="checkbox" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} />
+                    Lembrar neste navegador
+                  </label>
+                  {lembrar && (
+                    <p className="dica dica-aviso">
+                      A chave fica gravada neste navegador. Qualquer pessoa ou extensão com acesso a ele pode lê-la. Use só no seu
+                      computador. Com o hub ligado, ela vai para o cofre do sistema.
+                    </p>
+                  )}
+                </>
+              )}
+            </>
+          )}
+
+          <MensagemRetorno retorno={retorno} />
+
+          <p className="ia-limites">{info.limites}</p>
+          {info.privacidade && (
+            <p className="ia-limites">
+              <ShieldAlert size={13} /> {info.privacidade}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Personagens com IA própria ou no manual. */
+function QuemUsaOutra() {
+  const { agentes, caderno } = useLoja(useShallow((s) => ({ agentes: s.agentes, caderno: s.caderno })));
+  const conexoes = useMotores((s) => s.conexoes);
+  const diferentes = agentes.filter((a) => a.motor);
+  if (!diferentes.length) return null;
+  return (
+    <section className="cartao">
+      <header className="cartao-topo">
+        <h3>Quem não usa a IA da equipe</h3>
+      </header>
+      <ul className="lista-motores">
+        {diferentes.map((a) => {
+          const motor = motorEfetivo(a, caderno);
+          const conectado = !motor || !!conexoes[motor.provedor];
+          return (
+            <li key={a.id} style={corDoCargo(a.arquetipo)}>
+              <Personagem cargo={a.arquetipo} tamanho={24} />
+              <strong>{a.nome}</strong>
+              <span className="dica">{catalogo.get(a.arquetipo)?.nome}</span>
+              <span className={cx("pilula", motor ? (conectado ? "pilula-ok" : "pilula-aviso") : undefined)}>
+                {motor ? `${nomeCurto(motor.provedor)} · ${motor.modelo}` : "Manual: você faz"}
+              </span>
+              {!conectado && <span className="dica dica-aviso">não conectada</span>}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="dica">Para mudar, abra o personagem em Equipe, no cartão "IA".</p>
+    </section>
+  );
+}
+
+const AVANCADO = "hubagentes:ia-avancado";
+
+export function PaginaMotores() {
+  const modo = useMotores((s) => s.modo);
+  const conexoes = useMotores((s) => s.conexoes);
+  const nenhuma = !ORDEM_PROVEDORES.some((p) => conexoes[p]);
+  const [conectando, setConectando] = useState(false);
+  const [avancado, setAvancado] = useState(() => armazenamento.ler(AVANCADO) === "sim");
+  const [abertos, setAbertos] = useState<Partial<Record<Provedor, boolean>>>({});
+  const aberto = (p: Provedor) => abertos[p] ?? false;
+  const grupos: { titulo: string; provedores: Provedor[] }[] = [
+    { titulo: "Com a sua conta", provedores: ORDEM_PROVEDORES.filter((p) => PROVEDORES[p].plano === "assinatura") },
+    { titulo: "Grátis, sem cartão", provedores: ORDEM_PROVEDORES.filter((p) => PROVEDORES[p].plano === "gratis") },
+    { titulo: "No seu computador", provedores: ORDEM_PROVEDORES.filter((p) => PROVEDORES[p].plano === "local") },
+    { titulo: "Pago", provedores: ORDEM_PROVEDORES.filter((p) => PROVEDORES[p].plano === "pago") },
+  ];
+  const alternarAvancado = () => {
+    armazenamento.gravar(AVANCADO, avancado ? "nao" : "sim");
+    setAvancado(!avancado);
+  };
+
+  return (
+    <div className="pagina pagina-ia">
+      <header className="pagina-topo">
+        <div>
+          <h1>IA da equipe</h1>
+          <p className="dica">
+            {modo === "hub"
+              ? "Guardada pelo hub, no cofre do sistema. A equipe trabalha mesmo com o painel fechado."
+              : "Vale neste navegador, enquanto o painel estiver aberto."}
+          </p>
+        </div>
+      </header>
+
+      <ResumoIa />
+      <ListaDeConexoes />
+
+      {conectando || nenhuma ? (
+        <section className="conectar-ia" aria-label="Conectar uma IA">
+          <h2 className="secao-titulo">Conectar {nenhuma ? "uma IA" : "outra IA"}</h2>
+          <PrimeiroUso embutido aoTerminar={() => setConectando(false)} />
+        </section>
+      ) : (
+        <button type="button" className="botao botao-fantasma conectar-outra" onClick={() => setConectando(true)}>
+          <Plus size={14} /> Conectar outra IA
+        </button>
+      )}
+
+      <button type="button" className="alternar-avancado" aria-expanded={avancado} onClick={alternarAvancado}>
+        <ChevronRight size={14} className={cx("seta-toggle", avancado && "aberta")} /> Avançado
+        <span className="dica">modelo, perfis, cada IA, divisão do trabalho, consumo e limites</span>
+      </button>
+
+      {avancado && (
+        <div className="avancado">
+          <ModeloDaEquipe />
+          <h2 className="ia-titulo">Cada IA, passo a passo</h2>
+          {grupos
+            .filter((g) => g.provedores.length)
+            .map((g) => (
+              <section key={g.titulo} className="ia-grupo" aria-label={g.titulo}>
+                <span className="rotulo-mono">{g.titulo}</span>
+                {g.provedores.map((p) => (
+                  <CartaoIa key={p} provedor={p} aberto={aberto(p)} alternar={() => setAbertos((a) => ({ ...a, [p]: !aberto(p) }))} />
+                ))}
+              </section>
+            ))}
+
+          <QuemUsaOutra />
+
+          <Orquestracao />
+
+          {modo === "hub" && <Consumo />}
+
+          <p className="motor-seguranca">
+            <ShieldAlert size={14} />{" "}
+            {modo === "hub"
+              ? "As chaves ficam no cofre do sistema (no Linux, o GNOME Keyring ou o KWallet), guardadas pelo hub. Não vão para o arquivo exportado, para os dados das tarefas nem para o repositório. O login do ChatGPT fica no próprio Codex."
+              : "As chaves ficam só neste navegador: não vão para o arquivo exportado nem para a nuvem. Com o hub ligado, elas passam para o cofre do sistema."}{" "}
+            A chave do OpenRouter conectada pelo botão nasce com limite de US$ 1 e expira em 30 dias (os modelos grátis custam zero).
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

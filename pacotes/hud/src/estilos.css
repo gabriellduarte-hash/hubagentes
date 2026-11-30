@@ -1,0 +1,6271 @@
+/* ───────────────────────── Tokens ─────────────────────────
+   v5 (D33): moderno, minimalista e com espaço. Fundo quente e claro (ou grafite no escuro),
+   contornos de 1px quase invisíveis, cantos arredondados e uma única família (Geist), com
+   Geist Mono nos rótulos. A cor fica para os personagens: aparece como detalhe (o avatar,
+   um ponto, uma pílula tingida), nunca como bloco sólido. Inspiração: IDEs, Kiro e o dots. */
+:root {
+  --fonte: "Geist Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fonte-display: var(--fonte);
+  --fonte-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* As cores dos personagens. Valem nos dois temas e entram tingidas (color-mix). */
+  --azul: #3b6cf6;
+  --verde: #1f9d5c;
+  --rosa: #e8478b;
+  --amarelo: #e0a100;
+  --roxo: #8455ef;
+  --laranja: #ec6a2c;
+  --turquesa: #12a594;
+  --marrom: #9a5b2c;
+  --vermelho: #e0464e;
+  --cinza: #a8a29a;
+  --sobre-cor: #1d1c1a;
+  --tom: var(--cinza);
+  --sobre-tom: #1d1c1a;
+
+  --fundo: #f7f6f3;
+  --painel: #f7f6f3;
+  --superficie: #ffffff;
+  --superficie-2: #f1efea;
+  --campo: #ffffff;
+  --borda: #ebe8e2; /* divisórias */
+  --borda-campo: #d9d4cb; /* campos de texto */
+  --borda-forte: #e3dfd8; /* contornos de cartões, botões e blocos */
+  --tinta: #1d1c1a; /* botão principal */
+  --sobre-tinta: #f7f6f3;
+  --texto: #1d1c1a;
+  --texto-2: #5f5b55;
+  --texto-3: #8a857d;
+  --grade: #e9e6e0; /* quadriculado do canvas */
+  --linha: #b9b3aa;
+
+  --destaque: #3b6cf6;
+  --destaque-fundo: rgb(59 108 246 / 0.1);
+
+  --ok: #1f8a52;
+  --aviso: #a26a00;
+  --erro: #d03a42;
+
+  --c-cargo: var(--azul);
+  --c-empresa: var(--amarelo);
+  --c-agente: var(--rosa);
+  --c-limites: var(--vermelho);
+  --c-tarefa: var(--verde);
+
+  --voce: #efede8; /* balão das suas mensagens */
+  --selecao: 0 0 0 2px color-mix(in oklab, var(--destaque) 45%, transparent);
+  --sombra: 0 1px 2px rgb(29 28 26 / 0.04), 0 8px 24px -12px rgb(29 28 26 / 0.12);
+  --sombra-dura: 0 1px 2px rgb(29 28 26 / 0.04);
+  --sombra-dura-g: 0 24px 64px -24px rgb(29 28 26 / 0.28);
+  --traco: 1px;
+  --raio: 12px;
+  --raio-p: 8px;
+  --topo: 52px;
+
+  color-scheme: light;
+}
+
+/* Escuro: grafite quente, com as mesmas cores dos personagens. */
+:root[data-theme="dark"] {
+  --fundo: #141413;
+  --painel: #141413;
+  --superficie: #1b1b1a;
+  --superficie-2: #222220;
+  --campo: #181817;
+  --borda: #262624;
+  --borda-campo: #3a3936;
+  --borda-forte: #2e2d2b;
+  --tinta: #ecebe8;
+  --sobre-tinta: #141413;
+  --texto: #ecebe8;
+  --texto-2: #a9a6a0;
+  --texto-3: #7d7a74;
+  --grade: #232321;
+  --linha: #5c5a55;
+
+  --destaque: #86a8ff;
+  --destaque-fundo: rgb(134 168 255 / 0.14);
+
+  --ok: #4cc283;
+  --aviso: #e7b443;
+  --erro: #ff7a7f;
+
+  --voce: #232321;
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  --sombra-dura: 0 1px 2px rgb(0 0 0 / 0.3);
+  --sombra-dura-g: 0 24px 64px -24px rgb(0 0 0 / 0.7);
+
+  color-scheme: dark;
+}
+
+/* ───────────────────────── Base ───────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#raiz {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font: 14px/1.45 var(--fonte);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--azul) 22%, transparent);
+  color: var(--texto);
+}
+
+h1,
+h2,
+.display {
+  font-family: var(--fonte-display);
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+/* Ênfase nos títulos: só um tom mais leve, sem marca-texto. */
+:is(h1, h2) em {
+  color: var(--texto-3);
+  font-style: normal;
+}
+
+/* Marca-texto: um fundo tingido, discreto. */
+.marca-texto {
+  padding: 0 0.2em;
+  background: color-mix(in oklab, var(--marca, var(--amarelo)) 16%, transparent);
+  color: inherit;
+  border-radius: 4px;
+  box-decoration-break: clone;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--texto-3) transparent;
+}
+
+/* ───────────────────────── Layout ───────────────────────── */
+.app {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.conteudo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.topo-movel {
+  display: none;
+}
+
+.veu {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(22 19 15 / 0.45);
+}
+
+/* O inspetor abre por cima do conteúdo (canvas, equipe), só quando há algo selecionado. */
+.inspetor {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  width: min(400px, 100%);
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--painel);
+  border-left: var(--traco) solid var(--borda-forte);
+  box-shadow: var(--sombra);
+  animation: deslizar 0.16s ease-out;
+}
+
+.inspetor[data-aberto="false"] {
+  display: none;
+}
+
+@keyframes deslizar {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.botao-flutuante {
+  background: var(--painel);
+  box-shadow: var(--sombra-dura);
+}
+
+.lista-cargos,
+.lista-equipe {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.acoes {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* ───────────────────────── Menu ─────────────────────────
+   v5: como a barra lateral de uma IDE. Uma linha por item, o escolhido só com um fundo leve. */
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 10px;
+  background: var(--painel);
+  border-right: 1px solid var(--borda);
+}
+
+.nav-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 12px 4px;
+}
+
+.marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: none;
+  color: var(--texto);
+  font: 600 14.5px/1 var(--fonte);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+/* O sinal da marca: quatro pontinhos com as cores da equipe. */
+.marca-sinal {
+  display: inline-grid;
+  grid-template-columns: 14px;
+  gap: 2px;
+}
+
+.marca-sinal::before,
+.marca-sinal::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--azul);
+  box-shadow: 8px 0 0 var(--verde);
+}
+
+.marca-sinal::after {
+  background: var(--rosa);
+  box-shadow: 8px 0 0 var(--amarelo);
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto-2);
+  font-size: 13px;
+  font-weight: 450;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-item svg {
+  color: var(--texto-3);
+}
+
+.nav-item:hover,
+.nav-tarefa:hover {
+  background: color-mix(in oklab, var(--superficie-2) 70%, transparent);
+  color: var(--texto);
+}
+
+.nav-item.ativo,
+.nav-tarefa.ativo {
+  background: var(--superficie-2);
+  color: var(--texto);
+  font-weight: 500;
+}
+
+.nav-item.ativo svg {
+  color: var(--texto);
+}
+
+.contador {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--superficie-2);
+  color: var(--texto-3);
+  font: 500 11px/1.4 var(--fonte-mono);
+}
+
+.nav .nav-secao {
+  margin: 18px 0 4px;
+  padding: 0 10px;
+}
+
+.nav-tarefas {
+  display: grid;
+  /* minmax(0, 1fr): nome comprido de tarefa ganha reticências em vez de alargar o menu */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+
+.nav .nav-tarefas .vazio {
+  padding: 4px 10px;
+  color: var(--texto-3);
+  font-size: 12.5px;
+}
+
+.nav-tarefa {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto-2);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-tarefa-nome {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-tarefa-quando {
+  flex-shrink: 0;
+  color: var(--texto-3);
+  font: 400 11px/1 var(--fonte-mono);
+}
+
+.nav-girando {
+  flex-shrink: 0;
+  color: var(--azul);
+}
+
+.nav-rodape {
+  display: grid;
+  gap: 1px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--borda);
+}
+
+.nav-estado {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.nav-estado-falta {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--amarelo) 18%, transparent);
+  color: var(--aviso);
+  font: 500 10.5px/1.5 var(--fonte-mono);
+}
+
+.nav-base {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 2px 0 10px;
+}
+
+.conexao {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--texto-3);
+  font-size: 12px;
+  cursor: help;
+}
+
+.conexao-local .ponto {
+  background: var(--texto-3);
+}
+
+.conexao-conectado .ponto {
+  background: var(--verde);
+}
+
+.conexao-reconectando .ponto {
+  background: var(--amarelo);
+}
+
+.nav-ferramentas {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.nav-mais {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 10;
+  display: grid;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+
+.nav-mais button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: none;
+  color: var(--texto);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-mais button:hover {
+  background: var(--superficie-2);
+}
+
+.ponto-info {
+  background: var(--azul);
+}
+
+.ponto-neutro {
+  background: var(--texto-3);
+}
+
+/* ───────────────────────── Botões ───────────────────────── */
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+  color: var(--texto);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s,
+    transform 0.12s;
+}
+
+.botao:hover {
+  background: var(--superficie-2);
+}
+
+.botao-primario {
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+  border-color: var(--tinta);
+}
+
+.botao-primario:hover {
+  background: color-mix(in oklab, var(--tinta) 84%, var(--fundo));
+}
+
+.botao-primario:not(:disabled):hover {
+  background: color-mix(in oklab, var(--tinta) 84%, var(--fundo));
+}
+
+.botao-icone {
+  width: 34px;
+  padding: 0;
+}
+
+.botao-fantasma {
+  background: transparent;
+  border-color: transparent;
+  color: var(--texto-2);
+}
+
+.botao-fantasma:hover {
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+
+.botao-perigo {
+  color: var(--erro);
+  border-color: color-mix(in oklab, var(--erro) 70%, transparent);
+  background: transparent;
+}
+
+.botao-perigo:hover {
+  background: color-mix(in oklab, var(--erro) 10%, transparent);
+  border-color: color-mix(in oklab, var(--erro) 40%, transparent);
+}
+
+/* ───────────────────────── Peças comuns ───────────────────────── */
+.secao-titulo {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 4px 10px;
+  font: 500 11px/1 var(--fonte-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--texto-3);
+}
+
+.secao-titulo span {
+  color: var(--texto-3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.vazio {
+  color: var(--texto-3);
+  font-size: 13px;
+  margin: 0 4px;
+}
+
+/* Avatar: o personagem colorido direto no fundo, sem moldura (a cor é o destaque). */
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+.avatar-p {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--raio-p);
+}
+
+.avatar-m {
+  width: 22px;
+  height: 22px;
+  border-width: 1px;
+  border-radius: var(--raio-p);
+}
+
+.avatar-g {
+  width: 46px;
+  height: 46px;
+  border-radius: var(--raio);
+}
+
+.pilula {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--superficie-2);
+  color: var(--texto-2);
+  font: 500 11px/1 var(--fonte-mono);
+  white-space: nowrap;
+}
+
+/* Status: pílula neutra com um ponto de cor na frente. */
+:is(.pilula-ok, .pilula-aviso, .pilula-erro, .pilula-info)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cor-status);
+}
+
+.pilula-ok {
+  --cor-status: var(--verde);
+  color: var(--texto);
+}
+
+.pilula-aviso {
+  --cor-status: var(--amarelo);
+  color: var(--texto);
+}
+
+.pilula-erro {
+  --cor-status: var(--vermelho);
+  color: var(--texto);
+}
+
+.ponto {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ponto-ok {
+  background: var(--verde);
+}
+
+.ponto-aviso {
+  background: var(--amarelo);
+}
+
+/* ───────────────────────── Cartões de cargo, equipe e blocos ───────────────────────── */
+.cartao-caderno {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  text-align: left;
+  cursor: pointer;
+  color: var(--texto-2);
+  transition:
+    box-shadow 0.12s,
+    transform 0.12s;
+}
+
+.cartao-caderno:hover,
+.cartao-caderno.ativo {
+  background: var(--superficie-2);
+}
+
+.cartao-caderno-icone {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--raio);
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+
+.cartao-caderno strong,
+.cargo strong,
+.membro strong,
+.peca strong {
+  display: block;
+  color: var(--texto);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cartao-caderno small,
+.cargo small,
+.membro small {
+  display: block;
+  color: var(--texto-3);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cartao-caderno-texto {
+  min-width: 0;
+}
+
+.lista-cargos,
+.lista-equipe,
+.lista-blocos {
+  display: grid;
+  gap: 6px;
+}
+
+.cargo,
+.membro,
+.peca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  text-align: left;
+  cursor: grab;
+  transition:
+    box-shadow 0.12s,
+    transform 0.12s;
+}
+
+.cargo:hover,
+.membro:hover,
+.peca:hover {
+  background: var(--superficie-2);
+}
+
+.cargo:active,
+.membro:active,
+.peca:active {
+  cursor: grabbing;
+}
+
+.cargo-texto,
+.membro-texto {
+  min-width: 0;
+  flex: 1;
+}
+
+.membro.ativo {
+  box-shadow: var(--selecao);
+}
+
+.membro .pega {
+  color: var(--texto-3);
+}
+
+.lista-blocos {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.peca {
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 4px 8px;
+  color: var(--texto-2);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.peca-aprovacao {
+  border-style: dashed;
+}
+
+.peca-entrada svg {
+  color: var(--azul);
+}
+
+.peca-aprovacao svg {
+  color: var(--amarelo);
+}
+
+.peca-saida svg {
+  color: var(--verde);
+}
+
+/* ───────────────────────── Canvas ───────────────────────── */
+.react-flow {
+  --xy-background-color: var(--fundo);
+  --xy-background-pattern-color: var(--grade);
+  --xy-edge-stroke: var(--linha);
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-stroke-selected: var(--tinta);
+  --xy-connectionline-stroke: var(--tinta);
+  --xy-connectionline-stroke-width: 1.5;
+  --xy-handle-background-color: var(--superficie);
+  --xy-handle-border-color: var(--borda-forte);
+  --xy-selection-background-color: color-mix(in oklab, var(--azul) 8%, transparent);
+  --xy-selection-border: 1px dashed var(--linha);
+  --xy-controls-button-background-color: var(--superficie);
+  --xy-controls-button-background-color-hover: var(--superficie-2);
+  --xy-controls-button-color: var(--texto-2);
+  --xy-controls-button-color-hover: var(--texto);
+  --xy-controls-button-border-color: var(--borda);
+  --xy-controls-box-shadow: none;
+  --xy-minimap-background-color: var(--superficie);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--fundo) 70%, transparent);
+  --xy-minimap-node-background-color: var(--superficie-2);
+  --xy-minimap-node-stroke-color: var(--linha);
+  --xy-minimap-node-stroke-width: 1;
+  --xy-attribution-background-color: transparent;
+}
+
+.react-flow__controls {
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  overflow: hidden;
+  box-shadow: var(--sombra-dura);
+}
+
+.minimapa {
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  overflow: hidden;
+  box-shadow: var(--sombra-dura);
+}
+
+.minimapa svg {
+  width: 168px;
+  height: 112px;
+}
+
+.react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border-width: 1.5px;
+  transition:
+    transform 0.12s,
+    background 0.12s;
+}
+
+.react-flow__handle:hover,
+.react-flow__handle.connectingto {
+  background: var(--tinta);
+  border-color: var(--tinta);
+  transform: translate(var(--xy-handle-translate-x, 0), var(--xy-handle-translate-y, 0)) scale(1.3);
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke-width: 2.5;
+}
+
+.react-flow__attribution a {
+  color: var(--texto-3);
+}
+
+.canvas-vazio {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  color: var(--texto-3);
+  text-align: center;
+  pointer-events: none;
+  padding: 24px;
+}
+
+.canvas-vazio strong {
+  color: var(--texto);
+  font: 600 17px/1.15 var(--fonte-display);
+  letter-spacing: -0.025em;
+}
+
+/* ───────────────────────── Blocos do canvas ───────────────────────── */
+.bloco {
+  position: relative;
+  width: 248px;
+  padding: 18px 14px 12px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-dura);
+  font-size: 13px;
+  transition:
+    border-color 0.15s,
+    outline-color 0.15s;
+}
+
+.bloco-entrada,
+.bloco-aprovacao,
+.bloco-saida {
+  width: 208px;
+}
+
+.bloco-aprovacao {
+  border-style: dashed;
+}
+
+.bloco-saida {
+  background: var(--superficie);
+}
+
+.bloco.selecionado {
+  outline: 1px solid var(--tinta);
+  outline-offset: 3px;
+}
+
+.bloco.tem-aviso {
+  border-color: var(--aviso);
+}
+
+.bloco.tem-erro {
+  border-color: var(--erro);
+}
+
+/* Etiqueta presa na borda de cima. */
+.etiqueta {
+  position: absolute;
+  top: -11px;
+  left: 12px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 21px;
+  padding: 0 9px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+  color: var(--texto-2);
+  font: 500 10px/1 var(--fonte-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Cada tipo de bloco tem um ponto de cor na etiqueta; o do agente é a cor do personagem. */
+.etiqueta::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cor-etiqueta, var(--cinza));
+}
+
+.bloco-agente {
+  --cor-etiqueta: var(--tom);
+}
+
+.bloco-entrada {
+  --cor-etiqueta: var(--azul);
+}
+
+.bloco-aprovacao {
+  --cor-etiqueta: var(--amarelo);
+}
+
+.bloco-saida {
+  --cor-etiqueta: var(--verde);
+}
+
+.selo {
+  position: absolute;
+  top: -11px;
+  right: 12px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 21px;
+  padding: 0 7px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  color: var(--sobre-cor);
+  font: 700 11px/1 var(--fonte);
+  cursor: help;
+}
+
+.selo-erro {
+  background: var(--vermelho);
+  border-color: var(--vermelho);
+  color: #fff;
+}
+
+.selo-aviso {
+  background: color-mix(in oklab, var(--amarelo) 18%, transparent);
+  border-color: transparent;
+  color: var(--aviso);
+}
+
+.bloco-agente-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bloco-agente-id strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bloco-agente-id small {
+  display: block;
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+/* Bloco sem instrução: mostra o trabalho de sempre, mais apagado. */
+.bloco-padrao {
+  color: var(--texto-3);
+}
+
+.bloco-padrao span {
+  margin-right: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  color: var(--texto-2);
+  font: 500 9px/1.4 var(--fonte-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.bloco-tarefa {
+  margin: 10px 0;
+  color: var(--texto-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bloco-titulo {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bloco-desc {
+  color: var(--texto-3);
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bloco-saida .pilula {
+  margin-top: 6px;
+}
+
+/* ───────────────────────── Inspetor ───────────────────────── */
+.inspetor-topo {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  background: var(--painel);
+  border-bottom: var(--traco) solid var(--borda-forte);
+}
+
+.inspetor-titulo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.inspetor-topo h2 {
+  font: 600 20px/1.1 var(--fonte-display);
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.sobretitulo {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--texto-3);
+  font: 500 10px/1 var(--fonte-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.inspetor-corpo {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 32px;
+}
+
+.cartao {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 14px;
+  background: var(--superficie);
+}
+
+/* Cartão recolhível (v5): só a linha do título, com o estado; o resto abre no clique. */
+details.recolhivel {
+  display: block;
+  padding: 0;
+}
+
+details.recolhivel > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 18px;
+  cursor: pointer;
+  list-style: none;
+}
+
+details.recolhivel > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.recolhivel > summary h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font: 500 14px/1.2 var(--fonte);
+  letter-spacing: 0;
+}
+
+details.recolhivel > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-right: 1.5px solid var(--texto-3);
+  border-bottom: 1.5px solid var(--texto-3);
+  rotate: -45deg;
+  transition: rotate 0.15s;
+}
+
+details.recolhivel[open] > summary::after {
+  rotate: 45deg;
+}
+
+details.recolhivel[open] > summary {
+  border-bottom: 1px solid var(--borda);
+}
+
+details.recolhivel > :not(summary) {
+  margin: 14px 18px;
+}
+
+details.recolhivel[open] {
+  padding-bottom: 2px;
+}
+
+.cartao-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cartao-topo h3 {
+  color: var(--texto);
+  font: 500 11px/1 var(--fonte-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.campo {
+  display: grid;
+  gap: 6px;
+}
+
+.campo > label,
+.rotulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--texto);
+}
+
+.obrigatoria {
+  padding: 2px 6px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  color: var(--aviso);
+  font: 500 10px/1.2 var(--fonte-mono);
+  letter-spacing: 0.04em;
+}
+
+.dica {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.dica-aviso {
+  color: var(--aviso);
+}
+
+.destaque-dica {
+  padding: 8px 12px;
+  border: 1px dashed var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: var(--superficie-2);
+  color: var(--texto-2);
+}
+
+input:not([type]),
+input[type="text"],
+input[type="password"],
+input[type="email"],
+textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 11px;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: var(--campo);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+textarea {
+  resize: vertical;
+  field-sizing: content;
+  min-height: 3.2em;
+  max-height: 22em;
+  line-height: 1.45;
+}
+
+input:not([type]):focus,
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="email"]:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--borda-forte);
+  box-shadow: 0 0 0 3px var(--destaque-fundo);
+}
+
+::placeholder {
+  color: var(--texto-3);
+  opacity: 0.8;
+}
+
+.segmentado {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: var(--campo);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.segmentado button {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segmentado button[aria-pressed="true"] {
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+}
+
+.segmentado-p button {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+.abas {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: var(--campo);
+}
+
+.abas button {
+  flex: 1;
+  height: 30px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.abas button[aria-selected="true"] {
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+}
+
+.lista-editavel {
+  display: grid;
+  gap: 6px;
+}
+
+.linha-editavel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.linha-regra.e-nunca input {
+  border-color: color-mix(in oklab, var(--vermelho) 55%, var(--borda-campo));
+}
+
+.linha-regra .segmentado {
+  flex-shrink: 0;
+}
+
+.linha-par input:first-child {
+  flex: 0 0 34%;
+}
+
+.adicionar {
+  justify-self: start;
+  padding: 0 6px;
+}
+
+.linha-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.documento {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+}
+
+.cargo-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cargo-linha strong {
+  display: block;
+  font-weight: 600;
+}
+
+.cargo-linha small {
+  display: block;
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.conexoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--borda);
+}
+
+.conexoes .rotulo {
+  color: var(--texto-3);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--superficie-2);
+}
+
+.zona-perigo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.numeros {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+
+.numeros div {
+  padding: 10px 12px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.numeros dt {
+  color: var(--texto-3);
+  font: 500 10px/1 var(--fonte-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.numeros dd {
+  margin: 8px 0 0;
+  font: 600 24px/1 var(--fonte-display);
+  letter-spacing: -0.025em;
+}
+
+.tudo-certo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ok);
+}
+
+.problemas {
+  display: grid;
+  gap: 4px;
+}
+
+.problema {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--raio-p);
+  background: var(--campo);
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.problema svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.problema-erro svg {
+  color: var(--erro);
+}
+
+.problema-aviso svg {
+  color: var(--aviso);
+}
+
+.problema:hover {
+  border-color: var(--borda-forte);
+}
+
+.passos {
+  display: grid;
+  gap: 8px;
+  counter-reset: passo;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.passos li {
+  position: relative;
+  padding-left: 30px;
+  counter-increment: passo;
+}
+
+.passos li::before {
+  content: counter(passo);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+  font: 500 11px/1 var(--fonte-mono);
+}
+
+.passos strong {
+  color: var(--texto);
+}
+
+/* ───────────────────────── Prévia das instruções ───────────────────────── */
+[data-camada="cargo"] {
+  --cor-camada: var(--c-cargo);
+}
+[data-camada="empresa"] {
+  --cor-camada: var(--c-empresa);
+}
+[data-camada="agente"] {
+  --cor-camada: var(--c-agente);
+}
+[data-camada="limites"] {
+  --cor-camada: var(--c-limites);
+}
+[data-camada="tarefa"] {
+  --cor-camada: var(--c-tarefa);
+}
+
+.legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.legenda-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto-2);
+  font: 500 11px/1 var(--fonte-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.legenda-item::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cor-camada);
+}
+
+.previa {
+  display: grid;
+  gap: 14px;
+}
+
+.previa-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.previa-parte {
+  display: grid;
+  gap: 8px;
+}
+
+.previa-parte h4 {
+  color: var(--texto-3);
+  font: 500 11px/1 var(--fonte-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.camada {
+  border: 1px solid var(--borda-forte);
+  border-left: 3px solid var(--cor-camada);
+  border-radius: 4px var(--raio-p) var(--raio-p) 4px;
+  background: var(--superficie);
+  overflow: hidden;
+}
+
+.camada-topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 0;
+  font-size: 13px;
+}
+
+.camada-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  color: var(--texto-2);
+  font: 500 10px/1.2 var(--fonte-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.camada-tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cor-camada);
+}
+
+.camada-corpo {
+  padding: 8px 12px 10px;
+  color: var(--texto-2);
+  font: 12px/1.6 var(--fonte-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ───────────────────────── Notificação ───────────────────────── */
+/* No topo: embaixo ficaria por cima do campo de mensagem da conversa. */
+.notificacao {
+  position: fixed;
+  left: 50%;
+  top: 16px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 10px 16px;
+  border: var(--traco) solid var(--tinta);
+  border-radius: var(--raio);
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+  box-shadow: var(--sombra);
+  font-size: 13px;
+  font-weight: 550;
+  transform: translateX(-50%);
+  animation: subir 0.18s ease-out;
+}
+
+.notificacao-ok svg {
+  color: var(--verde);
+  flex-shrink: 0;
+}
+
+.notificacao-erro svg {
+  color: var(--vermelho);
+  flex-shrink: 0;
+}
+
+@keyframes subir {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+/* ───────────────────────── Páginas ───────────────────────── */
+.pagina {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 40px max(24px, calc((100% - 880px) / 2)) 64px;
+}
+
+.pagina-estreita {
+  padding-inline: max(24px, calc((100% - 720px) / 2));
+}
+
+.pagina-com-painel {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.pagina-topo {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.pagina h1 {
+  font: 600 26px/1.15 var(--fonte-display);
+  letter-spacing: -0.02em;
+}
+
+.pagina-topo .dica {
+  margin-top: 6px;
+}
+
+.pilha {
+  display: grid;
+  gap: 12px;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--borda-campo);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-color: currentColor;
+}
+
+.botao:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.botao-p {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.pilula-info {
+  --cor-status: var(--azul);
+  color: var(--texto);
+}
+
+/* ───────────────────────── Início ─────────────────────────
+   v5: uma coluna centralizada, com respiro. Saudação em mono, a pergunta, a caixa de pedido e
+   o resumo do dia. Sem cartões grandes nem blocos de cor. */
+.inicio {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 24px 80px;
+}
+
+.abertura {
+  display: grid;
+  gap: 14px;
+  width: min(680px, 100%);
+  margin: 0 auto;
+  padding: clamp(48px, 12vh, 120px) 0 32px;
+}
+
+.abertura.carregando {
+  opacity: 0;
+}
+
+.abertura h1 {
+  margin-bottom: 10px;
+  font-size: clamp(26px, 3vw, 32px);
+  line-height: 1.15;
+}
+
+.botao-grande {
+  height: 44px;
+  padding: 0 22px;
+  gap: 8px;
+  font-size: 14.5px;
+}
+
+.junto {
+  white-space: nowrap;
+}
+
+.junto .link {
+  white-space: normal;
+}
+
+.rotulo-mono {
+  color: var(--texto-3);
+  font: 500 11px/1.3 var(--fonte-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.faz {
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--borda);
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+
+.faz > span {
+  position: relative;
+  padding-left: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.faz > span::before {
+  content: "+";
+  position: absolute;
+  left: 0;
+  color: var(--texto-3);
+}
+
+/* Pílula de um personagem: o avatar e o nome sobre a cor dele, bem clara. */
+.pilula-agente {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px 0 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--tom, var(--cinza)) 14%, transparent);
+  color: var(--texto);
+  font: 500 11.5px/1 var(--fonte);
+  white-space: nowrap;
+}
+
+/* Resumo do dia: um cartão discreto, com linhas clicáveis. */
+.resumo {
+  display: grid;
+  gap: 14px;
+  width: min(680px, 100%);
+  margin: 0 auto;
+  padding: 20px 22px 0;
+  border: 1px solid var(--borda-forte);
+  border-radius: 16px;
+  background: var(--superficie);
+  overflow: hidden;
+}
+
+.resumo-topo {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.resumo-vazio {
+  color: var(--texto-2);
+}
+
+.resumo-numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.resumo-numeros strong {
+  margin-right: 3px;
+  color: var(--texto);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.resumo .secao-titulo {
+  margin: 6px 0 -6px;
+}
+
+.resumo-lista {
+  display: grid;
+  margin: 0 -10px;
+}
+
+.resumo-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: none;
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+
+.resumo-linha:hover {
+  background: var(--superficie-2);
+}
+
+.resumo-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+}
+
+.resumo-estado {
+  max-width: 40%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--texto-3);
+  font-size: 12.5px;
+}
+
+.resumo-seta {
+  flex-shrink: 0;
+  color: var(--texto-3);
+}
+
+.resumo-atalhos {
+  display: grid;
+  margin: 2px -22px 0;
+  border-top: 1px solid var(--borda);
+}
+
+.resumo-atalhos li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.resumo-atalhos button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 44px;
+  padding: 0 22px;
+  border: 0;
+  background: none;
+  color: var(--texto-2);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resumo-atalhos button:hover {
+  background: color-mix(in oklab, var(--superficie-2) 60%, transparent);
+  color: var(--texto);
+}
+
+.resumo-atalhos button svg {
+  color: var(--texto-3);
+}
+
+/* Sugestões de pedido, embaixo da caixa. */
+.sugestoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sugestao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 999px;
+  background: var(--superficie);
+  color: var(--texto-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.sugestao:hover {
+  border-color: var(--borda-campo);
+  color: var(--texto);
+}
+
+.sugestao-ponto {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tom, var(--cinza));
+}
+
+/* "Entendi assim" (D37): o roteiro do pedido, para conferir antes de começar. */
+.roteiro {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 14px;
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+  animation: subir 0.2s ease-out;
+}
+
+.compositor .roteiro {
+  margin-bottom: 4px;
+}
+
+.roteiro-topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.roteiro-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.roteiro-etapas {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+  list-style: decimal;
+  font-size: 14px;
+}
+
+.roteiro-etapas li::marker {
+  color: var(--texto-3);
+  font: 500 12px var(--fonte-mono);
+}
+
+.roteiro-etapas li > span:first-child {
+  display: block;
+}
+
+/* D38: quem faz cada etapa, quando a equipe divide. */
+.roteiro-quem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  color: var(--texto-2);
+  font-size: 12px;
+}
+
+.roteiro-quem .quem-faz-avatar {
+  width: 18px;
+  height: 18px;
+}
+
+.roteiro-equipe {
+  color: var(--texto-2);
+  background: var(--superficie-2, color-mix(in oklab, var(--texto) 6%, var(--superficie)));
+}
+
+.roteiro-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  color: var(--texto-2);
+  font: 500 11px/18px var(--fonte-mono);
+}
+
+.roteiro-ordem {
+  color: var(--texto-3);
+  font: 400 11.5px var(--fonte-mono);
+}
+
+.roteiro-detalhe {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--texto-2);
+  font: 400 12px/1.4 var(--fonte-mono);
+}
+
+.roteiro-quando {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.roteiro-quando svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.roteiro-sugestao {
+  margin: -4px 0 0 19px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.roteiro-duvidas {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--raio-p);
+  background: color-mix(in oklab, var(--amarelo) 12%, var(--superficie));
+  font-size: 13px;
+}
+
+.roteiro-duvidas li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.roteiro-duvidas svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--aviso);
+}
+
+.roteiro-corrigir {
+  display: grid;
+  gap: 8px;
+}
+
+.roteiro-corrigir textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: var(--campo);
+  resize: vertical;
+}
+
+.roteiro-confirmado ol {
+  margin: 4px 0;
+  padding-left: 20px;
+  list-style: decimal;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+/* ───────────────────────── Primeiro uso (v5) ─────────────────────────
+   Uma conversa curta: falas do hub à esquerda e opções como linhas clicáveis. */
+.primeiro-uso {
+  display: grid;
+  gap: 28px;
+  width: min(600px, 100%);
+  margin: 0 auto;
+  padding: clamp(40px, 10vh, 96px) 0 40px;
+}
+
+.primeiro-uso-topo {
+  display: grid;
+  gap: 8px;
+}
+
+.primeiro-uso-topo h1 {
+  font-size: clamp(24px, 2.8vw, 30px);
+  line-height: 1.15;
+}
+
+.conversa-intro {
+  display: grid;
+  gap: 14px;
+}
+
+.fala {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  animation: subir 0.25s ease-out;
+}
+
+.fala-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--superficie-2);
+}
+
+.fala-corpo {
+  padding-top: 4px;
+  color: var(--texto);
+  font-size: 14.5px;
+}
+
+@keyframes subir {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.opcoes {
+  display: grid;
+  margin-left: 38px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 14px;
+  background: var(--superficie);
+  overflow: hidden;
+  animation: subir 0.3s ease-out;
+}
+
+.opcao {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 16px;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+
+.opcoes > * + .opcao {
+  border-top: 1px solid var(--borda);
+}
+
+.opcao:hover,
+.opcao.ativa {
+  background: color-mix(in oklab, var(--superficie-2) 60%, transparent);
+}
+
+.opcao-icone {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: 1px solid var(--borda-forte);
+  border-radius: 9px;
+  background: var(--superficie);
+  color: var(--texto-2);
+}
+
+.opcao-letra {
+  font: 600 11px/1 var(--fonte-mono);
+}
+
+.opcao-texto {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.opcao-texto strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.opcao-texto small {
+  color: var(--texto-3);
+  font-size: 12.5px;
+}
+
+.opcao-selo {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--verde) 16%, transparent);
+  color: var(--ok);
+  font: 500 10.5px/1.5 var(--fonte-mono);
+}
+
+.opcao-seta {
+  flex-shrink: 0;
+  color: var(--texto-3);
+  transition: transform 0.15s;
+}
+
+.opcao.ativa .opcao-seta {
+  transform: rotate(90deg);
+}
+
+.opcao-corpo {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 2px 16px 16px 60px;
+  background: color-mix(in oklab, var(--superficie-2) 60%, transparent);
+  font-size: 13.5px;
+}
+
+.opcao-corpo .linha-editavel {
+  width: 100%;
+}
+
+.esperando {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-2);
+}
+
+.comando {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+}
+
+.comando code {
+  flex: 1;
+  overflow-x: auto;
+  font: 13px/1.4 var(--fonte-mono);
+  white-space: nowrap;
+}
+
+.escolha-ia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pilula-botao {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 999px;
+  background: var(--superficie);
+  color: var(--texto-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pilula-botao.escolhida {
+  border-color: var(--tinta);
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+}
+
+.seta-toggle {
+  transition: transform 0.15s;
+}
+
+.seta-toggle.aberta {
+  transform: rotate(90deg);
+}
+
+.onde-pegar {
+  display: grid;
+  width: 100%;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+}
+
+.onde-pegar li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.onde-pegar a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.onde-pegar a:hover {
+  background: var(--superficie-2);
+}
+
+.onde-pegar span {
+  flex: 1;
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+/* O teste automático, como uma lista que se confere sozinha. */
+.teste {
+  display: grid;
+  gap: 12px;
+  margin-left: 38px;
+}
+
+.teste-lista {
+  display: grid;
+  padding: 6px 0;
+  border: 1px solid var(--borda-forte);
+  border-radius: 14px;
+  background: var(--superficie);
+}
+
+.teste-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 13.5px;
+}
+
+.teste-marca {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--verde) 16%, transparent);
+  color: var(--ok);
+}
+
+.teste-item:has(.girando) .teste-marca,
+.teste-item.pulado .teste-marca,
+.teste-item:has(.lucide-minus) .teste-marca {
+  background: var(--superficie-2);
+  color: var(--texto-3);
+}
+
+.teste-item.falhou .teste-marca {
+  background: color-mix(in oklab, var(--vermelho) 16%, transparent);
+  color: var(--erro);
+}
+
+.teste-item.pulado {
+  color: var(--texto-3);
+}
+
+.teste-nome {
+  flex: 1;
+}
+
+.teste-detalhe {
+  color: var(--texto-3);
+  font-size: 12.5px;
+  animation: aparecer 0.2s ease-out;
+}
+
+.teste-erro {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in oklab, var(--vermelho) 30%, var(--borda));
+  border-radius: var(--raio);
+  background: color-mix(in oklab, var(--vermelho) 6%, var(--superficie));
+  font-size: 13.5px;
+}
+
+.sugestoes-intro,
+.primeiro-uso-seguir {
+  margin-left: 38px;
+}
+
+.primeiro-uso-seguir {
+  justify-self: start;
+}
+
+.primeiro-uso-pe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
+}
+
+.primeiro-uso-pe .dica {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* O passo do Ollama (D35): modelos baixados, a sugestão e o download com progresso. */
+.lista-modelos {
+  display: grid;
+  width: 100%;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+}
+
+.lista-modelos li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.modelo-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+
+.modelo-linha:hover,
+.modelo-linha.escolhido {
+  background: color-mix(in oklab, var(--superficie-2) 60%, transparent);
+}
+
+.modelo-linha input {
+  margin: 0;
+  accent-color: var(--tinta);
+}
+
+.modelo-nome {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.modelo-nome strong {
+  font: 500 13px/1.3 var(--fonte-mono);
+}
+
+.modelo-nome small {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.sugestao-modelo {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  width: 100%;
+}
+
+.progresso-download {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+}
+
+.progresso-topo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+
+.progresso-topo > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.progresso-numeros {
+  color: var(--texto-3);
+  font: 400 12px/1.4 var(--fonte-mono);
+}
+
+.progresso-barra {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--borda);
+  overflow: hidden;
+}
+
+.progresso-barra span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--tinta);
+  transition: width 0.4s ease-out;
+}
+
+.progresso-download .link {
+  justify-self: start;
+  font-size: 12.5px;
+}
+
+.marca-movel {
+  cursor: default;
+}
+
+/* ───────────────────────── Janela (criar tarefa) ───────────────────────── */
+.janela-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(22 19 15 / 0.45);
+  animation: aparecer 0.15s ease-out;
+}
+
+.janela {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--painel);
+  box-shadow: var(--sombra-dura-g);
+}
+
+.janela-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 14px;
+  border-bottom: var(--traco) solid var(--borda-forte);
+}
+
+.janela-topo h2 {
+  font: 600 20px/1.1 var(--fonte-display);
+  letter-spacing: -0.025em;
+}
+
+.janela-corpo {
+  display: grid;
+  gap: 18px;
+  padding: 18px 20px;
+  overflow-y: auto;
+}
+
+.janela-pe {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: var(--traco) solid var(--borda-forte);
+}
+
+.grade-modelos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+}
+
+.modelo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    box-shadow 0.12s,
+    transform 0.12s;
+}
+
+.modelo:hover {
+  background: var(--superficie-2);
+}
+
+.modelo strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.modelo small {
+  display: block;
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.modelo.escolhido {
+  box-shadow: var(--selecao);
+}
+
+.chip-estatico {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+}
+
+.chip-estatico:hover {
+  background: var(--superficie);
+}
+
+.chip-novo,
+.chip-novo:hover {
+  border-style: dashed;
+  background: transparent;
+  color: var(--texto-2);
+}
+
+/* ───────────────────────── Página da tarefa ───────────────────────── */
+.pagina-tarefa {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cabecalho-tarefa {
+  display: grid;
+  gap: 4px;
+  padding: 16px 24px 0;
+  border-bottom: 1px solid var(--borda);
+  background: var(--painel);
+}
+
+.cabecalho-linha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+input.nome-tarefa {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--raio-p);
+  background: transparent;
+  font: 600 20px/1.1 var(--fonte-display);
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+}
+
+.nome-tarefa:hover {
+  border-color: var(--borda-campo);
+}
+
+.nome-tarefa:focus {
+  outline: none;
+  border-color: var(--borda-forte);
+  background: var(--campo);
+}
+
+.cabecalho-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-3);
+  font-size: 13px;
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meta-pausada {
+  color: var(--aviso);
+}
+
+.cabecalho-meta .pilula {
+  background: transparent;
+  cursor: pointer;
+}
+
+.abas-pagina {
+  display: flex;
+  gap: 20px;
+  margin-top: 6px;
+  overflow-x: auto;
+}
+
+/* Abas como as de uma IDE: só um traço embaixo da escolhida. */
+.aba-pagina-botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--texto-3);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.aba-pagina-botao svg {
+  opacity: 0.8;
+}
+
+.aba-pagina-botao:hover {
+  color: var(--texto);
+}
+
+.aba-pagina-botao.ativa {
+  border-bottom-color: var(--tinta);
+  color: var(--texto);
+}
+
+.aba-conteudo {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.fluxo {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.aba-pagina {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px max(24px, calc((100% - 760px) / 2)) 48px;
+}
+
+.aba-larga {
+  padding-inline: max(24px, calc((100% - 1040px) / 2));
+}
+
+/* ───────────────────────── Peças (painel no canvas) ───────────────────────── */
+.pecas {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: 258px;
+  max-height: calc(100% - 24px);
+  overflow: hidden;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--painel);
+  box-shadow: var(--sombra-dura);
+}
+
+.pecas-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 14px;
+  border-bottom: var(--traco) solid var(--borda-forte);
+}
+
+.pecas-topo strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 13px/1 var(--fonte);
+}
+
+.pecas-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 12px 10px 16px;
+  overflow-y: auto;
+}
+
+.pecas-fechado {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
+}
+
+/* ───────────────────────── Conversa ───────────────────────── */
+.conversa-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.conversa-layout.com-detalhes {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+.conversa {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* O botão que abre os detalhes (o painel da direita), no canto da conversa. */
+.conversa-detalhes-botao {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 4;
+}
+
+.mensagens {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px max(20px, calc((100% - 760px) / 2)) 24px;
+}
+
+.conversa-vazia {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  margin: auto;
+  color: var(--texto-3);
+  text-align: center;
+}
+
+.conversa-vazia strong {
+  color: var(--texto);
+  font: 600 19px/1.15 var(--fonte-display);
+  letter-spacing: -0.025em;
+}
+
+.separador-dia {
+  margin: 8px 0 12px;
+  color: var(--texto-3);
+  font: 500 11px/1 var(--fonte-mono);
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.linha-sistema {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 24px;
+  color: var(--texto-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.linha-sistema svg {
+  position: relative;
+  top: 2px;
+  flex-shrink: 0;
+}
+
+.linha-aviso {
+  color: var(--aviso);
+}
+
+.linha-sistema time,
+.balao time {
+  color: var(--texto-3);
+  font: 11px var(--fonte-mono);
+  white-space: nowrap;
+}
+
+.mensagem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 92%;
+}
+
+.mensagem-voce {
+  flex-direction: row-reverse;
+  margin-left: auto;
+}
+
+.balao {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 13px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.mensagem-voce .balao {
+  border-top-right-radius: 4px;
+  background: var(--voce);
+}
+
+.balao-topo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.balao-topo strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.autor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.autor small {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.autor .via {
+  padding: 1px 7px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie-2);
+  color: var(--texto);
+  font: 600 10px/1.4 var(--fonte);
+}
+
+/* O hub fala pelo Loop, em preto (ou branco no escuro): o "sistema" do preto e branco. */
+.avatar-hub .personagem {
+  color: var(--texto);
+  --olho: var(--fundo);
+}
+
+.acoes-balao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.texto-longo {
+  display: grid;
+  gap: 4px;
+}
+
+.texto-corpo {
+  font-size: 13.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.texto-corpo.recolhido {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--linhas);
+  overflow: hidden;
+}
+
+/* Entregas em Markdown, formatadas no tema do painel (D36). */
+.texto-corpo.md {
+  white-space: normal;
+}
+
+.texto-corpo.md > :first-child {
+  margin-top: 0;
+}
+
+.texto-corpo.md p {
+  margin: 0 0 8px;
+}
+
+.texto-corpo.md :is(ul, ol) {
+  margin: 2px 0 8px;
+  padding-left: 22px;
+  list-style: revert;
+}
+
+.texto-corpo.md li {
+  margin: 2px 0;
+}
+
+.texto-corpo.md :is(h2, h3, h4) {
+  margin: 12px 0 4px;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.texto-corpo.md table {
+  margin: 6px 0 10px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.texto-corpo.md :is(th, td) {
+  padding: 5px 9px;
+  border: 1px solid var(--borda-forte);
+  text-align: left;
+}
+
+.texto-corpo.md th {
+  background: var(--superficie-2);
+  font-weight: 600;
+}
+
+.texto-corpo.md code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--superficie-2);
+  font: 12.5px var(--fonte-mono);
+}
+
+.texto-corpo.md pre {
+  padding: 8px 10px;
+  border-radius: var(--raio-p);
+  background: var(--superficie-2);
+  white-space: pre-wrap;
+  font: 12.5px/1.5 var(--fonte-mono);
+}
+
+.texto-corpo.md hr {
+  border: 0;
+  border-top: 1px solid var(--borda);
+}
+
+/* Recolhido: altura de N linhas, com o fim esmaecido (o line-clamp não serve para blocos). */
+.texto-corpo.recolhido-md {
+  max-height: calc(var(--linhas) * 1.55em);
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+
+.mostrar {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--borda-campo);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.cartao-concluida,
+.cartao-erro {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.cartao-erro {
+  border-color: color-mix(in oklab, var(--vermelho) 40%, var(--borda-forte));
+}
+
+.cartao-erro ul {
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.cartao-erro .botao {
+  justify-self: start;
+}
+
+.cartao-concluida-topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cartao-concluida-topo svg {
+  flex-shrink: 0;
+  color: var(--verde);
+}
+
+.cartao-erro .cartao-concluida-topo svg {
+  color: var(--vermelho);
+}
+
+.cartao-concluida-topo time {
+  margin-left: auto;
+  color: var(--texto-3);
+  font: 11px var(--fonte-mono);
+}
+
+.saida-final {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--borda-forte);
+}
+
+.saida-final-topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.saida-final-topo {
+  flex-wrap: wrap;
+}
+
+.saida-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.saida-acoes .botao {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.previa-tabela {
+  display: grid;
+  gap: 6px;
+  overflow-x: auto;
+}
+
+.previa-tabela table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.previa-tabela th,
+.previa-tabela td {
+  padding: 6px 10px;
+  border: 1px solid var(--borda-campo);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.previa-tabela th {
+  background: var(--superficie-2);
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.previa-tabela td {
+  background: var(--superficie);
+}
+
+.previa-emails {
+  display: grid;
+  gap: 8px;
+}
+
+.previa-email {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.previa-email-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.previa-email-topo small {
+  margin: 0 4px 0 8px;
+  color: var(--texto-3);
+  font: 500 10px/1 var(--fonte-mono);
+  text-transform: uppercase;
+}
+
+.previa-email-topo small:first-child {
+  margin-left: 0;
+}
+
+.previa-email .botao {
+  text-decoration: none;
+}
+
+.salvo-em {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.compositor {
+  display: grid;
+  gap: 8px;
+  padding: 8px max(20px, calc((100% - 760px) / 2)) 18px;
+  background: var(--fundo);
+}
+
+.compositor-estado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.compositor-estado > svg {
+  animation: girar 1.4s linear infinite;
+}
+
+.compositor-estado .link,
+.compositor-estado .botao {
+  margin-left: auto;
+}
+
+.compositor-caixa {
+  display: grid;
+  gap: 6px;
+  padding: 10px 10px 8px 14px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 16px;
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+  transition: border-color 0.12s;
+}
+
+.compositor-caixa:focus-within {
+  border-color: var(--borda-campo);
+}
+
+.compositor-enviar {
+  border-radius: 999px;
+}
+
+.compositor-caixa textarea,
+.compositor-caixa textarea:focus {
+  min-height: 1.6em;
+  max-height: 14em;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  resize: none;
+}
+
+.compositor-rotulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-3);
+  font: 500 10.5px/1 var(--fonte-mono);
+  letter-spacing: 0.04em;
+}
+
+.modo-entrega .compositor-rotulo,
+.modo-entrada .compositor-rotulo {
+  color: var(--texto);
+}
+
+.modo-ajuste .compositor-rotulo {
+  color: var(--aviso);
+}
+
+.compositor-pe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.andamento {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 52px 16px 18px;
+  overflow-y: auto;
+  border-left: 1px solid var(--borda);
+  background: var(--painel);
+  animation: deslizar 0.16s ease-out;
+}
+
+.modo-manual {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px;
+  border: var(--traco) dashed var(--borda-forte);
+  border-radius: var(--raio);
+  color: var(--texto-2);
+  font-size: 12px;
+}
+
+.modo-manual svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.modo-manual strong {
+  color: var(--texto-2);
+}
+
+code {
+  padding: 1px 5px;
+  border: 1px solid var(--borda);
+  border-radius: 5px;
+  background: var(--superficie-2);
+  font: 0.9em var(--fonte-mono);
+}
+
+/* ───────────────────────── Execução na conversa ─────────────────────────
+   Como um turno de chat de IA: o carregamento em cima (estado, "2 de 6 etapas", barra por
+   etapa, cronômetro, a frase do momento com brilho de "pensando") e a atividade embaixo,
+   uma linha por etapa, ligadas por uma linha do tempo. */
+.girando {
+  animation: girar 1s linear infinite;
+}
+
+/* Ponto que chama: alguma coisa espera você. */
+.sinal {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sinal-esperando {
+  background: var(--amarelo);
+  animation: chamar 1.6s ease-out infinite;
+}
+
+@keyframes chamar {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--amarelo) 70%, transparent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+@keyframes varrer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.exec {
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  /* clip (e não hidden): recorta os cantos sem impedir o cabeçalho "sticky". */
+  overflow: clip;
+  scroll-margin-top: 16px;
+}
+
+.exec-cabeca {
+  position: sticky;
+  top: -20px; /* o respiro de cima da lista de mensagens */
+  z-index: 3;
+  background: var(--superficie);
+}
+
+.exec-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  width: 100%;
+  padding: 12px 14px 10px;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+
+.exec-topo strong {
+  font: 600 15px/1.2 var(--fonte-display);
+  letter-spacing: -0.01em;
+}
+
+.exec-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--raio-p);
+  background: var(--superficie-2);
+  color: var(--texto-2);
+  font: 500 11px/1 var(--fonte-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.exec-estado-em_andamento {
+  background: color-mix(in oklab, var(--azul) 13%, transparent);
+  color: var(--destaque);
+}
+
+.exec-estado-coletando,
+.exec-estado-aguardando_voce {
+  background: color-mix(in oklab, var(--amarelo) 18%, transparent);
+  color: var(--aviso);
+}
+
+.exec-estado-concluida {
+  background: color-mix(in oklab, var(--verde) 16%, transparent);
+  color: var(--ok);
+}
+
+.exec-estado-erro {
+  background: color-mix(in oklab, var(--vermelho) 16%, transparent);
+  color: var(--erro);
+}
+
+:is(.exec-estado, .status-exec) .sinal {
+  background: currentColor;
+}
+
+.exec-gatilho {
+  color: var(--texto-3);
+  font-size: 13px;
+}
+
+.exec-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  color: var(--texto-2);
+  font: 500 12px/1 var(--fonte-mono);
+}
+
+.seta {
+  transition: rotate 0.15s;
+}
+
+[aria-expanded="false"] .seta {
+  rotate: -90deg;
+}
+
+/* Barra de progresso: um segmento por etapa, na cor do estado dela. */
+.exec-barra {
+  display: flex;
+  gap: 3px;
+}
+
+.exec > .exec-barra {
+  padding: 0 14px 12px;
+}
+
+.seg {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--borda);
+}
+
+.seg-feito {
+  background: color-mix(in oklab, var(--verde) 75%, var(--superficie));
+}
+
+.seg-trabalhando {
+  background: linear-gradient(90deg, var(--azul) 0%, color-mix(in oklab, var(--azul) 35%, #fff) 50%, var(--azul) 100%) 0 0 / 200% 100%;
+  animation: varrer 1.2s linear infinite;
+}
+
+.seg-esperando_voce {
+  background: var(--amarelo);
+}
+
+.seg-interrompido {
+  background: var(--cinza);
+}
+
+/* A frase do momento, com o brilho de "pensando" dos chats de IA. */
+.exec-agora {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--borda);
+  font-size: 13px;
+}
+
+.brilho-texto {
+  min-width: 0;
+  overflow: hidden;
+  background: linear-gradient(90deg, var(--texto-3) 0%, var(--texto) 25%, var(--texto-3) 50%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: varrer 2.2s linear infinite;
+}
+
+/* A atividade: uma linha por etapa, presas a uma linha do tempo. */
+.exec-atividades {
+  position: relative;
+  display: grid;
+  padding: 6px 0;
+  border-top: 1px solid var(--borda);
+}
+
+.exec-atividades::before {
+  content: "";
+  position: absolute;
+  top: 22px;
+  bottom: 22px;
+  left: 30px;
+  width: 1px;
+  background: var(--borda);
+}
+
+.atividade-topo {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 14px;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+
+.atividade-topo:disabled {
+  cursor: default;
+}
+
+.atividade-topo:not(:disabled):hover {
+  background: var(--superficie-2);
+}
+
+.atividade-icone {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+  color: var(--texto-2);
+}
+
+.atividade-texto {
+  min-width: 0;
+}
+
+.atividade-texto strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.atividade-texto small {
+  display: block;
+  color: var(--texto-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atividade-pendente .atividade-icone,
+.atividade-interrompido .atividade-icone {
+  opacity: 0.5;
+}
+
+.atividade-pendente .atividade-texto strong,
+.atividade-interrompido .atividade-texto strong {
+  color: var(--texto-3);
+  font-weight: 500;
+}
+
+.atividade-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-3);
+  font: 500 11px/1 var(--fonte-mono);
+}
+
+.atividade-meta .via {
+  padding: 3px 6px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  color: var(--texto-2);
+}
+
+.atividade-status {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  color: var(--texto-3);
+}
+
+.atividade-feito .atividade-status {
+  color: var(--verde);
+}
+
+.atividade-trabalhando .atividade-status {
+  color: var(--azul);
+}
+
+/* A etapa que é a vez de alguém: azul quando o agente trabalha, amarelo quando é você. */
+.atividade-ativa.atividade-trabalhando > .atividade-topo {
+  background: color-mix(in oklab, var(--azul) 4%, var(--superficie));
+}
+
+.atividade-ativa.atividade-esperando_voce > .atividade-topo {
+  background: color-mix(in oklab, var(--amarelo) 8%, var(--superficie));
+}
+
+.atividade-corpo {
+  display: grid;
+  gap: 10px;
+  margin: 0 14px 12px 56px;
+}
+
+.atividade-pedido,
+.atividade-entrega {
+  display: grid;
+  gap: 4px;
+}
+
+.atividade-pedido p,
+.atividade-ajuste {
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.atividade-acoes {
+  display: grid;
+  gap: 8px;
+}
+
+.exec-problema {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--borda);
+  color: var(--erro);
+  font-size: 13px;
+}
+
+.exec-problema p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.exec-problema ul {
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--texto-2);
+}
+
+.exec-resultado {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--borda);
+}
+
+/* Trilho da direita: o agora e o histórico de execuções. */
+.andamento .secao-titulo {
+  margin: 14px 0 0;
+}
+
+.andamento .secao-titulo:first-child {
+  margin-top: 0;
+}
+
+.agora-cartao {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+
+.agora-linha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.agora-linha span:last-child {
+  margin-left: auto;
+  color: var(--texto-2);
+  font: 500 12px/1 var(--fonte-mono);
+}
+
+.agora-cartao small {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.historico-exec {
+  display: grid;
+  gap: 2px;
+}
+
+.historico-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: none;
+  color: var(--texto-2);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.historico-item:hover {
+  background: var(--superficie-2);
+}
+
+.historico-item strong {
+  color: var(--texto);
+}
+
+.historico-item small {
+  margin-left: auto;
+  color: var(--texto-3);
+  font: 500 11px/1 var(--fonte-mono);
+}
+
+.historico-item.exec-estado-concluida svg {
+  color: var(--verde);
+}
+
+.historico-item.exec-estado-erro svg {
+  color: var(--vermelho);
+}
+
+/* Status da execução no menu e no cabeçalho da tarefa. */
+.nav-girando {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--azul);
+}
+
+.nav-sinal {
+  margin-top: 4px;
+}
+
+.nav-progresso {
+  display: block;
+  height: 2px;
+  margin-top: 6px;
+  border-radius: 1px;
+  background: color-mix(in oklab, currentColor 18%, transparent);
+  overflow: hidden;
+}
+
+.nav-progresso span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transition: width 0.3s;
+}
+
+.status-exec {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--superficie-2);
+  color: var(--texto);
+  font: 500 12px/1 var(--fonte-mono);
+  cursor: pointer;
+}
+
+.status-exec-em_andamento {
+  background: color-mix(in oklab, var(--azul) 13%, transparent);
+  color: var(--destaque);
+}
+
+.status-exec-coletando,
+.status-exec-aguardando_voce {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--amarelo) 18%, transparent);
+  color: var(--aviso);
+}
+
+.status-exec-barra {
+  width: 48px;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in oklab, currentColor 25%, transparent);
+  overflow: hidden;
+}
+
+.status-exec-barra span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transition: width 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .girando,
+  .sinal-esperando,
+  .seg-trabalhando {
+    animation: none;
+  }
+
+  .brilho-texto {
+    animation: none;
+    background: none;
+    color: var(--texto-2);
+  }
+}
+
+/* ───────────────────────── Pedido direto e anexos (D17, D18) ─────────────────────────
+   v5: a caixa de um chat. Texto em cima; embaixo, anexar e e-mail à esquerda, "Quem faz" e o
+   botão de enviar à direita. */
+.pedido {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+
+.pedido-caixa {
+  display: grid;
+  gap: 8px;
+  padding: 14px 14px 10px 16px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 16px;
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+
+.pedido-caixa:focus-within {
+  border-color: var(--borda-campo);
+}
+
+/* Arrastando um arquivo por cima: a caixa avisa que aceita. */
+:is(.pedido-caixa, .compositor-caixa).arrastando {
+  border-style: dashed;
+  background: color-mix(in oklab, var(--azul) 5%, var(--superficie));
+}
+
+.pedido-caixa textarea,
+.pedido-caixa textarea:focus {
+  min-height: 3.2em;
+  max-height: 16em;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 15px;
+  resize: none;
+}
+
+.pedido-pe {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -6px;
+}
+
+.pedido-espaco {
+  flex: 1;
+}
+
+.botao.ligado {
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+
+.pedido-email {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+
+.pedido-email input {
+  flex: 1;
+  height: 30px;
+}
+
+.pedido-email input.invalido {
+  border-color: var(--vermelho);
+}
+
+.pedido-enviar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.pedido-enviar:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+/* "Quem faz": um seletor só, com a lista da equipe. */
+.quem-faz {
+  position: relative;
+}
+
+.quem-faz-botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px 0 9px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: none;
+  color: var(--texto-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.quem-faz-botao:hover,
+.quem-faz-botao[aria-expanded="true"] {
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+
+.quem-faz-auto {
+  color: var(--texto-3);
+  font: 400 10.5px/1 var(--fonte-mono);
+}
+
+.quem-faz-avatar {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--tom, var(--cinza)) 16%, transparent);
+}
+
+.quem-faz-lista {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: grid;
+  width: 250px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-dura-g);
+  animation: aparecer 0.12s ease-out;
+}
+
+.quem-faz-lista button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: none;
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+
+.quem-faz-lista button > svg:first-child {
+  width: 20px;
+  color: var(--texto-2);
+}
+
+.quem-faz-lista button:hover:not(:disabled) {
+  background: var(--superficie-2);
+}
+
+.quem-faz-lista button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.quem-faz-lista span:not(.quem-faz-avatar) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.quem-faz-lista strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.quem-faz-lista small {
+  overflow: hidden;
+  color: var(--texto-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.quem-faz-marca {
+  flex-shrink: 0;
+  color: var(--texto-2);
+}
+
+.quem-faz-divisa {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--borda);
+}
+
+.sugerido {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--azul) 14%, transparent);
+  color: var(--destaque);
+  font: 500 9.5px/1.4 var(--fonte-mono);
+}
+
+.anexos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.anexo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie-2);
+  font-size: 12.5px;
+}
+
+.anexo span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.anexo button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--texto-2);
+  cursor: pointer;
+}
+
+.anexo button:hover {
+  background: var(--borda);
+}
+
+.anexo-fixo {
+  padding-right: 10px;
+  color: var(--texto-2);
+}
+
+.anexo-lendo {
+  padding-right: 9px;
+  border-style: dashed;
+  color: var(--texto-3);
+}
+
+.compositor-pe-esq {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Resultado: mandar para outra tarefa e enviar por e-mail (D19). */
+.exec-resultado-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mandar-para {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+
+.mandar-para select {
+  height: 30px;
+}
+
+.enviar-email {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  background: var(--fundo);
+}
+
+.enviar-email-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.enviar-email-linha input {
+  flex: 1 1 200px;
+  width: auto;
+}
+
+.enviar-email-linha a.botao {
+  text-decoration: none;
+}
+
+.enviar-email-abrir {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  font-size: 12.5px;
+}
+
+/* ───────────────────────── Motores de IA (D11) ───────────────────────── */
+.grade-motores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.motor-cartao {
+  align-content: start;
+}
+
+.motor-conectado {
+  box-shadow: inset 0 3px 0 var(--verde);
+}
+
+.motor-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.motor-topo h2 {
+  font: 600 22px/1 var(--fonte-display);
+  letter-spacing: -0.02em;
+}
+
+.motor-descricao {
+  color: var(--texto-2);
+  font-size: 13.5px;
+}
+
+.motor-limites {
+  color: var(--texto-3);
+  font: 500 11.5px/1.5 var(--fonte-mono);
+}
+
+.motor-privacidade,
+.motor-seguranca {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  background: color-mix(in oklab, var(--amarelo) 14%, var(--superficie));
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+
+.motor-privacidade svg,
+.motor-seguranca svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.motor-seguranca {
+  margin-top: 12px;
+  background: var(--superficie-2);
+}
+
+.motor-acoes,
+.motor-chave {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.motor-chave {
+  justify-items: stretch;
+}
+
+.motor-chave .link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.motor-lembrar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.motor-retorno {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-size: 13px;
+}
+
+.motor-retorno-erro {
+  color: var(--erro);
+}
+
+.lista-motores {
+  display: grid;
+  gap: 8px;
+}
+
+.lista-motores li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.seletor-motor {
+  display: grid;
+  gap: 10px;
+}
+
+.motor-do-agente {
+  color: var(--texto-2);
+  font: 500 11px/1.3 var(--fonte-mono);
+}
+
+/* Na atividade: o motor trabalhando, parado ou desligado. */
+.via-motor {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: var(--azul) !important;
+  color: var(--azul) !important;
+}
+
+.motor-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--texto-3);
+  font: 400 12px/1.5 var(--fonte-mono);
+}
+
+.motor-aviso-desligado {
+  font-family: var(--fonte);
+  font-size: 12.5px;
+}
+
+/* O texto da IA chegando ao vivo. */
+.ao-vivo {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 2px 0;
+  color: var(--texto);
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  mask-image: linear-gradient(to bottom, transparent, #000 24px);
+}
+
+.cursor-vivo {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background: var(--tom, var(--texto-2));
+  animation: piscar-cursor 1s steps(2) infinite;
+}
+
+@keyframes piscar-cursor {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Toggles da atividade: as ações das ferramentas e a instrução da etapa. */
+.usos > summary,
+.atividade-pedido > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto-3);
+  font-size: 12.5px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.usos > summary::-webkit-details-marker,
+.atividade-pedido > summary::-webkit-details-marker {
+  display: none;
+}
+
+.usos > summary::before,
+.atividade-pedido > summary::before {
+  content: "›";
+  display: inline-block;
+  width: 10px;
+  transition: transform 0.15s;
+}
+
+.usos[open] > summary::before,
+.atividade-pedido[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.usos > summary:hover,
+.atividade-pedido > summary:hover {
+  color: var(--texto);
+}
+
+.usos[open] > .usos-ferramenta {
+  margin-top: 6px;
+}
+
+.atividade-pedido[open] > p {
+  margin-top: 4px;
+}
+
+.motor-aviso svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--azul);
+}
+
+.motor-aviso-desligado svg {
+  color: var(--aviso);
+}
+
+.motor-falha {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklab, var(--vermelho) 35%, var(--borda));
+  border-radius: var(--raio-p);
+  background: color-mix(in oklab, var(--vermelho) 7%, var(--superficie));
+  font-size: 13px;
+}
+
+.frase-parada {
+  animation: none;
+  background: none;
+  color: var(--aviso);
+}
+
+/* ───────────────────────── IA da equipe (D25) ───────────────────────── */
+.ia-agora {
+  display: grid;
+  gap: 10px;
+}
+
+.ia-agora h2 {
+  font: 600 26px/1.05 var(--fonte-display);
+  letter-spacing: -0.025em;
+}
+
+.ia-agora-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ia-agora-campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.ia-agora-campos .campo {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.ia-agora-campos select {
+  width: 100%;
+}
+
+.ia-tres-passos,
+.ia-passos {
+  list-style: decimal; /* o reset geral tira os números; aqui eles são o guia */
+}
+
+.ia-tres-passos {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+  color: var(--texto-2);
+  font-size: 14px;
+}
+
+.ia-tres-passos strong {
+  color: var(--texto);
+}
+
+.ia-titulo {
+  margin: 8px 0 10px;
+  font: 600 16px/1.2 var(--fonte-display);
+  letter-spacing: -0.01em;
+}
+
+.ia-grupo {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.ia-cartao {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ia-conectada {
+  box-shadow: inset 3px 0 0 color-mix(in oklab, var(--verde) 60%, transparent);
+}
+
+.ia-cabeca {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ia-cabeca:hover {
+  background: var(--superficie-2);
+}
+
+.ia-nome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.ia-estado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ia-seta {
+  transition: transform 0.15s;
+}
+
+.ia-aberta .ia-seta {
+  transform: rotate(180deg);
+}
+
+.ia-resumo {
+  grid-column: 1 / -1;
+  color: var(--texto-2);
+  font-size: 13.5px;
+}
+
+.etiqueta-ia {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 500 10.5px/1.4 var(--fonte-mono);
+}
+
+.etiqueta-gratis {
+  background: color-mix(in oklab, var(--verde) 14%, transparent);
+  color: var(--ok);
+}
+
+.etiqueta-local {
+  background: color-mix(in oklab, var(--roxo) 14%, transparent);
+  color: var(--roxo);
+}
+
+.etiqueta-assinatura {
+  background: color-mix(in oklab, var(--azul) 12%, transparent);
+  color: var(--destaque);
+}
+
+.etiqueta-pago {
+  background: var(--superficie-2);
+  color: var(--texto-2);
+}
+
+.etiqueta-dica {
+  background: color-mix(in oklab, var(--azul) 12%, transparent);
+  color: var(--destaque);
+}
+
+.ia-corpo {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--borda);
+  padding-top: 14px;
+}
+
+.ia-oauth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.ia-passos {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+  font-size: 14px;
+}
+
+.ia-passos li::marker {
+  font: 700 13px var(--fonte-mono);
+}
+
+.ia-abrir {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.ia-colar {
+  justify-self: stretch;
+  max-width: 560px;
+}
+
+.ia-colar input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ia-ajuste {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 640px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in oklab, var(--amarelo) 35%, var(--borda));
+  border-radius: var(--raio-p);
+  background: color-mix(in oklab, var(--amarelo) 12%, var(--superficie));
+  font-size: 13px;
+}
+
+.ia-ajuste .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.ia-ajuste svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--aviso);
+}
+
+.ia-retorno {
+  display: grid;
+  gap: 4px;
+  justify-self: stretch;
+  padding: 9px 11px;
+  border-radius: var(--raio-p);
+  background: color-mix(in oklab, var(--verde) 10%, var(--superficie));
+  color: var(--ok);
+  font-size: 13.5px;
+}
+
+.ia-retorno p {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+}
+
+.ia-retorno p svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.ia-retorno-erro {
+  background: color-mix(in oklab, var(--vermelho) 9%, var(--superficie));
+  color: var(--erro);
+}
+
+.ia-ajuda {
+  color: var(--texto);
+  font-size: 13px;
+}
+
+.ia-ajuda .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ia-limites {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--texto-3);
+  font: 500 11.5px/1.5 var(--fonte-mono);
+}
+
+.motor-sem-ia {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: var(--superficie-2);
+  font-size: 13.5px;
+}
+
+.motor-falha .ia-ajuda {
+  margin: 0;
+}
+
+.pedido-ia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 0 4px;
+  color: var(--texto-3);
+  font: 400 12px/1.5 var(--fonte-mono);
+}
+
+.pedido-ia-falta {
+  align-items: flex-start;
+  color: var(--texto-2);
+  font-family: var(--fonte);
+  font-size: 12.5px;
+}
+
+.pedido-ia-falta svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--aviso);
+}
+
+
+
+/* ───────────────────────── Consumo e perfis (etapa 4) ───────────────────────── */
+.perfis-equipe {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.perfis-equipe li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.perfis-equipe .personagem {
+  color: var(--tom);
+}
+
+.perfis-equipe code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.consumo {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.consumo-periodos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.consumo-linhas {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.consumo-linhas li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13.5px;
+}
+
+.consumo-linhas li span {
+  color: var(--texto-2);
+  font: 500 12.5px var(--fonte-mono);
+}
+
+.limites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.limites .campo {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.limites input {
+  width: 100%;
+}
+
+/* ───────────────────────── Como a equipe divide o trabalho (D38) ───────────────────────── */
+.politica {
+  display: grid;
+  gap: 14px;
+}
+
+.politica-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.politica-campo {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.politica-valor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.politica-valor input {
+  width: 100%;
+  max-width: 120px;
+}
+
+.politica-valor small {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.politica .opcao-linha {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.politica .opcao-linha input {
+  margin-top: 3px;
+}
+
+.politica .opcao-linha span {
+  display: grid;
+  gap: 2px;
+}
+
+/* ───────────────────────── Plano do Dot (etapa 5) ───────────────────────── */
+.pedido-equipe {
+  border-style: dashed;
+}
+
+.pedido-equipe.escolhida {
+  border-style: solid;
+}
+
+.plano-proposto {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  text-align: left;
+  border-color: var(--borda-forte);
+  box-shadow: inset 3px 0 0 color-mix(in oklab, var(--marrom) 60%, transparent);
+}
+
+.plano-proposto h3 {
+  font: 600 20px/1.15 var(--fonte-display);
+}
+
+.plano-proposto .rotulo-mono {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plano-etapas {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.plano-etapas li {
+  padding: 8px 10px;
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--tom);
+  border-radius: var(--raio-p);
+}
+
+.plano-etapas li::marker {
+  font: 700 13px var(--fonte-mono);
+}
+
+.plano-etapas p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+
+.plano-quem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plano-quem .personagem {
+  color: var(--tom);
+}
+
+.plano-quem small {
+  color: var(--texto-3);
+}
+
+/* ───────────────────────── Ferramentas e permissões (etapa 3) ───────────────────────── */
+.ferramentas-pastas,
+.regras-permissao {
+  display: grid;
+  gap: 10px;
+}
+
+/* Pedidos de permissão esperando, no topo de Ferramentas: levam à conversa. */
+.pedidos-pendentes .lista-linhas li {
+  cursor: pointer;
+}
+
+.pedidos-pendentes .lista-linhas li:hover {
+  background: color-mix(in oklab, var(--superficie-2) 60%, transparent);
+}
+
+.lista-pastas {
+  display: grid;
+  gap: 6px;
+}
+
+.lista-pastas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+}
+
+.lista-pastas code {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nova-pasta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.nova-pasta input:not([type]) {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+/* Busca na web (D41): o resultado da busca de teste e a Tavily como extra opcional. */
+.busca-teste {
+  display: grid;
+  gap: 6px;
+}
+
+.busca-teste-lista {
+  display: grid;
+  gap: 4px;
+}
+
+.busca-teste-lista li {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+}
+
+.busca-teste-lista a {
+  overflow-wrap: anywhere;
+}
+
+.busca-teste-lista small {
+  color: var(--texto-3);
+  overflow-wrap: anywhere;
+}
+
+.busca-extra {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--borda);
+}
+
+.busca-extra > summary {
+  cursor: pointer;
+  color: var(--texto-2);
+  font-weight: 600;
+}
+
+.form-integracao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.form-integracao .campo {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.form-integracao .campo-curto {
+  flex: 0 1 120px;
+}
+
+.form-integracao input,
+.form-integracao select {
+  width: 100%;
+}
+
+.regras-permissao ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 14px;
+}
+
+.regras-permissao h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.grade-ferramentas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.ferramenta-cartao {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.ferramenta-cartao header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ferramenta-cartao p {
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.ferramenta-prevista {
+  border-style: dashed;
+}
+
+.quem-usa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quem-usa-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--texto-2);
+}
+
+.quem-usa-item .personagem {
+  color: var(--tom);
+}
+
+.usos-ferramenta {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--borda-campo);
+  background: var(--superficie-2);
+  border-radius: 0 var(--raio-p) var(--raio-p) 0;
+  font-size: 13px;
+}
+
+.usos-ferramenta li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.usos-ferramenta li svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.usos-ferramenta li span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.usos-ferramenta time {
+  color: var(--texto-3);
+  font: 500 11px var(--fonte-mono);
+}
+
+.uso-recusado {
+  color: var(--erro);
+}
+
+/* D36: avisos que pedem atenção (destino diferente do pedido, envio que não aconteceu). */
+.permissao-alerta,
+.entrega-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--raio-p);
+  background: color-mix(in oklab, var(--amarelo) 12%, var(--superficie));
+  color: var(--texto);
+  font-size: 13px;
+}
+
+.permissao-alerta svg,
+.entrega-aviso svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--aviso);
+}
+
+.entrega-aviso {
+  margin-bottom: 6px;
+}
+
+.permissao {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklab, var(--amarelo) 35%, var(--borda));
+  border-radius: var(--raio-p);
+  background: color-mix(in oklab, var(--amarelo) 7%, var(--superficie));
+}
+
+.permissao strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.permissao code {
+  overflow-wrap: anywhere;
+}
+
+.permissao .dica {
+  margin: 0;
+}
+
+.permissao-detalhe,
+.uso-detalhe pre {
+  max-height: 280px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  font: 500 12px/1.45 var(--fonte-mono);
+  white-space: pre;
+}
+
+.uso-detalhe summary {
+  cursor: pointer;
+  color: var(--texto-2);
+  font-size: 12px;
+}
+
+/* ───────────────────────── Agendamento ───────────────────────── */
+.agenda-campos {
+  display: grid;
+  gap: 14px;
+}
+
+.agenda-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.dias {
+  display: flex;
+  gap: 4px;
+}
+
+.dia {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: var(--campo);
+  color: var(--texto-2);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.dia[aria-pressed="true"] {
+  border-color: var(--tinta);
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+}
+
+.atalhos {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+input[type="time"],
+input[type="date"],
+select {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: var(--campo);
+  color: var(--texto);
+  font: inherit;
+}
+
+input[type="time"]:focus,
+input[type="date"]:focus,
+select:focus {
+  outline: none;
+  border-color: var(--borda-forte);
+  box-shadow: 0 0 0 3px var(--destaque-fundo);
+}
+
+.campo-hora input {
+  width: 128px;
+}
+
+.frase-agenda {
+  justify-self: start;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--amarelo) 16%, transparent);
+  color: inherit;
+  font-size: 14px;
+}
+
+.frase-erro {
+  background: var(--vermelho);
+  color: var(--texto);
+}
+
+.proximas {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.proximas li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-2);
+}
+
+.explicacao {
+  display: grid;
+  gap: 8px;
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+/* ───────────────────────── Registro ───────────────────────── */
+.tabela-rodadas {
+  display: grid;
+  overflow: hidden;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+}
+
+.linha-rodada {
+  display: grid;
+  grid-template-columns: 70px 1.3fr 1fr 1.1fr 0.9fr 1.2fr;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-top: 1px solid var(--borda);
+  background: transparent;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.linha-rodada.cabecalho {
+  border-top: 0;
+  border-bottom: var(--traco) solid var(--borda-forte);
+  background: var(--superficie-2);
+  color: var(--texto);
+  font: 500 10px/1 var(--fonte-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: default;
+}
+
+.rodada .linha-rodada:hover {
+  background: var(--superficie-2);
+}
+
+.numero,
+.gatilho {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.resumo {
+  color: var(--texto-3);
+}
+
+.rastro {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px 12px;
+  font-size: 12px;
+}
+
+.rodada .rastro {
+  border-top: 1px dashed var(--borda);
+  background: var(--campo);
+}
+
+.rastro li {
+  display: grid;
+  grid-template-columns: 150px 90px 130px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+
+.rastro time,
+.rastro-tipo {
+  color: var(--texto-3);
+  font-family: var(--fonte-mono);
+}
+
+.rastro-texto {
+  color: var(--texto-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ───────────────────────── Equipe ───────────────────────── */
+.cartao-cargo-topo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cartao-cargo-topo strong {
+  display: block;
+  font: 600 19px/1.1 var(--fonte-display);
+  letter-spacing: -0.025em;
+}
+
+.cartao-cargo-topo small {
+  display: block;
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.grade-equipe {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.cartao-agente {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  border: var(--traco) solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    box-shadow 0.12s,
+    transform 0.12s;
+}
+
+.cartao-agente:hover {
+  background: var(--superficie-2);
+}
+
+.cartao-agente.ativo {
+  box-shadow: var(--selecao);
+}
+
+.onde {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+/* O jeito do personagem, à mão (Caveat). */
+/* O jeito do personagem, no itálico da serifada. */
+.lema {
+  color: var(--texto-2);
+  font: 400 14px/1.45 var(--fonte);
+}
+
+/* O trabalho de sempre de um agente, no inspetor do bloco. */
+.trabalho-padrao {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px dashed var(--borda-campo);
+  border-radius: var(--raio);
+  background: var(--superficie-2);
+}
+
+.trabalho-padrao p {
+  font-weight: 550;
+}
+
+.seletor-cargos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+}
+
+.seletor-cargos .cargo {
+  cursor: pointer;
+}
+
+/* ───────────────────────── Personagens ─────────────────────────
+   Silhuetas em SVG (Personagem.tsx). Os olhos piscam sozinhos; o gesto de cada um
+   aparece ao passar o mouse no cartão e fica em loop enquanto o agente trabalha.
+   Com "reduzir movimento" no sistema, nada se mexe. */
+.personagem {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+  /* O personagem é a cor; olhos em branco e furos na cor do fundo. */
+  color: var(--tom, var(--texto));
+}
+
+.personagem .p-olho {
+  fill: var(--olho, #fff);
+}
+
+.personagem .p-furo {
+  fill: var(--furo, var(--superficie));
+}
+
+/* Só as partes que se mexem giram e escalam em volta do próprio centro. Nos outros
+   elementos (os dentes da engrenagem, com rotate(g 24 24)), o padrão do SVG fica. */
+.personagem :is(.p-olho, .p-corpo, .p-bola, .p-antena, .p-brilho, .p-topo, .p-meio, .p-engrenagem, .p-canto, .p-miolo, .p-olhar) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Piscar: cada um no seu ritmo, para a equipe não piscar em coro. */
+.personagem .p-olho {
+  animation: piscar 5.2s infinite;
+  animation-delay: var(--atraso, 0s);
+}
+
+.p-nix {
+  --atraso: 0.4s;
+}
+
+.p-patch {
+  --atraso: 2.1s;
+}
+
+.p-byte {
+  --atraso: 3.3s;
+}
+
+.p-loop {
+  --atraso: 1.2s;
+}
+
+@keyframes piscar {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  95.5% {
+    transform: scaleY(0.12);
+  }
+}
+
+/* Gestos: só no hover do cartão e, em loop, enquanto o agente trabalha. Fora disso, parado. */
+:is(.cartao-cargo, .membro, .cargo, .cartao-agente, .modelo, .lado-peca, .bloco, .chip-estatico, .balao-avatar):hover .personagem,
+.personagem[data-estado="trabalhando"] {
+  &.p-nix .p-corpo {
+    animation: flutuar 1.6s ease-in-out infinite;
+  }
+
+  &.p-patch .p-bola {
+    animation: sinal 1.1s ease-in-out infinite;
+  }
+
+  &.p-byte .p-antena-e {
+    transform-origin: 50% 100%;
+    animation: antena-e 0.9s ease-in-out infinite;
+  }
+
+  &.p-byte .p-antena-d {
+    transform-origin: 50% 100%;
+    animation: antena-d 0.9s ease-in-out infinite;
+  }
+
+  &.p-glitch .p-brilho {
+    animation: brilhar 1.4s ease-in-out infinite;
+  }
+
+  &.p-nova .p-topo {
+    animation: pular 1.1s ease-in-out infinite;
+  }
+
+  &.p-nova .p-meio {
+    animation: pular-meio 1.1s ease-in-out infinite;
+  }
+
+  &.p-hex .p-engrenagem {
+    animation: engrenar 2.4s linear infinite;
+  }
+
+  &.p-quark .p-corpo {
+    animation: nuvem 2.2s ease-in-out infinite;
+  }
+
+  &.p-dot .p-canto {
+    animation: focar 1.2s ease-in-out infinite;
+  }
+
+  &.p-dot .p-miolo {
+    animation: pulsar 1.2s ease-in-out infinite;
+  }
+
+  &.p-loop .p-olhar {
+    animation: olhar 2s ease-in-out infinite;
+  }
+}
+
+/* Para onde cada canto da mira anda ao focar. */
+.p-dot .p-canto-1 {
+  --dx: 2.5px;
+  --dy: 2.5px;
+}
+
+.p-dot .p-canto-2 {
+  --dx: -2.5px;
+  --dy: 2.5px;
+}
+
+.p-dot .p-canto-3 {
+  --dx: 2.5px;
+  --dy: -2.5px;
+}
+
+.p-dot .p-canto-4 {
+  --dx: -2.5px;
+  --dy: -2.5px;
+}
+
+@keyframes flutuar {
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes sinal {
+  50% {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes antena-e {
+  50% {
+    transform: rotate(-14deg);
+  }
+}
+
+@keyframes antena-d {
+  50% {
+    transform: rotate(14deg);
+  }
+}
+
+@keyframes brilhar {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+
+  45% {
+    transform: rotate(45deg) scale(0.78);
+  }
+
+  70% {
+    transform: rotate(90deg) scale(1.12);
+  }
+
+  100% {
+    transform: rotate(90deg) scale(1);
+  }
+}
+
+@keyframes pular {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pular-meio {
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes engrenar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nuvem {
+  50% {
+    transform: translateX(1.5px) scale(1.05, 0.96);
+  }
+}
+
+@keyframes focar {
+  50% {
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+
+@keyframes pulsar {
+  50% {
+    transform: scale(0.82);
+  }
+}
+
+@keyframes olhar {
+  25% {
+    transform: translateX(-3px);
+  }
+
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .personagem * {
+    animation: none !important;
+  }
+}
+
+/* ───────────────────────── Telas menores ───────────────────────── */
+@media (max-width: 1180px) {
+  /* Sem espaço do lado: os detalhes da conversa abrem por cima, quando pedidos. */
+  .conversa-layout,
+  .conversa-layout.com-detalhes {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .andamento {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    width: min(300px, 90%);
+    box-shadow: var(--sombra);
+  }
+}
+
+@media (max-width: 860px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 35;
+    width: min(300px, 86vw);
+    box-shadow: var(--sombra);
+  }
+
+  .nav[data-aberta="false"] {
+    display: none;
+  }
+
+  .topo-movel {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 12px 0 8px;
+    border-bottom: 1px solid var(--borda);
+    background: var(--painel);
+  }
+
+  .cabecalho-tarefa {
+    padding: 10px 14px 0;
+  }
+
+  .pagina,
+  .inicio,
+  .aba-pagina,
+  .aba-larga {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .abertura,
+  .primeiro-uso {
+    padding-top: 40px;
+  }
+
+  .opcoes,
+  .teste,
+  .sugestoes-intro,
+  .primeiro-uso-seguir {
+    margin-left: 0;
+  }
+
+  .opcao-corpo {
+    padding-left: 16px;
+  }
+
+  input.nome-tarefa {
+    font-size: 18px;
+  }
+
+  .mensagens,
+  .compositor {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .mensagem {
+    max-width: 100%;
+  }
+
+  .acoes .botao span {
+    display: none;
+  }
+
+  .acoes .botao {
+    width: 32px;
+    padding: 0;
+  }
+
+  .linha-rodada {
+    grid-template-columns: 56px 1fr 1fr;
+  }
+
+  .linha-rodada > :nth-child(3),
+  .linha-rodada > :nth-child(5),
+  .linha-rodada > :nth-child(6) {
+    display: none;
+  }
+
+  .rastro li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .minimapa {
+    display: none;
+  }
+
+  .pecas {
+    width: min(258px, calc(100% - 24px));
+  }
+
+  .pagina-topo {
+    flex-wrap: wrap;
+  }
+}
+
+/* ───────────────────────── IA da equipe (v5) ─────────────────────────
+   Automático em cima (a IA da equipe, o teste e as conectadas); o resto em "Avançado". */
+.pagina-ia,
+.pagina-ferramentas,
+.pagina-desempenho {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+/* ───────────────────────── Desempenho (D40) ───────────────────────── */
+.pagina-desempenho > .pagina-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.desempenho-periodo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.desempenho-sugestoes ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desempenho-sugestao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.desempenho-sugestao > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--texto-3);
+}
+
+.desempenho-sugestao.atencao > svg {
+  color: var(--aviso);
+}
+
+.desempenho-sugestao > span {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.desempenho-numeros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.desempenho-numero {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--superficie);
+}
+
+.desempenho-numero strong {
+  font: 600 26px/1.15 var(--fonte-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--texto);
+}
+
+.desempenho-numero small {
+  color: var(--texto-2);
+  font-size: 12px;
+}
+
+.tabela-rolavel {
+  overflow-x: auto;
+}
+
+.desempenho-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desempenho-tabela th,
+.desempenho-tabela td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--borda);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.desempenho-tabela th:first-child {
+  text-align: left;
+}
+
+.desempenho-tabela thead th {
+  color: var(--texto-3);
+  font: 500 11.5px var(--fonte-mono);
+}
+
+.desempenho-tabela tbody th {
+  font-weight: 500;
+}
+
+.desempenho-tabela small {
+  margin-left: 6px;
+  color: var(--texto-3);
+  font-weight: 400;
+}
+
+.desempenho-quem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.desempenho-quem small {
+  margin-left: 0;
+}
+
+.desempenho-ok {
+  color: var(--texto-3);
+}
+
+.desempenho-alerta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--aviso);
+  font-weight: 500;
+}
+
+.pagina-ia > .pagina-topo,
+.pagina-ferramentas > .pagina-topo {
+  margin-bottom: 12px;
+}
+
+.ia-resumo-equipe {
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 14px;
+  background: var(--superficie);
+}
+
+.ia-resumo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ia-resumo-linha strong {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ia-resumo-testar {
+  margin-left: auto;
+}
+
+.linha-teste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--ok);
+  font-size: 12.5px;
+}
+
+.linha-teste li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.linha-teste li.nao {
+  color: var(--texto-3);
+}
+
+.linha-teste-tempo {
+  margin-left: auto;
+  color: var(--texto-3);
+  font-family: var(--fonte-mono);
+  font-size: 11.5px;
+}
+
+.conexoes-ia,
+.conectar-ia {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.lista-linhas {
+  display: grid;
+  border: 1px solid var(--borda-forte);
+  border-radius: 14px;
+  background: var(--superficie);
+}
+
+.lista-linhas li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 10px 0 18px;
+}
+
+.lista-linhas li + li {
+  border-top: 1px solid var(--borda);
+}
+
+.lista-linhas-nome {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.lista-linhas-nome strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.lista-linhas-nome small {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.primeiro-uso.embutido {
+  width: 100%;
+  padding: 0;
+}
+
+.primeiro-uso.embutido .opcoes,
+.primeiro-uso.embutido .teste,
+.primeiro-uso.embutido .primeiro-uso-seguir {
+  margin-left: 0;
+}
+
+.primeiro-uso.embutido .fala {
+  display: none;
+}
+
+.conectar-outra {
+  justify-self: start;
+}
+
+.alternar-avancado {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  margin-top: 20px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.alternar-avancado .dica {
+  font-weight: 400;
+}
+
+.avancado {
+  display: grid;
+  gap: 12px;
+  padding-top: 4px;
+  animation: aparecer 0.2s ease-out;
+}

@@ -1,0 +1,336 @@
+/**
+ * A conversa como chat de IA: cada execução vira um bloco com o carregamento em cima
+ * (estado, progresso, o que está acontecendo agora) e a atividade embaixo, uma linha por
+ * etapa (material, cada agente, aprovações, resultados).
+ *
+ * Tudo sai do que já está salvo: os eventos (com execucao_id e no_id) contam a história e,
+ * na execução aberta, o plano (vida.execucao ou o fluxo da tarefa) completa as etapas que
+ * ainda não começaram. Nada novo é gravado.
+ */
+import { type Agente, type Evento, type Rodada, situacao, type StatusPasso } from "@hubagentes/nucleo";
+import type { TarefaHud, VidaTarefa } from "./tipos";
+
+export type StatusAtividade = "pendente" | "trabalhando" | "esperando_voce" | "feito" | "interrompido";
+export type TipoAtividade = "entrada" | "agente" | "aprovacao" | "saida";
+
+export interface Atividade {
+  noId: string;
+  tipo: TipoAtividade;
+  /** Rótulo do bloco, ou o nome do personagem. */
+  nome: string;
+  cargoId?: string | undefined;
+  status: StatusAtividade;
+  /** O que o agente faz nesta etapa (instrução do bloco ou trabalho de sempre). */
+  tarefa?: string | undefined;
+  padrao?: boolean;
+  tentativa: number;
+  inicio?: string | undefined;
+  fim?: string | undefined;
+  /** IA conectada que fez a ação (Claude Code...), quando veio por MCP. */
+  via?: string | undefined;
+  /** Último pedido de ajuste feito nesta aprovação. */
+  ajuste?: string | undefined;
+  eventos: Evento[];
+}
+
+export type EstadoBloco = Rodada["estado"] | "erro";
+
+export interface BlocoExecucao {
+  id: string;
+  numero: number;
+  gatilho: Rodada["gatilho"];
+  estado: EstadoBloco;
+  aberta: boolean;
+  inicio: string;
+  fim?: string | undefined;
+  /** "Execução #3, iniciada por você." / "...pelo agendamento de hoje às 08:00." */
+  abertura?: string | undefined;
+  /** A IA conectada por MCP que começou a execução (as etapas são dela, não da IA da equipe). */
+  iniciadaPor?: string | undefined;
+  atividades: Atividade[];
+  feitas: number;
+  total: number;
+  concluida?: Evento | undefined;
+  problema?: Evento | undefined;
+}
+
+export type ItemConversa = { tipo: "evento"; evento: Evento } | { tipo: "execucao"; bloco: BlocoExecucao };
+
+const DO_PASSO: Record<StatusPasso, StatusAtividade> = {
+  pendente: "pendente",
+  em_andamento: "trabalhando",
+  aguardando_aprovacao: "esperando_voce",
+  concluido: "feito",
+};
+
+const ABERTAS: readonly Rodada["estado"][] = ["coletando", "em_andamento", "aguardando_voce"];
+
+/** Ordem do fluxo no canvas (para o plano antes de a execução começar de fato). */
+function ordemDoCanvas(tarefa: TarefaHud): string[] {
+  const grau = new Map(tarefa.nos.map((n) => [n.id, 0]));
+  for (const l of tarefa.ligacoes) if (grau.has(l.target)) grau.set(l.target, (grau.get(l.target) ?? 0) + 1);
+  const fila = tarefa.nos.filter((n) => grau.get(n.id) === 0).map((n) => n.id);
+  const ordem: string[] = [];
+  while (fila.length) {
+    const id = fila.shift()!;
+    ordem.push(id);
+    for (const l of tarefa.ligacoes) {
+      if (l.source !== id || !grau.has(l.target)) continue;
+      grau.set(l.target, grau.get(l.target)! - 1);
+      if (grau.get(l.target) === 0) fila.push(l.target);
+    }
+  }
+  // Laços ou blocos soltos: entram no fim, na ordem do canvas.
+  for (const n of tarefa.nos) if (!ordem.includes(n.id)) ordem.push(n.id);
+  return ordem;
+}
+
+const via = (ev: Evento) => (typeof ev.dados?.via === "string" ? ev.dados.via : undefined);
+
+function montarBloco(
+  rodada: Rodada,
+  eventos: readonly Evento[],
+  vida: VidaTarefa,
+  tarefa: TarefaHud,
+  agentes: readonly Agente[],
+): BlocoExecucao {
+  const linhas = new Map<string, Atividade>();
+  const nova = (noId: string, tipo: TipoAtividade, nome: string, cargoId?: string): Atividade => {
+    const a: Atividade = { noId, tipo, nome, cargoId, status: "pendente", tentativa: 1, eventos: [] };
+    linhas.set(noId, a);
+    return a;
+  };
+  const agenteDe = (id: string) => agentes.find((a) => a.id === id);
+  const noDoCanvas = (id: string) => tarefa.nos.find((n) => n.id === id);
+  const rotuloDoCanvas = (id: string, reserva: string) => {
+    const n = noDoCanvas(id);
+    return n && n.data.tipo !== "agente" ? n.data.rotulo || reserva : reserva;
+  };
+
+  // 1) O plano, quando a execução está aberta: mostra também o que ainda não começou.
+  const plano = new Map<string, StatusAtividade>();
+  if (vida.execucao?.id === rodada.id) {
+    const ex = vida.execucao;
+    for (const s of situacao(ex)) {
+      const no = ex.planta.fluxo.nos.find((n) => n.id === s.no_id);
+      const agente = no?.tipo === "agente" ? ex.planta.agentes.find((a) => a.id === no.agente_id) : undefined;
+      nova(s.no_id, s.tipo, agente?.nome ?? s.nome, agente?.arquetipo);
+      plano.set(s.no_id, DO_PASSO[s.status]);
+    }
+  } else if (vida.coleta?.rodada_id === rodada.id) {
+    const recebidas = vida.coleta.valores;
+    let pedindo = false;
+    for (const id of ordemDoCanvas(tarefa)) {
+      const no = noDoCanvas(id)!;
+      const d = no.data;
+      if (d.tipo === "agente") {
+        const agente = agenteDe(d.agente_id);
+        nova(id, "agente", agente?.nome ?? "Agente", agente?.arquetipo);
+        plano.set(id, "pendente");
+      } else {
+        nova(id, d.tipo, d.rotulo || "Sem nome");
+        let status: StatusAtividade = "pendente";
+        if (d.tipo === "entrada") {
+          if (id in recebidas) status = "feito";
+          else if (!pedindo) {
+            status = "esperando_voce";
+            pedindo = true;
+          }
+        }
+        plano.set(id, status);
+      }
+    }
+  }
+
+  // 2) Os eventos contam o que aconteceu (e criam as linhas das execuções antigas).
+  let abertura: string | undefined;
+  let iniciadaPor: string | undefined;
+  let concluida: Evento | undefined;
+  let problema: Evento | undefined;
+  for (const ev of eventos) {
+    const id = ev.no_id;
+    switch (ev.tipo) {
+      case "execucao_iniciada":
+      case "disparo":
+        abertura = ev.texto;
+        if (ev.tipo === "execucao_iniciada") iniciadaPor = via(ev);
+        break;
+      case "pedido_entrada":
+      case "entrada": {
+        if (!id) break;
+        const nome = typeof ev.dados?.rotulo === "string" ? ev.dados.rotulo : rotuloDoCanvas(id, "Material");
+        const a = linhas.get(id) ?? nova(id, "entrada", nome);
+        a.eventos.push(ev);
+        if (ev.tipo === "pedido_entrada") {
+          a.inicio = ev.em;
+          a.status = "esperando_voce";
+        } else {
+          a.inicio ??= ev.em;
+          a.fim = ev.em;
+          a.status = "feito";
+          a.via = via(ev);
+        }
+        break;
+      }
+      case "etapa":
+      case "entrega": {
+        if (!id) break;
+        const agente = agenteDe(ev.autor);
+        const a = linhas.get(id) ?? nova(id, "agente", agente?.nome ?? "Agente", agente?.arquetipo);
+        a.eventos.push(ev);
+        if (ev.tipo === "etapa") {
+          a.tarefa = ev.texto;
+          a.padrao = !!ev.dados?.padrao;
+          a.tentativa = Number(ev.dados?.tentativa ?? 1);
+          a.inicio = ev.em;
+          a.fim = undefined;
+          a.status = "trabalhando";
+        } else {
+          a.fim = ev.em;
+          a.status = "feito";
+          a.via = via(ev);
+        }
+        break;
+      }
+      case "ferramenta": {
+        // O uso de uma ferramenta fica na linha do agente que usou (etapa 3).
+        const a = id ? linhas.get(id) : undefined;
+        if (a) a.eventos.push(ev);
+        break;
+      }
+      case "aprovacao_pedida":
+      case "aprovado":
+      case "ajuste": {
+        if (!id) break;
+        const nome = rotuloDoCanvas(id, ev.texto.split(": aprove")[0] || "Aprovação");
+        const a = linhas.get(id) ?? nova(id, "aprovacao", nome);
+        a.eventos.push(ev);
+        if (ev.tipo === "aprovacao_pedida") {
+          a.inicio = ev.em;
+          a.fim = undefined;
+          a.status = "esperando_voce";
+        } else if (ev.tipo === "aprovado") {
+          a.fim = ev.em;
+          a.status = "feito";
+          a.via = via(ev);
+        } else {
+          a.ajuste = ev.texto;
+          a.via = via(ev);
+          a.status = "pendente";
+        }
+        break;
+      }
+      case "concluida": {
+        concluida = ev;
+        const saidas = (ev.dados?.saidas ?? []) as { no_id: string; rotulo: string }[];
+        for (const s of saidas) {
+          const a = linhas.get(s.no_id) ?? nova(s.no_id, "saida", s.rotulo);
+          a.status = "feito";
+          a.fim = ev.em;
+        }
+        break;
+      }
+      case "cancelada":
+        for (const a of linhas.values()) {
+          if (a.status === "trabalhando" || a.status === "esperando_voce") a.status = "interrompido";
+        }
+        break;
+      case "erro":
+        problema = ev;
+        break;
+      default:
+        break;
+    }
+  }
+
+  // 3) Na execução aberta, quem manda no estado de cada etapa é o plano.
+  for (const [id, status] of plano) {
+    const a = linhas.get(id);
+    if (a) a.status = status;
+  }
+
+  const atividades = [...linhas.values()];
+  const aberta = ABERTAS.includes(rodada.estado);
+  return {
+    id: rodada.id,
+    numero: rodada.numero,
+    gatilho: rodada.gatilho,
+    estado: problema && !aberta ? "erro" : rodada.estado,
+    aberta,
+    inicio: rodada.iniciada_em,
+    fim: rodada.terminada_em,
+    abertura,
+    iniciadaPor,
+    atividades,
+    feitas: atividades.filter((a) => a.status === "feito").length,
+    total: atividades.length,
+    concluida,
+    problema,
+  };
+}
+
+/**
+ * A conversa pronta para desenhar: blocos de execução no lugar onde cada execução começou,
+ * e os eventos soltos (tarefa criada, agendamento, notas, horários perdidos) entre eles.
+ */
+export function montarConversa(
+  vida: VidaTarefa,
+  tarefa: TarefaHud,
+  agentes: readonly Agente[],
+): ItemConversa[] {
+  const rodadas = new Map(vida.rodadas.map((r) => [r.id, r]));
+  const porExecucao = new Map<string, Evento[]>();
+  for (const ev of vida.eventos) {
+    if (ev.execucao_id && rodadas.has(ev.execucao_id)) {
+      const lista = porExecucao.get(ev.execucao_id) ?? [];
+      lista.push(ev);
+      porExecucao.set(ev.execucao_id, lista);
+    }
+  }
+  const itens: ItemConversa[] = [];
+  const postos = new Set<string>();
+  for (const ev of vida.eventos) {
+    const id = ev.execucao_id;
+    if (id && rodadas.has(id)) {
+      if (postos.has(id)) continue;
+      postos.add(id);
+      itens.push({ tipo: "execucao", bloco: montarBloco(rodadas.get(id)!, porExecucao.get(id)!, vida, tarefa, agentes) });
+    } else {
+      itens.push({ tipo: "evento", evento: ev });
+    }
+  }
+  return itens;
+}
+
+/** A execução aberta, resumida (para o menu e o cabeçalho da tarefa). */
+export function blocoAberto(vida: VidaTarefa | undefined, tarefa: TarefaHud, agentes: readonly Agente[]): BlocoExecucao | undefined {
+  if (!vida) return undefined;
+  const aberta = vida.rodadas.findLast((r) => ABERTAS.includes(r.estado));
+  if (!aberta) return undefined;
+  const eventos = vida.eventos.filter((e) => e.execucao_id === aberta.id);
+  return montarBloco(aberta, eventos, vida, tarefa, agentes);
+}
+
+/** "45s", "3 min", "1 h 05 min". */
+export function duracao(inicio: string, fim: string | Date): string {
+  const ms = Math.max(0, (typeof fim === "string" ? new Date(fim) : fim).getTime() - new Date(inicio).getTime());
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const min = Math.floor(s / 60);
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
+}
+
+/** A frase do carregamento: o que está acontecendo agora nesta execução. */
+export function fraseDoMomento(bloco: BlocoExecucao): string {
+  const esperando = bloco.atividades.find((a) => a.status === "esperando_voce");
+  if (esperando?.tipo === "entrada") return `Esperando o material: ${esperando.nome}`;
+  if (esperando?.tipo === "aprovacao") return `Esperando sua aprovação: ${esperando.nome}`;
+  const trabalhando = bloco.atividades.filter((a) => a.status === "trabalhando");
+  if (trabalhando.length === 1) return `${trabalhando[0]!.nome} está trabalhando`;
+  if (trabalhando.length > 1) {
+    const nomes = trabalhando.map((a) => a.nome);
+    return `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)} estão trabalhando`;
+  }
+  return "Preparando a próxima etapa";
+}

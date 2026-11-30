@@ -1,0 +1,1633 @@
+# Registro de decisões
+
+Por que o hubagentes é do jeito que é. Cada decisão tem a data, o contexto, o que foi
+decidido e o que isso implica. Quando uma decisão muda, ela não é apagada: ganha uma nova
+entrada que diz qual substitui.
+
+Restrição que vale para todas: **a hospedagem precisa continuar gratuita**.
+
+---
+
+## D01. A IA é a do usuário; o hub é um conector (2026-11-22)
+
+**Contexto.** A ideia era criar agentes "usando a assinatura de IA do usuário". A Anthropic e
+o Google proíbem que apps de terceiros usem o login das assinaturas (Claude Pro/Max, Gemini
+CLI). Contas que fizeram isso foram suspensas.
+
+**Decisão.** O hub não chama modelo nenhum por conta própria. Ele é um servidor MCP: a IA
+do usuário (Claude, ChatGPT, Gemini CLI...) se conecta a ele, pede a próxima etapa e entrega
+o resultado. Sem IA conectada, existe o modo manual (copiar as instruções, colar a resposta).
+
+**Implica.** Funciona só enquanto alguém está conversando com a IA. Trabalho sozinho em
+segundo plano precisa de outro motor (ver D11).
+
+## D02. Monorepo em TypeScript, com um núcleo sem IA (2026-11-22)
+
+**Decisão.** npm workspaces com três pacotes:
+`pacotes/nucleo` (esquemas Zod, montador de instruções, execução, agendamento, formatos),
+`pacotes/hud` (React + React Flow) e `pacotes/servidor` (hub local, MCP, armazém).
+O núcleo roda igual no navegador e no Node.
+
+**Implica.** O painel e o servidor MCP usam a mesma lógica de execução (`vida.ts`). Os dados
+usam snake_case; o código usa camelCase; nomes em português.
+
+## D03. Cargos prontos em vez de prompts (2026-11-22)
+
+**Decisão.** Cada cargo é um arquétipo em YAML, curado: personalidade, missão, o que sabe
+fazer, limites (`nunca`), checklist e perguntas guiadas. O usuário responde perguntas em vez
+de escrever prompt. As instruções são montadas em camadas: cargo → empresa (caderno) →
+ajustes do agente → limites. A mais específica vence, exceto os limites, que nada derruba.
+
+## D04. Aprovação humana por padrão (2026-11-22)
+
+**Decisão.** Os agentes entregam rascunhos. Blocos de aprovação param o fluxo até a pessoa
+aprovar ou pedir ajuste. Um ajuste refaz o agente e tudo o que depende dele.
+
+## D05. Tarefas como conversas agendadas (2026-11-22)
+
+**Contexto.** Inspiração no kiro.dev.
+
+**Decisão.** Cada tarefa tem um fluxo, um agendamento (manual, semanal, mensal, uma vez) e
+uma "vida": a conversa (eventos) e o histórico de execuções (rodadas). Página inicial com
+"Qual tarefa vamos criar hoje?".
+
+## D06. Hub local com MCP e sincronia ao vivo (2026-11-23)
+
+**Decisão.** `npm run hub` sobe o painel, a API, o MCP por HTTP (com sessão, para saber qual
+IA está conectada) e o agendador. O MCP por stdio atende Claude Code e afins. Os dados ficam
+em `~/.hubagentes/espaco.json`, com revisão por seção e trava entre processos. O painel
+sincroniza por PATCH e é avisado por SSE.
+
+**Implica.** Conflito: o hub vence nas vidas; o painel vence no resto. Só aceita conexões de
+`localhost` (proteção contra DNS rebinding).
+
+## D07. Resultados viram arquivos de verdade (2026-11-23)
+
+**Contexto.** Uma planilha saía como texto CSV.
+
+**Decisão.** O núcleo gera .xlsx, .docx, .csv, .eml e .md à mão (com fflate, licença MIT).
+Valores brasileiros viram números (R$, datas, %). O hub salva tudo em
+`~/Documentos/hubagentes/<tarefa>/<data> - execução N/`.
+
+## D08. Equipe fixa: um personagem por cargo (2026-11-23)
+
+**Situação (2026-11-25):** os papéis foram substituídos por D22. Nomes, desenhos e regras continuam.
+
+**Contexto.** O Gabriel desenhou personagens e quis nomes fixos.
+
+**Decisão.** Nix (assistente), Patch (atendimento), Glitch (marketing), Byte (financeiro),
+Nova (RH), Hex (projetos), Quark (pesquisa), Dot (revisão). O hub fala pelo Loop. Não existe
+"contratar" nem dois Nix: num bloco, o personagem faz o **trabalho de sempre** do cargo ou
+recebe uma **instrução específica**. Dados antigos com outros nomes ou cargos repetidos são
+juntados sozinhos ao personagem do cargo.
+
+**Implica.** O nome é interno: para fora, o agente assina como a empresa orientar.
+Reserva para cargos futuros: Bloop, Echo, Flux, Wisp, Rune, Mote.
+
+## D09. Identidade visual "definida" (2026-11-24)
+
+*Situação: substituída pelo visual v5 (D33). O Archivo saiu; ficam a Geist, a Geist Mono e as
+cores dos personagens, agora só como detalhe.*
+
+**Histórico.** v1 "papel e tinta" (creme, cor chapada) → v2/v3 preto e branco com serifada
+(achada divertida demais) → **v4**.
+
+**Decisão.** Títulos em Archivo 800 levemente expandida, interface em Geist, rótulos em Geist
+Mono. Caixas quadradas (raio 8 px) com contorno de tinta, layout simétrico. Cor sólida e de
+alto contraste só nos pontos de destaque (personagens, status, marca-texto, etiquetas). Cada
+cor tem um texto legível por cima (contraste de 4.5:1 ou mais). Fontes com licença OFL,
+servidas junto com o painel.
+
+## D10. Conversa como chat de IA (2026-11-24)
+
+**Contexto.** Inspiração no kiro.dev e nos chats de IA.
+
+**Decisão.** Cada execução é um bloco: o carregamento em cima (estado, "x de y etapas",
+barra por etapa, cronômetro, a frase do momento) e a atividade embaixo, uma linha por etapa.
+O bloco é montado a partir dos eventos que já existiam; nada novo é salvo.
+
+## D11. Online e independente, com motores gratuitos no navegador (2026-11-24)
+
+**Ajuste (2026-11-25):** com o runtime no hub local, a chave passa do painel para o hub, só na memória (D23).
+
+**Contexto.** O Gabriel quer o hub online, funcionando sem o hub local, e que o usuário possa
+ligar contas gratuitas para rodar as tarefas, mesmo que alguma etapa pare por limite.
+
+**Decisão.** Cada personagem pode ter um **motor**. O padrão continua sendo a IA conectada
+ou o modo manual. Os motores gratuitos rodam no próprio navegador, com a conta do usuário:
+
+- **OpenRouter**, com botão "Conectar conta" (login OAuth PKCE, sem senha no hub);
+- **Gemini** e **Groq**, colando uma chave gratuita.
+
+Os três aceitam chamadas diretas do navegador (testado em 2026-11-24, ver
+`motores-gratuitos.md`) e falam o formato de chat da OpenAI, então um adaptador só atende
+todos. As listas de modelos são lidas ao vivo, porque os modelos gratuitos mudam.
+
+**Segurança das chaves.** A documentação do OpenRouter recomenda não guardar a chave no
+armazenamento do navegador. Por isso:
+
+- por padrão, a chave fica só na memória e some ao fechar a aba;
+- "lembrar neste navegador" é opcional, com aviso;
+- a chave do OpenRouter é criada com limite de gasto e data para expirar;
+- as chaves nunca vão para o arquivo exportado, para o hub local nem para o repositório.
+
+**Quando a cota acaba.** A etapa espera e a execução não quebra: o usuário troca o motor,
+usa a IA conectada ou faz no modo manual. A tela mostra o uso da cota quando o provedor
+informa.
+
+**Implica (visto ao implementar).**
+
+- O motor só trabalha com o painel aberto.
+- Antes de entregar, o painel confere se a etapa ainda é a mesma: se alguém entregou ou
+  cancelou no meio, a resposta do motor é descartada.
+- O campo `motor` entrou no esquema do agente. Um hub ligado antes dessa atualização recusa
+  as execuções novas; o painel avisa para reiniciar o hub.
+
+## D12. Nuvem no Supabase (2026-11-24)
+
+**Situação (2026-11-25):** pausada por D21.
+
+**Decisão.** Para o painel online ter login, guardar os dados em qualquer aparelho e servir
+de conector: Supabase Auth (que também é o servidor OAuth 2.1 do conector), Postgres e uma
+Edge Function `/mcp`.
+
+**Alternativa registrada.** Cloudflare Workers (100 mil pedidos por dia grátis, biblioteca
+OAuth pronta). O Supabase ganhou por juntar login, banco e função num lugar só, que o Gabriel
+já usa.
+
+**Implica.** O plano gratuito pausa projetos parados e limita o número de projetos ativos.
+
+## D13. Conector MCP remoto na IA do usuário (2026-11-24)
+
+**Situação (2026-11-25):** adiado por D21. O MCP local (D06) continua.
+
+**Decisão.** O hub online também será um conector que o usuário adiciona na IA dele, como os
+conectores do Supabase ou do Google. É o caminho permitido para usar a assinatura (D01).
+
+**Situação em 2026-11-24:**
+
+- Claude: conector personalizado por URL até no plano Free (1 conector);
+- ChatGPT: só planos pagos;
+- app do Gemini: em liberação, com restrições de região.
+
+## D14. Ordem das próximas etapas (2026-11-24)
+
+**Situação (2026-11-25):** substituída por D24.
+
+1. Motores gratuitos no navegador.
+2. Supabase: login e dados na nuvem.
+3. Conector MCP remoto.
+4. Publicar o painel no GitHub Pages.
+
+Motores primeiro porque deixam o painel útil online sem servidor nenhum.
+
+## D15. Agendamento sem ninguém olhando fica para depois (2026-11-24)
+
+**Situação (2026-11-25):** revista em D20. No app desktop, a chave não sai do computador, e isso fica possível.
+
+**Contexto.** O conector só trabalha quando alguém pede no chat, e o motor do navegador só
+roda com a página aberta.
+
+**Decisão.** No horário, a execução abre e espera o motor ou o usuário. Rodar sozinho
+exigiria guardar a chave do usuário no servidor. Essa decisão de confiança fica adiada.
+
+## D16. Testes nunca tocam o hub do Gabriel (2026-11-23)
+
+**Contexto.** Um teste ponta a ponta usou sem querer o hub real dele, na porta 4321.
+
+**Decisão.** Testes usam a porta 4399, conferem se ela está livre, guardam os dados numa
+pasta temporária que é apagada no fim, e o cliente MCP de teste se chama `teste-e2e`.
+
+## D17. Começar sem montar nada: o pedido direto (2026-11-25)
+
+**Contexto.** O Gabriel tentou revisar um texto com o Dot e não conseguiu. Ele queria abrir
+uma tarefa, soltar o documento na conversa e depois passar o resultado para outra tarefa que
+o mandasse por e-mail. O caminho exigia criar a tarefa, escolher o modelo e achar onde pôr o
+material. Duas travas ficavam escondidas: perguntas obrigatórias sem resposta e a empresa sem
+nome no Caderno bloqueavam qualquer execução.
+
+**Decisão.**
+
+- **Pedido na página inicial.** A pessoa escreve o pedido ou solta um arquivo. O hub sugere
+  quem faz, pelas palavras do pedido e pelos nomes dos arquivos, e dá para escolher outro
+  personagem. "Começar" abre a conversa com a execução já rodando.
+- **Uma tarefa de pedidos por personagem.** O pedido roda na tarefa "Pedidos para <nome>"
+  daquele personagem: pedido → personagem → resultado. Ela é criada no primeiro pedido e
+  reaproveitada nos seguintes. A instrução do bloco é: "atenda ao pedido que veio no
+  material, do jeito do seu cargo".
+- **O campo da conversa começa execuções.** Sem execução aberta, o que a pessoa escreve ou
+  anexa no campo vira uma execução nova com o botão "Começar". Anotar no registro virou um
+  link ao lado do campo.
+- **Avisos no lugar de erros.** Perguntas obrigatórias sem resposta e empresa sem nome não
+  bloqueiam mais: o agente trabalha com o que tem. Sem o nome, as instruções dizem "Sobre a
+  empresa".
+- **Mandar para outra tarefa.** O resultado de uma execução vai como anexo para o campo de
+  outra tarefa, pronto para começar.
+
+**Implica.**
+
+- `Caderno.empresa` passou a ser opcional e a saída ganhou `enviar_para`. Um hub ligado
+  antes dessa mudança recusa os dados novos e precisa ser reiniciado, como em D11.
+- A saída da tarefa de pedidos usa o formato do modelo do cargo: o Dot entrega documento, o
+  Byte entrega planilha.
+
+## D18. Arquivos como material, lidos no próprio aparelho (2026-11-25)
+
+**Decisão.** Arquivos podem ser anexados ou soltos no pedido e na conversa. O texto sai no
+navegador e vira material, com o nome de cada arquivo como título (`### Arquivo: nome`).
+Nada é enviado para fora para converter.
+
+| Tipo | Como é lido |
+|---|---|
+| Word (.docx), Excel (.xlsx) | fflate, o mesmo dos arquivos de saída (D07); tabelas viram tabelas em Markdown, uma por aba |
+| PDF | pdf.js, da Mozilla (Apache-2.0), carregado só quando alguém anexa um PDF |
+| Texto, Markdown, CSV, TSV, JSON, HTML, XML, YAML, e-mail (.eml) | direto |
+
+Limites e recusas:
+
+- arquivo de até 20 MB;
+- texto cortado em 120 mil caracteres, com aviso, porque material gigante estoura as cotas
+  gratuitas;
+- .doc e .xls antigos recebem um pedido para salvar como .docx ou .xlsx;
+- um PDF escaneado, só com imagem, recebe o aviso de que não tem texto.
+
+**Alternativa registrada.** Mandar o arquivo bruto para a IA, como anexo que ela lê sozinha.
+Ficou para depois: cada provedor aceita de um jeito, e o modo manual e o MCP trabalham com
+texto.
+
+**Implica.**
+
+- O agente recebe o texto, não o arquivo: imagens e comentários do Word se perdem. O arquivo
+  de resultado é gerado de novo pelo hub (D07).
+- O hub serve `.mjs` como JavaScript, para o worker do pdf.js.
+
+## D19. Resultado por e-mail: rascunho agora, envio automático com o Supabase (2026-11-25)
+
+**Situação (2026-11-25):** o envio passou a ser pelo hub, por SMTP, com aprovação (D31).
+
+**Contexto.** O Gabriel quer receber o documento revisado por e-mail.
+
+**Decisão.** O navegador não envia e-mail sozinho, e o hub local não deve guardar senha de
+e-mail. Por enquanto:
+
+- a saída pode ter um destinatário ("Enviar por e-mail para", no inspetor ou no pedido);
+- o resultado ganha um **rascunho .eml com o arquivo anexado**, que abre no programa de
+  e-mail do computador (no Outlook, já como rascunho pronto para enviar);
+- "Abrir no e-mail" usa mailto, que só leva o texto, até 1.500 caracteres; mailto não leva
+  anexo;
+- o hub local salva o .eml junto com os outros arquivos da execução.
+
+**Depois (Etapa 2).** Envio automático por uma Edge Function do Supabase, com um provedor de
+e-mail de plano gratuito, a escolher nessa etapa.
+
+## D20. Novo escopo: app local de agentes, a partir da arquitetura v0.2 (2026-11-25)
+
+**Contexto.** O Gabriel reestruturou o projeto com o ChatGPT no documento "HUD: Arquitetura e
+Especificação do Projeto" v0.2 (cópia em [`arquitetura-v0.2.md`](arquitetura-v0.2.md)). O
+documento descreve um app desktop de agentes, local primeiro: o usuário descreve a tarefa e o
+sistema planeja e executa as etapas. Os agentes usam ferramentas (arquivos, planilhas, web,
+terminal, Git) sob um motor de permissões.
+
+**Decisão.** O documento vira a base do produto e é aplicado sobre o que já existe, sem
+recomeçar. Boa parte dele já está feita:
+
+| No documento | No hubagentes |
+|---|---|
+| Workflow como DAG, com dependências, paralelismo e retomada | Fluxo, compilador (ordem topológica, ciclos) e execução com aprovação (D03, D04) |
+| Fluxo padrão: escolher o agente, descrever, anexar, executar, ver os artefatos | Pedido direto (D17), anexos (D18), arquivos de resultado (D07) |
+| Task Monitor | Conversa como chat de IA (D10) |
+| Workflow Studio | Canvas do fluxo |
+| AI Models e Provider Manager | Motores de IA (D11) |
+| Event & History | Conversa, registro e histórico de execuções (D05) |
+| Assinatura não vale como API; nada de cookies ou tokens privados | D01 |
+| Ação sensível pede aprovação; e-mail sai como rascunho | D04, D19 |
+| Documentos lidos no computador | D18 |
+
+O que é novo:
+
+- ferramentas que os agentes chamam, com o registro de ferramentas e o motor de permissões;
+- o orquestrador que monta o plano sozinho e a delegação por capacidade;
+- consumo com limites e SQLite;
+- o Patch programador;
+- o app desktop.
+
+Continuam valendo:
+
+- D01: o MCP do hub segue como um jeito de trabalhar com a assinatura da IA do usuário;
+- D02 a D07;
+- D05: o documento não fala de agendamento, e ele continua;
+- D06: o hub local vira o runtime do documento;
+- D09, D10 e D16 a D19.
+
+**Implica.**
+
+- **Plataforma.** O documento prioriza o Windows. O desenvolvimento continua no Linux do
+  Gabriel, com código que roda nos dois sistemas: caminhos de pasta, e o terminal do Patch
+  (PowerShell no Windows, bash no Linux). O Windows é testado na etapa do app desktop.
+- **Nome.** O documento chama o produto de "HUD". O repositório continua hubagentes até
+  alguém decidir.
+- **Agendamento (D15).** Com tudo no computador do usuário, a chave não sai da máquina, e o
+  agendamento sem ninguém olhando volta a ser possível.
+
+## D21. Nuvem pausada (2026-11-25)
+
+**Substitui** a ordem de D14 e adia D12 e D13.
+
+**Contexto.** O documento põe login, sincronização na nuvem e runtime remoto fora do MVP, e
+pede que nada dependa de servidor central.
+
+**Decisão.**
+
+- Supabase (login e dados) e o conector MCP remoto vão para "Depois".
+- O GitHub Pages pode voltar como vitrine do modo navegador, que já funciona sem servidor com
+  os motores no navegador.
+- A hospedagem continua gratuita.
+
+**Implica.**
+
+- O envio automático de e-mail (D19) sai do Supabase e passa para o runtime local, sempre com
+  aprovação.
+- A pesquisa de D12 e D13 continua registrada para quando a nuvem voltar.
+
+## D22. Papéis novos da equipe (2026-11-25)
+
+**Substitui** os papéis de D08. Continuam valendo:
+
+- os nomes, os desenhos e as cores;
+- um personagem por papel;
+- "trabalho de sempre" ou instrução específica;
+- o nome do personagem como interno.
+
+| Personagem | Antes (D08) | Agora |
+|---|---|---|
+| Dot | Revisor de Qualidade | Assistente geral: recebe o pedido e encaminha |
+| Nix | Assistente Executivo | Pesquisa, navegação, coleta e fontes |
+| Byte | Analista Financeiro | Dados, planilhas, estatística e análises |
+| Patch | Atendente de Clientes | Programação: código, terminal, Git e GitHub |
+| Glitch | Redator de Marketing | Criação e produção de conteúdo |
+| Nova | Analista de RH | Planejamento, estratégia e estruturação de problemas |
+| Hex | Gerente de Projetos | Revisão, validação, consistência e qualidade |
+| Quark | Analista de Pesquisa | Investigação técnica e diagnóstico |
+
+**Implica.**
+
+- O trabalho de escritório não se perde: o conteúdo dos cargos antigos vira modelo de tarefa
+  do personagem mais próximo. Proposta, a confirmar na etapa da equipe:
+
+  | Cargo antigo | Vai para |
+  |---|---|
+  | Assistente executivo, atendimento | Dot |
+  | Revisão | Hex |
+  | Projetos | Nova |
+  | Pesquisa | Nix |
+  | Financeiro | Byte |
+  | Marketing | Glitch |
+  | RH | sem dono: vira modelo de tarefa ou ganha um personagem reserva |
+
+- Os dados salvos com os cargos antigos são convertidos sozinhos, como em D08.
+- O MVP do documento começa com Dot, Nix, Byte e Patch. Os outros quatro fazem o trabalho de
+  sempre e ganham ferramentas depois.
+- A reserva continua: Bloop, Echo, Flux, Wisp, Rune, Mote.
+
+**Visto ao implementar (2026-11-25).**
+
+- **RH:** ficou com a Nova, que já era a personagem do RH. Ela leva currículos, vagas e cultura
+  da empresa, junto com planos e projetos.
+- **Ids internos:** não mudam. O agente que era o revisor continua com o mesmo id e passa a se
+  chamar Hex. Assim o histórico das conversas continua apontando para o papel certo.
+- **Perguntas:** todas opcionais. O aviso de pergunta obrigatória continua no núcleo, para
+  quando um papel precisar.
+- **Sem pista no pedido:** a sugestão de quem faz cai no Dot, a porta de entrada.
+
+## D23. Tecnologia: TypeScript, hub em Node como runtime, Electron como casca (2026-11-25)
+
+**Contexto.** O documento propõe Tauri, núcleo em Rust, workers em Python e SQLite. Ele mesmo
+diz que a stack "é uma proposta inicial, não uma decisão irreversível", e que a prioridade é a
+manutenção por uma pessoa só. O Gabriel pediu a decisão técnica mais adequada.
+
+**Decisão.**
+
+- **Uma linguagem só, TypeScript.** O núcleo continua o de D02. O hub local em Node vira o
+  runtime: ferramentas, permissões, chamadas aos modelos e processos.
+- **Casca desktop: Electron**, na etapa de distribuição. O runtime já é Node, e o Electron:
+  - traz o Node junto;
+  - guarda segredos no cofre do sistema com `safeStorage` (DPAPI no Windows, Keychain no
+    macOS, libsecret ou kwallet no Linux);
+  - roda trabalhos em processos separados (`utilityProcess`).
+- **SQLite pelo próprio Node** (`node:sqlite`): já vem no Node 24, sem módulo nativo para
+  compilar.
+- **Python só quando fizer falta, pelo Pyodide** (Python em WebAssembly, como no datahub). Ele
+  roda isolado, sem acesso ao sistema e sem o usuário instalar nada.
+- **Dados com DuckDB**, que tem pacote para Node.
+
+**Alternativas registradas.**
+
+- **Núcleo em Rust com Tauri, como no documento.**
+  - Seriam três linguagens para uma pessoa manter.
+  - Seria preciso reescrever o que já funciona: esquemas, montador, execução, arquivos, MCP e
+    218 testes.
+  - O runtime passa o tempo esperando rede e processos, e o Rust não traz ganho nisso.
+  - A segurança vem do isolamento entre processos e do motor de permissões, não da linguagem.
+- **Tauri com o hub em Node ao lado (sidecar).**
+  - Precisaria embutir um Node de 80 a 100 MB, o que anula a vantagem de tamanho do Tauri.
+  - Ainda pediria código Rust de ligação.
+  - No Linux, o Tauri usa o WebKitGTK, que desenha diferente do Chromium.
+
+**Reavaliar se** o tamanho do instalador virar problema ou se aparecer algo que só o Rust
+resolve. Antes de empacotar, confirmar que o `node:sqlite` funciona na versão do Electron da
+época; se não funcionar, usar SQLite em WebAssembly.
+
+**Implica.** Até existir o app desktop, o painel entrega a chave do motor ao hub, que a guarda
+só na memória. Ela continua fora de arquivos, da exportação e do repositório (ajuste de D11).
+Com o Electron, a chave vai para o cofre do sistema.
+
+## D24. Ordem das novas etapas (2026-11-25)
+
+**Substitui** D14. Detalhes e critérios de aceite em [`roteiro.md`](roteiro.md).
+
+2. Equipe nova (D22).
+3. Runtime local com ferramentas: o marco do Dot.
+4. Persistência em SQLite e consumo com limites.
+5. Orquestrador: o plano montado sozinho.
+6. Ferramentas de dados e web: o teste de aceitação do MVP.
+7. Patch: código, terminal e Git.
+8. Integrações: envio de e-mail, GitHub, cliente MCP.
+9. App desktop e distribuição.
+
+**Por que nesta ordem.**
+
+- **Equipe primeiro.** Tudo depois depende de quem faz o quê, e é a etapa mais barata.
+- **Runtime com ferramentas em seguida.** É o "próximo marco técnico" do documento.
+- **SQLite logo depois.** Cada chamada de ferramenta gera eventos, e o arquivo JSON não foi
+  feito para esse volume.
+- **App desktop por último.** É só a casca: o runtime já roda no hub, e o Electron apenas o
+  embrulha.
+
+## D25. IA da equipe: conectar uma vez, o hub trabalha (2026-11-25)
+
+**Contexto.** O primeiro teste do Gabriel com o OpenRouter não funcionou. Ele conectou a
+conta, mas conectar não escolhia a IA de ninguém: era preciso abrir cada personagem e escolher
+o motor. Faltavam também o passo a passo para conseguir as chaves, um teste de verdade e erros
+que dissessem o que fazer. Ele pediu para deixar prático e claro acessar outras IAs e pegar as
+chaves certas.
+
+**Decisão.**
+
+- **IA da equipe.** O Caderno guarda a IA da equipe (`motor_padrao`). Quem não tem uma IA
+  própria trabalha com ela. Cada personagem pode ter outra IA ou ficar no manual
+  (`motor: "manual"`). A primeira IA conectada vira a da equipe, com o modelo recomendado.
+- **Conectar = testar.** "Conectar e testar" lista os modelos e pede uma resposta curta ao
+  recomendado. Se esse modelo estiver fora do ar, tenta o próximo, até três. Chave recusada
+  não é guardada.
+- **Guia por IA.** Cada IA mostra para quem é, o passo a passo para pegar a chave, o botão
+  que abre a página certa, o aviso de quando a chave colada não parece dela e os limites.
+- **Erros com a solução.** Cada erro vem com o que fazer e o link certo: privacidade do
+  OpenRouter, permissão "Models" do token do GitHub, Ollama fechado, cota, modelo fora do ar.
+- **O hub trabalha.** Com o hub ligado, as etapas são feitas por ele, mesmo com o painel
+  fechado. O executor do navegador fica só para o painel sem hub.
+- **Execução começada por MCP fica com a IA que começou.** O hub não disputa a etapa com ela.
+- **Tentativas automáticas.** Erro do provedor, modelo fora do ar ou limite por minuto
+  ganham até duas tentativas (5 s e 20 s). Depois, a etapa para e espera a pessoa.
+- **Chaves no cofre do sistema.** O hub guarda as chaves no cofre do sistema: GNOME Keyring
+  ou KWallet no Linux, Credential Manager no Windows, pelo `@napi-rs/keyring` (MIT, binários
+  prontos, sem script de instalação). Sem cofre, vão para um arquivo com permissão 600. O
+  painel só fica sabendo quais IAs estão conectadas.
+- **Chaves antigas do navegador.** Chaves que estavam no navegador vão para o cofre na
+  primeira vez que o painel acha o hub.
+- **IAs novas:** GitHub Models, Mistral, Ollama (no computador) e OpenAI (paga). Cerebras
+  ficou de fora: não tem plano grátis permanente. Pesquisa em `motores-gratuitos.md`.
+- **Modelo recomendado.** Escolhido por preferência dentro da lista ao vivo. No OpenRouter, o
+  recomendado é o roteador `openrouter/free`, que escolhe sozinho um modelo grátis disponível.
+
+**Substitui**, em D11:
+
+- "as chaves nunca vão para o hub local" (agora vão para o cofre do sistema, pelo hub);
+- "o motor só trabalha com o painel aberto" (com o hub, não precisa mais).
+
+**Antecipa** de D23 e D24 o cofre do sistema (que seria só no app desktop) e a parte de
+provedores da etapa 3 (adaptador no núcleo, Ollama). As ferramentas e as permissões continuam
+na etapa 3.
+
+**Implica.**
+
+- `Caderno.motor_padrao`, `Agente.motor: "manual"` e quatro provedores novos entraram no
+  esquema, então o hub precisa ser reiniciado.
+- Com o agendamento do hub e a IA da equipe, uma tarefa agendada já roda sozinha no computador
+  do usuário. D15 se resolve no modo local.
+- Teste ponta a ponta feito com um Ollama simulado na porta 11434: o hub faz a etapa, a falha
+  aparece com a ajuda, e "Tentar de novo" funciona.
+
+## D26. Ferramentas e motor de permissões no hub (2026-11-25)
+
+**Contexto.** Etapa 3 do roteiro: o agente pede uma ferramenta, o hub confere a permissão,
+executa, e o resultado volta para o modelo (arquitetura §11, §13 e §20).
+
+**Decisão.**
+
+- **Onde fica cada parte.**
+  - No núcleo: a lista de ferramentas (esquema Zod, que vira JSON Schema para o modelo) e o
+    laço do agente (`rodarAgente`).
+  - No hub: quem executa e o motor de permissões. O agente só pede; nunca encosta no sistema.
+- **Primeiras ferramentas:**
+  - `ler_arquivo`: Word, Excel, PDF, texto, CSV, HTML e e-mail, com o mesmo leitor dos anexos;
+  - `listar_pasta`;
+  - `salvar_arquivo`: .docx e .xlsx de verdade, ou texto.
+  Cada cargo usa as que declara e que já existem.
+- **Política de permissões:**
+
+  | Situação | Decisão |
+  |---|---|
+  | Ler, listar ou criar dentro das pastas autorizadas | sem perguntar |
+  | Substituir arquivo, sair das pastas, arquivo `.env` | pergunta |
+  | O próprio cofre do hub, credenciais (.ssh, .gnupg, .aws...), arquivos do sistema | nunca |
+
+  Atalhos (symlinks) são seguidos antes de decidir, para ninguém escapar por um atalho.
+- **Pastas autorizadas.** Ficam em `<dados>/permissoes.json`, fora do arquivo exportado,
+  porque são deste computador. A pasta pessoal inteira e a raiz não podem ser autorizadas.
+- **Pergunta na conversa.** A etapa para, a linha do agente mostra "Dot quer salvar X" com
+  Permitir, Sempre nesta pasta e Negar, e o menu avisa. Negar volta para o modelo como erro, e
+  ele entrega sem o arquivo.
+- **Rastro.** Cada uso vira um evento `ferramenta` na linha do agente: "Leu …", "Salvou …",
+  "Não é permitido …".
+- **Modelo sem ferramentas.** Se o modelo não aceitar ferramentas, a etapa é feita só com
+  texto (`semFerramentas`).
+- **Limites.**
+  - Até 8 voltas por etapa; depois, o agente entrega com o que tem.
+  - Resultado de ferramenta cortado em 60 mil caracteres.
+  - Ler até 20 MB e salvar até 5 MB.
+  - Depois de usar uma ferramenta, o hub não repete a etapa sozinho: poderia salvar duas
+    vezes.
+
+**Adiado.** Resposta em streaming: o progresso já aparece por ferramenta e por fase (pensando,
+usando ferramenta, esperando você). O streaming de texto fica para quando fizer diferença.
+*Situação: feito em D33 (o texto chega ao vivo na conversa).*
+
+## D27. SQLite como armazém de documentos, consumo, limites e perfis (2026-11-25)
+
+**Contexto.** Etapa 4 do roteiro: persistência, consumo com limites e perfis de modelo
+(arquitetura §7.4, §9 e §12).
+
+**Decisão.**
+
+- **SQLite pelo Node.** `espaco.db` (`node:sqlite`, modo WAL) no lugar do `espaco.json`. O
+  modelo de dados não mudou:
+  - cada seção (caderno, agentes, tarefas, a vida de cada tarefa) é um documento JSON com
+    revisão, numa tabela `secoes`;
+  - as tabelas relacionais da arquitetura (§12) ficam para quando fizerem falta. O que mudou
+    foi o motor: transação de verdade entre o hub e o processo MCP, e gravação só do que
+    mudou.
+- **Migração automática.** Na primeira vez, o `espaco.json` é importado e guardado como
+  `espaco.json.migrado`. Testado numa cópia dos dados do Gabriel: revisão 48, 3 tarefas,
+  3 conversas.
+- **Consumo.** Cada etapa feita pela IA da equipe grava tokens (quando o provedor informa),
+  modelo, tempo, ferramentas usadas e se deu certo, na tabela `uso`.
+- **Limites.** Etapas por dia, tokens por dia e tokens por mês ficam em `<dados>/config.json`,
+  deste computador.
+  - Ao chegar no limite, a etapa para com o motivo, como uma cota.
+  - Aumentar o limite destrava na hora.
+  - Custo em dinheiro fica para os motores pagos: nos grátis, ele é zero.
+- **Perfis de modelo.** Econômico, equilibrado, raciocínio, código, visão e local.
+  - Cada cargo declara o seu: Dot econômico, Byte e Quark raciocínio, Patch código, os outros
+    equilibrado.
+  - Com "escolher o modelo pelo trabalho de cada um", o hub acha o modelo do perfil **na
+    mesma IA**. Se nada casar, vale o modelo da equipe.
+- **Troca compatível.** Modelo fora do ar ou cota por minuto faz o hub tentar outro modelo da
+  mesma IA, até três. Grátis só troca por grátis. Nunca troca de provedor: os dados não vão
+  para outra empresa sem a pessoa escolher.
+- **Retomada.** A execução já era gravada a cada etapa. Com o hub desligado no meio de uma
+  etapa, ao voltar ele refaz só aquela etapa (há teste).
+
+**Implica.**
+
+- Electron (etapa 9) precisa ter o `node:sqlite`: conferir na hora de empacotar (D23).
+- Um processo MCP de versão anterior, ainda aberto, continuaria gravando no `espaco.json`
+  antigo. Depois de atualizar, é preciso reiniciar o hub e a IA conectada por MCP (o Claude
+  Code, por exemplo).
+
+## D28. O Dot monta o plano; delegação por capacidade (2026-11-25)
+
+**Contexto.** Etapa 5 do roteiro (arquitetura §7): "a IA planeja; o Workflow Engine executa".
+
+**Decisão.**
+
+- **O plano é um modelo de tarefa.** O Dot lê o pedido e responde um JSON: título, etapas com
+  cargo, instrução e dependências, formato do resultado e se precisa de aprovação. O plano
+  vira um modelo de tarefa, no mesmo formato dos prontos. Por isso o fluxo, o compilador
+  (DAG), a execução, as aprovações, a conversa e o canvas são os que já existiam: nenhum motor
+  novo de workflow.
+- **Plano seguro por construção.**
+  - No máximo 4 etapas.
+  - Cada etapa só depende de etapas anteriores, então não tem ciclo.
+  - Cargo desconhecido é recusado.
+  - JSON torto ganha uma segunda chance com o problema explicado.
+- **Toda etapa recebe o pedido original**, além do resultado das etapas de que depende.
+- **Aprovação** só entra quando há um único resultado final, pela regra do compilador.
+- **Antes de começar, a pessoa vê o plano**: quem, o quê, a ordem e o formato. Ela escolhe
+  entre Começar, Ver e mudar no canvas (cria a tarefa sem começar, com o pedido guardado no
+  campo), Refazer ou Cancelar.
+- **Quando é a equipe.** "Equipe · o Dot planeja" é sugerido quando o pedido toca dois ou
+  mais cargos e há IA conectada. Sem IA, vale a sugestão por palavras de D17.
+- **Delegação por capacidade.** Todo agente rodado pelo hub ganha `pedir_ajuda` (capacidade +
+  pedido).
+  - O hub acha quem oferece a capacidade, roda a parte dele com as instruções e as ferramentas
+    do cargo, e devolve a resposta.
+  - Limites: duas ajudas por etapa, e quem ajuda não pede ajuda (profundidade 1).
+  - A conversa mostra "Pediu ajuda ao Nix…" e "Nix respondeu…", e o consumo do ajudante
+    entra na conta com o nome dele.
+
+**Implica.** Toda etapa feita pelo hub agora oferece ferramentas ao modelo. Modelos sem
+ferramentas caem no modo só texto (D26).
+
+## D29. Dados com SQL em memória, busca pela Tavily, Python para depois (2026-11-25)
+
+**Contexto.** Etapa 6 do roteiro: ferramentas de dados e de web, e o teste de aceitação do
+MVP (arquitetura §16).
+
+**Decisão.**
+
+- **`consultar_dados` sem DuckDB.** A planilha (.xlsx, cada aba), o CSV ou o JSON viram um
+  SQLite em memória, o mesmo `node:sqlite` do armazém.
+  - Colunas com R$, % e números brasileiros viram números.
+  - Sem SQL, a ferramenta mostra as tabelas, as colunas e as primeiras linhas. Com SQL,
+    devolve até 200 linhas.
+  - Só SELECT/WITH, uma consulta por vez.
+  - O arquivo inteiro nunca vai para o modelo (arquitetura §12).
+- **Por que não DuckDB/Polars.** Seriam dependências nativas grandes; o SQL que a análise usa
+  (SUM, AVG, GROUP BY, janelas) o SQLite já tem. Reavaliar para Parquet ou arquivos grandes.
+- **`buscar_web` pela Tavily.** 1.000 buscas grátis por mês, sem cartão, feita para agentes;
+  a Brave passou a pedir cartão. (Revisto em D41: a busca padrão agora é o DuckDuckGo, sem
+  conta; a Tavily ficou opcional.)
+  - A chave fica no cofre do sistema (o cofre agora guarda também serviços, não só IAs).
+  - A consulta sai do computador para a Tavily, e a tela diz isso.
+  - Para os testes, o endereço muda com `HUBAGENTES_BUSCA_URL`.
+- **`ler_pagina` pelo próprio hub, sem terceiro.**
+  - Tira o texto do HTML.
+  - Recusa o próprio computador, a rede local e os metadados de nuvem, conferindo o DNS e cada
+    redirecionamento (proteção contra SSRF).
+  - Até 3 redirecionamentos; só texto.
+- **Python (Pyodide) fica para depois.** O teste do MVP passou sem ele, e o Pyodide traria
+  dezenas de MB e download de pacotes. Entra quando uma análise pedir estatística que o SQL não
+  faz.
+
+**Aceite do MVP.** No navegador, com Ollama e Tavily simulados, o pedido "Leia a planilha
+vendas.csv, pesquise o preço de mercado do papel A4, analise os dados, crie um relatório e
+salve o documento no computador" fez isto:
+
+- sugeriu a equipe;
+- o Dot planejou Byte → Nix → Glitch;
+- o Byte consultou a planilha com SQL;
+- o Nix buscou na web;
+- o Glitch salvou `relatorio-vendas.docx` com a tabela e o preço de mercado.
+
+Ninguém configurou etapa por etapa.
+
+## D30. Patch: projeto de código, terminal com política, commit com aprovação (2026-11-25)
+
+**Contexto.** Etapa 7 do roteiro (arquitetura §4.1): o Patch programa, roda testes e usa git,
+sem acesso irrestrito ao computador.
+
+**Decisão.**
+
+- **Projeto de código.** Uma pasta autorizada pode ser marcada como "projeto de código". Lá, o
+  Patch lê, busca, edita e roda comandos sem perguntar: cada mudança vira um diff, e o git
+  desfaz. Fora dela, editar e rodar perguntam.
+- **Ferramentas:**
+  - `ler_codigo`: com número de linha e por trechos;
+  - `buscar_codigo`: regex, ignorando node_modules, .git e builds;
+  - `editar_codigo`: troca de trecho exato, único no arquivo, devolvendo o diff;
+  - `terminal`;
+  - `git`.
+- **Política de comandos**, avaliada pedaço por pedaço (&&, ||, ;, |):
+
+  | Comandos | Decisão |
+  |---|---|
+  | `sudo`, `rm -rf /` ou `~`, discos, desligar, `curl \| sh`, bomba de processos, `git push`, qualquer menção a credenciais ou ao cofre do hub | negar |
+  | Só leem, testam ou constroem: `npm test`, `npx vitest`, `pytest`, `git status/diff/log`, `ls`, `grep`... | rodar |
+  | O resto: instalar, apagar, gravar com `>`, caminhos fora do projeto | perguntar, mostrando o comando |
+
+  O comando roda com no máximo 2 minutos (o grupo de processos é morto) e a saída é cortada
+  em 30 mil caracteres. As variáveis de ambiente com cara de segredo (token, key, senha...)
+  são tiradas.
+- **Git.**
+  - Status, diff, log, lista de branches e criar branch rodam direto.
+  - O **commit sempre pergunta, mostrando o diff completo**. Negado, as mudanças ficam nos
+    arquivos sem commit.
+  - Push e merge não existem na ferramenta, e o push pelo terminal é negado: publicar fica
+    com a pessoa.
+- **Tela.** O pedido de permissão mostra o comando ou o diff. "Sempre nesta pasta" só aparece
+  para arquivos. Na conversa, cada edição tem "ver o diff".
+
+**Aceite.** Num projeto de teste com git e um bug real (a soma subtraía), o Patch fez isto:
+
+- criou a branch `corrige-soma`;
+- leu o código e corrigiu;
+- rodou `node teste.js`, que passou;
+- pediu o commit, com o diff.
+
+O commit só existiu depois do Permitir; negado, não houve commit. Isso foi verificado no
+teste do hub e no navegador.
+
+## D31. Integrações: e-mail por SMTP, GitHub e cliente MCP (2026-11-25)
+
+**Substitui** o "envio automático com o Supabase" de D19.
+
+**Contexto.** Etapa 8 do roteiro (arquitetura fase 6): operações externas autorizadas e
+registradas.
+
+**Decisão.**
+
+- **E-mail.**
+  - Envio pela conta da própria pessoa, por SMTP, com o nodemailer 10.5.0 (MIT-0, só
+    JavaScript, versão com mais de duas semanas).
+  - A senha (no Gmail, a senha de app) vai para o cofre do sistema; servidor e usuário, para
+    `config.json`.
+  - `enviar_email` **sempre** pede aprovação, mostrando para quem, o assunto, o texto e os
+    anexos.
+  - No resultado de uma execução, "Enviar agora" manda pela conta: o clique é a aprovação, e
+    fica uma nota na conversa.
+  - Outlook e Hotmail pessoais exigem OAuth e ficam de fora por enquanto.
+- **GitHub.**
+  - Token fine-grained da pessoa, guardado no cofre.
+  - Ler repositórios, issues e PRs é direto.
+  - Abrir issue, comentar e abrir PR pedem aprovação.
+  - O push continua com a pessoa (D30), então um PR só abre de uma branch que ela já publicou.
+- **Cliente MCP.**
+  - O hub se conecta a servidores MCP que a pessoa cadastrar, por comando ou por endereço, e
+    oferece até 20 ferramentas deles aos agentes, como `mcp__<servidor>__<ferramenta>`, com o
+    JSON Schema original.
+  - Cada uso pergunta, mostrando os argumentos, a não ser que o servidor esteja marcado como
+    confiável. O servidor MCP do próprio hub continua.
+- **Automação de navegador (Playwright):** adiada. A leitura de páginas (D29) cobre a
+  pesquisa, e um navegador controlado traria um peso que nenhuma tarefa pediu ainda.
+
+**Aceite.** Testado no hub, com transporte de e-mail, API do GitHub e servidor MCP simulados:
+
+- o e-mail só sai depois do Permitir, e negado não sai;
+- a issue é criada com o pedido certo só depois da aprovação;
+- o agente usa a ferramenta de um servidor MCP de verdade (iniciado no teste) depois da
+  permissão.
+
+Cada operação fica registrada na conversa.
+
+## D32. App desktop em Electron; publicar espera a licença (2026-11-25)
+
+**Contexto.** Etapa 9 do roteiro (arquitetura fase 8): instalador, o app sempre ligado e a
+distribuição.
+
+**Decisão.**
+
+- **O pacote.** `pacotes/desktop`, com Electron 45.3.0 (versão com mais de duas semanas). O
+  main junta o hub, o núcleo e o servidor num arquivo só (esbuild) e roda o hub **dentro do
+  app**. A janela abre o painel.
+- **Confirmado: o `node:sqlite` funciona no Electron** (dúvida de D23). O Electron 45 traz o
+  Node 24.22 e o SQLite 3.53; o cofre (`@napi-rs/keyring`) e o pdf.js também carregam lá
+  dentro.
+- **Sempre ligado.** Fechar a janela esconde o app na bandeja: o agendador e a IA da equipe
+  seguem trabalhando sozinhos (D15 resolvido no computador da pessoa). A bandeja tem:
+  - Abrir o hubagentes;
+  - Abrir junto com o computador (já na bandeja);
+  - Sair.
+  Num sistema sem bandeja, fechar a janela fecha o app.
+- **Convivência com o terminal.** Se um hub já roda na 4321 (`npm run hub`), a janela usa o
+  dele. Uma instância só do app.
+- **Navegação.** Links de fora abrem no navegador do sistema. O login do OpenRouter acontece
+  na janela, que volta para o localhost.
+- **Verificação sem janela.** `--verificar` sobe o hub sem janela, confere a API e o painel, e
+  sai. Foi rodado no Electron de desenvolvimento e no app empacotado (Linux, pasta
+  desempacotada), com o painel e os cargos lidos dos recursos do app.
+  - Porta: `HUBAGENTES_PORTA` (os testes usam a 4399).
+  - Na verificação, o app nunca usa um hub que já esteja rodando.
+- **Instaladores.** O electron-builder 26.18.1 gera NSIS (Windows), AppImage (Linux) e DMG
+  (macOS). O instalador do Windows sai pelo GitHub Actions numa máquina Windows
+  (`.github/workflows/desktop.yml`), que também roda os testes.
+- **Scripts de instalação.** Só o do Electron foi aprovado (`allowScripts`, versão exata), para
+  baixar o binário. O do `electron-winstaller` (Squirrel, que não usamos) ficou negado.
+
+**Em aberto: decisão do Gabriel.**
+
+- **Licença e forma de distribuição**, antes de publicar qualquer coisa (arquitetura §2).
+- **Atualização automática.** O electron-updater precisa de um lugar público de onde baixar as
+  versões (por exemplo, GitHub Releases), então depende da decisão anterior.
+- **Ícone do app.** Hoje é o do Electron; a bandeja já usa o Loop.
+- **Teste no Windows.** Precisa do repositório no GitHub para o Actions rodar; o commit e o
+  push são quando o Gabriel pedir.
+
+**Implica.** `npm audit` aponta 6 avisos moderados na cadeia do empacotador (só ferramenta de
+desenvolvimento, não vai no app). Reavaliar ao atualizar o electron-builder.
+
+## D33. Conexão fluida (Codex, detecção, teste completo) e visual v5 (2026-11-27)
+
+**Contexto.** O Gabriel testou a conexão com o OpenRouter e achou o caminho pouco claro. Pediu
+uma conexão de IA tão fluida quanto nas plataformas de chat e de agentes (OAuth, runtimes
+oficiais como o Codex App Server, um hub de conexões, teste automático, modo automático e
+avançado, o Codex como motor do Patch). Também achou o visual "poluído e infantil" e pediu algo
+moderno, minimalista e com respiro, inspirado no Kiro e no dots da OpenAI, com as cores dos
+agentes só como destaque, e uma introdução de primeiro uso para configurar a IA.
+
+**Decisão: conexão.**
+
+- **Codex como motor (provedor `codex`).** O hub conversa com o `codex app-server` que a pessoa
+  instalou (JSON-RPC em linhas, como na documentação oficial):
+  - login com o ChatGPT pelo próprio Codex (`account/login/start`); o hub nunca vê a senha nem
+    o token, que ficam em `~/.codex`;
+  - cada etapa vira um turno (`thread/start` com a pasta de código ou a primeira autorizada,
+    `approvalPolicy: on-request`, `sandbox: workspace-write`);
+  - os pedidos de aprovação do Codex (comando, mudança de arquivos) caem na mesma caixa de
+    permissão do hub;
+  - se o Codex desiste de um pedido (`serverRequest/resolved`) ou o turno acaba, o pedido some
+    da caixa.
+- **Por que o Codex e não o "Sign in with ChatGPT" direto.** O uso do plano por apps de terceiros
+  é para apps abertos e locais, e app pago ou hospedado precisa de formulário; o login gerido
+  pelo Codex é o caminho oficial que cabe hoje. Revisitar junto com a licença (D32).
+- **Detecção automática.** `GET /api/ia/detectar` procura o Codex (instalado? logado?) e o
+  Ollama (rodando? modelos?). Codex já logado pelo terminal conecta sozinho.
+- **Colar qualquer chave.** `detectarProvedor` reconhece a IA pelo começo da chave (`sk-or-`,
+  `AIza`, `gsk_`, `github_pat_`, `sk-`...). Chaves da Anthropic e da xAI recebem um aviso: ainda
+  não estão entre as IAs do hub.
+- **Teste completo.** Conectar (e "Testar") confere conta, modelos, resposta, ferramentas
+  (function calling) e streaming. O painel mostra como uma lista que se confere sozinha.
+- **Streaming.** `conversar` lê SSE quando há `aoTexto`; o hub guarda os últimos 4.000
+  caracteres em `trabalho.parcial` e o painel mostra o texto chegando ao vivo. Isso fecha o
+  "adiado" de D26.
+
+**Decisão: primeiro uso e páginas.**
+
+- **Introdução.** Sem IA conectada (e sem ter pulado), o Início vira uma conversa curta com
+  quatro caminhos:
+  1. entrar com o ChatGPT (Codex);
+  2. entrar com o OpenRouter;
+  3. Ollama no computador;
+  4. colar uma chave.
+  O que falta (instalar o Codex, baixar um modelo) aparece como comando de terminal com
+  "copiar" e "verificar de novo". Depois do teste vêm sugestões de primeiro pedido; cada uma já
+  escolhe o personagem.
+- **IA da equipe em dois modos.** Automático (padrão): a IA da equipe com "Testar", as
+  conectadas em linhas e "Conectar outra IA" (a mesma conversa da introdução). "Avançado"
+  (lembrado no navegador): modelo, perfis, o guia de cada IA, quem usa outra, consumo e
+  limites.
+- **Ferramentas.** Cada seção vira uma linha recolhível com o estado ao lado. Pedidos de
+  permissão esperando aparecem no topo e levam à conversa.
+
+**Decisão: visual v5 (substitui a identidade v4 "definida").**
+
+- **Tokens.** Fundo quente claro (`#f7f6f3`) ou grafite (`#141413`), contornos de 1px quase
+  invisíveis, cantos de 12–16px, sombras leves.
+- **Tipografia.** Uma família só (Geist, títulos em 600, sem largura expandida; o Archivo saiu
+  das dependências), com Geist Mono nos rótulos.
+- **Tema.** Segue o sistema por padrão; o botão do menu troca.
+- **Cores dos personagens só como detalhe.** O avatar, um ponto, uma pílula tingida
+  (`color-mix` a 14%). Nada de blocos de cor sólida nem de marca-texto.
+- **Menu como numa IDE.** Uma linha por item, o escolhido só com fundo leve. Exportar,
+  importar e o exemplo ficam em "Mais opções".
+- **Início.** Uma coluna com a saudação em mono e "O que a equipe faz agora?". A caixa de pedido
+  é de chat: Enter envia, e um seletor "Quem faz" (automático por padrão) substitui os nove
+  botões. Embaixo, o resumo do dia: o que precisa de você, o que trabalha e os atalhos em linhas.
+- **Conversa mais direta.**
+  - Só a etapa da vez vem aberta.
+  - As ações das ferramentas ficam em "N ações", e a instrução da etapa em toggle.
+  - Os avisos do motor cabem numa linha.
+  - O painel da direita (agora, próxima, histórico) virou um botão "Detalhes".
+  - O campo de baixo envia com Enter.
+
+**Testado.**
+
+- Unitários: 315 (núcleo 170, painel 69, hub 76). Os novos cobrem: o tema do sistema, as
+  sugestões caindo no personagem certo, o rótulo do Codex, a detecção da chave e o pedido do
+  Codex sumindo quando ele desiste.
+- Navegador: hub de teste na porta 4399, com dados temporários e um Codex de mentira. Fluxo:
+  introdução → "Entrar com o ChatGPT" → teste em lista → sugestão → pedido → texto ao vivo →
+  permissão → resultado. Conferido em 1360px e 390px, claro e escuro.
+
+**Não testado aqui.** O Codex de verdade: a instalação dele foi bloqueada nesta sessão. O
+Gabriel instala (`npm install -g @openai/codex`) e testa o login real.
+
+## D34. Arquitetura v0.3: agentes como pacotes (HPS), únicos e por tarefas (2026-11-28)
+
+**Contexto.** O Gabriel atualizou a arquitetura para a v0.3 (`docs/arquitetura-v0.3.md`). O hub
+vira um "Multi-Agent Workspace" extensível:
+- pacotes instaláveis (agente, skill, ferramenta, integração e fluxo);
+- um padrão de pacote (HPS), com pasta local para desenvolver e arquivo para distribuir;
+- SDK e linha de comando;
+- os 8 nativos no mesmo padrão dos agentes de fora;
+- catálogo remoto só no futuro.
+
+Avaliada contra as decisões anteriores, ele respondeu:
+- o nome continua "hub";
+- não há papéis repetidos;
+- começar pela etapa 10;
+- o funcionamento continua por tarefas e fluxos.
+
+**Decisão: o que vale.**
+
+- **Nome.** O hub continua hubagentes, e os termos HUD da v0.3 viram:
+  - Hub Package Specification (a sigla HPS continua);
+  - publicador nativo `com.hubagentes`;
+  - arquivo de distribuição `.hubpkg`;
+  - linha de comando `hubagentes`.
+- **Agentes únicos e especializados.**
+  - Cada papel tem um agente só, e cada nome de personagem também.
+  - Cada capacidade pertence a um agente só: é a especialidade dele, e a delegação por
+    capacidade (D28) acha sempre um dono.
+  - O que se compartilha entre agentes são skills (etapa 11).
+  - Os nomes Loop, Bloop, Echo, Flux, Wisp, Rune e Mote ficam com o hub.
+- **Tarefas e fluxos continuam sendo o modelo de trabalho.** Os agentes não viram chats
+  separados nem mudam de comportamento. O "Agent Workspace" da v0.3 vira a página do agente:
+  configurações, skills, permissões, rotinas e histórico. O trabalho continua nas tarefas, com
+  o fluxo.
+- **Tecnologia.** D23 continua (TypeScript, hub em Node, Electron). Onde a v0.3 fala em
+  Tauri ou Rust, leia "a interface" e "o núcleo".
+- **Recomendações técnicas aceitas.**
+  - Skills no formato aberto Agent Skills (`SKILL.md`).
+  - Código de pacote como servidor MCP em processo separado.
+  - JavaScript primeiro (pelo Node do próprio Electron); Python depois.
+  - Pacotes declarativos antes de código. O modelo de permissões do Node não é barreira
+    contra código malicioso e, no Node 24, não bloqueia a rede.
+
+**Decisão: etapa 10 (feita).**
+
+- **`pacotes/contratos`** (`@hubagentes/contratos`) é o HPS 1.0, sem depender do núcleo nem da
+  interface. Ele contém:
+  - o esquema do manifesto;
+  - o esquema do agente (o mesmo dos cargos, movido do núcleo);
+  - as permissões;
+  - as faixas de versão (semver próprio, sem dependência);
+  - o validador;
+  - os JSON Schema publicados em `esquemas/`.
+- **Manifesto.** Usa as chaves da v0.3:
+  - `id` é `publicador.tipo.nome` e o publicador precisa bater;
+  - `version` em semver, e `compatibility.hub` é conferida contra a versão do hub;
+  - os caminhos ficam presos no pacote;
+  - `com.hubagentes` só para nativos, e nativo só com `com.hubagentes`;
+  - nesta versão, só `runtime.type: declarative`.
+
+  Duas diferenças do exemplo da v0.3 (que o próprio documento chama de ilustrativo):
+  - dependências são mapas `id → faixa`, porque a regra da v0.3 pede faixa de versão;
+  - o agente fica num arquivo só (`agent/agent.yaml`, o formato dos cargos) em vez de
+    `identity.md` e `instructions.md`. Assim, as instruções montadas continuam idênticas.
+- **Permissões.**
+  - São 13 (`files.read`, `files.write`, `data.query`, `network.web`, `commands.run`, ...).
+  - Cada ferramenta exige a dela, e o agente precisa pedir a permissão de cada ferramenta.
+  - Criar resultados e pedir ajuda a um colega são básicas.
+  - O motor de permissões continua decidindo; a concessão por pacote vem na etapa 12.
+- **Os 8 nativos** viram pacotes em `agentes-nativos/<papel>/`, cada um com `manifest.json`,
+  `agent/agent.yaml` e `README.md`. Os ids dos papéis não mudaram, então tarefas e dados
+  antigos continuam valendo. A definição é idêntica à anterior, e um teste compara uma por uma.
+- **Leitura.**
+  - O hub e o app desktop leem a pasta pelo caminho real, então nada fora do pacote é lido,
+    nem por "..", nem por link simbólico.
+  - O painel embute os mesmos arquivos no build e valida igual.
+- **`hubagentes validar [pasta ...]`** confere os nativos, um pacote de fora e a equipe
+  inteira, sem tocar nos dados.
+
+**Testado.**
+- 339 testes passando: contratos 16, núcleo 176, painel 69, hub 78. Os novos cobrem:
+  - semver e caminhos;
+  - as regras do manifesto, do publicador e da compatibilidade;
+  - permissão por ferramenta;
+  - papel, nome e capacidade únicos;
+  - link simbólico para fora do pacote;
+  - os esquemas JSON em dia;
+  - o comando `validar`.
+- O app desktop foi verificado com os pacotes (`--verificar` na 4399), e a página da equipe
+  abriu no navegador com os 8 agentes.
+
+**Implica.** As etapas 11 a 14 seguem a v0.3 com estes ajustes (ver o roteiro). O catálogo e a
+publicação continuam esperando a licença (D32).
+
+## D35. Anexos com o original guardado pelo hub, e o Ollama sem terminal (2026-11-28)
+
+**Contexto.** O Gabriel anexou um .docx e pediu: "faça um resumo do documento e envie por
+e-mail, com o arquivo original anexado". O Dot, com o Ollama (`qwen3`), fez assim:
+1. tentou `ler_arquivo` com o nome do anexo;
+2. listou a pasta pessoal;
+3. não achou o arquivo e pediu o caminho.
+
+Duas causas:
+- o painel só mandava o *texto* do anexo (D18); o original ficava no navegador;
+- nada dizia ao agente que o anexo já estava no material.
+
+Ele também pediu para melhorar o passo de conectar o Ollama.
+
+**Decisão: anexos.**
+
+- **Original guardado.** Com o hub ligado, ao anexar, o painel manda também o arquivo original
+  (`POST /api/anexos`, nome no cabeçalho `X-Nome`, até 25 MB).
+  - O hub guarda em `<dados>/anexos/<sha256><extensão>`, só para ele (pasta 0700, arquivo 0600).
+  - O mesmo conteúdo não é gravado duas vezes.
+  - Sem hub ou hub antigo, segue só o texto, como antes.
+- **Referência no pedido.** O evento "entrada" registra `dados.anexos: [{id, nome, tamanho}]`
+  (o id é o SHA-256), e `anexosDaExecucao` lê os de cada execução. No material, cada anexo
+  aparece como "### Arquivo anexado: <nome>".
+- **Ferramentas pelo nome.** O agente chega ao anexo pelo nome, nunca pelo caminho. Anexar é a
+  permissão: nenhuma pasta precisa ser liberada.
+  - `ler_arquivo` com o nome do anexo responde que o texto já está no material e como mandar
+    o original.
+  - `consultar_dados` lê a planilha original.
+  - `enviar_email` anexa o original, com o nome original. A aprovação mostra a mensagem e os
+    anexos, como sempre.
+- **Instrução.** A etapa ganha a seção "Arquivos anexados ao pedido": o texto já está no
+  material e o agente não deve procurar nas pastas. Ela também explica como mandar o original
+  por e-mail ou consultar a planilha, se o agente tiver essas ferramentas.
+- **Na conversa.** "Material recebido" mostra os anexos como etiquetas.
+
+**Decisão: Ollama.**
+
+- **Detecção (`/api/ia/detectar`).** O hub descobre:
+  - se o Ollama está instalado (o comando `ollama`) e se está ligado (`/api/version`);
+  - os modelos baixados, com tamanho e se usam ferramentas ou pensam antes (`/api/show`).
+- **Sugestão pela memória do computador** (família qwen3, que usa ferramentas e escreve bem em
+  português):
+
+  | Memória | Modelo |
+  |---|---|
+  | menos de 8 GB | `qwen3:1.7b` |
+  | menos de 16 GB | `qwen3:4b` |
+  | menos de 48 GB | `qwen3:8b` |
+  | 48 GB ou mais | `qwen3:14b` |
+
+  Sem saber se há placa de vídeo, o 14b só entra com bastante memória: no processador, ele é
+  lento. Um `qwen3:latest` já baixado, com o tamanho do 8b, conta como a sugestão.
+- **Baixar pelo hub.** `POST /api/ia/ollama/baixar` usa a API do próprio Ollama; o painel mostra
+  a barra de progresso (a soma das partes) e pode cancelar. Terminou: a lista atualiza e o hub
+  conecta e testa o modelo sozinho.
+- **O passo na conversa de conexão.**
+  - Sem o Ollama: o comando de instalação (Linux) ou o download (Windows e Mac).
+  - Desligado: `ollama serve`.
+  - Nos dois casos, a tela confere sozinha a cada 4 segundos.
+  - Ligado: os modelos para escolher, a sugestão e "Conectar e testar" com o modelo escolhido
+    (o teste usa esse modelo, não outro).
+- **Em IA da equipe, conectar outra IA não troca a da equipe sem perguntar.** Aparecem "Usar na
+  equipe" e "Só conectar". Na introdução, a primeira IA continua virando a da equipe.
+- **Mais tempo por etapa para o Ollama.** Modelo local roda no processador da pessoa, então o
+  limite por etapa passou de 5 para 15 minutos.
+- **Outro endereço.** `HUBAGENTES_OLLAMA_URL` aponta para um Ollama em outra porta ou máquina.
+  Os testes usam um Ollama de mentira na porta 4398, nunca o da pessoa.
+
+**Testado.**
+- 349 testes:
+  - os originais guardados e o `POST /api/anexos`;
+  - o caso do Gabriel de ponta a ponta: o agente tenta abrir o anexo, recebe a orientação e
+    manda o e-mail com o original;
+  - a detecção, a sugestão e o download do Ollama.
+- No navegador, com o hub na 4399 e o Ollama de mentira na 4398:
+  - introdução → Ollama sem modelos → baixar com barra → conectado e testado;
+  - pedido com .docx anexado → "Usou o anexo (já estava no pedido)", sem abrir nenhuma pasta;
+  - Ollama desligado → a tela continua sozinha quando ele liga.
+
+**Observação.** No histórico do hub do Gabriel, as 3 tentativas com o OpenRouter grátis
+esgotaram os 5 minutos sem resposta. Vale investigar à parte.
+
+## D36. E-mail do pedido: o envio de verdade, o destino conferido e o resultado formatado (2026-11-28)
+
+**Contexto.** No segundo teste, o Gabriel pediu "faça um resumo do documento e envie por e-mail
+para A". Depois, no "Enviar por e-mail" do resultado, ele digitou o próprio endereço (B), para
+ver se o hub notava a diferença. A conversa da tarefa mostrou quatro problemas:
+
+1. **Envio inventado.** O Dot (Ollama, `qwen3`) não usou a ferramenta de e-mail. Mesmo assim,
+   escreveu "E-mail enviado para A" e "O email foi enviado conforme instruído".
+2. **Destino sem conferência.** Nada comparou A com B.
+3. **Entrega com relato.** Ela trazia relato do processo, um rascunho de e-mail e "[Seu Nome]".
+4. **E-mail mal formatado.** O e-mail que saiu tinha o assunto "Pedidos para Dot: Resultado", a
+   abertura "Segue o resultado da tarefa…" e o Markdown cru, com asteriscos.
+
+**Decisão.**
+
+- **Regras de toda etapa.**
+  - Com uma ferramenta de envio, o agente usa a ferramenta, que pede a aprovação. Antes, a regra
+    dizia "quem envia é o usuário", o que levava o modelo a só fingir.
+  - O agente nunca diz que enviou, salvou ou publicou sem ter feito isso com uma ferramenta.
+  - A entrega é só o resultado: sem relato do processo, sem observações sobre as instruções, sem
+    marcadores como "[Seu Nome]".
+- **O hub confere o que o agente afirma.** Se a entrega diz que um e-mail foi enviado e nenhum
+  `enviar_email` deu certo na etapa, a entrega ganha um aviso visível na conversa: "…escreveu
+  que enviou um e-mail, mas nenhum e-mail saiu pelo hub". O detector ignora ressalvas como "não
+  foi enviado" e "a ser enviado".
+- **O destino é conferido em três lugares.** Valem só os endereços que a pessoa escreveu no
+  pedido, não os do texto de um anexo.
+  - Na aprovação do `enviar_email`: se o agente manda para um endereço fora do pedido, a caixa
+    mostra um alerta ("O pedido fala em A, e este e-mail vai para B").
+  - No "Enviar por e-mail" do resultado: o campo já vem com o endereço do pedido. Se for outro,
+    aparecem o aviso, "Usar A" e "Enviar mesmo assim".
+  - Na caixa de pedido: se o campo "Enviar o resultado para" diferir do endereço escrito no
+    pedido, aparece o aviso com "Usar A".
+- **O e-mail é só o resultado, formatado.**
+  - O assunto vem do próprio conteúdo: o título, o negrito do começo ou a primeira frase. Nunca
+    o nome da tarefa.
+  - O corpo é só o resultado, sem mencionar tarefa, fluxo ou agentes.
+  - O texto vai limpo (sem asteriscos), e o HTML com negrito, listas aninhadas, títulos e
+    tabelas.
+  - Vale para o "Enviar agora", para o rascunho .eml e para o `enviar_email` dos agentes.
+- **No painel, a entrega e o resultado aparecem formatados.** Usam o mesmo conversor, sem
+  estilos fixos, para seguir o tema claro ou escuro.
+
+**Testado.**
+- 358 testes. Os novos cobrem:
+  - o Markdown convertido, inclusive a entrega real do Gabriel e as listas aninhadas;
+  - o HTML escapado;
+  - o assunto;
+  - os e-mails do pedido sem os do anexo;
+  - o detector de envio, com as ressalvas;
+  - o alerta de destino na aprovação;
+  - o e-mail sem asteriscos;
+  - o aviso de envio inventado.
+- No navegador, com o hub na 4399 e o Ollama de mentira imitando o erro: o aviso aparece na
+  caixa de pedido, na entrega e no resultado; "Usar A" troca o endereço; o resultado aparece
+  formatado, com o assunto certo.
+
+## D37. Roteiro do pedido: conferir antes de começar (2026-11-29)
+
+**Contexto.** Depois do teste do e-mail (D36), o Gabriel propôs montar o roteiro da tarefa antes
+de começar, para o usuário verificar se o pedido foi bem interpretado. Para "Faça um resumo do
+documento e envie por e-mail para X", o roteiro seria:
+- o que foi pedido: etapa 1, resumo do documento anexado; etapa 2, envio para X;
+- quando: imediatamente, porque o pedido não marca horário.
+
+Pelo pedido dele, o roteiro inteiro serve de orientação para o agente, e o usuário só recebe uma
+mensagem para conferir os dados e dizer se pode começar ou se precisa corrigir.
+
+**Decisão.**
+
+- **"Entendi assim".** Ao enviar um pedido a um agente (na caixa do Início, ou no campo da
+  conversa de uma tarefa de um agente só), aparece um cartão curto:
+  - as etapas numeradas;
+  - para quem vai cada envio (e os anexos que vão junto);
+  - quando;
+  - as dúvidas, se houver;
+  - "Começar", "Corrigir" e "Cancelar".
+
+  O botão de enviar da caixa vira "Conferir o pedido". O plano da equipe (o Dot, D28) continua
+  como era.
+- **Duas formas de montar.**
+  - **Simples:** na hora, sem IA, pelas palavras do pedido. Separa as frases e acha os
+    endereços, os anexos e o horário.
+  - **Com a IA:** a de quem vai fazer, que entende melhor e aponta dúvidas. Chega em seguida e
+    toma o lugar da simples; dá para começar antes dela.
+  - O que a IA devolve é conferido:
+    - só valem endereços escritos no pedido (nunca os do anexo nem os inventados);
+    - só valem anexos que existem;
+    - agendamento só se o pedido falar de horário.
+  - Para o qwen3, o pedido de roteiro vai com "/no_think", o que deixa a resposta bem mais
+    rápida.
+- **Corrigir.** A correção entra no próprio pedido ("Correção: …"), que o agente também lê, e o
+  roteiro é refeito. No roteiro simples, "anexe o original" marca o anexo na etapa de envio.
+- **Quando.**
+  - O hub lê horários como "toda segunda às 9h", "todo dia às 8h30", "dias úteis às 7h",
+    "todo dia 5 às 10h" e "amanhã às 14h", e mostra o horário por extenso.
+  - Sem horário, é "Agora, logo depois de você confirmar".
+  - **Pedido com horário:** "Agendar" cria uma tarefa própria com o horário (o agente com o
+    pedido e o roteiro como instrução fixa, e depois o resultado). Arquivos anexados não se
+    repetem no agendamento, e o cartão avisa.
+  - **Se a IA disser "agora" para um horário claro**, o cartão oferece "Agendar assim" com um
+    clique.
+- **O roteiro vai para o agente.** Ele entra na execução (a coleta e a execução guardam o
+  roteiro) e no pedido de cada etapa, como a seção "Roteiro do pedido": etapas numeradas, para
+  quem, "use enviar_email" e "se uma etapa não der, não finja". Vale para o hub, para o painel
+  sem hub e para a IA conectada por MCP.
+- **Conferido no fim.** Se uma etapa de envio do roteiro não aconteceu (nenhum `enviar_email`
+  deu certo para aquele endereço), a entrega ganha o aviso "A etapa 2 do roteiro não foi
+  feita: …". Esse aviso é mais preciso que o de D36, que continua valendo sem roteiro. Na
+  conversa, "Material recebido" mostra o roteiro confirmado num toggle.
+
+**Testado.**
+- 375 testes. Os novos cobrem:
+  - o roteiro simples do pedido do Gabriel;
+  - a correção que marca o anexo;
+  - a leitura de horários;
+  - a conferência do que a IA devolve (endereço inventado, anexo inexistente, agendamento sem
+    horário, "agora" com horário claro);
+  - o "/no_think";
+  - o roteiro no pedido da etapa;
+  - a etapa não feita;
+  - a tarefa agendada;
+  - no hub, o roteiro pela IA do agente e o aviso;
+  - no painel, começar e agendar.
+- No navegador, com o Ollama de mentira na 4398 e o hub na 4399:
+  - pedido com anexo → roteiro simples → versão da IA com a dúvida "Anexar também o original?";
+  - "Corrigir" faz a dúvida sumir;
+  - "Começar" → na conversa, o roteiro confirmado e o aviso da etapa 2;
+  - pedido com horário → "Agendar assim" → tarefa "Toda segunda às 09:00", também em tela de
+    celular.
+
+## D38. Orquestração: um orquestrador só, etapas em paralelo e a política da equipe (2026-11-29)
+
+**Contexto.** O Gabriel trouxe uma análise feita com o GPT sobre orquestração de agentes:
+- orquestrador separado do Dot;
+- níveis de autonomia;
+- execução em paralelo;
+- parâmetros (profundidade de delegação, agentes ao mesmo tempo, tentativas, orçamento);
+- inteligência operacional.
+
+Avaliamos juntos e ficou decidido seguir com tudo, na ordem: orquestração, depois motores (D39),
+depois inteligência operacional (D40). Padrões aceitos:
+- delegação até 2 níveis;
+- agentes ao mesmo tempo: 1 no Ollama do computador, 3 na nuvem, 1 no Codex ou Claude Code;
+- 1 tentativa a mais;
+- tudo ajustável.
+
+**Decisão.**
+
+- **Um orquestrador só.** Antes havia dois caminhos: o roteiro de um agente (D37) e o plano do
+  Dot com a equipe (etapa 5). Agora o roteiro do pedido diz também quem faz cada etapa e o que
+  depende do quê (`cargo` e `depende_de` em cada etapa). O hub escolhe o nível sozinho:
+  - **individual:** um agente faz tudo. Vira uma execução na tarefa "Pedidos para <nome>",
+    como antes.
+  - **equipe:** cada etapa vira um bloco do cargo dela (r1, r2…), ligado às etapas de que
+    depende. Toda etapa recebe também o pedido.
+
+  O Dot continua sendo a cara da equipe: recebe os pedidos e envia os e-mails. O orquestrador é
+  um serviço do hub, sem personagem.
+- **Quem faz cada etapa** (`distribuir`):
+  - **Escolheu um agente:** ele faz o trabalho.
+  - **No automático:** a IA do Dot monta o roteiro conhecendo a equipe (quem é, o que faz,
+    quem envia e-mail) e indica o cargo de cada etapa. O que ela não indicar vai para o palpite
+    pelas palavras do pedido.
+  - **Envio por e-mail:** vai para quem tem a ferramenta `enviar_email` (o Dot), a não ser que
+    quem faz também tenha.
+  - **Dependências:** só para trás. Sem nada, cada etapa usa a anterior.
+  - **Revisão antes de sair:** com a política ligada (padrão), o Hex revisa antes do envio e
+    entrega só a versão final. Se algo não puder ser corrigido sem a pessoa, ele começa com
+    "PRECISA DE AJUSTE" e o Dot não envia. O cartão marca essa etapa como "revisão antes de
+    sair".
+- **O cartão "Entendi assim"** é o mesmo para os dois níveis:
+  - Com a equipe, o título é "A equipe vai fazer assim" e cada etapa mostra quem faz.
+  - As etapas independentes aparecem como "começa junto com a 1"; as que juntam resultados,
+    como "usa as 1 e 2".
+  - Com a equipe, há também "Ver no canvas": cria a tarefa sem começar.
+  - A opção "Equipe" do "Quem faz" saiu: o automático já decide. O plano do Dot no painel foi
+    substituído; a rota `/api/ia/planejar` continua para quem usa.
+- **Cada bloco faz só a sua parte.** O pedido de cada etapa traz o roteiro inteiro, mas diz
+  "a sua é a 2; faça só a sua parte" e mostra quem cuida das outras. A conferência do fim (D37)
+  também é por bloco: o aviso de envio que não aconteceu só aparece no bloco do envio, e o
+  aviso de D36 ("disse que enviou") só vale nos blocos que têm envio.
+- **Resultado.** O fluxo da equipe termina em "Resultado" (o trabalho final, no formato de
+  quem fez: planilha do Byte, documento do Hex…) e, quando há envio, em "Envio por e-mail" (a
+  confirmação). Esta última não oferece "Enviar por e-mail" de novo.
+- **Agendado com a equipe.** Sem entrada: o pedido vai na instrução das primeiras etapas,
+  como no roteiro individual agendado.
+- **Etapas em paralelo.**
+  - A máquina de execução aceita várias etapas em andamento ao mesmo tempo, até o limite da
+    execução (`paralelas`). Com 1, o padrão, é como sempre foi.
+  - O limite é o maior entre as IAs dos agentes do fluxo. Só vale quando quem faz é o
+    executor do hub. Pelo navegador sem hub, ou por uma IA conectada por MCP, continua uma de
+    cada vez.
+  - **No executor do hub:**
+    - trabalhos, falhas e pedidos de permissão agora são por etapa (`chaveDaEtapa`);
+    - cada tipo de IA tem um limite de etapas ao mesmo tempo, no hub inteiro;
+    - a etapa que passar do limite espera a vez e começa sozinha quando abre uma vaga. O painel
+      mostra "Na fila: Ollama faz uma etapa por vez".
+  - **No painel:**
+    - cada etapa em andamento mostra a sua IA;
+    - a frase do topo diz "Nix e Byte estão trabalhando ao mesmo tempo";
+    - a entrega manual vai para a etapa certa.
+- **A política da equipe** (`caderno.politica`, em IA da equipe > Avançado > "Como a equipe
+  divide o trabalho"):
+  - etapas ao mesmo tempo: no computador 1, na nuvem 3, na assinatura 1;
+  - níveis de ajuda: 2. O colega que ajuda também pode pedir a um terceiro, e ninguém da
+    cadeia é chamado de novo;
+  - pedidos de ajuda por etapa: 2;
+  - tentar de novo: 1 vez;
+  - orçamento de tokens por execução: sem limite. Quando passa, as próximas etapas param com o
+    motivo;
+  - revisão antes de sair: ligada.
+
+  Fica no caderno, então o hub e o painel leem a mesma, e "Voltar ao padrão" desfaz tudo.
+
+**Testado.**
+- 393 testes. Os novos cobrem:
+  - etapas em paralelo, o limite e a entrega pelo id;
+  - a política e o limite por IA;
+  - `distribuir` (o pedido do Gabriel vira Dot → Hex → Dot; quem não envia passa o envio ao
+    Dot; o automático com cargo pelo nome e cargo que não existe);
+  - o fluxo da equipe (blocos, ligações, resultado e envio, agendado);
+  - cada bloco com a sua parte do roteiro;
+  - no hub: paralelo na nuvem, a fila quando a IA está no limite, a ajuda em 2 níveis
+    (Byte → Nix → Hex, e o Hex sem `pedir_ajuda`), o orçamento por execução e o roteiro
+    automático;
+  - no painel: criar e agendar o roteiro da equipe.
+- No navegador, com o Ollama de mentira na 4398 e o hub na 4399:
+  - o pedido do Gabriel com anexo vira "A equipe vai fazer assim" (Dot, Hex com "revisão antes
+    de sair", Dot). Só o bloco do envio recebeu o aviso de etapa não feita;
+  - "Pesquise o preço do papel A4 e monte a planilha…": Nix e Byte "começa junto", Nova "usa
+    as 1 e 2". Com 1 por vez, um de cada vez; com 2 na política, os dois ao mesmo tempo;
+  - duas tarefas no mesmo Ollama: a segunda mostra "Na fila" e termina sozinha depois;
+  - sem erros no console.
+
+## D39. Motores: um contrato só, o Claude pela API e pelo Claude Code, e o Tool Gateway (2026-11-29)
+
+**Contexto.** Segunda parte da análise do GPT: as mesmas 8 personagens com motores diferentes
+(Claude Code, Codex, Gemini...), por uma camada de adaptadores e um Tool Gateway. O Ollama e o
+OpenRouter continuam. As regras de login foram conferidas nas páginas oficiais (2026-11-29):
+- **Anthropic:** um app não pode oferecer login do Claude.ai nem repassar credenciais de
+  assinatura. Quem usa o SDK usa chave de API. A pessoa pode entrar com a própria assinatura no
+  Claude Code oficial, sem modificação.
+- **Google:** o login do Gemini CLI ou do Code Assist por software de terceiros não é permitido;
+  a chave da API do Gemini serve (já é como o hub conecta).
+
+**Decisão.**
+
+- **Um contrato de motor** (`servidor/src/motores.ts`). A entrada tem:
+  - quem o agente é;
+  - o pedido;
+  - as ferramentas do cargo;
+  - a função que as executa (com permissão, registro e limites);
+  - o sinal de parar e o streaming.
+
+  A saída tem o texto, o modelo, o tempo, as ferramentas usadas e os tokens. Os adaptadores:
+  - **chat:** as IAs no formato compatível com a OpenAI, pelo laço do núcleo, como antes;
+  - **Claude (API):** pelo SDK oficial `@anthropic-ai/sdk` 1.8.0 (versão fixa, de 10/11).
+    Detalhes no item abaixo;
+  - **Codex e Claude Code:** programas que a pessoa instalou e em que ela entrou. Trazem o
+    próprio laço e fazem a etapa inteira, por isso não atendem pedidos de ajuda de colegas.
+- **Claude pela API:**
+  - laço manual com streaming. As ferramentas do hub vão no formato do Claude, com
+    `eager_input_streaming`. A entrada é conferida antes de rodar, e nada roda numa resposta
+    cortada (`max_tokens`) ou recusada;
+  - os erros do SDK, pelas classes (nunca pelo texto), viram erros do hub com o que fazer;
+  - modelos: Claude Opus 5.5 (padrão), Sonnet 5.5 e Haiku 5.5 (o econômico dos perfis);
+  - o teste de conexão pede uma resposta com uma ferramenta, em streaming;
+  - o roteiro e o plano também funcionam com o Claude, por uma conversa do SDK;
+  - só com o hub: a chave fica no cofre do sistema.
+- **Claude Code:**
+  - **Como o hub roda o programa:** sem modificação e sem tela:
+    - `claude -p` com a saída em `stream-json`;
+    - as instruções do agente num arquivo temporário (`--append-system-prompt-file`);
+    - `--tools ""`: sem as ferramentas próprias;
+    - `--strict-mcp-config --mcp-config`: só o endereço MCP da etapa;
+    - `--allowedTools`: só as ferramentas do agente;
+    - sem guardar sessão.
+  - **Como conecta:** pelo botão "Verificar". O hub confere `claude --version` e
+    `claude auth status`. Se a pessoa já entrou (`claude auth login`), conecta sozinho, como o
+    Codex.
+  - **O que o hub nunca faz:** ver ou guardar a senha, o token ou a chave.
+  - **Login vencido:** a etapa para pedindo para entrar de novo no terminal.
+  - **Quem distribuir o hub com o Claude Code** precisa aceitar os Termos Comerciais da
+    Anthropic.
+- **Tool Gateway** (`servidor/src/gateway.ts`):
+  - cada etapa de um motor com laço próprio abre um endereço MCP só dela, `/mcp/etapa/<token>`,
+    com as ferramentas do agente daquela etapa;
+  - quem chama passa pela mesma função das outras IAs: a mesma caixa de permissão, o mesmo
+    registro na conversa, os mesmos limites;
+  - o token é aleatório e o endereço some quando a etapa termina.
+- **No Codex, o Gateway ainda não está ligado.** A configuração MCP por conversa do
+  `codex app-server` não foi confirmada (o Codex não está instalado aqui). Falta conferir com
+  `codex app-server generate-json-schema`. Até lá, o Codex segue com as aprovações dele na caixa
+  do hub (D33).
+- **No painel:**
+  - "Claude Code (seu plano)" fica em "Com a sua conta", com o passo a passo e "Verificar";
+  - "Claude (API)" fica em "Pago", com a chave (sk-ant-);
+  - com o Codex ou o Claude Code como IA da equipe, o roteiro fica o simples (eles não conversam
+    por chat).
+
+**Testado.**
+- O Claude pela API, com o SDK de verdade e uma API de mentira que responde em SSE:
+  - a ferramenta usada e o resultado devolvido;
+  - a entrada torta que não roda;
+  - a resposta cortada;
+  - os erros 401 e 429;
+  - no hub: conectar, com ferramenta e streaming, e uma etapa com os tokens no consumo.
+- O Claude Code, com um Claude Code de mentira (`testes/claude-code-falso.mjs`):
+  - detectar e conta;
+  - os argumentos;
+  - sem login;
+  - de ponta a ponta: conectar, e a etapa do Dot lendo um arquivo pelo Tool Gateway, com o uso na
+    conversa, o endereço fechado no fim e os tokens no consumo.
+- No navegador:
+  - o Claude Code detectado e conectado sozinho;
+  - o cartão do Claude (API);
+  - um pedido feito pelo Claude Code, que listou as ferramentas do Dot pelo endereço real do hub;
+  - sem erros no console.
+
+## D40. Inteligência operacional: a página Desempenho e regras simples (2026-11-29)
+
+**Contexto.** Terceira parte: o hub aprender com o que já acontece (consumo, falhas, retrabalho)
+e sugerir ajustes, sem virar uma caixa-preta.
+
+**Decisão.**
+
+- **De onde vêm os números.** De dois lugares que o hub já guarda:
+  - **o consumo de cada chamada de IA** (a tabela `uso`): chamadas, falhas, tempo, tokens e
+    ferramentas, por agente, por IA e por dia;
+  - **a conversa das tarefas:** execuções, etapas refeitas depois de um ajuste, entregas com
+    aviso do hub, e as revisões do Hex que pediram ajuste.
+
+  Os planos e roteiros (sem tarefa) ficam de fora.
+- **A página "Desempenho"** (no menu, últimos 7 ou 30 dias):
+  - "O que ajustar";
+  - os números do período;
+  - por agente;
+  - por IA.
+
+  São números e tabelas, sem gráfico: não há série que peça um. Taxa de falha alta aparece com
+  ícone e "alta", não só com cor.
+- **As regras** (`sugestoesDeDesempenho`, no núcleo). Simples e explicáveis: cada uma diz o
+  número que a disparou e onde resolver.
+  - **Uma IA que falha em 30% ou mais** (com 4 chamadas ou mais) → trocar o modelo ou ligar a
+    reserva.
+  - **Ollama com mais de 3 minutos por chamada** → uma IA da nuvem para pedidos com a equipe.
+  - **Retrabalho de 30% ou mais num agente** → completar o Caderno ou as respostas do cargo.
+  - **Duas entregas ou mais com aviso do hub** → conectar o e-mail.
+  - **O Hex pedindo ajuste em metade ou mais das revisões** → conferir o material do pedido.
+  - **Tudo no Ollama, uma etapa por vez** → subir para 2 se o computador aguentar.
+
+  Sem nada fora do comum, a página diz isso. Nenhuma regra muda nada sozinha.
+- **A única troca automática: a reserva** (política, ligada por padrão). Ela entra quando a IA
+  própria de um agente falha por algo que não é da conta (limite, fora do ar, modelo, erro do
+  provedor) e a IA da equipe é outra e está conectada. Aí, a IA da equipe assume aquela etapa, e
+  a conversa diz: "Groq não conseguiu fazer a etapa de Dot (…). A IA da equipe, Gemini, assumiu
+  esta etapa". Chave recusada não entra na reserva: precisa da pessoa.
+
+**Testado.**
+- 408 testes. Os novos cobrem:
+  - os números da conversa;
+  - cada regra;
+  - a soma por agente, por IA e por dia (sem os planos);
+  - a reserva de ponta a ponta (Groq fora do ar → Gemini faz → a nota na conversa).
+- No navegador: a página com os números, as tabelas e as sugestões, também numa tela de celular
+  (sem rolagem para o lado).
+
+## D41. Busca na web sem conta: DuckDuckGo por padrão, Tavily opcional (2026-11-29)
+
+**Revista em D42:** a Tavily passa a ser a busca principal (com a conta ou sem chave) e o
+DuckDuckGo fica de reserva.
+
+**Contexto.** No primeiro teste de verdade, uma tarefa pediu uma busca, e foi preciso conectar a
+Tavily, sem a pessoa saber que isso era necessário. É o mesmo atrito que o hub tenta tirar: quem
+usa pode nem conhecer o serviço e não confiar numa função que pede conta num site estranho
+(D29 tinha escolhido a Tavily como única busca).
+
+**Opções vistas.**
+- **Busca da própria IA** (Gemini com Google Search, Groq Compound, Claude pela API, Claude
+  Code, Codex). Ficou de fora como padrão:
+  - depende de qual IA a pessoa conectou;
+  - o Gemini 3 e os mais novos não têm a busca no plano grátis;
+  - o Groq anunciou o fim do Compound;
+  - no Claude pela API, cada busca é paga.
+- **Serviços "sem chave" novos** (Firecrawl, You.com e outros). Limites e regras ainda instáveis,
+  e de novo um nome que a pessoa não conhece.
+- **Ollama web search.** Pede conta no ollama.com, ou `ollama signin`.
+- **DuckDuckGo, a versão em HTML simples.** Sem conta e sem chave, é um nome que as pessoas
+  conhecem e é conhecido pela privacidade. Não é uma API oficial, por isso pode pedir pausa se
+  houver buscas demais. É o que apps locais parecidos usam como busca sem chave (o Open WebUI, por
+  exemplo).
+
+**Decisão.**
+- **`buscar_web` funciona sem configuração.** O hub pesquisa no DuckDuckGo daqui do computador,
+  como uma pessoa no navegador, e se identifica como "hubagentes (agente de pesquisa)". Só o texto
+  da busca sai, nunca os arquivos.
+  - Lê até 6 resultados (título, endereço e trecho), sem os anúncios.
+  - Tira o embrulho dos links (`/l/?uddg=`).
+  - Resultados em português do Brasil (`kl=br-pt`).
+- **Para não pesar no DuckDuckGo.**
+  - Uma busca por vez, com 1,5 s entre elas.
+  - A mesma consulta, em 10 minutos, sai da memória (até 50 consultas).
+- **A Tavily virou extra opcional.**
+  - Conectada, a busca vai por ela.
+  - Se ela falhar ou as buscas grátis acabarem, o hub volta ao DuckDuckGo sozinho, e a conversa
+    diz o motivo.
+- **Quando o DuckDuckGo pede pausa**, o erro diz o que fazer: tentar de novo em alguns minutos.
+  Para quem busca muito, a Tavily aparece como opção, não como exigência.
+- **A conversa diz por onde buscou:** "Buscou na web pelo DuckDuckGo: "…" (5 resultados)".
+- **Ferramentas > Busca na web**:
+  - mostra "Funcionando · sem conta";
+  - explica o que sai do computador;
+  - tem **"Fazer uma busca de teste"**, para a pessoa ver os resultados antes de a equipe
+    precisar;
+  - a Tavily fica recolhida em "Buscas mais estáveis (opcional)".
+- **Leitura de páginas:** o texto de HTML agora entende as entidades comuns e os acentos
+  escritos como entidade (`&atilde;`, `&Eacute;`, `&mdash;`), também no `ler_pagina`.
+
+**Implica.** O pedido "pesquise o preço do papel A4" funciona no primeiro uso, sem passo extra.
+Se o DuckDuckGo mudar a página ou passar a bloquear, a busca falha com uma mensagem clara, e a
+Tavily continua como saída. A leitura dos resultados está isolada em `resultadosDoDuckDuckGo`,
+testada com uma página real.
+
+**Testado.**
+- Os novos testes cobrem:
+  - a leitura dos resultados (anúncio fora, link embrulhado);
+  - a memória da mesma consulta;
+  - a Tavily com volta ao DuckDuckGo;
+  - a pausa e o bloqueio;
+  - a busca sem resultado;
+  - a ferramenta dizendo por onde buscou;
+  - as entidades do HTML.
+- Com páginas reais do DuckDuckGo: os resultados certos, sem os anúncios.
+- No navegador (hub de teste): uma busca de teste de verdade, com 3 resultados; a Tavily
+  recolhida; sem rolagem lateral no celular; sem erros no console.
+
+## D42. Tavily como busca principal e ferramentas com configuração guiada (2026-11-29)
+
+**Estado.** Direção aprovada pelo Gabriel, **ainda não implementada**. É o ponto de partida do
+próximo planejamento. Revê a ordem da busca da D41.
+
+**Contexto.** Depois da D41 (busca sem conta pelo DuckDuckGo), o Gabriel ponderou:
+
+- a Tavily é uma boa ferramenta e deve ser a principal;
+- o DuckDuckGo fica de reserva, para quem não quiser ou tiver dificuldade com o setup;
+- o problema não é a Tavily, é a pessoa não saber que ela existe nem por que precisa.
+
+O que falta é conduzir a pessoa, para ela se sentir segura configurando:
+
+- **no pedido:** "Essa tarefa pesquisa em páginas web: conecte a Tavily para resultados mais
+  precisos [botão] ou continue com o buscador padrão";
+- **no primeiro uso:** uma etapa de configuração das ferramentas, com a Tavily como um dos
+  passos;
+- **e, se der:** o login na Tavily trazendo a conexão sozinho, sem copiar chave.
+
+**O que a pesquisa achou (2026-11-29).**
+
+- **A Tavily tem um modo sem chave.**
+  - Basta o cabeçalho `X-Tavily-Access-Mode: keyless` no `POST https://api.tavily.com/search`
+    (e no `/extract`).
+  - A resposta tem o mesmo formato da busca com chave. Se o pedido levar uma chave válida também,
+    vale a chave.
+  - É grátis e tem limite, mas os números não são publicados. No limite, a Tavily responde com
+    instruções em texto.
+  - A documentação diz: "When you're ready for production, swap in an API key".
+  - Crawl, map e research pedem chave.
+  - Fonte: https://docs.tavily.com/documentation/keyless
+- **Teste com "preço resma papel A4 500 folhas".**
+  - **Tavily sem chave:** 5 resultados, todos com preço no trecho, mais um resumo com as faixas
+    de preço (Amazon, Mercado Livre, atacadistas).
+  - **DuckDuckGo, mesma busca:** nenhum dos 6 trechos com preço. As 4 lojas do topo não deram
+    texto útil ao hub (403, ou página montada por JavaScript).
+  - **Um dos resultados da Tavily era um blog de baixa qualidade.** A revisão do Hex continua
+    importante.
+- **Login pela Tavily (OAuth).**
+  - O servidor MCP remoto da Tavily (`https://mcp.tavily.com/mcp/`) aceita login pelo navegador
+    (OAuth). Os passos são descoberta, registro do cliente, autorização e token.
+  - Usa a chave `mcp_auth_default` da conta (a Tavily cria se não existir) e pergunta se é a conta
+    pessoal ou uma organização.
+  - O mesmo servidor também aceita a chave por `?tavilyApiKey=` ou pelo cabeçalho
+    `Authorization`.
+  - Ferramentas: `tavily_search`, `tavily_extract`, `tavily_crawl`, `tavily_map`,
+    `tavily_research`.
+  - **Não há fluxo documentado que entregue a chave em si a um app de terceiros.** O login vale
+    para usar o servidor MCP.
+  - Fonte: https://docs.tavily.com/documentation/mcp
+- **A linha de comando da Tavily** (`tvly login`, `npx @tavily/cli init`) faz login pelo navegador
+  e instala "skills" no Claude Code, no Codex e no Cursor. Não serve ao hub: exigiria instalar a
+  ferramenta e ler as credenciais dela.
+
+**Direção.**
+
+1. **A ordem da busca (`buscar_web`):**
+   1. a Tavily com a conta da pessoa (login ou chave);
+   2. a Tavily sem chave;
+   3. o DuckDuckGo, de reserva.
+
+   Assim, mesmo sem configurar nada, a busca já tem a qualidade da Tavily. A conta serve para ter
+   mais buscas e mais estabilidade. A conversa diz por onde foi: "pela Tavily", "pela Tavily (sem
+   conta)" ou "pelo DuckDuckGo (reserva)".
+2. **Conectar a conta, do jeito mais simples primeiro:**
+   - **"Entrar com a Tavily":** o login pelo navegador (OAuth do servidor MCP), sem copiar
+     chave. A busca passa a ir pelo `tavily_search` do servidor MCP.
+   - **"Colar a chave":** o tutorial que já existe, de reserva.
+3. **Configuração guiada no pedido.**
+   - **Quando aparece:** no cartão "Entendi assim", antes de começar, se alguma etapa usa uma
+     ferramenta que ainda não foi configurada.
+   - **O cartão diz:** o que a tarefa vai fazer ("pesquisar em páginas web"), por que a conexão
+     ajuda ("resultados mais precisos e mais buscas") e o que sai do computador.
+   - **Opções:** [Conectar a Tavily] e [Continuar com a busca padrão], mais "não perguntar de
+     novo".
+   - **A execução nunca para no meio para pedir configuração.**
+   - **Vale para todas as ferramentas:** cada uma declara o que precisa configurar e o que
+     acontece sem isso (enviar e-mail sem conta vira rascunho; GitHub; outras).
+4. **Configuração das ferramentas no primeiro uso.**
+   - Depois da etapa da IA, vem uma etapa "Ferramentas": busca na web (Tavily, recomendada),
+     e-mail e outras.
+   - Cada uma tem "Conectar" e "Pular por agora". Ao pular, explica o que acontece: a busca
+     continua funcionando, só com menos buscas.
+5. **No limite.** Se a Tavily sem chave chegar ao limite, a busca vai pelo DuckDuckGo sem parar a
+   tarefa. A conversa diz isso e oferece conectar a conta.
+6. **Desempenho.** Contar as buscas por fonte e sugerir conectar a Tavily quando a reserva
+   estiver sendo usada muito.
+
+**A decidir no planejamento.**
+
+- **Tavily sem chave num app distribuído.** Cada pessoa chamaria a partir do próprio computador,
+  mas a documentação sugere chave "para produção" e não publica os limites. Perguntar à Tavily ou
+  ler os termos antes de distribuir. Se não puder, a ordem fica: conta → DuckDuckGo, com a
+  configuração guiada empurrando para a conta.
+- **Login (servidor MCP) e chave (API).** Manter os dois caminhos ou um só? Falta confirmar se o
+  OAuth da Tavily aceita um app local, com retorno em `http://localhost:4321/...` e registro
+  dinâmico do cliente. Também falta confirmar se o cliente MCP do hub faz OAuth (o SDK do MCP tem
+  suporte).
+- **"Não perguntar de novo".** Vale por ferramenta ou para tudo? Por tarefa ou para sempre?
+- **Quais ferramentas entram na configuração do primeiro uso,** e em que ordem.
+- **Qual texto do cartão** passa segurança sem assustar (o que sai do computador, se é grátis,
+  como desconectar).
+
+**O que já existe (D41).**
+
+- A busca pela chave da Tavily, com volta ao DuckDuckGo.
+- O DuckDuckGo sem conta, com a memória e o intervalo.
+- O cartão em Ferramentas, com a busca de teste.
+
+Falta:
+
+- a Tavily sem chave;
+- o login pelo navegador;
+- o cartão de configuração no pedido;
+- a etapa de ferramentas no primeiro uso;
+- os rótulos de fonte novos;
+- as buscas por fonte no Desempenho.

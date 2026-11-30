@@ -1,0 +1,24 @@
+{
+  "name": "@hubagentes/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App desktop do hubagentes (etapa 9): o hub e o painel numa janela, com o app na bandeja.",
+  "type": "module",
+  "main": "dist/main.mjs",
+  "scripts": {
+    "construir": "node scripts/construir.mjs",
+    "app": "node scripts/construir.mjs && electron .",
+    "empacotar": "node scripts/construir.mjs && electron-builder --config electron-builder.yml",
+    "verificar": "node scripts/construir.mjs && electron . --verificar"
+  },
+  "devDependencies": {
+    "electron": "45.3.0",
+    "electron-builder": "26.18.1"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2",
+    "nodemailer": "10.5.0",
+    "pdfjs-dist": "6.5.438"
+  },
+  "author": "hubagentes"
+}

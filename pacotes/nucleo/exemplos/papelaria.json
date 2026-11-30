@@ -1,0 +1,166 @@
+{
+  "versao": 1,
+  "nome": "Papelaria Ponto Final: e-mails do dia",
+  "caderno": {
+    "empresa": "Papelaria Ponto Final",
+    "sobre": "Papelaria de bairro que vende material escolar e de escritório para famílias, escolas e pequenas empresas.",
+    "pontos_chave": [
+      "Pedidos de empresas e escolas acima de R$ 500,00 têm 10% de desconto.",
+      "Entrega em até 2 dias úteis na região metropolitana.",
+      "Atendimento de segunda a sexta, das 8h às 18h, e sábado, das 8h às 12h."
+    ],
+    "regras": [
+      {
+        "tipo": "regra",
+        "texto": "Trate o cliente pelo primeiro nome."
+      },
+      {
+        "tipo": "nunca",
+        "texto": "Nunca prometa entrega no mesmo dia."
+      }
+    ],
+    "glossario": [
+      {
+        "termo": "lista escolar",
+        "significado": "lista de materiais que a escola envia às famílias no começo do ano"
+      }
+    ],
+    "documentos": []
+  },
+  "agentes": [
+    {
+      "id": "dot",
+      "arquetipo": "assistente-geral",
+      "nome": "Dot",
+      "tom": {
+        "observacao": "Pode usar emoji com moderação no WhatsApp, nunca no e-mail."
+      },
+      "respostas": {
+        "assinatura": "Equipe Papelaria Ponto Final",
+        "pessoas_urgentes": "Márcia (sócia) e qualquer escola cliente.",
+        "politicas": "Troca em até 7 dias com nota fiscal e produto sem uso. Produto com defeito: troca ou reembolso em até 30 dias.",
+        "escalar_para": "Márcia, a sócia.",
+        "canais": "E-mail e WhatsApp.",
+        "expediente": "Segunda a sexta, das 8h às 18h; sábado, das 8h às 12h."
+      },
+      "regras": [
+        {
+          "tipo": "regra",
+          "texto": "Assine as respostas como Equipe Papelaria Ponto Final."
+        }
+      ]
+    },
+    {
+      "id": "byte",
+      "arquetipo": "analista-dados",
+      "nome": "Byte",
+      "respostas": {
+        "categorias": "Vendas no balcão, vendas para empresas, vendas para escolas, fornecedores, aluguel.",
+        "moeda_formato": "R$ 1.234,56"
+      },
+      "regras": []
+    }
+  ],
+  "fluxo": {
+    "nos": [
+      {
+        "id": "emails",
+        "tipo": "entrada",
+        "rotulo": "E-mails do dia",
+        "posicao": {
+          "x": 0,
+          "y": 190
+        }
+      },
+      {
+        "id": "triagem",
+        "tipo": "agente",
+        "agente_id": "dot",
+        "tarefa": "Separe os e-mails em três grupos: urgente, responder hoje e pode esperar. Resuma cada e-mail em uma linha e diga quem mandou.",
+        "posicao": {
+          "x": 330,
+          "y": 40
+        }
+      },
+      {
+        "id": "respostas",
+        "tipo": "agente",
+        "agente_id": "dot",
+        "tarefa": "Escreva um rascunho de resposta para cada e-mail de cliente marcado como urgente ou responder hoje.",
+        "posicao": {
+          "x": 690,
+          "y": 40
+        }
+      },
+      {
+        "id": "revisar",
+        "tipo": "aprovacao",
+        "rotulo": "Revisar respostas",
+        "posicao": {
+          "x": 1050,
+          "y": 70
+        }
+      },
+      {
+        "id": "rascunhos",
+        "tipo": "saida",
+        "rotulo": "Rascunhos aprovados",
+        "formato": "email",
+        "posicao": {
+          "x": 1340,
+          "y": 70
+        }
+      },
+      {
+        "id": "financeiro",
+        "tipo": "agente",
+        "agente_id": "byte",
+        "tarefa": "Liste os pedidos, boletos e cobranças citados nos e-mails, com quem, valor, vencimento e categoria.",
+        "posicao": {
+          "x": 330,
+          "y": 340
+        }
+      },
+      {
+        "id": "resumo-financeiro",
+        "tipo": "saida",
+        "rotulo": "Resumo financeiro",
+        "formato": "planilha",
+        "posicao": {
+          "x": 690,
+          "y": 360
+        }
+      }
+    ],
+    "ligacoes": [
+      {
+        "de": "emails",
+        "para": "triagem"
+      },
+      {
+        "de": "emails",
+        "para": "respostas"
+      },
+      {
+        "de": "triagem",
+        "para": "respostas"
+      },
+      {
+        "de": "respostas",
+        "para": "revisar"
+      },
+      {
+        "de": "revisar",
+        "para": "rascunhos"
+      },
+      {
+        "de": "emails",
+        "para": "financeiro"
+      },
+      {
+        "de": "financeiro",
+        "para": "resumo-financeiro"
+      }
+    ]
+  }
+}

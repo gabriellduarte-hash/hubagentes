@@ -1,0 +1,335 @@
+# Roteiro
+
+O que já foi feito e o que vem, na ordem. As decisões por trás de cada etapa estão em
+[`decisoes.md`](decisoes.md).
+
+Desde 2026-11-25, a base do produto é a arquitetura v0.2
+([`arquitetura-v0.2.md`](arquitetura-v0.2.md)): um app local de agentes que usam ferramentas.
+Ela é aplicada sobre o que já existe; o que foi adotado, adiado ou trocado está em D20 a D24.
+
+## Feito
+
+| Quando | Etapa | Decisões |
+|---|---|---|
+| 2026-11-22 | Núcleo: esquemas, 8 cargos em YAML, montador de instruções, execução com aprovação | D02, D03, D04 |
+| 2026-11-22 | Painel visual (canvas de blocos, caderno da empresa, inspetor) | D02 |
+| 2026-11-22 | Tarefas como conversas agendadas, página inicial | D05 |
+| 2026-11-23 | Hub local: MCP (stdio e HTTP), armazém, sincronia ao vivo, agendador | D01, D06, D16 |
+| 2026-11-23 | Resultados como arquivos (.xlsx, .docx, .eml, .csv) | D07 |
+| 2026-11-23 | Equipe fixa de personagens em SVG, com microanimações | D08 |
+| 2026-11-24 | Identidade visual "definida" | D09 |
+| 2026-11-24 | Conversa como chat de IA (carregamento e atividade) | D10 |
+| 2026-11-25 | Pedido direto na página inicial, arquivos como material, mandar para outra tarefa, resultado por e-mail (rascunho .eml) | D17, D18, D19 |
+
+## Etapas concluídas
+
+### Etapa 1. Motores gratuitos no navegador (D11), feita em 2026-11-24
+
+- [x] Motor por personagem: IA conectada ou manual (padrão), OpenRouter, Gemini, Groq
+- [x] OpenRouter com botão "Conectar conta" (OAuth PKCE), com limite e expiração na chave
+- [x] Gemini e Groq por chave colada, com link para criar a chave grátis
+- [x] Chave só na memória por padrão; "lembrar neste navegador" opcional, com aviso
+- [x] Lista de modelos lida ao vivo; modelos grátis em destaque
+- [x] O painel faz sozinho as etapas com motor; aprovações e material continuam com a pessoa
+- [x] Cota acabou ou chave falhou: a etapa espera, com o motivo e o que fazer
+- [x] Uso da cota na tela quando o provedor informa (OpenRouter informa)
+- [x] Testes do adaptador e do executor (14 testes) e no navegador (chamadas reais sem chave, OpenRouter simulado no caminho feliz)
+- [ ] Teste com uma conta gratuita de verdade: o Gabriel conecta a dele e roda uma tarefa
+
+**Onde está:** `pacotes/hud/src/motores/` (`provedores.ts`: adaptador e login; `conexoes.ts`:
+chaves e trabalho em curso; `executor.ts`: quem faz as etapas), a página "Motores de IA" e o
+cartão "Motor" de cada personagem. O motor escolhido fica no agente (`motor` no esquema); a
+chave, só no navegador.
+
+### Etapa 1b. Começar fácil (D17, D18, D19), feita em 2026-11-25
+
+- [x] Caixa de pedido na página inicial, com sugestão de quem faz
+- [x] Tarefa "Pedidos para <nome>" por personagem, criada no primeiro pedido
+- [x] Campo da conversa começa execuções; anexos no pedido e na conversa
+- [x] Word, Excel, PDF, texto, CSV, HTML e e-mail lidos no navegador
+- [x] "Mandar para outra tarefa" com o resultado como anexo
+- [x] Destinatário na saída; rascunho .eml com anexo; o hub salva o .eml
+- [x] Perguntas sem resposta e empresa sem nome viram avisos
+- [x] Testes: leitura de arquivos e e-mail com anexo (núcleo), pedido direto (painel), .eml salvo (hub); cenário do Dot de ponta a ponta no navegador
+
+**Onde está:** `pacotes/nucleo/src/leitura.ts` (ler arquivos), `formatos.ts` (`emailDaSaida`,
+`gerarEmlComAnexos`), `modelos.ts` (`modeloAvulso`); no painel, `arquivos/ler.ts` (PDF),
+`componentes/PedidoRapido.tsx`, `Anexos.tsx` e `SaidaFinal.tsx` (e-mail), e `pedirDireto` na loja.
+
+### Etapa 1c. IA da equipe (D25), feita em 2026-11-25
+
+- [x] IA da equipe no Caderno: quem não tem IA própria trabalha com ela; personagem pode ter outra IA ou ficar no manual
+- [x] Página "IA da equipe": em cima, com qual IA a equipe trabalha e "Testar agora"; embaixo, um guia por IA (passo a passo, link da chave, colar, "Conectar e testar")
+- [x] Teste de verdade ao conectar, com o modelo recomendado e até três tentativas
+- [x] Erros com a solução e o link (privacidade do OpenRouter, token do GitHub, Ollama fechado, cota, modelo fora do ar)
+- [x] O hub faz as etapas sozinho, mesmo com o painel fechado; execução começada por MCP fica com a IA que começou
+- [x] Chaves no cofre do sistema (GNOME Keyring / Credential Manager), com arquivo 600 de reserva
+- [x] IAs novas: GitHub Models, Mistral, Ollama, OpenAI; adaptador único no núcleo
+- [x] Pedido e conversa avisam quando não há IA, com "Conectar uma IA grátis"
+- [x] Testes: 9 no núcleo, 5 no hub, 2 novos no painel; navegador com Ollama simulado (sucesso, chave errada, Ollama fora do ar, tentar de novo, escuro, celular)
+- [ ] O Gabriel conecta uma conta de verdade e roda o pedido do Dot
+
+**Onde está:** `pacotes/nucleo/src/ia.ts` (provedores, teste, erros, recomendado),
+`pacotes/servidor/src/cofre.ts` e `ia.ts` (cofre, executor, `/api/ia`), e no painel
+`motores/conexoes.ts`, `PaginaMotores.tsx` (IA da equipe) e `SeletorMotor.tsx`.
+
+## App local de agentes (D20 a D24): etapas 2 a 9
+
+Cada etapa diz qual parte da arquitetura v0.2 ela cobre e quando conta como pronta.
+
+### Etapa 2. Equipe nova (D22), feita em 2026-11-25. Arquitetura: §4
+
+- [x] Os 8 papéis reescritos: Dot (assistente geral), Nix (pesquisador), Byte (dados), Patch (desenvolvedor), Glitch (conteúdo), Nova (estrategista), Hex (revisor), Quark (investigador técnico)
+- [x] Esquema do papel com `capacidades` (únicas na equipe) e `ferramentas`
+- [x] O trabalho de escritório virou modelo de tarefa do personagem mais próximo; o RH ficou com a Nova (currículos, vagas, cultura)
+- [x] Modelos novos: "Corrigir um bug" (Patch → Hex → aprovação) e "Investigar um problema" (Quark)
+- [x] Conversão automática: cargo antigo → cargo de hoje, repetidos juntados, "Pedidos para X" renomeada; ids internos estáveis
+- [x] Cores e desenhos seguem o personagem; página inicial, Equipe, sugestão de quem faz (sem pista: o Dot) e README atualizados
+- [x] Perguntas dos papéis todas opcionais (o aviso de obrigatória continua no núcleo, testado com um catálogo de teste)
+- [x] Testado com uma cópia dos dados do Gabriel: Nix e Patch viraram o Dot sem perder respostas, o revisor virou o Hex; 243 testes
+
+**Aceite:** a equipe nova aparece em todo o painel; um espaço antigo é convertido sem perder
+tarefas; os testes passam.
+
+### Etapa 3. Runtime local com ferramentas: o marco do Dot (D26), feita em 2026-11-25. Arquitetura: §20, fases 2 a 4
+
+- [x] Adaptador de modelos no núcleo, usado pelo painel e pelo hub (adiantado na etapa 1c)
+- [x] Ollama (modelos no próprio computador), pelo mesmo formato de chat (adiantado na etapa 1c)
+- [x] Chamada de ferramentas (function calling), com o laço do agente no núcleo (`rodarAgente`)
+- [x] Resposta em streaming (feita na rodada v5, D33)
+- [x] Registro de ferramentas no núcleo: esquema Zod que vira JSON Schema para o modelo
+- [x] Primeiras ferramentas: ler arquivo (com PDF), listar pasta, salvar arquivo (.docx e .xlsx de verdade)
+- [x] Motor de permissões v1: pastas autorizadas, a política da arquitetura (§11), atalhos seguidos, credenciais e o cofre do hub negados sempre
+- [x] Pedido de permissão na conversa: Permitir, Sempre nesta pasta, Negar; a etapa espera
+- [x] Chave da IA no hub, no cofre do sistema (D25, adiantado na etapa 1c)
+- [x] Na conversa, cada uso de ferramenta vira uma linha da atividade
+- [x] Estados novos: pensando, usando ferramenta ("Byte está lendo pedidos.csv"), esperando permissão
+- [x] Página "Ferramentas": pastas autorizadas, as regras, as ferramentas prontas e as que vêm depois, com quem usa cada uma
+
+**Aceite: feito.** No navegador, com um Ollama simulado, aconteceu isto:
+
+- O Byte olhou a pasta, leu `pedidos.csv` e entregou com o conteúdo.
+- O Dot pediu para substituir `resumo.md`. Com Permitir, salvou e entregou.
+
+Testes novos: 8 no hub (permissões, atalho, leitura, .docx, pedir, negar, "sempre nesta
+pasta") e 5 no núcleo (laço do agente).
+
+### Etapa 4. Persistência e consumo (D27), feita em 2026-11-25. Arquitetura: §7.4, §9, §12
+
+- [x] SQLite (`node:sqlite`) no lugar do `espaco.json`, com conversão automática e backup (`espaco.json.migrado`)
+- [x] Artefatos continuam como arquivos; o banco guarda os documentos e o registro
+- [x] Consumo de cada etapa: tokens, modelo, provedor, duração e ferramentas
+- [x] Limites por dia (etapas e tokens) e por mês (tokens), com a etapa parando e destravando ao aumentar
+- [x] Perfis de modelo (econômico, equilibrado, raciocínio, código, visão, local), sempre na mesma IA
+- [x] Troca automática para outro modelo da mesma IA quando um sai do ar ou estoura a cota por minuto
+- [x] Retomar uma execução depois de desligar o hub, sem repetir etapas concluídas (testado)
+
+**Aceite: feito.** Numa cópia dos dados do Gabriel, o JSON virou banco sem perder nada. No
+navegador:
+
+- o consumo apareceu;
+- o limite de 1 etapa por dia parou a segunda etapa;
+- com o limite aumentado, ela concluiu.
+
+Testes novos: 4 no armazém (dois processos, migração, consumo), 5 no executor (consumo,
+limite, perfil, modelo reserva, retomada) e 2 no núcleo (perfis, reserva).
+
+### Etapa 5. Orquestrador: workflows automáticos (D28), feita em 2026-11-25. Arquitetura: §7, fase 5
+
+- [x] O Dot interpreta o pedido e propõe um plano: quem faz o quê e em que ordem, como um fluxo
+- [x] O plano vira modelo de tarefa; passa pelo compilador (DAG) e aparece antes de começar; "Ver e mudar no canvas"
+- [x] Delegação por capacidade durante a execução (`pedir_ajuda`: o Byte pede `pesquisa.web` e o Nix responde)
+- [x] Limites: 4 etapas por plano, dependência só para trás, 2 ajudas por etapa, profundidade 1, tempo por etapa (D26) e limites de consumo (D27)
+- [x] Sem modelo conectado, a sugestão por palavras (D17) continua como reserva
+
+**Aceite: feito.** No navegador, o pedido "pesquise o preço do papel A4, monte uma planilha
+comparando e escreva um post" sugeriu a equipe. O Dot propôs Nix → Byte → Glitch, e os três
+rodaram em sequência, cada um com o resultado do anterior (teste no hub confere o conteúdo
+recebido). Testes novos: 4 no núcleo, 3 no hub (plano, aceite, delegação) e 3 no painel.
+
+### Etapa 6. Ferramentas de dados e web (D29), feita em 2026-11-25. Arquitetura: §8, §16
+
+- [x] `consultar_dados`: o Byte consulta planilhas e CSV com SQL (SQLite em memória), sem mandar o arquivo inteiro para o modelo
+- [ ] Python isolado pelo Pyodide (adiado: o MVP passou sem ele, ver D29)
+- [x] `buscar_web` (Tavily, 1.000 buscas grátis por mês, chave no cofre) e `ler_pagina` (pelo hub, com proteção contra endereços internos)
+- [x] Cartão "Busca na web" em Ferramentas, com o passo a passo da chave grátis
+
+**Aceite: feito.** O teste do MVP da arquitetura ("leia uma planilha, pesquise informações
+complementares, analise os dados, crie um relatório e salve o documento no computador")
+passou no navegador sem configurar etapa por etapa: Dot planejou, Byte consultou com SQL, Nix
+buscou na web e Glitch salvou o .docx. Testes novos: 7 no hub (SQL, xlsx, só leitura,
+endereços internos, redirecionamento, HTML, busca).
+
+### Etapa 7. Patch: código, terminal e Git (D30), feita em 2026-11-25. Arquitetura: §4.1
+
+- [x] Workspace: a pasta autorizada marcada como "projeto de código"
+- [x] Ler (com linhas), buscar (regex) e editar código (troca exata), com diff
+- [x] Terminal com pasta, 2 minutos, saída limitada e sem variáveis de segredo
+- [x] Política: comandos que só leem ou testam rodam; o resto pergunta mostrando o comando; perigosos negados
+- [x] Git local: status, diff, log, branch, criar branch; commit sempre com aprovação e o diff; push e merge ficam com a pessoa
+
+**Aceite: feito.** Num projeto de teste, o Patch criou a branch, corrigiu o bug, rodou os
+testes e mostrou o diff. O commit só aconteceu com aprovação (testado no hub e no navegador).
+Testes novos: 16 no hub (14 comandos e 2 de aceite com git de verdade).
+
+### Etapa 8. Integrações (D31), feita em 2026-11-25. Arquitetura: fase 6
+
+- [x] Envio de e-mail com aprovação, pelo runtime local (SMTP da conta da pessoa; substitui o plano de D19 no Supabase); "Enviar agora" nos resultados
+- [x] GitHub: repositórios, issues e PRs; abrir issue, comentar e abrir PR com aprovação
+- [x] Cliente MCP: o hub usa servidores MCP de fora como ferramentas, com permissão a cada uso (ou confiável); o servidor MCP do hub continua
+- [ ] Automação de navegador (Playwright): adiada, ver D31
+
+**Aceite: feito.** As operações externas (e-mail, issue, ferramenta MCP) só aconteceram
+depois da aprovação e ficaram registradas na conversa. Testes novos: 5 no hub, com o
+servidor MCP de teste em `pacotes/servidor/testes/servidor-mcp-teste.mjs`. No navegador, os
+cartões de integração conectam e mostram os erros com a solução.
+
+### Etapa 9. App desktop e distribuição (D32), feita em 2026-11-25 (falta a parte do Gabriel). Arquitetura: fase 8
+
+- [x] Casca Electron com o painel e o hub dentro (`pacotes/desktop`); `node:sqlite`, cofre e pdf.js confirmados no Electron 45
+- [x] Chaves no cofre do sistema (etapa 1c)
+- [x] App na bandeja: fechar a janela não desliga; o agendamento e a IA da equipe seguem sozinhos; "abrir junto com o computador"
+- [x] Empacotamento (electron-builder): AppImage, NSIS e DMG; testado o app Linux empacotado com `--verificar`
+- [x] CI para o instalador do Windows e do Linux (`.github/workflows/desktop.yml`)
+- [ ] Rodar o CI e testar a instalação no Windows (precisa do repositório no GitHub)
+- [ ] Atualização automática (depende de onde publicar)
+- [ ] **Decidir a licença e a forma de distribuição** antes de publicar qualquer coisa (decisão do Gabriel)
+
+**Aceite:** a parte técnica está feita e verificada no Linux. A instalação limpa no Windows
+espera o CI rodar.
+
+### Rodada v5: conexão fluida e visual (D33), feita em 2026-11-27
+
+- [x] Codex como motor: entrar com o ChatGPT pelo Codex instalado, etapas como turnos do `codex app-server`, aprovações na caixa do hub
+- [x] Detecção automática do Codex (e da conta) e do Ollama; colar qualquer chave e o hub reconhece a IA
+- [x] Teste completo: conta, modelos, resposta, ferramentas e streaming
+- [x] Streaming do texto na conversa
+- [x] Introdução de primeiro uso no Início, com sugestões de primeiro pedido
+- [x] IA da equipe: automático por padrão, "Avançado" com o resto; Ferramentas em linhas recolhíveis
+- [x] Visual v5: tokens quentes e leves, Geist só, tema do sistema, menu de IDE, caixa de chat, resumo do dia, conversa compacta
+- [ ] Testar o Codex de verdade (o Gabriel instala o Codex e entra com a conta)
+
+## Arquitetura v0.3: agentes e pacotes (D34)
+
+Ajustes do Gabriel sobre a v0.3:
+- o nome continua hub;
+- cada agente é único e especializado;
+- skills podem ser compartilhadas;
+- o trabalho continua por tarefas e fluxos, sem um chat para cada agente.
+
+### Etapa 10. Contratos (HPS 1.0) e os 8 agentes em pacotes, feita em 2026-11-28. Arquitetura v0.3: §8.1–8.5, §8.7
+
+- [x] `pacotes/contratos`: manifesto, definição do agente, permissões, faixas de versão, validador e JSON Schema
+- [x] Regras: id `publicador.tipo.nome`, semver, compatibilidade, caminhos presos no pacote, `com.hubagentes` só para nativos, só declarativo
+- [x] Equipe única: papel, nome do personagem e capacidades sem repetir; nomes reservados ficam com o hub
+- [x] Os 8 nativos em `agentes-nativos/<papel>/`, com a definição idêntica (testado), lidos pelo hub, pelo painel e pelo app desktop
+- [x] `hubagentes validar [pasta ...]`
+
+**Aceite:** nada mudou para quem usa; os testes passam com a equipe vinda dos pacotes; um pacote que copia um nativo é recusado e um especialista novo é aceito.
+
+### Correções depois do teste do Gabriel (D35), feitas em 2026-11-28
+
+- [x] Anexos: o original fica guardado no hub; o agente usa o anexo pelo nome (ler, consultar, mandar por e-mail) e não procura nas pastas
+- [x] Ollama: detecção completa, modelo sugerido pela memória, baixar com barra de progresso, conectar e testar o modelo escolhido, conferência automática enquanto desligado
+- [ ] Investigar o OpenRouter grátis esgotando os 5 minutos sem resposta
+- [x] E-mail do pedido (D36): o hub avisa quando o agente diz que enviou e não enviou; o destino é conferido (aprovação, resultado, caixa de pedido); a entrega vem sem relato do processo; o e-mail sai com assunto do conteúdo, texto limpo e HTML; o painel mostra as entregas formatadas
+
+### Roteiro do pedido (D37), feito em 2026-11-29
+
+- [x] "Entendi assim": as etapas, para quem, quando e as dúvidas; começar, corrigir ou cancelar
+- [x] Roteiro simples na hora (sem IA) e o da IA em seguida, conferido contra o pedido
+- [x] Horários em português ("toda segunda às 9h"...) e "Agendar": o pedido vira uma tarefa agendada
+- [x] O roteiro vai no pedido de cada etapa (hub, painel e MCP) e o hub avisa a etapa de envio não feita
+- [x] O plano da equipe (Dot) com o mesmo "Entendi assim" (feito no D38: um orquestrador só)
+
+## Orquestração, motores e inteligência operacional (D38–D40)
+
+A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o OpenRouter continuam.
+
+### Etapa A. Orquestração (D38), feita em 2026-11-29
+
+- [x] Um orquestrador só: o roteiro diz quem faz cada etapa e o que depende do quê; o hub escolhe entre um agente (individual) e a equipe
+- [x] O envio vai para quem tem `enviar_email` (o Dot); o Hex revisa antes de algo sair (política, ligada por padrão)
+- [x] Cada bloco faz só a sua parte do roteiro; a conferência de envio é por bloco
+- [x] Etapas independentes em paralelo, com limite por tipo de IA no hub inteiro e fila ("Na fila")
+- [x] Política da equipe em Avançado: etapas ao mesmo tempo (1 computador, 3 nuvem, 1 assinatura), 2 níveis de ajuda, 2 pedidos de ajuda por etapa, 1 tentativa a mais, orçamento por execução, revisão antes de sair
+
+### Etapa B. Motores (D39), feita em 2026-11-29
+
+- [x] Um contrato de motor e os adaptadores (chat, Claude pela API, Codex e Claude Code com laço próprio)
+- [x] Claude pela API com o SDK oficial (`@anthropic-ai/sdk` 1.8.0): streaming, ferramentas do hub, erros com o que fazer, teste completo
+- [x] Claude Code da pessoa: detectar, conferir o login, "Verificar", rodar sem tela e sem as ferramentas próprias
+- [x] Tool Gateway: um endereço MCP por etapa com as ferramentas do agente, pela mesma caixa de permissão
+- [ ] Ligar o Tool Gateway no Codex (falta confirmar a configuração MCP por conversa com `codex app-server generate-json-schema`)
+- [ ] Teste de verdade com o Claude Code e com uma chave da API (o Gabriel)
+
+### Etapa C. Inteligência operacional (D40), feita em 2026-11-29
+
+- [x] Página "Desempenho": números do período, por agente e por IA (consumo + conversa)
+- [x] Regras simples com o número e onde resolver; nenhuma muda nada sozinha
+- [x] Reserva automática (política): a IA da equipe assume quando a do agente falha, e a conversa diz
+
+### Busca na web sem conta (D41), feita em 2026-11-29
+
+- [x] `buscar_web` funciona sem configuração (DuckDuckGo, daqui do computador), uma busca por vez e com memória de 10 min
+- [x] Tavily opcional: com ela conectada, a busca vai por ela e volta ao DuckDuckGo se falhar
+- [x] Ferramentas > Busca na web: "Funcionando · sem conta" e "Fazer uma busca de teste"
+- [ ] Teste de verdade numa tarefa com o Nix buscando (o Gabriel)
+
+### Ferramentas guiadas e Tavily principal (D42), a planejar
+
+- [ ] Busca: Tavily com a conta → Tavily sem chave (`X-Tavily-Access-Mode: keyless`) → DuckDuckGo de reserva
+- [ ] "Entrar com a Tavily" pelo navegador (OAuth do servidor MCP), com "colar a chave" de reserva
+- [ ] Cartão de configuração no pedido ("Entendi assim"), antes de começar: conectar ou continuar com o padrão
+- [ ] Etapa "Ferramentas" no primeiro uso (busca na web recomendada, e-mail, outras), com "pular por agora"
+- [ ] Rótulos de fonte na conversa e buscas por fonte no Desempenho
+- [ ] Confirmar os termos da Tavily sem chave para um app distribuído
+
+### Etapa 11. Skills e a página de cada agente. Arquitetura v0.3: §6.12, §6.15, §8.3
+
+- [ ] Registro de skills no formato Agent Skills (`SKILL.md`): o agente vê o nome e a descrição e carrega o texto quando precisa
+- [ ] Uma skill usada por dois agentes (aceite da v0.3); skills nativas tiradas do que os cargos já sabem fazer
+- [ ] Página do agente (o "workspace" da v0.3): configurações, skills, permissões, rotinas (tarefas agendadas com ele) e histórico. O trabalho continua nas tarefas, com o fluxo; nada de um chat para cada agente
+
+### Etapa 12. Gerenciador de pacotes local (declarativo). Arquitetura v0.3: §6.13, §8.10, §8.12–8.14
+
+- [ ] Instalar de uma pasta (desenvolvimento) e de um `.hubpkg` (zip com hashes SHA-256 e assinatura opcional, extração segura)
+- [ ] Dependências por faixa de versão; ativar, desativar, atualizar e voltar à versão anterior; remover sem apagar o trabalho
+- [ ] Tela de consentimento das permissões; atualização não amplia permissão sem perguntar; nativos protegidos contra remoção
+- [ ] Tabelas no SQLite (pacotes, versões, dependências, permissões) e a página "Extensões"
+- [ ] **Aceite:** um agente feito fora do repositório é instalado sem mexer no núcleo
+
+### Etapa 13. Código em processo isolado. Arquitetura v0.3: §8.6, §8.13
+
+- [ ] Ferramentas e integrações com código como servidores MCP em processo separado (reaproveita o cliente da etapa 8)
+- [ ] Limites de pastas, tempo e memória; rede negada quando possível; credencial só a declarada e aprovada; código de terceiros só com confiança explícita
+- [ ] Uma integração de exemplo feita fora do repositório
+
+### Etapa 14. SDK TypeScript e linha de comando. Arquitetura v0.3: §6.16, §8.8, §8.9
+
+- [ ] `@hubagentes/sdk`: tipos, esquemas e um simulador do hub para testar pacotes
+- [ ] `hubagentes criar | validar | testar | empacotar`, com modelos prontos e documentação
+- [ ] Python pelos SDKs oficiais do MCP; um SDK Python próprio só se fizer falta
+- [ ] **Aceite:** alguém cria e testa uma extensão usando só o SDK e a documentação
+
+**Depois:** catálogo remoto e distribuição, junto com a decisão da licença (D32).
+
+## Pausado: nuvem (D21)
+
+- **Supabase (D12).** Login, tabelas do espaço e das vidas com RLS por usuário, sincronia
+  quando online.
+- **Conector MCP remoto (D13).** Edge Function `/mcp`, Supabase Auth como servidor OAuth 2.1,
+  teste como conector personalizado no Claude.
+- **Painel no GitHub Pages.** Volta como vitrine do modo navegador, com uma página sobre os
+  motores, os limites gratuitos e a privacidade.
+
+## Depois
+
+- Motores pagos (Claude, OpenAI, xAI) pelo mesmo adaptador
+- MCP App: o painel dentro do chat da IA
+- Agentes externos como "trabalhadores" (A2A, APIs de agentes)
+- Arquivos enviados inteiros para a IA (imagens, PDF escaneado), além do texto (D18)
+- Python isolado (Pyodide) para estatística que o SQL não faz (D29)
+- Automação de navegador (Playwright) e e-mail Outlook com OAuth (D31)
+- Memória de longo prazo, versão para macOS
+- Personagens reservados para papéis novos: Bloop, Echo, Flux, Wisp, Rune, Mote

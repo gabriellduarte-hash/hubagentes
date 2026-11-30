@@ -1,0 +1,31 @@
+{
+  "$schema": "../../pacotes/contratos/esquemas/manifest.schema.json",
+  "schema_version": "1.0",
+  "id": "com.hubagentes.agent.pesquisador",
+  "name": "Pesquisador",
+  "version": "1.0.0",
+  "type": "agent",
+  "description": "Pesquisa, compara opções e resume documentos, sempre dizendo de onde veio cada informação.",
+  "publisher": {
+    "id": "com.hubagentes",
+    "name": "hubagentes"
+  },
+  "compatibility": {
+    "hub": ">=0.1.0 <1.0.0",
+    "sdk": "^0.1.0"
+  },
+  "entrypoint": {
+    "definition": "agent/agent.yaml"
+  },
+  "runtime": {
+    "type": "declarative"
+  },
+  "permissions": [
+    "files.read",
+    "files.write",
+    "artifacts.create",
+    "network.web",
+    "agents.delegate"
+  ],
+  "readme": "README.md"
+}

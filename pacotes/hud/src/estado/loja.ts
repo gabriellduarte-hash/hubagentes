@@ -1,0 +1,847 @@
+/**
+ * Loja única do HUD (zustand). Guarda o espaço de trabalho (caderno, equipe, tarefas),
+ * a vida de cada tarefa (conversa, execuções) e o estado da interface.
+ * Tudo o que importa é salvo sozinho no navegador (persist + localStorage).
+ */
+import {
+  type Agendamento,
+  type Agente,
+  agenteDoCargo,
+  type AnexoDoPedido,
+  analisarPlanta,
+  modeloDoRoteiro,
+  type Roteiro,
+  type Caderno,
+  cargosDoModelo,
+  descreverAgendamento,
+  ErroHub,
+  Espaco,
+  cargoAtual,
+  fixarEquipe,
+  tarefaNaEquipeNova,
+  fluxoDoModelo,
+  MODELO_EM_BRANCO,
+  MODELOS,
+  type Modelo,
+  modeloAvulso,
+  modeloDaEquipe,
+  nivelDoRoteiro,
+  type Planta,
+  anotar,
+  cancelarRodada,
+  comecarRodada,
+  type ContextoVida,
+  conferirAgenda,
+  decidirAprovacao,
+  entregarEtapa,
+  receberEntrada,
+  registrarNaTarefa,
+  rodadaAberta,
+  vidaNova,
+} from "@hubagentes/nucleo";
+import { addEdge, type Connection, type EdgeChangeset, type NodeChangeset, type XYPosition } from "@xyflow/react";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { catalogo } from "../dados/catalogo";
+import { type Anexo, referenciasDosAnexos } from "../arquivos/ler";
+import { plantaExemplo } from "../dados/exemplo";
+import { armazenamento } from "./armazenamento";
+import { modoDeExecucao } from "./modo";
+import {
+  BLOCO_PADRAO,
+  cadernoVazio,
+  fluxoParaCanvas,
+  idLivre,
+  ligacaoCanvas,
+  motivoParaNaoLigar,
+  paraIdentificador,
+  tarefaDoEspaco,
+  tarefaParaExportar,
+} from "./conversao";
+import { enderecoDaRota, rotaDoEndereco } from "./rota";
+import type { DadosDe, LigacaoCanvas, NoCanvas, Rota, Selecao, TarefaHud, TipoNo, VidaTarefa } from "./tipos";
+
+/** "sistema" (padrão desde a v5) segue o claro/escuro do computador. */
+export type Tema = "escuro" | "claro" | "sistema";
+
+/** O tema que vale agora (o "sistema" resolvido). */
+export function temaEfetivo(tema: Tema): "escuro" | "claro" {
+  if (tema !== "sistema") return tema;
+  return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro";
+}
+export type BlocoSimples = Exclude<TipoNo, "agente">;
+export type ModoEnvio = "entrada" | "entrega" | "ajuste" | "nota";
+
+export interface Aviso {
+  id: number;
+  texto: string;
+  tipo: "ok" | "erro";
+}
+
+interface Dados {
+  caderno: Caderno;
+  agentes: Agente[];
+  tarefas: TarefaHud[];
+  vidas: Record<string, VidaTarefa>;
+}
+
+interface Interface {
+  rota: Rota;
+  selecao: Selecao;
+  tema: Tema;
+  aviso: Aviso | null;
+  /** Sobe a cada fluxo carregado; o canvas usa para reenquadrar a vista. */
+  carga: number;
+  /** Gaveta do menu em tela estreita. */
+  navAberta: boolean;
+  /** Painel de peças no canvas. */
+  pecasAbertas: boolean;
+  /** Janela "Criar tarefa" aberta (com um cargo pré-escolhido, ou não). */
+  criacao: { cargo?: string | undefined } | null;
+  /** "local": só neste navegador. "conectado": sincronizado com o hub (npm run hub). */
+  conexao: "local" | "conectado" | "reconectando";
+  /** Material deixado para o campo da conversa de uma tarefa (ex.: "mandar para outra tarefa"). */
+  rascunhos: Record<string, { texto: string; anexos: Anexo[] }>;
+}
+
+export interface NovaTarefa {
+  nome: string;
+  descricao: string;
+  modeloId: string;
+  agendamento: Agendamento;
+  /** Um modelo montado na hora (o plano do Dot, etapa 5), no lugar de um dos prontos. */
+  modelo?: Modelo;
+}
+
+interface Acoes {
+  navegar(rota: Rota): void;
+  abrirCriacao(cargo?: string): void;
+  fecharCriacao(): void;
+  criarTarefa(dados: NovaTarefa): string;
+  excluirTarefa(id: string): void;
+  renomearTarefa(id: string, nome: string): void;
+  salvarAgendamento(id: string, agendamento: Agendamento): void;
+  alternarAtiva(id: string): void;
+
+  aoMudarNos(mudancas: NodeChangeset<NoCanvas>): void;
+  aoMudarLigacoes(mudancas: EdgeChangeset<LigacaoCanvas>): void;
+  aoConectar(conexao: Connection): void;
+  adicionarBloco(tipo: BlocoSimples, posicao: XYPosition): void;
+  /** Chama o personagem do cargo: no canvas (com posição) ou para configurar. Nunca cria um segundo. */
+  chamar(cargoId: string, posicao?: XYPosition): string | undefined;
+  colocarAgente(agenteId: string, posicao: XYPosition): void;
+  atualizarNo<T extends TipoNo>(id: string, mudanca: Partial<Omit<DadosDe<T>, "tipo">>): void;
+  removerNo(id: string): void;
+
+  atualizarAgente(id: string, mudanca: Partial<Omit<Agente, "id" | "arquetipo">>): void;
+  /** Apaga respostas, tom e regras do agente. O personagem e os blocos dele ficam. */
+  limparAgente(id: string): void;
+  atualizarCaderno(mudanca: Partial<Caderno>): void;
+
+  executar(tarefaId: string): void;
+  /** Começa uma execução já com o material (sem o passo de "Executar agora" e depois colar). */
+  comecarCom(tarefaId: string, material: string, anexos?: readonly AnexoDoPedido[], roteiro?: Roteiro): boolean;
+  /**
+   * Pedido direto a um personagem (D17): usa a tarefa "Pedidos para <nome>" (cria na primeira
+   * vez), começa com o material e abre a conversa. Devolve o id da tarefa.
+   */
+  pedirDireto(pedido: { cargoId: string; material: string; enviarPara?: string; anexos?: readonly AnexoDoPedido[]; roteiro?: Roteiro }): string | undefined;
+  /** Um pedido com horário (D37) vira uma tarefa agendada própria. Devolve o id. */
+  agendarDoRoteiro(pedido: { cargoId: string; roteiro: Roteiro; material: string }): string | undefined;
+  /** A tarefa do plano do Dot (etapa 5): cria, e começa com o material ou abre no canvas. */
+  /** `texto` e `anexos`: para o rascunho guardar o pedido com os anexos (e os originais, D35). */
+  /**
+   * O roteiro da equipe (D38) vira uma tarefa: cada etapa um bloco do cargo dela. `comecar`: já
+   * começa com o pedido; senão, abre o fluxo no canvas com o pedido guardado no campo da conversa.
+   */
+  criarDoRoteiro(pedido: { roteiro: Roteiro; material: string; comecar: boolean; enviarPara?: string; texto?: string; anexos?: Anexo[] }): string;
+  deixarRascunho(tarefaId: string, rascunho: { texto: string; anexos: Anexo[] }): void;
+  tirarRascunho(tarefaId: string): { texto: string; anexos: Anexo[] } | undefined;
+  /** `via`: quem fez (um motor de IA, "Gemini · modelo"); aparece na atividade. */
+  /** `anexos`: os originais guardados no hub que entram com o material (D35). */
+  enviar(
+    tarefaId: string,
+    modo: ModoEnvio,
+    texto: string,
+    noId?: string,
+    opcoes?: { via?: string; anexos?: readonly AnexoDoPedido[]; roteiro?: Roteiro },
+  ): boolean;
+  aprovar(tarefaId: string, noId: string): void;
+  cancelarExecucao(tarefaId: string): void;
+  conferirAgendas(): void;
+
+  carregarExemplo(): void;
+  importar(dados: unknown, origem: string): void;
+
+  selecionar(selecao: Selecao): void;
+  alternarTema(): void;
+  alternarNav(aberta?: boolean): void;
+  alternarPecas(abertas?: boolean): void;
+  avisar(texto: string, tipo?: Aviso["tipo"]): void;
+  limparAviso(): void;
+}
+
+export type Loja = Dados & Interface & Acoes;
+
+// ───────────────────────────── utilidades ─────────────────────────────
+
+function fusoLocal(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo";
+  } catch {
+    return "America/Sao_Paulo";
+  }
+}
+
+function rotaInicial(): Rota {
+  try {
+    return rotaDoEndereco(location.hash);
+  } catch {
+    return { pagina: "inicio" };
+  }
+}
+
+const novoId = () => crypto.randomUUID();
+
+/** Em tela estreita o painel "Peças" cobriria o canvas: começa fechado. */
+function pecasNaTelaLarga(): boolean {
+  try {
+    return matchMedia("(min-width: 861px)").matches;
+  } catch {
+    return true;
+  }
+}
+
+/** A tarefa aberta na tela, se houver. */
+export const tarefaAtual = (s: Pick<Loja, "rota" | "tarefas">): TarefaHud | undefined =>
+  s.rota.pagina === "tarefa" ? s.tarefas.find((t) => t.id === (s.rota as { id: string }).id) : undefined;
+
+/** Marca só o bloco `id` como selecionado no canvas. */
+const marcar = (nos: NoCanvas[], id?: string): NoCanvas[] =>
+  nos.map((n) => ((n.selected ?? false) === (n.id === id) ? n : { ...n, selected: n.id === id }));
+
+/** "pedidos-revisor-qualidade" → o modelo avulso do Hex (também com ids de cargos antigos, D22). */
+function modeloAvulsoPorId(id: string): Modelo | undefined {
+  const cargo = id.startsWith("pedidos-") ? catalogo.get(cargoAtual(id.slice("pedidos-".length))) : undefined;
+  return cargo ? modeloAvulso(cargo) : undefined;
+}
+
+/** O personagem do cargo na equipe (o que já existe, ou um novo ainda fora da lista). */
+function personagemDoCargo(cargoId: string, equipe: readonly Agente[]): { agente: Agente; novo: boolean } | undefined {
+  const cargo = catalogo.get(cargoId);
+  return cargo ? agenteDoCargo(equipe, cargo) : undefined;
+}
+
+/**
+ * Equipe fixa: um agente por cargo, com o nome do personagem. Repetidos (de antes, ou de
+ * importação) viram um só, e os blocos que apontavam para eles passam para quem ficou.
+ */
+function fixar<T extends Pick<Dados, "agentes" | "tarefas">>(d: T): T {
+  const { agentes, troca, mudou } = fixarEquipe(d.agentes, catalogo);
+  // Tarefas "Pedidos para X" de cargos que mudaram de personagem (D22) ganham o nome de hoje.
+  const renomeadas = d.tarefas.map((t) => tarefaNaEquipeNova(t, catalogo));
+  if (!mudou && renomeadas.every((t, i) => t === d.tarefas[i])) return d;
+  const tarefas = renomeadas.map((t) =>
+    t.nos.some((n) => n.data.tipo === "agente" && troca[n.data.agente_id])
+      ? {
+          ...t,
+          nos: t.nos.map((n) =>
+            n.data.tipo === "agente" && troca[n.data.agente_id]
+              ? ({ ...n, data: { ...n.data, agente_id: troca[n.data.agente_id]! } } as NoCanvas)
+              : n,
+          ),
+        }
+      : t,
+  );
+  return { ...d, agentes, tarefas };
+}
+
+const nomeComCargo = (a: Agente) => `${a.nome} (${catalogo.get(a.arquetipo)?.nome ?? a.arquetipo})`;
+
+/** O espaço de trabalho no formato do núcleo, para exportar. */
+export function espacoParaExportar(s: Dados): Espaco {
+  return { versao: 2, caderno: s.caderno, agentes: s.agentes, tarefas: s.tarefas.map(tarefaParaExportar) };
+}
+
+/**
+ * Traz uma Planta (o exemplo, ou um arquivo da versão anterior) para o espaço como tarefa nova.
+ * A equipe é fixa: quem chega se junta ao personagem do mesmo cargo (as respostas que já
+ * existem ficam; as que faltavam vêm do arquivo). O caderno só entra se o atual estiver vazio.
+ */
+function adicionarPlanta(s: Dados, planta: Planta, agendamento: Agendamento) {
+  const chegando: Agente[] = [];
+  const trocaDeId = new Map<string, string>();
+  for (const a of planta.agentes) {
+    const id = idLivre(a.id, [...s.agentes, ...chegando].map((x) => x.id));
+    if (id !== a.id) trocaDeId.set(a.id, id);
+    chegando.push({ ...structuredClone(a), id });
+  }
+  const { agentes, troca } = fixarEquipe([...s.agentes, ...chegando], catalogo);
+  const fluxo = structuredClone(planta.fluxo);
+  for (const n of fluxo.nos) {
+    if (n.tipo !== "agente") continue;
+    const id = trocaDeId.get(n.agente_id) ?? n.agente_id;
+    n.agente_id = troca[id] ?? id;
+  }
+  const agora = new Date().toISOString();
+  const tarefa: TarefaHud = {
+    id: idLivre(paraIdentificador(planta.nome, "tarefa"), s.tarefas.map((t) => t.id)),
+    nome: planta.nome,
+    descricao: "",
+    agendamento,
+    fuso: fusoLocal(),
+    ativa: true,
+    criada_em: agora,
+    ...fluxoParaCanvas(fluxo),
+  };
+  const caderno = s.caderno.empresa.trim() ? s.caderno : structuredClone(planta.caderno);
+  return { agentes, tarefa, caderno };
+}
+
+/** Dados salvos pela versão anterior do HUD (uma planta só) → espaço com uma tarefa. */
+function migrarV1(salvo: unknown): Partial<Dados> & { tema?: Tema } {
+  const v1 = salvo as Record<string, unknown> | null;
+  if (!v1 || !Array.isArray(v1.nos) || !Array.isArray(v1.ligacoes) || typeof v1.caderno !== "object") return {};
+  const nome = typeof v1.nome === "string" && v1.nome.trim() ? v1.nome : "Minha primeira tarefa";
+  const tarefa: TarefaHud = {
+    id: paraIdentificador(nome, "tarefa"),
+    nome,
+    descricao: "",
+    agendamento: { tipo: "manual" },
+    fuso: fusoLocal(),
+    ativa: true,
+    criada_em: new Date().toISOString(),
+    nos: v1.nos as NoCanvas[],
+    ligacoes: v1.ligacoes as LigacaoCanvas[],
+  };
+  return {
+    caderno: v1.caderno as Caderno,
+    agentes: (Array.isArray(v1.agentes) ? v1.agentes : []) as Agente[],
+    tarefas: [tarefa],
+    vidas: {},
+    ...(v1.tema === "claro" || v1.tema === "escuro" ? { tema: v1.tema } : {}),
+  };
+}
+
+function pareceDados(x: unknown): x is Partial<Dados> {
+  if (typeof x !== "object" || x === null) return false;
+  const d = x as Record<string, unknown>;
+  return typeof d.caderno === "object" && d.caderno !== null && Array.isArray(d.agentes) && Array.isArray(d.tarefas);
+}
+
+// ───────────────────────────── loja ─────────────────────────────
+
+export const useLoja = create<Loja>()(
+  persist(
+    (set, get) => {
+      /** Aplica uma mudança só na tarefa `id`. */
+      const naTarefa = (id: string, mudar: (t: TarefaHud) => Partial<TarefaHud>) =>
+        set((s) => ({ tarefas: s.tarefas.map((t) => (t.id === id ? { ...t, ...mudar(t) } : t)) }));
+
+      const contexto = (tarefa: TarefaHud, via?: string): ContextoVida => {
+        const s = get();
+        return {
+          agora: new Date(),
+          novoId,
+          catalogo,
+          tarefa: tarefaParaExportar(tarefa),
+          caderno: s.caderno,
+          agentes: s.agentes,
+          ...(via ? { via } : {}),
+          // Com o hub, ramos independentes do fluxo rodam juntos (D38); no navegador, um por vez.
+          paralelo: modoDeExecucao.hub,
+        };
+      };
+
+      /** Roda uma função de rodar.ts na vida da tarefa; erro de uso vira aviso na tela. */
+      const comVida = (
+        tarefaId: string,
+        mudar: (vida: VidaTarefa, ctx: ContextoVida) => VidaTarefa,
+        via?: string,
+      ): boolean => {
+        const s = get();
+        const tarefa = s.tarefas.find((t) => t.id === tarefaId);
+        if (!tarefa) return false;
+        try {
+          const vida = mudar(s.vidas[tarefaId] ?? vidaNova(), contexto(tarefa, via));
+          set((atual) => ({ vidas: { ...atual.vidas, [tarefaId]: vida } }));
+          return true;
+        } catch (erro) {
+          get().avisar(erro instanceof Error ? erro.message : String(erro), "erro");
+          return false;
+        }
+      };
+
+      return {
+        caderno: cadernoVazio(),
+        agentes: [],
+        tarefas: [],
+        vidas: {},
+        rota: rotaInicial(),
+        selecao: { tipo: "nada" },
+        tema: "sistema", // segue o computador; o botão do menu troca
+        aviso: null,
+        carga: 0,
+        navAberta: false,
+        pecasAbertas: pecasNaTelaLarga(),
+        criacao: null,
+        conexao: "local",
+        rascunhos: {},
+
+        // ── navegação e tarefas ──
+        navegar(rota) {
+          set((s) => ({
+            rota,
+            navAberta: false,
+            selecao: { tipo: "nada" },
+            tarefas: s.tarefas.map((t) => ({ ...t, nos: marcar(t.nos) })),
+          }));
+          if (typeof location !== "undefined" && location.hash !== enderecoDaRota(rota)) {
+            location.hash = enderecoDaRota(rota);
+          }
+        },
+
+        abrirCriacao(cargo) {
+          set({ criacao: { cargo }, navAberta: false });
+        },
+
+        fecharCriacao() {
+          set({ criacao: null });
+        },
+
+        criarTarefa({ nome, descricao, modeloId, agendamento, modelo: montado }) {
+          const s = get();
+          const modelo = montado ?? MODELOS.find((m) => m.id === modeloId) ?? modeloAvulsoPorId(modeloId) ?? MODELO_EM_BRANCO;
+          const agentes = [...s.agentes];
+          const contratados: Agente[] = [];
+          const porCargo = new Map<string, string>();
+          for (const cargoId of cargosDoModelo(modelo)) {
+            const achado = personagemDoCargo(cargoId, agentes);
+            if (!achado) continue;
+            const { agente, novo } = achado;
+            if (novo) {
+              agentes.push(agente);
+              contratados.push(agente);
+            }
+            porCargo.set(cargoId, agente.id);
+          }
+          const fluxo = fluxoDoModelo(modelo, (cargo) => porCargo.get(cargo) ?? cargo);
+          const tarefa: TarefaHud = {
+            id: idLivre(paraIdentificador(nome || modelo.nome, "tarefa"), s.tarefas.map((t) => t.id)),
+            nome: nome.trim() || modelo.nome,
+            descricao: descricao.trim(),
+            modelo: modelo.id,
+            agendamento,
+            fuso: fusoLocal(),
+            ativa: true,
+            criada_em: new Date().toISOString(),
+            ...fluxoParaCanvas(fluxo),
+          };
+          const equipe = [...porCargo.values()].map((id) => agentes.find((a) => a.id === id)!);
+          const partes = [
+            modelo.id === MODELO_EM_BRANCO.id
+              ? "Tarefa criada em branco."
+              : montado && (modelo.id === "roteiro" || modelo.id === "roteiro-equipe")
+                ? "Tarefa criada a partir do seu pedido, com o roteiro que você confirmou."
+                : montado
+                  ? `Plano do Dot: ${modelo.descricao || modelo.nome}`
+                  : `Tarefa criada a partir do modelo "${modelo.nome}".`,
+            equipe.length ? `Equipe: ${equipe.map(nomeComCargo).join(", ")}.` : "",
+            `Agendamento: ${descreverAgendamento(agendamento)}.`,
+          ];
+          const ctx: ContextoVida = {
+            agora: new Date(),
+            novoId,
+            catalogo,
+            tarefa: tarefaParaExportar(tarefa),
+            caderno: s.caderno,
+            agentes,
+          };
+          const vida = registrarNaTarefa(vidaNova(), ctx, "tarefa_criada", partes.filter(Boolean).join(" "));
+          set({
+            agentes,
+            tarefas: [...s.tarefas, tarefa],
+            vidas: { ...s.vidas, [tarefa.id]: vida },
+            criacao: null,
+            carga: s.carga + 1,
+          });
+          get().navegar({ pagina: "tarefa", id: tarefa.id, aba: "conversa" });
+          return tarefa.id;
+        },
+
+        excluirTarefa(id) {
+          set((s) => {
+            const { [id]: _removida, ...vidas } = s.vidas;
+            return { tarefas: s.tarefas.filter((t) => t.id !== id), vidas };
+          });
+          get().navegar({ pagina: "inicio" });
+        },
+
+        renomearTarefa(id, nome) {
+          naTarefa(id, () => ({ nome }));
+        },
+
+        salvarAgendamento(id, agendamento) {
+          naTarefa(id, () => ({ agendamento }));
+          comVida(id, (vida, ctx) => ({
+            ...registrarNaTarefa(vida, ctx, "agendamento_alterado", `Agendamento: ${descreverAgendamento(agendamento)}.`),
+            conferido_ate: ctx.agora.toISOString(),
+          }));
+          get().avisar("Agendamento salvo.");
+        },
+
+        alternarAtiva(id) {
+          const tarefa = get().tarefas.find((t) => t.id === id);
+          if (!tarefa) return;
+          const ativa = !tarefa.ativa;
+          naTarefa(id, () => ({ ativa }));
+          comVida(id, (vida, ctx) => ({
+            ...registrarNaTarefa(
+              vida,
+              ctx,
+              ativa ? "retomada" : "pausada",
+              ativa ? "Agendamento retomado." : "Agendamento pausado. Executar agora continua funcionando.",
+            ),
+            // Ao retomar, horários que passaram durante a pausa não disparam.
+            ...(ativa ? { conferido_ate: ctx.agora.toISOString() } : {}),
+          }));
+        },
+
+        // ── canvas (sempre na tarefa aberta) ──
+        aoMudarNos(mudancas) {
+          const tarefa = tarefaAtual(get());
+          if (!tarefa) return;
+          const nos = mudancas.applyTo(tarefa.nos);
+          const ids = new Set(nos.map((n) => n.id));
+          naTarefa(tarefa.id, (t) => ({ nos, ligacoes: t.ligacoes.filter((l) => ids.has(l.source) && ids.has(l.target)) }));
+          const sel = get().selecao;
+          if (sel.tipo === "no" && !ids.has(sel.id)) set({ selecao: { tipo: "nada" } });
+        },
+
+        aoMudarLigacoes(mudancas) {
+          const tarefa = tarefaAtual(get());
+          if (tarefa) naTarefa(tarefa.id, (t) => ({ ligacoes: mudancas.applyTo(t.ligacoes) }));
+        },
+
+        aoConectar({ source, target }) {
+          const tarefa = tarefaAtual(get());
+          if (!tarefa) return;
+          const motivo = motivoParaNaoLigar(tarefa, source, target);
+          if (motivo) return get().avisar(motivo, "erro");
+          naTarefa(tarefa.id, (t) => ({ ligacoes: addEdge(ligacaoCanvas(source, target), t.ligacoes) }));
+        },
+
+        adicionarBloco(tipo, posicao) {
+          const tarefa = tarefaAtual(get());
+          if (!tarefa) return;
+          const id = idLivre(tipo, tarefa.nos.map((n) => n.id));
+          const novo = { id, type: tipo, position: posicao, data: { ...BLOCO_PADRAO[tipo] }, selected: true } as NoCanvas;
+          naTarefa(tarefa.id, (t) => ({ nos: [...marcar(t.nos), novo] }));
+          set({ selecao: { tipo: "no", id } });
+        },
+
+        chamar(cargoId, posicao) {
+          const achado = personagemDoCargo(cargoId, get().agentes);
+          if (!achado) return undefined;
+          const { agente, novo } = achado;
+          if (novo) set((s) => ({ agentes: [...s.agentes, agente] }));
+          const tarefa = tarefaAtual(get());
+          if (posicao && tarefa) {
+            get().colocarAgente(agente.id, posicao);
+          } else {
+            set({ selecao: { tipo: "agente", id: agente.id } });
+          }
+          return agente.id;
+        },
+
+        colocarAgente(agenteId, posicao) {
+          const s = get();
+          const tarefa = tarefaAtual(s);
+          const agente = s.agentes.find((a) => a.id === agenteId);
+          const cargo = agente && catalogo.get(agente.arquetipo);
+          if (!tarefa || !agente || !cargo) return;
+          const id = idLivre("tarefa", tarefa.nos.map((n) => n.id));
+          const no: NoCanvas = {
+            id,
+            type: "agente",
+            position: posicao,
+            // Sem instrução: o personagem faz o trabalho de sempre até alguém escrever outra coisa.
+            data: { tipo: "agente", agente_id: agenteId, tarefa: "" },
+            selected: true,
+          };
+          naTarefa(tarefa.id, (t) => ({ nos: [...marcar(t.nos), no] }));
+          set({ selecao: { tipo: "no", id } });
+        },
+
+        atualizarNo(id, mudanca) {
+          const tarefa = tarefaAtual(get());
+          if (!tarefa) return;
+          naTarefa(tarefa.id, (t) => ({
+            nos: t.nos.map((n) => (n.id === id ? ({ ...n, data: { ...n.data, ...mudanca } } as NoCanvas) : n)),
+          }));
+        },
+
+        removerNo(id) {
+          const tarefa = tarefaAtual(get());
+          if (!tarefa) return;
+          naTarefa(tarefa.id, (t) => ({
+            nos: t.nos.filter((n) => n.id !== id),
+            ligacoes: t.ligacoes.filter((l) => l.source !== id && l.target !== id),
+          }));
+          set({ selecao: { tipo: "nada" } });
+        },
+
+        // ── equipe e caderno (valem para todas as tarefas) ──
+        atualizarAgente(id, mudanca) {
+          set((s) => ({ agentes: s.agentes.map((a) => (a.id === id ? { ...a, ...mudanca } : a)) }));
+        },
+
+        limparAgente(id) {
+          set((s) => ({ agentes: s.agentes.map((a) => (a.id === id ? { ...a, tom: {}, respostas: {}, regras: [] } : a)) }));
+        },
+
+        atualizarCaderno(mudanca) {
+          set((s) => ({ caderno: { ...s.caderno, ...mudanca } }));
+        },
+
+        // ── execução ──
+        executar(tarefaId) {
+          comVida(tarefaId, (vida, ctx) => comecarRodada(vida, ctx, "manual"));
+        },
+
+        comecarCom(tarefaId, material, anexos, roteiro) {
+          const texto = material.trim();
+          if (!texto) return false;
+          const aberta = get().vidas[tarefaId] ? rodadaAberta(get().vidas[tarefaId]!) : undefined;
+          if (aberta && aberta.estado !== "coletando") {
+            get().avisar(`A execução #${aberta.numero} ainda está em andamento. Espere terminar ou pare antes de começar outra.`, "erro");
+            return false;
+          }
+          if (!aberta && !comVida(tarefaId, (vida, ctx) => comecarRodada(vida, ctx, "manual"))) return false;
+          // Abriu e está pedindo material: o material vai direto. (Se o fluxo tem problema, a
+          // execução nem abriu e a conversa mostra o porquê.)
+          const agora = get().vidas[tarefaId];
+          if (!agora?.coleta) return false;
+          return get().enviar(tarefaId, "entrada", texto, undefined, { ...(anexos?.length ? { anexos } : {}), ...(roteiro ? { roteiro } : {}) });
+        },
+
+        pedirDireto({ cargoId, material, enviarPara, anexos, roteiro }) {
+          const cargo = catalogo.get(cargoId);
+          if (!cargo) return undefined;
+          const modelo = modeloAvulso(cargo);
+          let tarefa = get().tarefas.find((t) => t.modelo === modelo.id);
+          if (!tarefa) {
+            const id = get().criarTarefa({ nome: modelo.nome, descricao: modelo.descricao, modeloId: modelo.id, agendamento: modelo.agendamento });
+            tarefa = get().tarefas.find((t) => t.id === id)!;
+          }
+          const destino = enviarPara?.trim();
+          if (destino !== undefined) {
+            // O e-mail fica no bloco de saída: vale para este pedido e para os próximos.
+            naTarefa(tarefa.id, (t) => ({
+              nos: t.nos.map((n) => (n.data.tipo === "saida" ? ({ ...n, data: { ...n.data, enviar_para: destino } } as NoCanvas) : n)),
+            }));
+          }
+          get().navegar({ pagina: "tarefa", id: tarefa.id, aba: "conversa" });
+          get().comecarCom(tarefa.id, material, anexos, roteiro);
+          return tarefa.id;
+        },
+
+        agendarDoRoteiro({ cargoId, roteiro, material }) {
+          if (!catalogo.get(cargoId) || roteiro.quando.tipo !== "agendado" || !roteiro.quando.agendamento) return undefined;
+          // D38: com a equipe, cada etapa vira um bloco; com um agente só, o bloco dele (D37).
+          const modelo =
+            nivelDoRoteiro(roteiro) === "equipe" ? modeloDaEquipe(roteiro, material, { agendado: true }) : modeloDoRoteiro(roteiro, cargoId, material);
+          const id = get().criarTarefa({ nome: roteiro.titulo, descricao: roteiro.quando.descricao, modeloId: modelo.id, agendamento: modelo.agendamento, modelo });
+          get().navegar({ pagina: "tarefa", id, aba: "conversa" });
+          get().avisar(`Tarefa agendada: ${roteiro.quando.descricao}.`);
+          return id;
+        },
+
+        criarDoRoteiro({ roteiro, material, comecar, enviarPara, texto, anexos }) {
+          // O resultado sai no formato de quem faz o trabalho final (planilha do Byte, documento do Hex...).
+          const ultimo = [...roteiro.etapas].reverse().find((e) => e.tipo === "fazer")?.cargo;
+          const doCargo = ultimo ? catalogo.get(ultimo) : undefined;
+          const saida = doCargo ? modeloAvulso(doCargo).etapas.find((e) => e.tipo === "saida") : undefined;
+          const modelo = modeloDaEquipe(roteiro, material, { formato: saida?.tipo === "saida" ? saida.formato : "texto" });
+          const id = get().criarTarefa({ nome: roteiro.titulo, descricao: modelo.descricao, modeloId: modelo.id, agendamento: modelo.agendamento, modelo });
+          const destino = enviarPara?.trim();
+          if (destino) {
+            naTarefa(id, (t) => ({
+              nos: t.nos.map((n) => (n.data.tipo === "saida" && n.id === "resultado" ? ({ ...n, data: { ...n.data, enviar_para: destino } } as NoCanvas) : n)),
+            }));
+          }
+          if (comecar) {
+            get().navegar({ pagina: "tarefa", id, aba: "conversa" });
+            get().comecarCom(id, material, referenciasDosAnexos(anexos ?? []), roteiro);
+          } else {
+            // Para mudar antes: o pedido e os anexos ficam guardados no campo da conversa.
+            get().deixarRascunho(id, texto !== undefined ? { texto, anexos: anexos ?? [] } : { texto: material, anexos: [] });
+            get().navegar({ pagina: "tarefa", id, aba: "fluxo" });
+          }
+          return id;
+        },
+
+        deixarRascunho(tarefaId, rascunho) {
+          set((s) => ({ rascunhos: { ...s.rascunhos, [tarefaId]: rascunho } }));
+        },
+
+        tirarRascunho(tarefaId) {
+          const r = get().rascunhos[tarefaId];
+          if (!r) return undefined;
+          const { [tarefaId]: _tirado, ...rascunhos } = get().rascunhos;
+          set({ rascunhos });
+          return r;
+        },
+
+        enviar(tarefaId, modo, texto, noId, opcoes) {
+          return comVida(tarefaId, (vida, ctx) => {
+            switch (modo) {
+              case "entrada":
+                return receberEntrada(vida, ctx, texto, opcoes?.anexos, opcoes?.roteiro);
+              case "entrega":
+                return entregarEtapa(vida, ctx, texto, {}, noId);
+              case "ajuste":
+                if (!noId) throw new ErroHub("Escolha qual aprovação vai receber o ajuste.");
+                if (!texto.trim()) throw new ErroHub("Diga o que precisa mudar.");
+                return decidirAprovacao(vida, ctx, noId, "ajustar", texto);
+              case "nota":
+                return anotar(vida, ctx, texto);
+            }
+          }, opcoes?.via);
+        },
+
+        aprovar(tarefaId, noId) {
+          comVida(tarefaId, (vida, ctx) => decidirAprovacao(vida, ctx, noId, "aprovar"));
+        },
+
+        cancelarExecucao(tarefaId) {
+          comVida(tarefaId, (vida, ctx) => cancelarRodada(vida, ctx));
+        },
+
+        conferirAgendas() {
+          const s = get();
+          const vidas = { ...s.vidas };
+          const disparadas: string[] = [];
+          let mudou = false;
+          for (const tarefa of s.tarefas) {
+            const atual = vidas[tarefa.id] ?? vidaNova();
+            try {
+              const r = conferirAgenda(atual, contexto(tarefa));
+              if (r.vida !== atual) {
+                vidas[tarefa.id] = r.vida;
+                mudou = true;
+              }
+              if (r.disparou) disparadas.push(tarefa.nome);
+            } catch (erro) {
+              console.error("Falha ao conferir o agendamento de", tarefa.id, erro);
+            }
+          }
+          if (mudou) set({ vidas });
+          if (disparadas.length) get().avisar(`Começou pelo agendamento: ${disparadas.join(", ")}.`);
+        },
+
+        // ── exemplo, importar ──
+        carregarExemplo() {
+          const s = get();
+          const { agentes, tarefa, caderno } = adicionarPlanta(s, plantaExemplo, {
+            tipo: "semanal",
+            dias: ["seg", "ter", "qua", "qui", "sex"],
+            hora: "08:00",
+          });
+          const ctx: ContextoVida = { agora: new Date(), novoId, catalogo, tarefa: tarefaParaExportar(tarefa), caderno, agentes };
+          const equipe = agentes.filter((a) => tarefa.nos.some((n) => n.data.tipo === "agente" && n.data.agente_id === a.id));
+          const vida = registrarNaTarefa(
+            vidaNova(),
+            ctx,
+            "tarefa_criada",
+            [
+              `Exemplo carregado: a papelaria com ${equipe.map(nomeComCargo).join(", ")}.`,
+              `Agendamento: ${descreverAgendamento(tarefa.agendamento)}.`,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          );
+          set({ agentes, caderno, tarefas: [...s.tarefas, tarefa], vidas: { ...s.vidas, [tarefa.id]: vida } });
+          get().navegar({ pagina: "tarefa", id: tarefa.id, aba: "conversa" });
+        },
+
+        importar(dados, origem) {
+          const espaco = Espaco.safeParse(dados);
+          if (espaco.success) {
+            const agora = new Date().toISOString();
+            set({
+              caderno: espaco.data.caderno,
+              ...fixar({ agentes: espaco.data.agentes, tarefas: espaco.data.tarefas.map(tarefaDoEspaco) }),
+              // Horários que já passaram não disparam por causa da importação.
+              vidas: Object.fromEntries(espaco.data.tarefas.map((t) => [t.id, { ...vidaNova(), conferido_ate: agora }])),
+            });
+            get().navegar({ pagina: "inicio" });
+            get().avisar(`Espaço importado: ${espaco.data.tarefas.length} tarefa(s).`);
+            return;
+          }
+          const planta = analisarPlanta(dados, origem); // lança ErroHub com os detalhes se não for planta
+          const s = get();
+          const { agentes, tarefa, caderno } = adicionarPlanta(s, planta, { tipo: "manual" });
+          set({ agentes, caderno, tarefas: [...s.tarefas, tarefa], vidas: { ...s.vidas, [tarefa.id]: vidaNova() } });
+          get().navegar({ pagina: "tarefa", id: tarefa.id, aba: "fluxo" });
+          get().avisar(`"${planta.nome}" importada como tarefa nova.`);
+        },
+
+        // ── interface ──
+        selecionar(selecao) {
+          set({ selecao });
+          const tarefa = tarefaAtual(get());
+          if (tarefa) naTarefa(tarefa.id, (t) => ({ nos: marcar(t.nos, selecao.tipo === "no" ? selecao.id : undefined) }));
+        },
+
+        alternarTema() {
+          set((s) => ({ tema: temaEfetivo(s.tema) === "escuro" ? "claro" : "escuro" }));
+        },
+
+        alternarNav(aberta) {
+          set((s) => ({ navAberta: aberta ?? !s.navAberta }));
+        },
+
+        alternarPecas(abertas) {
+          set((s) => ({ pecasAbertas: abertas ?? !s.pecasAbertas }));
+        },
+
+        avisar(texto, tipo = "ok") {
+          set({ aviso: { id: Date.now(), texto, tipo } });
+        },
+
+        limparAviso() {
+          set({ aviso: null });
+        },
+      };
+    },
+    {
+      name: "hubagentes:rascunho",
+      version: 4,
+      storage: createJSONStorage(() => ({
+        getItem: armazenamento.ler,
+        setItem: armazenamento.gravar,
+        removeItem: armazenamento.apagar,
+      })),
+      // Espaço de trabalho, vidas das tarefas e tema. O resto é da sessão.
+      partialize: (s) => ({
+        caderno: s.caderno,
+        agentes: s.agentes,
+        tarefas: s.tarefas.map((t) => ({
+          ...t,
+          nos: t.nos.map(({ selected: _s, dragging: _d, ...n }) => n),
+          ligacoes: t.ligacoes.map(({ selected: _s, ...l }) => l),
+        })),
+        vidas: s.vidas,
+        tema: s.tema,
+      }),
+      migrate: (salvo, versao) => {
+        const dados = (versao < 2 ? migrarV1(salvo) : salvo) as Partial<Loja>;
+        // v4 (visual v5): o tema passa a seguir o computador uma vez; o botão do menu troca de novo.
+        return (versao < 4 ? { ...dados, tema: "sistema" } : dados) as Loja;
+      },
+      // Equipe fixa também para o que foi salvo antes dela (nomes livres, cargos repetidos).
+      merge: (salvo, atual) => (pareceDados(salvo) ? fixar({ ...atual, ...(salvo as Partial<Loja>) }) : atual),
+    },
+  ),
+);

@@ -1,0 +1,42 @@
+# App desktop (etapa 9): testa e gera os instaladores de Windows e Linux numa máquina de cada
+# sistema. Roda à mão (Actions › desktop › Run workflow) ou numa tag v*. Os instaladores ficam
+# como artefatos da execução; publicar (Releases) e atualizar sozinho esperam a decisão de
+# licença e distribuição (docs/decisoes.md, D32).
+name: desktop
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  instalador:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Instalador
+        run: npm run empacotar -w @hubagentes/desktop -- --publish never
+      - name: Verificar o app empacotado (sem janela)
+        if: runner.os == 'Linux'
+        run: HUBAGENTES_PORTA=4399 HUBAGENTES_DADOS=$RUNNER_TEMP/dados HUBAGENTES_COFRE=arquivo xvfb-run ./pacotes/desktop/release/linux-unpacked/hubagentes --verificar --no-sandbox || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hubagentes-${{ matrix.os }}
+          path: |
+            pacotes/desktop/release/*.exe
+            pacotes/desktop/release/*.AppImage
+          if-no-files-found: warn

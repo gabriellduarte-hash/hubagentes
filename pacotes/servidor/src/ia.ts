@@ -1,0 +1,1205 @@
+/**
+ * A IA da equipe no hub (D25): o hub faz sozinho as etapas dos agentes que têm IA, mesmo
+ * com o painel fechado, e guarda as chaves no cofre do sistema.
+ *
+ * - Quem faz: a IA do agente, ou a IA da equipe (caderno.motor_padrao); "manual" nunca.
+ * - Execução começada por uma IA conectada por MCP (Claude Code, por exemplo) fica com ela:
+ *   o hub não disputa a etapa.
+ * - Material de entrada e aprovações continuam com a pessoa.
+ * - Falhou: tenta de novo sozinho quando faz sentido (modelo fora do ar, erro do provedor,
+ *   limite por minuto); senão a etapa para com o motivo e o que fazer, e espera a pessoa.
+ * - Antes de entregar, confere se a etapa ainda é a mesma: se alguém entregou ou cancelou no
+ *   meio, a resposta é descartada.
+ * - Ferramentas (etapa 3): o agente usa as do cargo que já existem (ler, listar, salvar). Cada
+ *   uso passa pelo motor de permissões; quando precisa perguntar, a etapa para até a pessoa
+ *   responder no painel. Cada uso vira uma linha na conversa.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import {
+  anexosDaExecucao,
+  type Ferramenta,
+  MODELOS_CLAUDE,
+  MODELOS_CLAUDE_CODE,
+  dizQueEnviouEmail,
+  etapasNaoFeitas,
+  montarRoteiro,
+  type Roteiro,
+  emailsDoPedido,
+  type Ajuda,
+  type Buscar,
+  type Catalogo,
+  ErroMotor,
+  chaveDaEtapa,
+  distribuir,
+  nomeCurto,
+  registrarNaTarefa,
+  entregarEtapa,
+  partesDoNo,
+  PORTA_DE_ENTRADA,
+  type Etapa,
+  etapasAtuais,
+  politicaDe,
+  type Politica,
+  simultaneasDo,
+  type Tarefa,
+  ferramentasDoCargo,
+  listarModelos,
+  type ModeloIa,
+  modeloDoPerfil,
+  modeloReserva,
+  montarInstrucoes,
+  motorEfetivo,
+  novoAgenteDoCargo,
+  PEDIR_AJUDA,
+  type PlanoDaEquipe,
+  planejar,
+  type Provedor,
+  PROVEDORES,
+  registrarFerramenta,
+  type ResultadoTeste,
+  testarIa,
+  type TipoErroMotor,
+  type Vida,
+  viaDoMotor,
+  vidaNova,
+} from "@hubagentes/nucleo";
+import { z } from "zod";
+import { caminhoDoAnexo } from "./anexos";
+import { criarBaixador, detectarOllama, type EstadoOllama } from "./ollama";
+import type { Armazem } from "./armazem";
+import { curto, executarFerramenta, type PedidoDePermissao } from "./caixa";
+import type { Cofre, ConexaoIa } from "./cofre";
+import { type ContaEmail, type enviarEmail, lerConfig } from "./integracoes";
+import type { CodexDoHub, ContaCodex } from "./codex";
+import type { ClaudeCodeDoHub, ContaClaudeCode } from "./claude-code";
+import type { Gateway } from "./gateway";
+import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorClaude, motorDeChat } from "./motores";
+import { lerLimites, limiteAtingido } from "./limites";
+import type { ClientesMcp } from "./mcp-cliente";
+import type { Permissoes } from "./permissoes";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { salvarConclusoes } from "./saidas";
+
+export interface TrabalhoIa {
+  tarefaId: string;
+  noId: string;
+  tentativa: number;
+  provedor: Provedor;
+  modelo: string;
+  inicio: string;
+  /** Tentativa automática (1 = primeira). */
+  vez: number;
+  /** pensando = esperando o modelo; ferramenta = usando uma; permissao = esperando a pessoa; delegando = um colega está ajudando. */
+  fase: "pensando" | "ferramenta" | "permissao" | "delegando";
+  ferramenta?: string | undefined;
+  /** O arquivo ou pasta da ferramenta em uso ("~/Documentos/relatorio.xlsx"). */
+  alvo?: string | undefined;
+  /** O texto que o modelo está escrevendo agora (streaming), o final dele. */
+  parcial?: string | undefined;
+}
+
+/** Uma ferramenta esperando a pessoa permitir (a etapa está parada nisso). */
+export interface PedidoIa extends Omit<PedidoDePermissao, "caminho"> {
+  id: string;
+  tarefaId: string;
+  noId: string;
+  agente: string;
+  /** Caminho curto ("~/...") para a tela. */
+  caminho: string;
+  caminhoCompleto: string;
+  desde: string;
+}
+
+export interface FalhaIa {
+  tarefaId: string;
+  noId: string;
+  tentativa: number;
+  provedor: Provedor;
+  modelo: string;
+  tipo: TipoErroMotor;
+  mensagem: string;
+  ajuda?: Ajuda | undefined;
+}
+
+/** Por etapa (D38): a chave é `chaveDaEtapa(tarefa, bloco)`, porque uma tarefa pode ter várias rodando. */
+export interface EstadoIa {
+  conexoes: ConexaoIa[];
+  trabalhos: Record<string, TrabalhoIa>;
+  falhas: Record<string, FalhaIa>;
+  /** A ferramenta esperando permissão, por etapa. */
+  pedidos: Record<string, PedidoIa>;
+}
+
+export interface ResultadoConexao {
+  conexao: ConexaoIa;
+  teste: ResultadoTeste;
+  /** Virou a IA da equipe (não havia outra). */
+  daEquipe: boolean;
+}
+
+export interface OpcoesIa {
+  /** O comando do Ollama (para saber se está instalado); os testes trocam. */
+  comandoOllama?: string[];
+  armazem: Armazem;
+  catalogo: Catalogo;
+  cofre: Cofre;
+  permissoes: Permissoes;
+  pastaSaidas: string;
+  buscar?: Buscar;
+  agora?: () => Date;
+  novoId?: () => string;
+  /** Chamado quando trabalhos, falhas ou conexões mudam (o hub avisa o painel). */
+  aoMudar?: () => void;
+  /** Esperas entre as tentativas automáticas, em ms (os testes usam zero). */
+  esperas?: readonly number[];
+  /** Tempo máximo de uma etapa, em ms. */
+  limite?: number;
+  /** DNS simulado nos testes (ler_pagina confere os endereços). */
+  resolver?: (host: string) => Promise<{ address: string }[]>;
+  /** Servidores MCP de fora, cujas ferramentas os agentes podem usar (etapa 8). */
+  mcp?: ClientesMcp;
+  /** Envio de e-mail simulado nos testes. */
+  criarTransporte?: Parameters<typeof enviarEmail>[3];
+  /** O Codex instalado pela pessoa (o plano do ChatGPT), rodando como motor. */
+  codex?: CodexDoHub;
+  /** O Claude Code instalado e logado pela pessoa (o plano do Claude), rodando como motor (D39). */
+  claudeCode?: ClaudeCodeDoHub;
+  /** O Tool Gateway (D39): as ferramentas do hub por MCP para motores com laço próprio. */
+  gateway?: Gateway;
+  /** Como criar o cliente do SDK da Anthropic (os testes trocam o fetch). */
+  criarClaude?: CriarClaude;
+}
+
+export interface Deteccao {
+  codex: { instalado: boolean; versao?: string | undefined; conta?: ContaCodex | undefined };
+  /** D39: o Claude Code instalado, e se a pessoa já entrou nele. */
+  claudeCode: { instalado: boolean; versao?: string | undefined; conta?: ContaClaudeCode | undefined };
+  ollama: EstadoOllama;
+}
+
+export interface IaDoHub {
+  estado(): EstadoIa;
+  /** Começa o que der. Idempotente: pode chamar a cada mudança. Devolve as promessas iniciadas. */
+  rodar(): Promise<void>[];
+  /** `modelo`: testa este (o Ollama escolhido pela pessoa); sem ele, o recomendado. */
+  conectar(provedor: Provedor, chave: string, modelo?: string): Promise<ResultadoConexao>;
+  desconectar(provedor: Provedor): void;
+  testar(provedor: Provedor, modelo?: string): Promise<ResultadoTeste>;
+  modelos(provedor: Provedor): Promise<ModeloIa[]>;
+  tentarDeNovo(tarefaId: string): void;
+  /** A pessoa respondeu a um pedido de permissão. `lembrar` autoriza a pasta de vez. */
+  responder(tarefaId: string, pedidoId: string, permitir: boolean, lembrar?: boolean): void;
+  /** Os limites mudaram: etapas paradas por limite tentam de novo. */
+  limitesMudaram(): void;
+  /** O Dot monta o plano de um pedido, com a IA dele (etapa 5). */
+  planejar(pedido: string): Promise<PlanoDaEquipe>;
+  /**
+   * O roteiro de um pedido (D37), já com quem faz cada etapa (D38). `cargo`: quem a pessoa escolheu
+   * (a IA dele monta). Sem ele, o automático: a IA do Dot monta e distribui pela equipe; o que ficar
+   * sem dono vai para `sugerido`.
+   */
+  roteiro(pedido: string, anexos: readonly string[], cargo?: string, sugerido?: string): Promise<Roteiro>;
+  /** O que já existe no computador: Codex (e se está logado) e Ollama (e os modelos). */
+  detectar(): Promise<Deteccao>;
+  /** Começa o login do ChatGPT pelo Codex; devolve o endereço para abrir no navegador. */
+  entrarNoCodex(): Promise<{ authUrl: string }>;
+  /** Baixa um modelo no Ollama do computador (D35); o progresso vem em `ollama.progresso()`. */
+  ollama: ReturnType<typeof criarBaixador>;
+  parar(): void;
+}
+
+/** Erros que costumam passar sozinhos: vale tentar de novo antes de chamar a pessoa. */
+function passageiro(erro: unknown): boolean {
+  if (!(erro instanceof ErroMotor)) return false;
+  if (erro.tipo === "resposta" || erro.tipo === "modelo") return true;
+  return erro.tipo === "cota" && erro.status === 429;
+}
+
+const dormir = (ms: number, sinal: AbortSignal) =>
+  new Promise<void>((pronto, falha) => {
+    if (sinal.aborted) return falha(sinal.reason);
+    const t = setTimeout(pronto, ms);
+    sinal.addEventListener("abort", () => (clearTimeout(t), falha(sinal.reason)), { once: true });
+  });
+
+export function criarIa(op: OpcoesIa): IaDoHub {
+  const buscar = op.buscar ?? fetch;
+  const agora = op.agora ?? (() => new Date());
+  const novoId = op.novoId ?? (() => crypto.randomUUID());
+  const esperas = op.esperas ?? [5_000, 20_000];
+  /** Por etapa: `chaveDaEtapa(tarefa, bloco)` (D38). */
+  const trabalhos = new Map<string, TrabalhoIa & { controle: AbortController }>();
+  /** D40: etapas em que a IA do agente falhou e a da equipe assumiu (a reserva da política). */
+  const desvios = new Map<string, { de: Provedor; tentativa: number }>();
+  let parado = false;
+  const falhas = new Map<string, FalhaIa>();
+  const pedidos = new Map<string, PedidoIa & { resolver: (ok: boolean) => void }>();
+  /** Listas de modelos por IA, guardadas por uma hora (para perfis e trocas de modelo). */
+  const listas = new Map<Provedor, { quando: number; modelos: Promise<ModeloIa[]> }>();
+  const modelosDe = (provedor: Provedor): Promise<ModeloIa[]> => {
+    const guardada = listas.get(provedor);
+    if (guardada && Date.now() - guardada.quando < 60 * 60_000) return guardada.modelos;
+    const modelos = listarModelos(provedor, chaveDe(provedor), buscar);
+    modelos.catch(() => listas.delete(provedor));
+    listas.set(provedor, { quando: Date.now(), modelos });
+    return modelos;
+  };
+  const avisar = () => op.aoMudar?.();
+  // Download de modelo do Ollama (D35): ao terminar, o painel atualiza a lista e conecta.
+  const baixador = criarBaixador({ buscar, aoMudar: () => avisar() });
+
+  const chaveDe = (provedor: Provedor) => op.cofre.chave(provedor);
+
+  /** A execução foi começada por uma IA conectada por MCP: as etapas são dela. */
+  const daIaConectada = (vida: Vida) => {
+    const id = vida.execucao?.id;
+    const inicio = vida.eventos.find((e) => e.tipo === "execucao_iniciada" && e.execucao_id === id);
+    return typeof inicio?.dados?.via === "string" && inicio.dados.via !== "";
+  };
+
+  function rodar(): Promise<void>[] {
+    if (parado) return [];
+    const r = op.armazem.retrato();
+    const promessas: Promise<void>[] = [];
+    const politica = politicaDe(r.espaco.caderno);
+
+    // Trabalho de etapa que não existe mais (entregue, cancelada, concluída): para.
+    for (const t of trabalhos.values()) {
+      const etapa = etapasAtuais(r.vidas[t.tarefaId] ?? vidaNova(), op.catalogo).find((e) => e.no_id === t.noId);
+      if (etapa?.tentativa !== t.tentativa) t.controle.abort();
+    }
+
+    // D38: cada etapa em andamento (pode haver várias por tarefa, em ramos paralelos).
+    for (const tarefa of r.espaco.tarefas) {
+      const vida = r.vidas[tarefa.id];
+      if (!vida?.execucao || daIaConectada(vida)) continue;
+      for (const etapa of etapasAtuais(vida, op.catalogo)) {
+        const feita = comecarEtapa(r, tarefa, vida, etapa, politica);
+        if (feita) promessas.push(feita);
+      }
+    }
+    return promessas;
+  }
+
+  /** O orçamento de tokens por execução (D38): passou, as próximas etapas param com o motivo. */
+  function orcamentoEstourado(execucaoId: string, politica: Politica): string | undefined {
+    if (!politica.orcamento_tokens) return undefined;
+    const gastos = op.armazem.consumo("", { execucao_id: execucaoId }).reduce((t, l) => t + (l.entrada ?? 0) + (l.saida ?? 0), 0);
+    if (gastos < politica.orcamento_tokens) return undefined;
+    return `Chegou o limite de ${politica.orcamento_tokens.toLocaleString("pt-BR")} tokens por execução que você definiu (esta já usou ${gastos.toLocaleString("pt-BR")}).`;
+  }
+
+  /**
+   * O adaptador da IA (D39): o Claude pela API (SDK oficial) ou as IAs de chat. Codex e Claude
+   * Code têm laço próprio e só fazem a etapa inteira (não atendem pedidos de ajuda de um colega).
+   */
+  function adaptadorDe(provedor: Provedor, quem?: string): MotorDeExecucao {
+    if (provedor === "claude") return motorClaude(op.criarClaude);
+    if (provedor === "codex" || provedor === "claude_code") {
+      throw new Error(`${quem ?? "Esse agente"} usa ${PROVEDORES[provedor].nome}, que faz etapas inteiras mas não atende pedidos de ajuda. Termine com o que tem.`);
+    }
+    return motorDeChat;
+  }
+
+  /** O teste de conexão do Claude pela API: uma resposta curta, com uma ferramenta e em streaming. */
+  async function testarClaude(chave: string, modelo = MODELOS_CLAUDE[0]!.id): Promise<ResultadoTeste> {
+    const inicio = Date.now();
+    let pedacos = 0;
+    let usou = false;
+    const eco: Ferramenta = { id: "eco", nome: "Eco", descricao: "Devolve o texto recebido (teste de conexão).", acesso: "ler", entrada: z.object({ texto: z.string() }) };
+    const r = await motorClaude(op.criarClaude).rodar({
+      provedor: "claude",
+      chave,
+      modelo,
+      instrucoes: "Você testa uma conexão. Chame a ferramenta eco uma vez com o texto \"ok\"; depois responda apenas com a palavra: pronto",
+      pedido: "Responda apenas com a palavra: pronto",
+      ferramentas: [eco],
+      executar: async () => {
+        usou = true;
+        return "ok";
+      },
+      sinal: AbortSignal.timeout(90_000),
+      aoTexto: () => pedacos++,
+    });
+    return { modelo, respondeu: r.modelo, ms: Date.now() - inicio, totalModelos: MODELOS_CLAUDE.length, ferramentas: usou, streaming: pedacos > 0 };
+  }
+
+  /** O teste do Claude Code: instalado, logado e respondendo (uma etapa curtinha, sem ferramentas). */
+  async function testarClaudeCode(modelo?: string): Promise<ResultadoTeste> {
+    if (!op.claudeCode) throw new ErroMotor("config", "O Claude Code não está disponível neste hub.");
+    const ajuda = { texto: "No terminal: claude auth login. Depois clique em Verificar.", link: PROVEDORES.claude_code.criarChave, rotulo: PROVEDORES.claude_code.rotuloCriar };
+    const { instalado } = await op.claudeCode.detectar();
+    if (!instalado) throw new ErroMotor("config", "O Claude Code não está instalado neste computador.", undefined, ajuda);
+    const conta = await op.claudeCode.conta();
+    if (!conta.logado) throw new ErroMotor("chave", "O Claude Code está instalado, mas ninguém entrou nele.", undefined, ajuda);
+    let pedacos = 0;
+    const r = await op.claudeCode.rodar({
+      instrucoes: "Você testa uma conexão.",
+      pedido: "Responda apenas com a palavra: pronto",
+      cwd: pastaDoCodex(),
+      modelo,
+      sinal: AbortSignal.timeout(120_000),
+      aoTexto: () => pedacos++,
+    });
+    return { modelo: modelo ?? "padrão", respondeu: r.modelo ?? "Claude Code", ms: r.ms, totalModelos: MODELOS_CLAUDE_CODE.length, ferramentas: !!op.gateway, streaming: pedacos > 0 };
+  }
+
+  /** O roteiro e o plano esperam uma conversa sem ferramentas: o Claude pela API também serve. */
+  const conversaDe = (provedor: Provedor, chave: string, sinal?: AbortSignal) =>
+    provedor === "claude"
+      ? (modelo: string, mensagens: readonly { role: "system" | "user" | "assistant"; content: string }[]) =>
+          conversarComClaude(op.criarClaude ?? ((k) => new Anthropic({ apiKey: k, maxRetries: 1 })), chave, modelo, mensagens, sinal)
+      : undefined;
+
+  /** Quantas etapas desta IA estão rodando agora, no hub inteiro. */
+  const rodandoNa = (provedor: Provedor) => [...trabalhos.values()].filter((t) => t.provedor === provedor && !t.controle.signal.aborted).length;
+
+  /** Começa uma etapa, se der (IA conectada, vaga livre, sem falha esperando a pessoa). */
+  function comecarEtapa(
+    r: ReturnType<Armazem["retrato"]>,
+    tarefa: Tarefa,
+    vida: Vida,
+    etapa: Etapa,
+    politica: Politica,
+  ): Promise<void> | undefined {
+    const chaveEtapa = chaveDaEtapa(tarefa.id, etapa.no_id);
+    {
+      const doAgente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
+      let motor = motorEfetivo(doAgente, r.espaco.caderno);
+      // D40, a reserva: a IA do agente já falhou nesta tentativa; a IA da equipe (outra, conectada) assume.
+      const desvio = desvios.get(chaveEtapa);
+      const daEquipe = r.espaco.caderno.motor_padrao;
+      if (motor && desvio?.tentativa === etapa.tentativa && desvio.de === motor.provedor && daEquipe && chaveDe(daEquipe.provedor) !== undefined) {
+        motor = daEquipe;
+      }
+      if (!motor) return undefined;
+      const chave = chaveDe(motor.provedor);
+      if (chave === undefined) return undefined; // a tela avisa que a IA não está conectada
+      const emCurso = trabalhos.get(chaveEtapa);
+      if (emCurso && !emCurso.controle.signal.aborted && emCurso.tentativa === etapa.tentativa) return undefined;
+      const falha = falhas.get(chaveEtapa);
+      if (falha && falha.tentativa === etapa.tentativa) return undefined;
+      falhas.delete(chaveEtapa);
+      // D38: cada IA tem um limite de etapas ao mesmo tempo (no hub inteiro). Cheia: a etapa espera a vez.
+      if (rodandoNa(motor.provedor) >= simultaneasDo(motor.provedor, politica)) return undefined;
+
+      // Limite de consumo que a pessoa definiu (etapa 4): passou, a etapa para com o motivo.
+      // D38: e o orçamento de tokens por execução, da política.
+      const estouro = limiteAtingido(op.armazem, lerLimites(op.armazem.pasta), agora()) ?? orcamentoEstourado(vida.execucao!.id, politica);
+      if (estouro) {
+        falhas.set(chaveEtapa, {
+          tarefaId: tarefa.id,
+          noId: etapa.no_id,
+          tentativa: etapa.tentativa,
+          provedor: motor.provedor,
+          modelo: motor.modelo,
+          tipo: "cota",
+          mensagem: estouro,
+          ajuda: {
+            texto: estouro.includes("por execução")
+              ? "Aumente o orçamento por execução em IA da equipe > Avançado e clique em Tentar de novo."
+              : "Aumente o limite em IA da equipe, no Consumo, ou espere virar o dia (ou o mês).",
+          },
+        });
+        avisar();
+        return undefined;
+      }
+      const execucaoId = vida.execucao!.id;
+      // Perfil (etapa 4): na IA da equipe com "pelo trabalho de cada um", o modelo vem do perfil do cargo.
+      const perfil = !doAgente?.motor && r.espaco.caderno.motor_padrao?.por_perfil
+        ? (op.catalogo.get(doAgente?.arquetipo ?? "")?.perfil_modelo ?? "equilibrado")
+        : undefined;
+
+      const controle = new AbortController();
+      const trabalho = {
+        tarefaId: tarefa.id,
+        noId: etapa.no_id,
+        tentativa: etapa.tentativa,
+        provedor: motor.provedor,
+        modelo: motor.modelo,
+        inicio: agora().toISOString(),
+        vez: 1,
+        fase: "pensando" as TrabalhoIa["fase"],
+        ferramenta: undefined as string | undefined,
+        alvo: undefined as string | undefined,
+        parcial: undefined as string | undefined,
+        controle,
+      };
+      trabalhos.set(chaveEtapa, trabalho);
+      avisar();
+
+      const agente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
+      const doCargo = ferramentasDoCargo(op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []);
+      // Todo agente pode pedir ajuda a um colega por capacidade (etapa 5); quem ajuda, não.
+      // D38: sem profundidade de ajuda na política, ninguém pede ajuda.
+      const ferramentas = politica.profundidade > 0 && politica.ajudas > 0 ? [...doCargo, PEDIR_AJUDA] : doCargo;
+      // Os anexos do pedido (D35): o texto está no material; o original, guardado pelo hub.
+      const anexos = anexosDaExecucao(vida, execucaoId).flatMap((a) => {
+        const caminho = caminhoDoAnexo(op.armazem.pasta, a.id, a.nome);
+        return caminho ? [{ nome: a.nome, caminho }] : [];
+      });
+      // Os endereços que a pessoa escreveu no pedido (D36): o enviar_email confere o destinatário.
+      const pedidoDaPessoa = emailsDoPedido(
+        (vida.eventos ?? [])
+          .filter((e) => e.tipo === "entrada" && e.execucao_id === execucaoId)
+          .map((e) => e.texto)
+          .join("\n\n"),
+      );
+      let enviouEmail = false;
+      const instrucoes = [
+        etapa.instrucoes.texto,
+        notaDeAnexos(anexosDaExecucao(vida, execucaoId).map((a) => a.nome), doCargo.map((f) => f.id)),
+        notaDeFerramentas(doCargo.length > 0, agente?.arquetipo, ferramentas.includes(PEDIR_AJUDA)),
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      // Modelo local (Ollama) roda no processador da pessoa: mais lento, então mais tempo por etapa.
+      const sinal = AbortSignal.any([controle.signal, AbortSignal.timeout(op.limite ?? (motor.provedor === "ollama" ? 15 : 5) * 60_000)]);
+      let usouFerramenta = false;
+      // D38: quantas vezes tentar de novo sozinho vem da política (padrão: 1).
+      const esperasDaEtapa = Array.from({ length: politica.tentativas }, (_, i) => esperas[Math.min(i, esperas.length - 1)] ?? 5_000);
+
+      /** Grava o uso da ferramenta na conversa, se a etapa ainda for a mesma. */
+      const registrarUso = (texto: string, dados: Record<string, unknown>) => {
+        op.armazem.transacao((atual) => {
+          const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
+          const v = atual.vidas[tarefa.id];
+          const agoraEtapa = v && etapasAtuais(v, op.catalogo).find((e) => e.no_id === etapa.no_id);
+          if (!t || !v || agoraEtapa?.tentativa !== etapa.tentativa) return { resultado: undefined };
+          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          return {
+            vidas: { [t.id]: registrarFerramenta(v, ctx, { no_id: etapa.no_id, agente_id: etapa.agente.id, texto, dados }) },
+            resultado: undefined,
+          };
+        });
+      };
+
+      const perguntar = (pedido: PedidoDePermissao, desistiu?: AbortSignal) =>
+        new Promise<boolean>((resolver) => {
+          if (controle.signal.aborted || desistiu?.aborted) return resolver(false);
+          const id = novoId();
+          const pendente = {
+            ...pedido,
+            id,
+            tarefaId: tarefa.id,
+            noId: etapa.no_id,
+            agente: etapa.agente.nome,
+            caminho: curto(pedido.caminho, op.permissoes.casa),
+            caminhoCompleto: pedido.caminho,
+            desde: agora().toISOString(),
+            resolver: (ok: boolean) => {
+              pedidos.delete(chaveEtapa);
+              trabalho.fase = "ferramenta";
+              avisar();
+              resolver(ok);
+            },
+          };
+          pedidos.set(chaveEtapa, pendente);
+          trabalho.fase = "permissao";
+          avisar();
+          controle.signal.addEventListener("abort", () => pedidos.get(chaveEtapa)?.id === id && pendente.resolver(false), { once: true });
+          // Quem pediu desistiu (o Codex resolveu sozinho ou o turno acabou): o pedido some da caixa.
+          desistiu?.addEventListener("abort", () => pedidos.get(chaveEtapa)?.id === id && pendente.resolver(false), { once: true });
+        });
+
+      /**
+       * Delegação (etapa 5; D38): acha quem oferece a capacidade e roda a parte dele. Pela
+       * política, cada agente pede ajuda até `ajudas` vezes, e a ajuda vai até `profundidade`
+       * níveis (o colega também pode pedir a um terceiro). Ninguém da cadeia é chamado de novo.
+       */
+      const pedirAjudaPor = (quem: { cargo: string; nome: string }, nivel: number, cadeia: readonly string[]) => {
+        let pedidosFeitos = 0;
+        return async (args: { capacidade: string; pedido: string }): Promise<string> => {
+          if (++pedidosFeitos > politica.ajudas) {
+            throw new Error(`Você já pediu ajuda ${politica.ajudas === 1 ? "uma vez" : `${politica.ajudas} vezes`} nesta etapa: termine com o que tem.`);
+          }
+          const atual = op.armazem.retrato();
+          const cargos = [...op.catalogo.values()];
+          const area = args.capacidade.split(".")[0];
+          const cargo =
+            cargos.find((c) => c.capacidades.includes(args.capacidade)) ?? cargos.find((c) => c.capacidades.some((x) => x.startsWith(`${area}.`)));
+          if (!cargo) {
+            throw new Error(`Ninguém na equipe oferece "${args.capacidade}". Capacidades: ${cargos.flatMap((c) => c.capacidades).join(", ")}.`);
+          }
+          if (cargo.id === quem.cargo) throw new Error("Essa capacidade é sua: faça você mesmo.");
+          if (cadeia.includes(cargo.id)) throw new Error(`${cargo.personagem.nome} já está nesta etapa: termine com o que tem.`);
+          const ajudante =
+            atual.espaco.agentes.find((a) => a.arquetipo === cargo.id) ??
+            novoAgenteDoCargo(cargo, atual.espaco.agentes.map((a) => a.id));
+          const motorAjuda = motorEfetivo(ajudante, atual.espaco.caderno) ?? motor;
+          const chaveAjuda = chaveDe(motorAjuda.provedor);
+          if (chaveAjuda === undefined) throw new Error(`${ajudante.nome} usa ${PROVEDORES[motorAjuda.provedor].nome}, que não está conectada.`);
+          trabalho.fase = "delegando";
+          trabalho.ferramenta = "pedir_ajuda";
+          trabalho.alvo = ajudante.nome;
+          avisar();
+          const resumo = args.pedido.length > 90 ? `${args.pedido.slice(0, 90)}…` : args.pedido;
+          registrarUso(`${nivel > 1 ? `${quem.nome} pediu` : "Pediu"} ajuda ao ${ajudante.nome} (${args.capacidade}): ${resumo}`, {
+            ferramenta: "pedir_ajuda",
+            ajudante: ajudante.id,
+            capacidade: args.capacidade,
+            nivel,
+            ok: true,
+          });
+          // Mais um nível de ajuda, se a política deixar.
+          const podePedir = nivel < politica.profundidade;
+          const pedirDele = podePedir ? pedirAjudaPor({ cargo: cargo.id, nome: ajudante.nome }, nivel + 1, [...cadeia, cargo.id]) : undefined;
+          const ferramentasAjuda = [...ferramentasDoCargo(cargo.ferramentas), ...(pedirDele ? [PEDIR_AJUDA] : [])];
+          const base = `${montarInstrucoes(cargo, ajudante, atual.espaco.caderno).texto}\n\nVocê está ajudando ${quem.nome} numa etapa da tarefa "${tarefa.nome}". Entregue só o que foi pedido, direto, para ${quem.nome} continuar.`;
+          const inicioAjuda = Date.now();
+          try {
+            const r = await adaptadorDe(motorAjuda.provedor, ajudante.nome).rodar({
+              provedor: motorAjuda.provedor,
+              chave: chaveAjuda,
+              modelo: motorAjuda.modelo,
+              instrucoes: ferramentasAjuda.length ? `${base}\n\n${notaDeFerramentas(ferramentasDoCargo(cargo.ferramentas).length > 0, cargo.id, !!pedirDele)}` : base,
+              pedido: args.pedido,
+              ferramentas: ferramentasAjuda,
+              executar: (id, a) => (id === "pedir_ajuda" && pedirDele ? pedirDele(a as { capacidade: string; pedido: string }) : arquivo(id, a)),
+              sinal,
+              buscar,
+            });
+            usar(r.modelo, r.tokens.entrada, r.tokens.saida, r.ms, r.usos.length, true, ajudante.id, motorAjuda.provedor);
+            registrarUso(`${ajudante.nome} respondeu (${r.texto.length.toLocaleString("pt-BR")} caracteres)`, {
+              ferramenta: "pedir_ajuda",
+              ajudante: ajudante.id,
+              nivel,
+              ok: true,
+              via: viaDoMotor(motorAjuda.provedor, r.modelo),
+            });
+            return `Resposta de ${ajudante.nome} (${cargo.nome}):\n\n${r.texto}`;
+          } catch (erro) {
+            usar(motorAjuda.modelo, 0, 0, Date.now() - inicioAjuda, 0, false, ajudante.id, motorAjuda.provedor);
+            throw new Error(`${ajudante.nome} não conseguiu ajudar: ${erro instanceof Error ? erro.message : String(erro)}`);
+          } finally {
+            trabalho.fase = "pensando";
+            trabalho.alvo = undefined;
+            avisar();
+          }
+        };
+      };
+      const delegar = pedirAjudaPor({ cargo: agente?.arquetipo ?? "", nome: etapa.agente.nome }, 1, [agente?.arquetipo ?? ""]);
+
+      /** Ferramenta de outro servidor MCP (etapa 8): pergunta, a não ser que o servidor seja confiável. */
+      const usarMcp = async (id: string, argumentos: Record<string, unknown>) => {
+        const alvo = (await op.mcp?.ferramentas())?.find((f) => f.ferramenta.id === id);
+        if (!alvo) throw new Error(`A ferramenta ${id} não está disponível agora.`);
+        if (!alvo.servidor.confiavel) {
+          const ok = await perguntar({
+            ferramenta: id,
+            acao: "executar",
+            caminho: `servidor MCP ${alvo.servidor.nome}`,
+            motivo: `usar "${alvo.nomeOriginal}" de outro servidor MCP`,
+            detalhe: JSON.stringify(argumentos, null, 2),
+          });
+          if (!ok) throw new Error("A pessoa não permitiu usar essa ferramenta.");
+        }
+        try {
+          const texto = await op.mcp!.chamar(id, argumentos);
+          registrarUso(`Usou ${alvo.nomeOriginal} (servidor MCP ${alvo.servidor.nome})`, { ferramenta: id, ok: true });
+          return texto;
+        } catch (erro) {
+          registrarUso(`${alvo.nomeOriginal} (MCP ${alvo.servidor.nome}) falhou: ${erro instanceof Error ? erro.message : String(erro)}`, { ferramenta: id, ok: false });
+          throw erro;
+        }
+      };
+
+      const executar = async (id: string, argumentos: Record<string, unknown>) => {
+        usouFerramenta = true;
+        if (id === "pedir_ajuda") return delegar(argumentos as { capacidade: string; pedido: string });
+        if (id.startsWith("mcp__")) return usarMcp(id, argumentos);
+        return arquivo(id, argumentos);
+      };
+
+      /** As ferramentas de arquivo (as do cargo), com permissão e registro. */
+      const arquivo = async (id: string, argumentos: Record<string, unknown>) => {
+        usouFerramenta = true;
+        try {
+          const feito = await executarFerramenta(id, argumentos, {
+            permissoes: op.permissoes,
+            anexos,
+            emailsDoPedido: pedidoDaPessoa,
+            perguntar,
+            web: { chaveBusca: () => op.cofre.chave("tavily"), buscar, ...(op.resolver ? { resolver: op.resolver } : {}) },
+            integracoes: {
+              contaEmail: () => {
+                const conta = lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email;
+                const senha = op.cofre.chave("email");
+                return conta && senha ? { conta, senha } : undefined;
+              },
+              tokenGithub: () => op.cofre.chave("github_api"),
+              buscar,
+              ...(op.criarTransporte ? { criarTransporte: op.criarTransporte } : {}),
+            },
+          });
+          registrarUso(feito.resumo, { ferramenta: id, caminho: curto(feito.caminho, op.permissoes.casa), ok: true, via: viaDoMotor(motor.provedor, motor.modelo) });
+          if (id === "enviar_email") enviouEmail = true;
+          return feito.paraModelo;
+        } catch (erro) {
+          if (!controle.signal.aborted) {
+            const motivo = erro instanceof Error ? erro.message : String(erro);
+            registrarUso(motivo, { ferramenta: id, caminho: typeof argumentos.caminho === "string" ? argumentos.caminho : undefined, ok: false });
+          }
+          throw erro;
+        }
+      };
+
+      // Streaming: o texto chegando vai para a tela, com avisos espaçados (não um por pedaço).
+      let ultimoAviso = 0;
+      const aoTexto = (pedaco: string) => {
+        trabalho.parcial = `${trabalho.parcial ?? ""}${pedaco}`.slice(-4000);
+        if (Date.now() - ultimoAviso > 150) {
+          ultimoAviso = Date.now();
+          avisar();
+        }
+      };
+
+      const fazer = async () => {
+        if (motor.provedor === "codex") return fazerNoCodex();
+        if (motor.provedor === "claude_code") return fazerNoClaudeCode();
+        // D39: um contrato só; o adaptador fala com a IA do jeito dela.
+        const adaptador = adaptadorDe(motor.provedor);
+        let modelo = motor.modelo;
+        if (perfil) {
+          try {
+            modelo = modeloDoPerfil(motor.provedor, perfil, await modelosDe(motor.provedor), motor.modelo);
+          } catch {
+            modelo = motor.modelo;
+          }
+          trabalho.modelo = modelo;
+          avisar();
+        }
+        const tentados = [modelo];
+        // Ferramentas de servidores MCP cadastrados (etapa 8), além das do cargo.
+        const deFora = op.mcp ? (await op.mcp.ferramentas().catch(() => [])).map((f) => f.ferramenta) : [];
+        const oferecidas = deFora.length ? [...ferramentas, ...deFora] : ferramentas;
+        for (let vez = 1; ; vez++) {
+          trabalho.vez = vez;
+          try {
+            return await adaptador.rodar({
+              provedor: motor.provedor,
+              chave,
+              modelo,
+              instrucoes,
+              pedido: etapa.pedido.texto,
+              ferramentas: oferecidas,
+              executar,
+              sinal,
+              buscar,
+              aoTexto,
+              aoMudar: (fase) => {
+                if (fase.tipo === "pensando") trabalho.parcial = undefined;
+                trabalho.fase = fase.tipo === "pensando" ? "pensando" : "ferramenta";
+                trabalho.ferramenta = fase.tipo === "ferramenta" ? fase.id : undefined;
+                trabalho.alvo =
+                  fase.tipo === "ferramenta" && typeof fase.argumentos.caminho === "string" ? fase.argumentos.caminho : undefined;
+                avisar();
+              },
+            });
+          } catch (erro) {
+            // Depois de usar ferramenta, não repete sozinho: poderia salvar duas vezes.
+            if (controle.signal.aborted || usouFerramenta) throw erro;
+            // Modelo fora do ar ou cota por minuto: tenta outro modelo da mesma IA (compatível).
+            const trocavel = erro instanceof ErroMotor && (erro.tipo === "modelo" || (erro.tipo === "cota" && erro.status === 429));
+            if (trocavel && tentados.length < 3) {
+              const outro = modeloReserva(motor.provedor, await modelosDe(motor.provedor).catch(() => []), tentados);
+              if (outro) {
+                tentados.push(outro);
+                modelo = outro;
+                trabalho.modelo = outro;
+                avisar();
+                continue;
+              }
+            }
+            if (vez > esperasDaEtapa.length || !passageiro(erro)) throw erro;
+            avisar();
+            await dormir(esperasDaEtapa[vez - 1]!, sinal);
+          }
+        }
+      };
+
+      /** O Codex faz a etapa com as ferramentas dele; aprovações vêm para a mesma caixa do hub. */
+      const fazerNoCodex = async () => {
+        if (!op.codex) throw new ErroMotor("config", "O Codex não está disponível neste hub.");
+        const r = await op.codex.rodar({
+          instrucoes,
+          pedido: etapa.pedido.texto,
+          cwd: pastaDoCodex(),
+          sinal,
+          aoTexto,
+          perguntar: (p, desistiu) =>
+            perguntar(
+              {
+                ferramenta: "codex",
+                acao: p.tipo === "comando" ? "executar" : "editar",
+                caminho: p.cwd,
+                motivo: p.motivo,
+                detalhe: p.detalhe,
+              },
+              desistiu,
+            ),
+        });
+        if (!r.texto) throw new ErroMotor("resposta", "O Codex terminou sem resposta.");
+        return { texto: r.texto, modelo: "Codex", ms: r.ms, usos: [], tokens: { entrada: 0, saida: 0, chamadas: 1 } };
+      };
+
+      /**
+       * O Claude Code faz a etapa com o laço dele (D39). As ferramentas são só as do hub, por um
+       * endereço MCP desta etapa (o Tool Gateway): passam pela mesma caixa de permissão e entram
+       * no registro como as das outras IAs.
+       */
+      const fazerNoClaudeCode = async () => {
+        if (!op.claudeCode) throw new ErroMotor("config", "O Claude Code não está disponível neste hub.");
+        const usos: { ferramenta: string; argumentos: Record<string, unknown>; resultado: string; ok: boolean }[] = [];
+        const aberto = op.gateway?.abrir(ferramentas, async (id, argumentos) => {
+          trabalho.fase = "ferramenta";
+          trabalho.ferramenta = id;
+          trabalho.alvo = typeof argumentos.caminho === "string" ? argumentos.caminho : undefined;
+          avisar();
+          try {
+            const resultado = await executar(id, argumentos);
+            usos.push({ ferramenta: id, argumentos, resultado, ok: true });
+            return resultado;
+          } catch (erro) {
+            usos.push({ ferramenta: id, argumentos, resultado: erro instanceof Error ? erro.message : String(erro), ok: false });
+            throw erro;
+          } finally {
+            trabalho.fase = "pensando";
+            trabalho.ferramenta = undefined;
+            trabalho.alvo = undefined;
+            avisar();
+          }
+        });
+        try {
+          const r = await op.claudeCode.rodar({
+            instrucoes,
+            pedido: etapa.pedido.texto,
+            cwd: pastaDoCodex(),
+            modelo: motor.modelo,
+            sinal,
+            aoTexto,
+            gateway: aberto ? { url: aberto.url, ferramentas: ferramentas.map((f) => f.id) } : undefined,
+          });
+          return { texto: r.texto, modelo: r.modelo ?? "Claude Code", ms: r.ms, usos, tokens: { entrada: r.tokens.entrada, saida: r.tokens.saida, chamadas: 1 } };
+        } finally {
+          aberto?.fechar();
+        }
+      };
+
+      /** Guarda o consumo da etapa (etapa 4): tokens, tempo e ferramentas usadas. */
+      const usar = (
+        modeloUsado: string,
+        entrada: number,
+        saida: number,
+        ms: number,
+        nFerramentas: number,
+        ok: boolean,
+        agenteId: string = etapa.agente.id,
+        provedor: Provedor = motor.provedor,
+      ) => {
+        try {
+          op.armazem.registrarUso({
+            em: agora().toISOString(),
+            tarefa_id: tarefa.id,
+            execucao_id: execucaoId,
+            no_id: etapa.no_id,
+            agente_id: agenteId,
+            provedor,
+            modelo: modeloUsado,
+            tokens_entrada: entrada,
+            tokens_saida: saida,
+            ms,
+            ferramentas: nFerramentas,
+            ok,
+          });
+        } catch (e) {
+          console.error("Consumo:", e instanceof Error ? e.message : e);
+        }
+      };
+
+      return (
+        fazer()
+          .then((resposta) => {
+            usar(resposta.modelo, resposta.tokens.entrada, resposta.tokens.saida, resposta.ms, resposta.usos.length, true);
+            if (controle.signal.aborted) return;
+            op.armazem.transacao((atual) => {
+              const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
+              const v = atual.vidas[tarefa.id];
+              const agoraEtapa = v && etapasAtuais(v, op.catalogo).find((e) => e.no_id === etapa.no_id);
+              if (!t || !v || agoraEtapa?.tentativa !== etapa.tentativa) {
+                return { resultado: undefined };
+              }
+              // D37: com roteiro confirmado, confere as etapas de envio (mais preciso que a frase).
+              // D38: no fluxo da equipe, só as etapas deste bloco.
+              const roteiro = v.execucao?.roteiro;
+              const partes = roteiro ? partesDoNo(roteiro, etapa.no_id) : undefined;
+              const faltando = roteiro ? etapasNaoFeitas(roteiro, resposta.usos, partes) : [];
+              // D36: o agente diz que mandou um e-mail, mas nenhum saiu pelo hub? A conversa avisa
+              // (no fluxo da equipe, só no bloco que tem envio: os outros nem deveriam enviar).
+              const enviaAqui = !partes || partes.some((n) => roteiro?.etapas[n - 1]?.tipo === "enviar_email");
+              const inventouEnvio = enviaAqui && !enviouEmail && dizQueEnviouEmail(resposta.texto);
+              const aviso = faltando.length
+                ? `${faltando.map((f) => `A etapa ${f.numero} do roteiro não foi feita: ${f.etapa.descricao}.`).join(" ")} Para enviar, use "Enviar por e-mail" no resultado: o endereço já vem preenchido.`
+                : inventouEnvio
+                  ? `${etapa.agente.nome} escreveu que enviou um e-mail, mas nenhum e-mail saiu pelo hub. Para enviar, use "Enviar por e-mail" no resultado.`
+                  : undefined;
+              const nova = entregarEtapa(
+                v,
+                {
+                  agora: agora(),
+                  novoId,
+                  catalogo: op.catalogo,
+                  tarefa: t,
+                  caderno: atual.espaco.caderno,
+                  agentes: atual.espaco.agentes,
+                  via: viaDoMotor(motor.provedor, resposta.modelo),
+                },
+                resposta.texto,
+                aviso ? { aviso } : {},
+                etapa.no_id,
+              );
+              return { vidas: { [t.id]: salvarConclusoes(nova, t, op.pastaSaidas) }, resultado: undefined };
+            });
+          })
+          .catch((erro: unknown) => {
+            if (controle.signal.aborted) return;
+            usar(trabalho.modelo, 0, 0, Date.now() - Date.parse(trabalho.inicio), 0, false);
+            const e =
+              erro instanceof ErroMotor
+                ? erro
+                : (erro as { name?: string }).name === "TimeoutError"
+                  ? new ErroMotor("rede", "A IA demorou mais de 5 minutos nesta etapa.", undefined, {
+                      texto: "Tente de novo, ou escolha um modelo mais rápido.",
+                    })
+                  : new ErroMotor("resposta", erro instanceof Error ? erro.message : String(erro));
+            // D40, a reserva: falhou a IA própria do agente por algo que não é da conta (limite,
+            // fora do ar, modelo) e a IA da equipe é outra, conectada? Ela assume, e a conversa diz.
+            const equipe = op.armazem.retrato().espaco.caderno.motor_padrao;
+            const podeDesviar =
+              politica.reserva &&
+              !usouFerramenta &&
+              (e.tipo === "cota" || e.tipo === "rede" || e.tipo === "modelo" || e.tipo === "resposta") &&
+              !!doAgente?.motor &&
+              !!equipe &&
+              equipe.provedor !== motor.provedor &&
+              chaveDe(equipe.provedor) !== undefined &&
+              !desvios.has(chaveEtapa);
+            if (podeDesviar && equipe) {
+              desvios.set(chaveEtapa, { de: motor.provedor, tentativa: etapa.tentativa });
+              const nota = `${nomeCurto(motor.provedor)} não conseguiu fazer a etapa de ${etapa.agente.nome} (${e.message.replace(/\.$/, "")}). A IA da equipe, ${nomeCurto(equipe.provedor)}, assumiu esta etapa (reserva da política).`;
+              op.armazem.transacao((atual) => {
+                const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
+                const v = atual.vidas[tarefa.id];
+                if (!t || !v) return { resultado: undefined };
+                const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+                return { vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", nota) }, resultado: undefined };
+              });
+              return;
+            }
+            falhas.set(chaveEtapa, {
+              tarefaId: tarefa.id,
+              noId: etapa.no_id,
+              tentativa: etapa.tentativa,
+              provedor: motor.provedor,
+              modelo: motor.modelo,
+              tipo: e.tipo,
+              mensagem: e.message,
+              ajuda: e.ajuda,
+            });
+          })
+          .finally(() => {
+            if (trabalhos.get(chaveEtapa)?.controle === controle) trabalhos.delete(chaveEtapa);
+            avisar();
+            // Abriu uma vaga nesta IA: a próxima etapa da fila pode começar (D38).
+            setTimeout(() => {
+              try {
+                rodar();
+              } catch (erro) {
+                console.error("IA da equipe:", erro instanceof Error ? erro.message : erro);
+              }
+            }, 0);
+          })
+      );
+    }
+  }
+
+  /** Onde o Codex trabalha: o projeto de código autorizado, outra pasta autorizada, ou uma pasta do hub. */
+  function pastaDoCodex(): string {
+    const pastas = op.permissoes.pastas();
+    const escolhida = pastas.find((p) => p.codigo) ?? pastas[0];
+    if (escolhida) return escolhida.caminho;
+    const propria = join(op.armazem.pasta, "codex-trabalho");
+    mkdirSync(propria, { recursive: true });
+    return propria;
+  }
+
+  /** O que o agente precisa saber para usar as ferramentas: as pastas e os colegas. */
+  /**
+   * Os arquivos anexados ao pedido (D35): o texto já está no material. Sem esta nota, modelos
+   * menores tentam abrir o arquivo pelo nome nas pastas da pessoa e não acham.
+   */
+  function notaDeAnexos(nomes: readonly string[], ferramentasDele: readonly string[]): string {
+    if (!nomes.length) return "";
+    const lista = nomes.map((n) => `"${n}"`).join(", ");
+    const linhas = [
+      "## Arquivos anexados ao pedido",
+      `A pessoa anexou ${lista}. O texto completo de cada um já está no material abaixo, na seção "Arquivo anexado: <nome>". Trabalhe com esse texto: não procure esses arquivos nas pastas.`,
+    ];
+    if (ferramentasDele.includes("enviar_email")) linhas.push("Para mandar o arquivo original por e-mail, ponha o nome exato dele em anexos do enviar_email.");
+    if (ferramentasDele.includes("consultar_dados")) linhas.push("Para consultar uma planilha anexada com SQL, use o nome dela em consultar_dados.");
+    return linhas.join("\n");
+  }
+
+  function notaDeFerramentas(arquivos: boolean, cargoDele?: string, ajuda = true): string {
+    const pastas = op.permissoes.pastas();
+    const colegas = [...op.catalogo.values()]
+      .filter((c) => c.id !== cargoDele)
+      .map((c) => `${c.capacidades.join(", ")} (${c.personagem.nome})`)
+      .join("; ");
+    const linhas = ["## Ferramentas"];
+    if (ajuda) {
+      linhas.push(
+        `Se uma parte do trabalho é de outro especialista, use pedir_ajuda com a capacidade: ${colegas}. Peça só quando precisar de verdade.`,
+      );
+    }
+    if (!arquivos) return linhas.join("\n");
+    linhas.push(
+      "Você pode ler, listar e salvar arquivos no computador da pessoa com as ferramentas. Use quando o pedido falar de arquivos ou pastas; senão, responda direto.",
+      pastas.length
+        ? `Pastas autorizadas: ${pastas.map((p) => `${curto(p.caminho, op.permissoes.casa)} (${p.escrita ? "ler e salvar" : "só ler"})`).join("; ")}. Caminhos relativos começam em ${curto(pastas[0]!.caminho, op.permissoes.casa)}.`
+        : "Nenhuma pasta autorizada ainda: cada leitura ou gravação precisa da permissão da pessoa.",
+      "Fora dessas pastas, a pessoa precisa permitir. Nunca tente abrir senhas, chaves ou arquivos de sistema.",
+      "Depois de usar as ferramentas, entregue o resultado da etapa como texto, dizendo o que leu e o que salvou.",
+    );
+    return linhas.join("\n");
+  }
+
+  /** Sem IA da equipe ainda: esta passa a ser (o caminho mais curto para a equipe trabalhar). */
+  function virarDaEquipe(provedor: Provedor, modelo: string): boolean {
+    const r = op.armazem.retrato();
+    const atual = r.espaco.caderno.motor_padrao;
+    if (atual && op.cofre.chave(atual.provedor) !== undefined) return false;
+    const { recusadas, conflitos } = op.armazem.aplicar([
+      { secao: "caderno", base: r.revisoes.caderno ?? 0, valor: { ...r.espaco.caderno, motor_padrao: { provedor, modelo } } },
+    ]);
+    return !recusadas.length && !conflitos.length;
+  }
+
+  return {
+    estado() {
+      const sem = <T extends { controle?: unknown }>({ controle: _c, ...resto }: T) => resto;
+      return {
+        conexoes: op.cofre.conexoes(),
+        trabalhos: Object.fromEntries([...trabalhos].map(([id, t]) => [id, sem(t)])),
+        falhas: Object.fromEntries(falhas),
+        pedidos: Object.fromEntries([...pedidos].map(([id, { resolver: _r, ...p }]) => [id, p])),
+      };
+    },
+
+    rodar,
+
+    async conectar(provedor, chave, modelo) {
+      const limpa = chave.trim();
+      const conecta = PROVEDORES[provedor].conecta;
+      if (!limpa && (conecta === "chave" || conecta === "oauth")) throw new ErroMotor("chave", "Cole a chave antes de conectar.");
+      const teste =
+        provedor === "claude"
+          ? await testarClaude(limpa, modelo)
+          : provedor === "claude_code"
+            ? await testarClaudeCode(modelo)
+            : await testarIa(provedor, limpa, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
+      const conexao = op.cofre.guardar(provedor, limpa);
+      // Conectou de novo: as etapas que pararam por essa IA podem tentar outra vez.
+      for (const [id, f] of falhas) if (f.provedor === provedor) falhas.delete(id);
+      const daEquipe = virarDaEquipe(provedor, teste.modelo);
+      avisar();
+      rodar();
+      return { conexao, teste, daEquipe };
+    },
+
+    desconectar(provedor) {
+      for (const t of trabalhos.values()) if (t.provedor === provedor) t.controle.abort();
+      op.cofre.apagar(provedor);
+      if (provedor === "codex") void op.codex?.sair().catch(() => undefined);
+      avisar();
+    },
+
+    async testar(provedor, modelo) {
+      const chave = chaveDe(provedor);
+      if (chave === undefined) throw new ErroMotor("chave", `O ${PROVEDORES[provedor].nome} não está conectado.`);
+      if (provedor === "codex") {
+        if (!op.codex) throw new ErroMotor("config", "O Codex não está disponível neste hub.");
+        const r = await op.codex.rodar({ instrucoes: "Você testa uma conexão.", pedido: "Responda apenas com a palavra: pronto", cwd: pastaDoCodex(), perguntar: async () => false });
+        return { modelo: "padrão", respondeu: "Codex", ms: r.ms, totalModelos: 1, ferramentas: true, streaming: true };
+      }
+      if (provedor === "claude") return testarClaude(chave, modelo);
+      if (provedor === "claude_code") return testarClaudeCode(modelo);
+      return testarIa(provedor, chave, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
+    },
+
+    async detectar() {
+      const [codex, ollama, claudeCode] = await Promise.all([
+        op.codex?.detectar().catch(() => ({ instalado: false as const })) ?? Promise.resolve({ instalado: false as const }),
+        detectarOllama({ buscar, ...(op.comandoOllama ? { comando: op.comandoOllama } : {}) }),
+        op.claudeCode?.detectar().catch(() => ({ instalado: false as const })) ?? Promise.resolve({ instalado: false as const }),
+      ]);
+      const deteccao: Deteccao = { codex, ollama, claudeCode };
+      // D39: o Claude Code instalado e logado pela pessoa conta como conectado (o login é dele).
+      if (claudeCode.instalado && op.claudeCode) {
+        const conta = await op.claudeCode.conta().catch(() => undefined);
+        deteccao.claudeCode.conta = conta;
+        if (conta?.logado && op.cofre.chave("claude_code") === undefined) {
+          op.cofre.guardar("claude_code", "");
+          virarDaEquipe("claude_code", "padrão");
+          avisar();
+          rodar();
+        }
+        // Saiu do Claude Code (claude auth logout): deixa de contar como conectado.
+        if (conta && !conta.logado && op.cofre.chave("claude_code") !== undefined) {
+          op.cofre.apagar("claude_code");
+          avisar();
+        }
+      }
+      if (codex.instalado && op.codex) {
+        const conta = await op.codex.conta().catch(() => undefined);
+        deteccao.codex.conta = conta;
+        // Já logado no Codex (pelo terminal, antes): conta como conectado.
+        if (conta?.tipo && op.cofre.chave("codex") === undefined) {
+          op.cofre.guardar("codex", "");
+          virarDaEquipe("codex", "padrão");
+          avisar();
+        }
+      }
+      return deteccao;
+    },
+
+    ollama: baixador,
+
+    async entrarNoCodex() {
+      if (!op.codex) throw new ErroMotor("config", "O Codex não está disponível neste hub.");
+      const { instalado } = await op.codex.detectar();
+      if (!instalado) {
+        throw new ErroMotor("config", "O Codex não está instalado.", undefined, {
+          texto: "No terminal: npm install -g @openai/codex. Depois, volte e clique de novo.",
+          link: PROVEDORES.codex.criarChave,
+          rotulo: PROVEDORES.codex.rotuloCriar,
+        });
+      }
+      return op.codex.entrar((ok) => {
+        if (!ok) return avisar();
+        op.cofre.guardar("codex", "");
+        for (const [id, f] of falhas) if (f.provedor === "codex") falhas.delete(id);
+        virarDaEquipe("codex", "padrão");
+        avisar();
+        rodar();
+      });
+    },
+
+    async modelos(provedor) {
+      return listarModelos(provedor, chaveDe(provedor), buscar);
+    },
+
+    tentarDeNovo(tarefaId) {
+      for (const [id, f] of falhas) if (f.tarefaId === tarefaId) falhas.delete(id);
+      avisar();
+      rodar();
+    },
+
+    responder(tarefaId, pedidoId, permitir, lembrar) {
+      const pedido = [...pedidos.values()].find((p) => p.tarefaId === tarefaId && p.id === pedidoId);
+      if (!pedido) return;
+      if (permitir && lembrar) {
+        // "Sempre nesta pasta": autoriza a pasta do arquivo (ou a própria pasta, ao listar).
+        const pasta = pedido.acao === "listar" ? pedido.caminhoCompleto : dirname(pedido.caminhoCompleto);
+        try {
+          op.permissoes.autorizar(pasta, pedido.acao === "escrever");
+        } catch {
+          // pasta protegida ou inválida: vale só desta vez
+        }
+      }
+      pedido.resolver(permitir);
+    },
+
+    async roteiro(pedido, anexos, cargo, sugerido) {
+      const r = op.armazem.retrato();
+      const agente = r.espaco.agentes.find((a) => a.arquetipo === (cargo ?? PORTA_DE_ENTRADA));
+      const motor = motorEfetivo(agente, r.espaco.caderno);
+      const chave = motor ? chaveDe(motor.provedor) : undefined;
+      // O Codex e o Claude Code não conversam pelo formato de chat: o roteiro fica o simples, sem IA.
+      if (!motor || chave === undefined || motor.provedor === "codex" || motor.provedor === "claude_code") {
+        throw new ErroMotor("config", "Sem uma IA de chat conectada: o roteiro fica o simples, pelas palavras do pedido.");
+      }
+      const perfil = motor.por_perfil ? "economico" : undefined;
+      const modelo = perfil ? modeloDoPerfil(motor.provedor, perfil, await listarModelos(motor.provedor, chave, buscar).catch(() => []), motor.modelo) : motor.modelo;
+      const montado = await montarRoteiro({
+        provedor: motor.provedor,
+        chave,
+        modelo,
+        pedido,
+        anexos,
+        buscar,
+        sinal: AbortSignal.timeout(90_000),
+        agora: agora(),
+        equipe: cargo ? undefined : op.catalogo,
+        conversar: conversaDe(motor.provedor, chave, AbortSignal.timeout(90_000)),
+      });
+      return distribuir(montado, { catalogo: op.catalogo, politica: politicaDe(r.espaco.caderno), escolhido: cargo, sugerido });
+    },
+
+    async planejar(pedido) {
+      const r = op.armazem.retrato();
+      const dot = r.espaco.agentes.find((a) => a.arquetipo === "assistente-geral");
+      const motor = motorEfetivo(dot, r.espaco.caderno);
+      const chave = motor ? chaveDe(motor.provedor) : undefined;
+      if (!motor || chave === undefined) {
+        throw new ErroMotor("config", "Conecte uma IA para o Dot montar o plano.", undefined, {
+          texto: "Abra IA da equipe e conecte uma IA grátis; ou escolha você quem faz.",
+        });
+      }
+      const inicio = Date.now();
+      if (motor.provedor === "codex" || motor.provedor === "claude_code") {
+        throw new ErroMotor("config", `O plano precisa de uma IA de chat; ${PROVEDORES[motor.provedor].nome} faz etapas inteiras.`);
+      }
+      const plano = await planejar({
+        provedor: motor.provedor,
+        chave,
+        modelo: motor.modelo,
+        pedido,
+        catalogo: op.catalogo,
+        buscar,
+        sinal: AbortSignal.timeout(120_000),
+        conversar: conversaDe(motor.provedor, chave, AbortSignal.timeout(120_000)),
+      });
+      try {
+        op.armazem.registrarUso({
+          em: agora().toISOString(),
+          tarefa_id: "(plano)",
+          agente_id: dot?.id,
+          provedor: motor.provedor,
+          modelo: motor.modelo,
+          tokens_entrada: 0,
+          tokens_saida: 0,
+          ms: Date.now() - inicio,
+          ferramentas: 0,
+          ok: true,
+        });
+      } catch {
+        // consumo é registro; não impede o plano
+      }
+      return plano;
+    },
+
+    limitesMudaram() {
+      for (const [id, f] of falhas) if (f.mensagem.startsWith("Chegou o limite")) falhas.delete(id);
+      avisar();
+      rodar();
+    },
+
+    parar() {
+      parado = true;
+      for (const t of trabalhos.values()) t.controle.abort();
+      op.codex?.fechar();
+    },
+  };
+}

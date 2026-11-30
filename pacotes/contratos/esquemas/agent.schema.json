@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "nome": {
+      "type": "string",
+      "minLength": 1
+    },
+    "personagem": {
+      "type": "object",
+      "properties": {
+        "nome": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lema": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "nome",
+        "lema"
+      ],
+      "additionalProperties": false
+    },
+    "icone": {
+      "type": "string",
+      "minLength": 1
+    },
+    "descricao": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tarefa_padrao": {
+      "type": "string",
+      "minLength": 1
+    },
+    "personalidade": {
+      "type": "object",
+      "properties": {
+        "tom": {
+          "type": "string",
+          "minLength": 1
+        },
+        "formalidade": {
+          "type": "string",
+          "enum": [
+            "baixa",
+            "media",
+            "alta"
+          ]
+        }
+      },
+      "required": [
+        "tom",
+        "formalidade"
+      ],
+      "additionalProperties": false
+    },
+    "missao": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sabe_fazer": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "recebe": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "entrega": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "nunca": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "checklist": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "perguntas": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "pergunta": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ajuda": {
+            "type": "string",
+            "minLength": 1
+          },
+          "obrigatoria": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "pergunta"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "capacidades": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z]+(\\.[a-z_]+)+$"
+      }
+    },
+    "perfil_modelo": {
+      "default": "equilibrado",
+      "type": "string",
+      "enum": [
+        "economico",
+        "equilibrado",
+        "raciocinio",
+        "codigo",
+        "visao",
+        "local"
+      ]
+    },
+    "ferramentas": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "nome",
+    "personagem",
+    "icone",
+    "descricao",
+    "tarefa_padrao",
+    "personalidade",
+    "missao",
+    "sabe_fazer",
+    "entrega",
+    "nunca",
+    "checklist",
+    "perguntas"
+  ],
+  "additionalProperties": false,
+  "title": "Hub Package Specification 1.0: agent/agent.yaml",
+  "description": "Definição de um agente: papel (id), personagem, instruções, limites, perguntas, capacidades exclusivas e ferramentas."
+}

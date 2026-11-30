@@ -1,0 +1,179 @@
+/**
+ * App desktop do hubagentes (etapa 9, D23): o hub roda aqui dentro e o painel abre numa janela.
+ *
+ * - Fechar a janela não desliga: o app fica na bandeja, e o agendador e a IA da equipe seguem
+ *   trabalhando sozinhos (D15, revista em D20). "Sair" na bandeja desliga tudo.
+ * - Se um hub já estiver rodando na porta 4321 (npm run hub), a janela abre o painel dele.
+ * - Links de fora abrem no navegador do sistema; o login do OpenRouter acontece na janela.
+ * - `--verificar`: sobe o hub sem janela, confere que o painel responde e sai (para testes e CI).
+ */
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { app, BrowserWindow, Menu, nativeImage, shell, Tray } from "electron";
+import { carregarCatalogo } from "../../nucleo/src/node";
+import { Armazem } from "../../servidor/src/armazem";
+import { iniciarServidor, type ServidorHub } from "../../servidor/src/http";
+
+/** Porta do hub (HUBAGENTES_PORTA muda; os testes usam outra, para nunca encostar no hub de verdade). */
+const PORTA = Number(process.env.HUBAGENTES_PORTA ?? 4321);
+const verificar = process.argv.includes("--verificar");
+const aqui = dirname(fileURLToPath(import.meta.url));
+/** Onde ficam o painel e os agentes nativos: dentro do app empacotado, ou ao lado do main.mjs em desenvolvimento. */
+const recursos = app.isPackaged ? process.resourcesPath : aqui;
+
+let janela: BrowserWindow | null = null;
+let bandeja: Tray | null = null;
+let hub: ServidorHub | null = null;
+let saindo = false;
+
+/** Ícone da bandeja desenhado aqui mesmo (o Loop: um quadrado de tinta com dois olhos), sem arquivo. */
+function iconeDaBandeja() {
+  const lado = 32;
+  const pixels = Buffer.alloc(lado * lado * 4);
+  for (let y = 0; y < lado; y++) {
+    for (let x = 0; x < lado; x++) {
+      const i = (y * lado + x) * 4;
+      const dentro = x >= 3 && x < 29 && y >= 8 && y < 24;
+      const olho = (x >= 10 && x < 13 && y >= 13 && y < 19) || (x >= 19 && x < 22 && y >= 13 && y < 19);
+      const [b, g, r, a] = !dentro ? [0, 0, 0, 0] : olho ? [255, 255, 255, 255] : [10, 10, 10, 255];
+      pixels.set([b, g, r, a], i);
+    }
+  }
+  return nativeImage.createFromBitmap(pixels, { width: lado, height: lado });
+}
+
+async function subirHub(): Promise<string> {
+  const catalogo = await carregarCatalogo(join(recursos, "agentes-nativos"));
+  const pastaHud = join(recursos, "hud");
+  try {
+    hub = await iniciarServidor({
+      armazem: new Armazem(),
+      catalogo,
+      porta: PORTA,
+      pastaHud: existsSync(pastaHud) ? pastaHud : undefined,
+    });
+    return hub.url;
+  } catch (erro) {
+    // A porta já está em uso: provavelmente o hub do terminal (npm run hub). Usa o dele.
+    // Na verificação, nunca: ela tem que testar o próprio hub, não encostar num que já existe.
+    if (!verificar && erro instanceof Error && /já está em uso/.test(erro.message)) return `http://localhost:${PORTA}`;
+    throw erro;
+  }
+}
+
+function abrirJanela(url: string) {
+  if (janela) {
+    janela.show();
+    janela.focus();
+    return;
+  }
+  janela = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 380,
+    title: "hubagentes",
+    backgroundColor: "#f7f6f3",
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  const local = (alvo: string) => /^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(alvo);
+  // Login do OpenRouter acontece na janela (a volta é para o localhost); o resto vai para o navegador.
+  const permitidoNaJanela = (alvo: string) => local(alvo) || /^https:\/\/openrouter\.ai\/(auth|sign)/.test(alvo);
+  janela.webContents.setWindowOpenHandler(({ url: alvo }) => {
+    if (/^https?:/.test(alvo)) void shell.openExternal(alvo);
+    return { action: "deny" };
+  });
+  janela.webContents.on("will-navigate", (evento, alvo) => {
+    if (permitidoNaJanela(alvo)) return;
+    evento.preventDefault();
+    if (/^https?:/.test(alvo)) void shell.openExternal(alvo);
+  });
+  janela.on("close", (evento) => {
+    // Fechar esconde: o hub segue na bandeja, com o agendador e a IA da equipe.
+    if (!saindo && bandeja) {
+      evento.preventDefault();
+      janela?.hide();
+    }
+  });
+  janela.on("closed", () => {
+    janela = null;
+  });
+  void janela.loadURL(url);
+}
+
+function montarBandeja(url: string) {
+  try {
+    bandeja = new Tray(iconeDaBandeja());
+  } catch {
+    bandeja = null; // sistema sem bandeja: fechar a janela fecha o app
+    return;
+  }
+  const menu = () =>
+    Menu.buildFromTemplate([
+      { label: "Abrir o hubagentes", click: () => abrirJanela(url) },
+      {
+        label: "Abrir junto com o computador",
+        type: "checkbox",
+        checked: app.getLoginItemSettings().openAtLogin,
+        click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, args: ["--na-bandeja"] }),
+      },
+      { type: "separator" },
+      {
+        label: "Sair (para as tarefas agendadas)",
+        click: () => {
+          saindo = true;
+          app.quit();
+        },
+      },
+    ]);
+  bandeja.setToolTip("hubagentes: a equipe segue trabalhando aqui");
+  bandeja.setContextMenu(menu());
+  bandeja.on("click", () => abrirJanela(url));
+}
+
+async function iniciar() {
+  const url = await subirHub();
+  if (verificar) {
+    const resposta = await fetch(`${url}/api/espaco`, { headers: { Accept: "application/json" } });
+    const painel = await fetch(url);
+    const html = await painel.text();
+    console.log(
+      JSON.stringify({ hub: url, api: resposta.status, painel: painel.status, temPainel: html.includes("<div id=\"raiz\"") || html.includes("id=\"root\""), electron: process.versions.electron, node: process.versions.node }),
+    );
+    await hub?.fechar();
+    app.exit(resposta.ok && painel.ok ? 0 : 1);
+    return;
+  }
+  montarBandeja(url);
+  // Aberto pelo login do computador: começa só na bandeja.
+  if (!process.argv.includes("--na-bandeja")) abrirJanela(url);
+}
+
+if (!verificar && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => janela ? abrirJanela("") : undefined);
+  app.on("window-all-closed", () => {
+    // Com bandeja, o app segue; sem bandeja (alguns Linux), fechar a janela fecha o app.
+    if (!bandeja) app.quit();
+  });
+  app.on("before-quit", () => {
+    saindo = true;
+  });
+  app.on("will-quit", (evento) => {
+    if (hub) {
+      evento.preventDefault();
+      const h = hub;
+      hub = null;
+      void h.fechar().finally(() => app.quit());
+    }
+  });
+  app
+    .whenReady()
+    .then(iniciar)
+    .catch((erro: unknown) => {
+      console.error("hubagentes:", erro);
+      app.exit(1);
+    });
+}

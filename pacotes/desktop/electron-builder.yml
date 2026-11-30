@@ -1,0 +1,32 @@
+# Empacotamento do app desktop (etapa 9, D23). Gera o instalador de cada sistema:
+#   npm run empacotar -w @hubagentes/desktop
+# O instalador do Windows sai pelo CI (.github/workflows/desktop.yml), numa máquina Windows.
+# Publicar e atualizar sozinho (electron-updater) dependem da decisão de licença e distribuição.
+appId: dev.hubagentes.app
+productName: hubagentes
+executableName: hubagentes
+directories:
+  output: release
+files:
+  - dist/main.mjs
+  - package.json
+extraResources:
+  - from: dist/hud
+    to: hud
+  - from: dist/agentes-nativos
+    to: agentes-nativos
+asar: true
+asarUnpack:
+  - "**/node_modules/@napi-rs/**"
+linux:
+  target: [AppImage]
+  category: Office
+win:
+  target: [nsis]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target: [dmg]
+  category: public.app-category.productivity
+publish: null

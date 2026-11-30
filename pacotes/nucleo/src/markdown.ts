@@ -1,0 +1,215 @@
+/**
+ * Markdown das entregas para e-mail (D36): os agentes escrevem em Markdown (**negrito**, listas,
+ * títulos), e um e-mail não pode chegar com asteriscos. Daqui saem o texto limpo (a parte
+ * "texto" do e-mail e o rascunho .eml) e o HTML (negrito, listas e títulos de verdade).
+ *
+ * Também: os endereços de e-mail que a pessoa escreveu no pedido (para conferir o destino) e o
+ * detector de "disse que enviou um e-mail" (para o hub avisar quando o agente inventa o envio).
+ */
+
+const escapar = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Negrito, itálico, código e links numa linha, já escapada. */
+function emLinha(s: string): string {
+  return escapar(s.trim())
+    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
+}
+
+/** O mesmo, sem marcação nenhuma: para o texto puro. */
+const limparLinha = (s: string) =>
+  s
+    .replace(/\[([^\]]+)\]\(([^\s)]+)\)/g, "$1 ($2)")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g, "$1$2")
+    .replace(/\s+$/, "");
+
+const ITEM = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/;
+const TITULO = /^(#{1,6})\s+(.*)$/;
+const REGUA = /^(-{3,}|\*{3,}|_{3,})$/;
+
+interface Item {
+  nivel: number;
+  ordenada: boolean;
+  texto: string;
+}
+
+/** Com estilos embutidos (e-mail) ou só as marcas (painel, que estiliza pelo CSS e pelo tema). */
+let comEstilo = true;
+const estilo = (css: string) => (comEstilo ? ` style="${css}"` : "");
+
+/** Itens de lista (com subitens pelo recuo) em <ol>/<ul> aninhados. */
+function listaHtml(itens: readonly Item[]): string {
+  let html = "";
+  const pilha: { nivel: number; tag: string }[] = [];
+  for (const it of itens) {
+    const tag = it.ordenada ? "ol" : "ul";
+    const topo = pilha.at(-1);
+    if (!topo || it.nivel > topo.nivel) {
+      html += `<${tag}${estilo("margin:4px 0 8px;padding-left:22px")}>`;
+      pilha.push({ nivel: it.nivel, tag });
+    } else {
+      while (pilha.length > 1 && it.nivel < pilha.at(-1)!.nivel) html += `</li></${pilha.pop()!.tag}>`;
+      html += "</li>";
+    }
+    html += `<li${estilo("margin:2px 0")}>${emLinha(it.texto)}`;
+  }
+  while (pilha.length) html += `</li></${pilha.pop()!.tag}>`;
+  return html;
+}
+
+const celulas = (linha: string) =>
+  linha
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((c) => c.trim());
+
+function tabelaHtml(linhas: readonly string[]): string {
+  const dados = linhas.filter((l) => !/^\|?\s*:?-{2,}/.test(l.trim())).map(celulas);
+  const borda = "border:1px solid #d9d4cb;padding:6px 10px;text-align:left";
+  return `<table${estilo("border-collapse:collapse;margin:8px 0")}>${dados
+    .map((l, i) => `<tr>${l.map((c) => (i === 0 ? `<th${estilo(`${borda};background:#f1efea`)}>${emLinha(c)}</th>` : `<td${estilo(borda)}>${emLinha(c)}</td>`)).join("")}</tr>`)
+    .join("")}</table>`;
+}
+
+/**
+ * O HTML a partir do Markdown da entrega. Para e-mail (padrão), com estilos embutidos; com
+ * `{ email: false }`, só as marcas, para o painel estilizar no tema dele.
+ */
+export function markdownParaHtml(md: string, opcoes: { email?: boolean } = {}): string {
+  comEstilo = opcoes.email !== false;
+  const linhas = md.replace(/\r\n/g, "\n").split("\n");
+  const partes: string[] = [];
+  let i = 0;
+  const especial = (l: string) => {
+    const t = l.trim();
+    return !t || TITULO.test(t) || ITEM.test(l) || t.startsWith("|") || t.startsWith("```") || REGUA.test(t);
+  };
+  while (i < linhas.length) {
+    const linha = linhas[i]!;
+    const t = linha.trim();
+    if (!t) {
+      i++;
+      continue;
+    }
+    if (t.startsWith("```")) {
+      const bloco: string[] = [];
+      i++;
+      while (i < linhas.length && !linhas[i]!.trim().startsWith("```")) bloco.push(linhas[i++]!);
+      i++;
+      partes.push(`<pre${estilo("background:#f1efea;padding:10px;border-radius:6px;white-space:pre-wrap")}>${escapar(bloco.join("\n"))}</pre>`);
+      continue;
+    }
+    const titulo = TITULO.exec(t);
+    if (titulo) {
+      const n = Math.min(titulo[1]!.length + 1, 4);
+      partes.push(`<h${n}${estilo("margin:16px 0 6px")}>${emLinha(titulo[2]!)}</h${n}>`);
+      i++;
+      continue;
+    }
+    if (REGUA.test(t)) {
+      partes.push(`<hr${estilo("border:0;border-top:1px solid #e3dfd8;margin:14px 0")}>`);
+      i++;
+      continue;
+    }
+    if (t.startsWith("|")) {
+      const bloco: string[] = [];
+      while (i < linhas.length && linhas[i]!.trim().startsWith("|")) bloco.push(linhas[i++]!);
+      partes.push(tabelaHtml(bloco));
+      continue;
+    }
+    if (ITEM.test(linha)) {
+      const itens: Item[] = [];
+      while (i < linhas.length) {
+        const m = ITEM.exec(linhas[i]!);
+        if (m) {
+          itens.push({ nivel: m[1]!.replace(/\t/g, "  ").length, ordenada: /\d/.test(m[2]!), texto: m[3]! });
+          i++;
+        } else if (linhas[i]!.trim() && /^\s{2,}/.test(linhas[i]!) && itens.length) {
+          itens.at(-1)!.texto += ` ${linhas[i++]!.trim()}`;
+        } else if (!linhas[i]!.trim() && ITEM.test(linhas[i + 1] ?? "")) {
+          i++;
+        } else break;
+      }
+      partes.push(listaHtml(itens));
+      continue;
+    }
+    const paragrafo: string[] = [];
+    while (i < linhas.length && !especial(linhas[i]!)) paragrafo.push(emLinha(linhas[i++]!));
+    partes.push(`<p${estilo("margin:0 0 10px")}>${paragrafo.join("<br>")}</p>`);
+  }
+  const corpo = partes.join("\n");
+  return comEstilo ? `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#1d1c1a">${corpo}</div>` : corpo;
+}
+
+/** O texto puro de um e-mail: sem asteriscos, cerquilhas nem crases; listas com "•". */
+export function markdownParaTexto(md: string): string {
+  const saida: string[] = [];
+  for (const bruta of md.replace(/\r\n/g, "\n").split("\n")) {
+    const linha = bruta.replace(/\s+$/, "");
+    const t = linha.trim();
+    if (t.startsWith("```")) continue;
+    const titulo = TITULO.exec(t);
+    if (titulo) saida.push(limparLinha(titulo[2]!));
+    else if (REGUA.test(t)) saida.push("");
+    else {
+      const m = /^(\s*)[-*•]\s+(.*)$/.exec(linha);
+      saida.push(m ? `${m[1]}• ${limparLinha(m[2]!)}` : limparLinha(linha));
+    }
+  }
+  return saida.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
+ * Um assunto a partir da entrega: o título, o trecho em negrito do começo, a primeira linha ou a
+ * primeira frase (cortada numa palavra, se for longa). Nunca o nome da tarefa (D36).
+ */
+export function tituloDoMarkdown(md: string): string | undefined {
+  const primeira = md.split("\n").find((l) => l.trim());
+  if (!primeira) return undefined;
+  const negrito = /^\s*(?:#{1,6}\s+)?\*\*([^*]{3,120}?)\*\*/.exec(primeira);
+  const limpa = (t: string) => limparLinha(t.replace(/^\s*#{1,6}\s+/, "")).replace(/[:.]\s*$/, "").trim();
+  const candidatos = [negrito?.[1], primeira, primeira.split(/(?<=[.!?])\s/)[0]].filter((c): c is string => !!c).map(limpa);
+  const cabe = candidatos.find((c) => c.length >= 3 && c.length <= 120);
+  if (cabe) return cabe;
+  const longa = candidatos[candidatos.length - 1] ?? "";
+  if (longa.length < 3) return undefined;
+  const corte = longa.slice(0, 90);
+  return `${corte.slice(0, Math.max(corte.lastIndexOf(" "), 40)).trim()}…`;
+}
+
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+
+/** Os endereços de e-mail de um texto, em minúsculas, sem repetir. */
+export function emailsNoTexto(texto: string): string[] {
+  return [...new Set((texto.match(EMAIL) ?? []).map((e) => e.toLowerCase().replace(/[.]+$/, "")))];
+}
+
+/**
+ * Os endereços que a PESSOA escreveu no pedido: só o texto dela, sem o conteúdo dos arquivos
+ * anexados (um contrato anexado tem e-mails que não são destino de nada).
+ */
+export function emailsDoPedido(material: string): string[] {
+  const corte = material.search(/^### Arquivo( anexado)?:/m);
+  return emailsNoTexto(corte >= 0 ? material.slice(0, corte) : material);
+}
+
+/**
+ * O texto diz que um e-mail foi enviado? ("E-mail enviado para…", "enviei o e-mail", "o e-mail
+ * foi enviado"). O hub confere contra o uso de verdade da ferramenta.
+ */
+export function dizQueEnviouEmail(texto: string): boolean {
+  const padroes = [
+    /\be-?mails?\b[^.\n]{0,80}?\b(foi |foram )?(enviad[oa]s?|disparad[oa]s?)\b/gi,
+    /\b(enviei|mandei|disparei|foi enviado|foram enviados)\b[^.\n]{0,60}?\be-?mails?\b/gi,
+  ];
+  // "não foi enviado", "a ser enviado", "rascunho do e-mail para enviar" não contam.
+  const ressalva = /\bn[ãa]o\b|\bser enviad|\bserá enviad|\bpara enviar\b|\brascunho\b|\bprecisa\b|\bpode\b/i;
+  return padroes.some((p) => [...texto.matchAll(p)].some((m) => !ressalva.test(m[0])));
+}

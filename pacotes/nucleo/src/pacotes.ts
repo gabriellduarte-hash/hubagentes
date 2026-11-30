@@ -1,0 +1,61 @@
+/**
+ * Agentes como pacotes HPS (etapa 10, D34). Lê o manifesto e a definição de um pacote já
+ * carregados (do disco, no hub; embutidos pelo bundler, no painel), valida com os contratos e
+ * monta a equipe. Os nativos e os de fora passam pelo mesmo caminho; "nativo" só muda a regra
+ * do publicador.
+ */
+import {
+  type Arquetipo,
+  type Manifesto,
+  validarEquipe,
+  validarManifesto,
+  validarPacoteDeAgente,
+} from "@hubagentes/contratos";
+import { parse } from "yaml";
+import { type Catalogo, criarCatalogo } from "./catalogo";
+import { ErroHub } from "./erros";
+
+export interface ArquivosDoPacote {
+  /** Texto de um arquivo do pacote (caminho relativo), ou undefined se não existir. */
+  ler(caminho: string): string | undefined;
+}
+
+export interface PacoteDeAgente {
+  manifesto: Manifesto;
+  agente: Arquetipo;
+  nativo: boolean;
+  avisos: string[];
+}
+
+/** Valida e lê um pacote de agente. Lança ErroHub com cada problema numa linha. */
+export function analisarPacoteDeAgente(arquivos: ArquivosDoPacote, origem: string, opcoes: { nativo: boolean }): PacoteDeAgente {
+  const textoManifesto = arquivos.ler("manifest.json");
+  if (textoManifesto === undefined) throw new ErroHub(`${origem}: falta o manifest.json`);
+  let manifesto: unknown;
+  try {
+    manifesto = JSON.parse(textoManifesto);
+  } catch (erro) {
+    throw new ErroHub(`${origem}: o manifest.json não é um JSON válido`, [erro instanceof Error ? erro.message : String(erro)]);
+  }
+  const existe = (caminho: string) => arquivos.ler(caminho) !== undefined;
+  const m = validarManifesto(manifesto, { ...opcoes, existe });
+  if (!m.ok || !m.valor) throw new ErroHub(`${origem}: pacote inválido`, m.problemas);
+
+  const caminho = m.valor.entrypoint.definition!;
+  let definicao: unknown;
+  try {
+    definicao = parse(arquivos.ler(caminho) ?? "");
+  } catch (erro) {
+    throw new ErroHub(`${origem}: ${caminho} não pôde ser lido`, [erro instanceof Error ? erro.message : String(erro)]);
+  }
+  const r = validarPacoteDeAgente(manifesto, definicao, { ...opcoes, existe });
+  if (!r.ok || !r.valor) throw new ErroHub(`${origem}: pacote inválido`, r.problemas);
+  return { ...r.valor, nativo: opcoes.nativo, avisos: r.avisos };
+}
+
+/** A equipe a partir dos pacotes: confere que cada agente é único (papel, nome, capacidades). */
+export function montarEquipe(pacotes: readonly PacoteDeAgente[]): Catalogo {
+  const r = validarEquipe(pacotes.map((p) => ({ pacote: p.manifesto.id, nativo: p.nativo, agente: p.agente })));
+  if (!r.ok) throw new ErroHub("A equipe tem agentes repetidos", r.problemas);
+  return criarCatalogo(pacotes.map((p) => p.agente));
+}
