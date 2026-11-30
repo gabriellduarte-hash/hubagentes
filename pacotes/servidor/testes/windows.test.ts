@@ -1,5 +1,5 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { classificarComando } from "../src/codigo";
 import { criarPermissoes } from "../src/permissoes";
@@ -95,6 +95,32 @@ describe("o terminal do Patch no Windows (D43)", () => {
     expect(classificarComando("rd /s /q build")).toMatchObject({ tipo: "pedir" });
     expect(classificarComando("type ..\\segredo.txt")).toMatchObject({ tipo: "pedir", motivo: "usa caminhos fora do projeto" });
     expect(classificarComando("findstr senha C:\\Users\\x\\notas.txt")).toMatchObject({ tipo: "pedir", motivo: "usa caminhos fora do projeto" });
+  });
+});
+
+describe("a trava de permissão vale sozinha (D43)", () => {
+  it("normaliza o caminho: sair da pasta autorizada por .. até o cofre do hub é negado", () => {
+    const casa = pastaTemporaria();
+    const dados = join(casa, "dados");
+    const trabalho = join(casa, "trabalho");
+    mkdirSync(trabalho);
+    const p = criarPermissoes(dados, casa);
+    p.autorizar(trabalho, true);
+    const fugindo = [trabalho, "..", "dados", "chaves.json"].join(sep); // sem resolver
+    expect(p.decidir("ler", fugindo)).toMatchObject({ tipo: "negar" });
+    expect(p.decidir("ler", [trabalho, "sub", "..", "a.txt"].join(sep))).toEqual({ tipo: "permitir" });
+  });
+
+  it("no Windows, maiúsculas trocadas não escapam da pasta protegida nem da autorizada", () => {
+    const casa = pastaTemporaria();
+    const dados = join(casa, "dados");
+    const trabalho = join(casa, "Trabalho");
+    mkdirSync(trabalho);
+    const p = criarPermissoes(dados, casa);
+    p.autorizar(trabalho, true);
+    fingirSistema("win32");
+    expect(p.decidir("ler", join(dados.toUpperCase(), "chaves.json"))).toMatchObject({ tipo: "negar" });
+    expect(p.decidir("ler", join(trabalho.toLowerCase(), "nota.md"))).toEqual({ tipo: "permitir" });
   });
 });
 

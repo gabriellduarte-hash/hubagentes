@@ -1,0 +1,9 @@
+# Final de linha LF em todo sistema (D43): no Windows, o git baixaria com CRLF e os testes e
+# os pacotes de agente leriam diferente do Linux.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.jpg binary
+*.docx binary
+*.xlsx binary
+*.pdf binary

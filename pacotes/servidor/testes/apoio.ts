@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Tarefa } from "@hubagentes/nucleo";
@@ -22,7 +22,8 @@ export const TAREFA: Tarefa = {
   fluxo: planta.fluxo,
 };
 
-export const pastaTemporaria = () => mkdtempSync(join(tmpdir(), "hubagentes-teste-"));
+/** Pasta temporária com o caminho real (no Windows, sem o nome curto RUNNER~1; no macOS, com /private). */
+export const pastaTemporaria = () => realpathSync.native(mkdtempSync(join(tmpdir(), "hubagentes-teste-")));
 
 /** Armazém numa pasta temporária, já com o espaço da papelaria e uma tarefa. */
 export function armazemDeTeste(): Armazem {

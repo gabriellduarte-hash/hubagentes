@@ -1695,4 +1695,20 @@ deixar usar, seguimos.
   - o `.cmd` que não é do npm indo pelo cmd.exe;
   - os comandos do Windows negados, permitidos e perguntados;
   - a raiz do disco recusada.
-- No Windows: na primeira execução do workflow.
+- **Primeira execução no Windows (workflow, 2026-11-29).**
+  - Passaram de primeira os contratos, o núcleo e o painel inteiros, e 112 dos 119 testes do
+    servidor.
+  - As 7 falhas, por causa:
+    - **Nome curto do Windows** (`C:\Users\RUNNER~1\…`). A pasta temporária vem no formato
+      antigo de 8 letras, e o hub compara com o nome longo (`runneradmin`). Os testes passaram a
+      usar o caminho real.
+    - **Fim de linha.** O git do Windows baixava com CRLF, e um teste procurava `\n`. O
+      `.gitattributes` agora fixa LF em todo sistema.
+    - **Testes do Linux.** Um separava o caminho por `/`; outro, o Claude Code de mentira,
+      cortava o texto antes do nome do arquivo.
+  - **O que valeu como achado: a trava de permissão.** Ela confiava que o caminho chegava
+    normalizado. O hub sempre normaliza antes, mas um caminho com `..` ou com maiúsculas
+    trocadas no Windows passaria pela comparação. Agora a própria trava normaliza (`..`,
+    atalhos, nome curto) e, no Windows, compara sem diferenciar maiúsculas. Dois testes provam:
+    falham sem a correção e passam com ela.
+  - 422 testes no Linux.

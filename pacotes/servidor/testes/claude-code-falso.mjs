@@ -48,7 +48,7 @@ if (mcp) {
   const alvo = process.env.CLAUDE_FALSO_LER;
   if (alvo && liberadas.includes("mcp__hubagentes__ler_arquivo")) {
     const r = await cliente.callTool({ name: "ler_arquivo", arguments: { caminho: alvo } });
-    texto += `\nleu: ${String(r.content?.[0]?.text ?? "").replace(/\s+/g, " ").slice(0, 80)}`;
+    texto += `\nleu: ${String(r.content?.[0]?.text ?? "").replace(/\s+/g, " ").slice(0, 400)}`;
   }
   await cliente.close();
 }

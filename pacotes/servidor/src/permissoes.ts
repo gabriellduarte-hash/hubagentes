@@ -46,7 +46,14 @@ export interface Permissoes {
   decidir(acao: Acao, caminhoAbsoluto: string): Decisao;
 }
 
-const dentroDe = (pasta: string, alvo: string) => alvo === pasta || alvo.startsWith(pasta.endsWith(sep) ? pasta : pasta + sep);
+/** No Windows, C:\Users e c:\users são a mesma pasta (D43). */
+const comparavel = (caminho: string) => (process.platform === "win32" ? caminho.toLowerCase() : caminho);
+
+const dentroDe = (pasta: string, alvo: string) => {
+  const p = comparavel(pasta);
+  const a = comparavel(alvo);
+  return a === p || a.startsWith(p.endsWith(sep) ? p : p + sep);
+};
 
 /** Caminho real: segue atalhos (symlinks) da parte que existe, para ninguém escapar por um atalho. */
 function real(caminho: string): string {
@@ -143,7 +150,9 @@ export function criarPermissoes(pastaDados: string, casa = homedir()): Permissoe
       return real(isAbsolute(bruto) ? resolve(bruto) : resolve(base, bruto));
     },
 
-    decidir(acao, alvo) {
+    decidir(acao, caminho) {
+      // A trava vale sozinha: normaliza o caminho (.., atalhos, nome curto do Windows) antes de comparar (D43).
+      const alvo = real(resolve(caminho));
       if (proibidas.some((p) => dentroDe(p, alvo))) {
         return { tipo: "negar", motivo: "é uma pasta protegida (credenciais ou o cofre do próprio hub)" };
       }

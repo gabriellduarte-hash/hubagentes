@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import type { Vida } from "@hubagentes/nucleo";
 import { describe, expect, it } from "vitest";
 import { salvarConclusoes } from "../src/saidas";
@@ -27,7 +28,7 @@ describe("arquivos das saídas", () => {
     };
     const nova = salvarConclusoes(vida, { nome: "Pedidos para Dot" }, pastaTemporaria());
     const arquivos = nova.eventos[0]!.dados!.arquivos as string[];
-    expect(arquivos.map((c) => c.split("/").at(-1))).toEqual(["Documento revisado.docx", "Documento revisado.md", "Documento revisado - e-mail.eml"]);
+    expect(arquivos.map((c) => basename(c))).toEqual(["Documento revisado.docx", "Documento revisado.md", "Documento revisado - e-mail.eml"]);
     const eml = readFileSync(arquivos[2]!, "utf8");
     expect(eml).toContain("To: eu@exemplo.com");
     expect(eml).toContain("filename*=UTF-8''Documento%20revisado.docx");
