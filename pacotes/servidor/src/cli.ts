@@ -13,7 +13,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { validarEquipe } from "@hubagentes/contratos";
-import { analisarPlanta, ErroHub, Espaco, type PacoteDeAgente } from "@hubagentes/nucleo";
+import { analisarPlanta, canalDaVersao, ErroHub, Espaco, type PacoteDeAgente, VERSAO } from "@hubagentes/nucleo";
 import { carregarCatalogo, lerPacoteDeAgente, lerPacotesDeAgente, PASTA_AGENTES_NATIVOS } from "@hubagentes/nucleo/node";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Armazem, PASTA_PADRAO } from "./armazem";
@@ -28,7 +28,7 @@ const opcao = (nome: string, padrao: string) => {
   return i >= 0 && argumentos[i + 1] ? argumentos[i + 1]! : padrao;
 };
 
-const AJUDA = `hubagentes: painel de agentes de escritório
+const AJUDA = `hubagentes ${VERSAO}: painel de agentes de escritório
 
   servir [--porta 4321]    HUD + API + MCP por HTTP + agendador
   mcp                      MCP por stdio (para Claude Code, Gemini CLI, VS Code...)
@@ -36,6 +36,7 @@ const AJUDA = `hubagentes: painel de agentes de escritório
   onde                     mostra onde os dados ficam
   validar [pasta ...]      confere pacotes de agente (HPS 1.0): sem pasta, os nativos;
                            com pasta, o pacote de fora junto com a equipe nativa
+  versao                   mostra a versão (e o canal: beta ou estável)
 
 Opção comum: --dados <pasta>  (padrão: ${PASTA_PADRAO})`;
 
@@ -75,6 +76,10 @@ async function validar(pastas: string[]) {
 }
 
 async function principal() {
+  if (comando === "versao" || comando === "--versao" || comando === "--version") {
+    console.log(`hubagentes ${VERSAO} (${canalDaVersao() === "beta" ? "beta" : "estável"})`);
+    return;
+  }
   if (comando === "validar") return validar(argumentos.filter((a) => !a.startsWith("--")));
   const armazem = new Armazem(opcao("dados", PASTA_PADRAO));
   switch (comando) {
@@ -100,7 +105,7 @@ async function principal() {
         pastaHud: existsSync(pastaHud) ? pastaHud : undefined,
       });
       console.log(`
-  hubagentes no ar
+  hubagentes ${VERSAO} no ar
 
   Painel:     ${hub.url}
   MCP (HTTP): ${hub.url}/mcp

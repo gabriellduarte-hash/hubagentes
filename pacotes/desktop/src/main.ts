@@ -114,6 +114,9 @@ function montarBandeja(url: string) {
   }
   const menu = () =>
     Menu.buildFromTemplate([
+      // D46: a versão (e o canal) à vista, para relatar problemas.
+      { label: `hubagentes ${app.getVersion()}${/-beta\b/.test(app.getVersion()) ? " (beta)" : ""}`, enabled: false },
+      { type: "separator" },
       { label: "Abrir o hubagentes", click: () => abrirJanela(url) },
       {
         label: "Abrir junto com o computador",

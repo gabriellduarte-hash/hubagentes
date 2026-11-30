@@ -18,6 +18,7 @@ export {
 } from "./roteiro";
 export { dizQueEnviouEmail, emailsDoPedido, emailsNoTexto, markdownParaHtml, markdownParaTexto, tituloDoMarkdown } from "./markdown";
 export { ErroHub } from "./erros";
+export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";
 export { type Catalogo, criarCatalogo } from "./catalogo";
 export { analisarPacoteDeAgente, type ArquivosDoPacote, montarEquipe, type PacoteDeAgente } from "./pacotes";

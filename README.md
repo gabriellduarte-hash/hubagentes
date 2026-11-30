@@ -336,6 +336,7 @@ ficam em `pacotes/contratos`, sem depender do núcleo nem da interface.
 - [`docs/roteiro.md`](docs/roteiro.md): o que já foi feito e as próximas etapas: depois do app
   desktop e da conexão fluida, as etapas 10 a 14 (pacotes, skills, gerenciador, código isolado, SDK).
 - [`docs/decisoes.md`](docs/decisoes.md): registro das decisões, com o porquê de cada uma.
+- [`CHANGELOG.md`](CHANGELOG.md): o que muda em cada versão (beta: `0.2.0-beta.N`; `hubagentes versao` mostra a sua).
 - [`docs/roteiro-conectores-v0.2.md`](docs/roteiro-conectores-v0.2.md): o roteiro do Connectors
   Hub e do comportamento dos agentes (v0.2), a referência para as próximas fases (D44).
 - [`docs/windows.md`](docs/windows.md): o app no Windows: gerar o instalador, testar do zero,

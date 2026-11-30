@@ -307,6 +307,13 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [ ] Criar o projeto e o cliente OAuth no Google Cloud, seguindo docs/google-oauth.md, e testar de verdade (o Gabriel)
 - [ ] Teste no Windows com o .exe novo (o Gabriel)
 
+### Beta: versões, atualização e uso (D46)
+
+- [x] Passo 1: versão única 0.2.0-beta.1 (script `npm run versao`), à vista no menu, no terminal e na bandeja; CHANGELOG.md; formato dos dados com cópia antes de mudar, migrações e recusa de dados mais novos
+- [ ] Passo 2: a licença e a política de privacidade (o Gabriel)
+- [ ] Passo 3: Releases de pré-lançamento no GitHub (pela tag) e a atualização sozinha no canal beta
+- [ ] Passo 4: coleta de uso com aceite, anônima e sem conteúdo; "O que é enviado"; diagnóstico sob demanda
+
 ### Roteiro v0.2: Connectors Hub e Agent Operations, a planejar
 
 As fases estão em [roteiro-conectores-v0.2.md](roteiro-conectores-v0.2.md) (§11 e §17). Partem

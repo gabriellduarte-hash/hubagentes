@@ -11,12 +11,29 @@
  * - Na primeira vez, o espaco.json de antes é importado e guardado como espaco.json.migrado.
  *
  * Usa o SQLite que já vem no Node (`node:sqlite`): sem módulo nativo para compilar (D23).
+ *
+ * Versões (D46): o formato do banco é numerado (`PRAGMA user_version`). Ao abrir:
+ * - dados de uma versão mais nova do que este hub entende: recusa, sem mexer em nada;
+ * - mudou a versão do app, ou o formato precisa migrar: primeiro uma cópia de segurança em
+ *   `<dados>/backups` (as 5 últimas ficam), depois as migrações em ordem, numa transação;
+ * - a versão do app que abriu por último fica no `meta` (versao_app).
+ * O conteúdo de cada seção (JSON) se ajusta pelos esquemas do núcleo (campos novos com padrão).
  */
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type Agente, type Caderno, ErroHub, Espaco, type Tarefa, Vida } from "@hubagentes/nucleo";
+import { type Agente, type Caderno, ErroHub, Espaco, type Tarefa, VERSAO, Vida } from "@hubagentes/nucleo";
+
+/**
+ * As mudanças de formato do banco, em ordem (D46). A 1 é a base (meta, secoes, uso), que o
+ * CREATE TABLE IF NOT EXISTS já monta. Uma mudança nova entra no fim, com `para` = a anterior + 1.
+ */
+export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: DatabaseSync) => void }[] = [
+  { para: 1, o_que: "base: meta, secoes e uso (etapa 4)", fazer: () => undefined },
+];
+export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
+const BACKUPS_GUARDADOS = 5;
 
 export interface Secao<T> {
   rev: number;
@@ -143,8 +160,17 @@ export class Armazem {
   constructor(readonly pasta: string = PASTA_PADRAO) {
     mkdirSync(pasta, { recursive: true });
     this.arquivo = join(pasta, "espaco.db");
+    const existia = existsSync(this.arquivo);
     this.db = new DatabaseSync(this.arquivo);
     this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    // D46: dados de um hub mais novo? Não mexe em nada.
+    const formato = this.formato();
+    if (formato > FORMATO_DO_BANCO) {
+      this.db.close();
+      throw new ErroHub(
+        `Os dados em ${pasta} são de uma versão mais nova do hubagentes (formato ${formato}; esta versão, ${VERSAO}, lê até o ${FORMATO_DO_BANCO}). Atualize o hubagentes. Nada foi mexido.`,
+      );
+    }
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS secoes (nome TEXT PRIMARY KEY, rev INTEGER NOT NULL, valor TEXT NOT NULL);
@@ -165,7 +191,44 @@ export class Armazem {
       );
       CREATE INDEX IF NOT EXISTS uso_em ON uso (em);
     `);
+    this.atualizarFormato(existia, formato);
     this.importarJsonAntigo();
+  }
+
+  /** O formato do banco (PRAGMA user_version; 0 = de antes da D46, ou novo). */
+  private formato(): number {
+    return (this.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+  }
+
+  /**
+   * D46: se o app mudou de versão ou o formato precisa migrar, guarda uma cópia antes; depois
+   * aplica as migrações que faltam, numa transação (outro processo pode estar abrindo junto).
+   */
+  private atualizarFormato(existia: boolean, formato: number) {
+    const anterior = (this.db.prepare("SELECT valor FROM meta WHERE chave = 'versao_app'").get() as { valor: string } | undefined)?.valor;
+    if (existia && (formato < FORMATO_DO_BANCO || (anterior !== undefined && anterior !== VERSAO))) {
+      this.copiaDeSeguranca(anterior ?? `formato-${formato}`);
+    }
+    this.emTransacao(() => {
+      const agora = this.formato();
+      for (const m of MIGRACOES) if (m.para > agora) m.fazer(this.db);
+      if (agora < FORMATO_DO_BANCO) this.db.exec(`PRAGMA user_version = ${FORMATO_DO_BANCO}`);
+      this.db.prepare("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('versao_app', ?)").run(VERSAO);
+    });
+  }
+
+  /** Uma cópia do banco em <dados>/backups (VACUUM INTO: uma foto consistente, mesmo no modo WAL). */
+  private copiaDeSeguranca(de: string) {
+    const pasta = join(this.pasta, "backups");
+    mkdirSync(pasta, { recursive: true });
+    const quando = new Date().toISOString().replace(/[:.]/g, "-");
+    const destino = join(pasta, `espaco-${de.replace(/[^\w.-]/g, "_")}-${quando}.db`);
+    this.db.exec(`VACUUM INTO '${destino.replace(/'/g, "''")}'`);
+    const copias = readdirSync(pasta)
+      .filter((n) => /^espaco-.*\.db$/.test(n))
+      .map((n) => ({ n, em: statSync(join(pasta, n)).mtimeMs }))
+      .sort((a, b) => b.em - a.em);
+    for (const velha of copias.slice(BACKUPS_GUARDADOS)) rmSync(join(pasta, velha.n), { force: true });
   }
 
   /** O espaco.json de antes da etapa 4 vira o banco, uma vez só; o arquivo fica de backup. */

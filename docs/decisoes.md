@@ -1908,3 +1908,88 @@ contas dele; o hub implementa o login, o envio pela API do Gmail e a renovação
     Gmail (cabeçalhos e a mensagem com o anexo), e o desconectar com revogação;
   - o acesso expirado.
 - **De verdade:** quando o projeto no Google Cloud existir (o Gabriel).
+
+## D46. Versões, o beta e o caminho para atualizar sozinho e coletar uso (2026-11-30)
+
+**Contexto.** O Gabriel perguntou o que seria preciso para três coisas: coletar uso para melhorar
+a plataforma, mandar atualizações pela internet e ter o hub versionado em beta. Ele pediu para
+começar pelo versionamento (o passo 1).
+
+**Decisão: o passo 1 (feito).**
+
+- **Uma versão só,** `0.2.0-beta.1`, para a raiz, cada pacote, as dependências entre eles, o hub,
+  o painel e o instalador. Um teste confere que todas batem.
+  - **Fonte:** `pacotes/nucleo/src/versao.ts`.
+  - **Mudar:** `npm run versao -- 0.2.0-beta.2` atualiza todos os `package.json`; depois,
+    `npm install --package-lock-only`, o CHANGELOG, o commit e a tag.
+  - **Canal:** pré-lançamento (`-beta.N`) é o canal beta.
+- **A versão à vista:**
+  - no rodapé do menu, com aviso se o hub for de outra versão (hub antigo rodando);
+  - `hubagentes versao` e na abertura do `servir`;
+  - `GET /api/versao`;
+  - na bandeja do app.
+- **`CHANGELOG.md`:** o que muda em cada versão, para quem usa, com o número das decisões.
+- **Os dados entre versões.**
+  - **Formato numerado:** o banco ganhou um formato numerado (`PRAGMA user_version`, hoje o 1), e
+    as migrações vivem em ordem em `MIGRACOES`.
+  - **Ao abrir, depois de mudar de versão ou quando o formato precisa migrar:**
+    1. uma cópia do banco em `<dados>/backups` (`VACUUM INTO`, consistente mesmo em WAL; ficam
+       as 5 mais novas);
+    2. as migrações, numa transação;
+    3. a versão nova anotada.
+  - **Dados de um hub mais novo** (por exemplo, quem volta de um beta): o hub recusa abrir, diz
+    para atualizar e não mexe em nada.
+  - **O conteúdo de cada seção** continua se ajustando pelos esquemas do núcleo (campos novos
+    com padrão).
+
+**Proposta: os próximos passos (a decidir).**
+
+2. **A licença e a política de privacidade** (as decisões do Gabriel; ver abaixo).
+3. **Publicar os betas e atualizar sozinho.**
+   - **Releases:** uma tag `v0.2.0-beta.N` faz o workflow publicar um Release de pré-lançamento
+     no GitHub (grátis no repositório público, mas o Release também é público).
+   - **O app** usa o `electron-updater`, no canal beta:
+     - confere ao abrir e uma vez por dia;
+     - baixa em segundo plano e avisa "reiniciar";
+     - nunca reinicia com execução em andamento.
+   - **Sem assinatura no beta:** a atualização funciona, com o aviso do Windows. O serviço de
+     assinatura da Microsoft está restrito a empresas dos EUA e do Canadá; um certificado de uma
+     autoridade é pago por ano.
+4. **Coletar uso, com a pessoa escolhendo.**
+   - **Regras:**
+     - desligado até a pessoa aceitar;
+     - anônimo (um ID aleatório da instalação);
+     - sem conteúdo: nunca pedidos, arquivos, nomes, e-mails, resultados, chaves, caminhos ou
+       endereços;
+     - uma tela "O que é enviado";
+     - um "Enviar diagnóstico" sob demanda, com os registros limpos.
+   - **O que vai:** contagens e categorias (passos do primeiro uso, tipo de IA, execuções,
+     etapas, duração, tipo de erro, ferramentas, envios confirmados).
+   - **Onde:** o PostHog grátis (1 milhão de eventos por mês, guarda 1 ano, para no limite sem
+     cobrar), ou o Supabase do Gabriel, para ter os dados e os painéis em SQL.
+
+**O que está pendente da licença (D32 e arquitetura §2).** A arquitetura diz para não assumir MIT,
+GPL, AGPL nem nenhuma outra até definir como distribuir: distribuição fechada, Releases públicos,
+versão paga, catálogo de extensões. Dependem dessa decisão:
+
+- publicar Releases e a atualização sozinha (o passo 3);
+- o catálogo de extensões (D34);
+- os termos de terceiros:
+  - o uso do plano do ChatGPT por apps de terceiros vale para apps abertos e locais (D33);
+  - os Termos Comerciais da Anthropic para distribuir com o Claude Code (D39);
+  - a Tavily sem chave num app distribuído (D42);
+  - a verificação do Google, que pede política de privacidade e termos (D45).
+
+Hoje o repositório é público sem `LICENSE`. Pela lei, isso é "todos os direitos reservados": dá
+para ver o código no GitHub, mas ninguém tem direito de usar, mudar ou redistribuir.
+
+**Testado.**
+
+- **A versão:** todos os `package.json` e as dependências entre eles batem com o núcleo; o canal
+  beta.
+- **O formato dos dados:**
+  - banco novo, sem cópia;
+  - dados de uma versão anterior: a cópia (aberta e conferida) e a migração, com os dados
+    intactos;
+  - só as 5 cópias mais novas ficam;
+  - dados de uma versão mais nova: recusa, sem mexer em nada.

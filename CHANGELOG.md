@@ -1,0 +1,45 @@
+# Mudanças
+
+As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-beta.N`
+(`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
+estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
+
+## 0.2.0-beta.1 (2026-11-30): o primeiro beta
+
+**O que tem:**
+
+- **A equipe de 8 agentes** (Dot, Nix, Byte, Patch, Glitch, Nova, Hex e Quark).
+  - O pedido vira um roteiro para você conferir antes de começar (D37).
+  - Um agente faz, ou a equipe divide, com etapas em paralelo (D38).
+  - O Hex revisa o que sai do hub (D38).
+- **As IAs:**
+  - Claude Code e Codex com o seu plano (D33, D39, D44);
+  - Claude pela API (D39);
+  - Ollama no computador (D35);
+  - Gemini, Groq, OpenRouter e outras, com chave.
+- **As ferramentas:**
+  - ler arquivos e planilhas (com SQL);
+  - salvar Word e Excel de verdade;
+  - buscar na web pela Tavily (D44);
+  - ler páginas;
+  - programar no seu projeto (Patch).
+
+  Tudo com as suas permissões.
+- **O e-mail com confirmação:** "Confirme o envio" no resultado; entrar com o Google ou com uma
+  senha de app (D44, D45).
+- **Desempenho:** números e sugestões do que ajustar (D40).
+- **O app** para Windows e Linux, que fica na bandeja (D32, D43).
+- **Versões:** a versão aparece no menu, e o hub guarda uma cópia dos seus dados antes de mudar
+  de versão (D46).
+
+**Limites conhecidos:**
+
+- **O instalador não é assinado:** o Windows avisa na instalação ("Mais informações › Executar
+  assim mesmo").
+- **Entrar com o Google** depende do projeto no Google Cloud, em modo de teste (até 100 contas;
+  o acesso dura 7 dias).
+- **Com o Codex**, os agentes ainda não usam as ferramentas do hub (D39).
+
+## 0.1.0: antes do beta
+
+O desenvolvimento até a D43. Não foi publicado.

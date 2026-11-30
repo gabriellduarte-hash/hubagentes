@@ -3,9 +3,9 @@
  * uma lista de conversas; a situação aparece só quando importa (um ponto que chama, girando ou a
  * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
  */
-import { analisarPlanta, daTarefa, formatarQuando, proximosDisparos } from "@hubagentes/nucleo";
+import { analisarPlanta, canalDaVersao, daTarefa, formatarQuando, proximosDisparos, VERSAO } from "@hubagentes/nucleo";
 import { Building, Cpu, Download, Ellipsis, Gauge, House, LoaderCircle, Moon, Plus, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
-import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { Agente } from "@hubagentes/nucleo";
 import { blocoAberto } from "../estado/atividade";
@@ -70,6 +70,15 @@ export function Nav() {
   const falhas = useMotores((s) => s.falhas);
   const arquivo = useRef<HTMLInputElement>(null);
   const [mais, setMais] = useState(false);
+  // D46: a versão do hub; diferente da deste painel (hub antigo rodando), o rodapé avisa.
+  const [versaoDoHub, setVersaoDoHub] = useState<string | null>(null);
+  useEffect(() => {
+    if (conexao !== "conectado") return;
+    fetch("/api/versao")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { versao?: string } | null) => setVersaoDoHub(d?.versao ?? null))
+      .catch(() => setVersaoDoHub(null));
+  }, [conexao]);
   const agora = new Date();
 
   function exportar() {
@@ -200,6 +209,11 @@ export function Nav() {
             <button type="button" className="botao botao-icone botao-fantasma botao-p" onClick={() => setMais(!mais)} aria-expanded={mais} aria-label="Mais opções" title="Mais opções">
               <Ellipsis size={14} />
             </button>
+          </span>
+          <span className="nav-versao" title={versaoDoHub && versaoDoHub !== VERSAO ? `O hub é a ${versaoDoHub} e este painel é a ${VERSAO}: reinicie o hub.` : "A versão do hubagentes"}>
+            {canalDaVersao() === "beta" ? "beta " : ""}
+            {VERSAO}
+            {versaoDoHub && versaoDoHub !== VERSAO && <span className="nav-versao-aviso"> · hub {versaoDoHub}</span>}
           </span>
           {mais && (
             <div className="nav-mais" role="menu">

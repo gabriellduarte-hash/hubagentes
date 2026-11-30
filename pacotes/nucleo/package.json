@@ -1,6 +1,6 @@
 {
   "name": "@hubagentes/nucleo",
-  "version": "0.1.0",
+  "version": "0.2.0-beta.1",
   "private": true,
   "type": "module",
   "description": "Núcleo sem IA: cargos, caderno da empresa, montador de instruções, validação do fluxo e máquina de execução.",
@@ -14,7 +14,7 @@
     "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {
-    "@hubagentes/contratos": "0.1.0",
+    "@hubagentes/contratos": "0.2.0-beta.1",
     "fflate": "0.8.3",
     "yaml": "2.9.1",
     "zod": "4.6.7"

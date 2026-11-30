@@ -31,12 +31,12 @@ import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
-import { type Buscar, type Catalogo, type Desempenho, emailDaSaida, ErroMotor, numerosDaConversa, ProvedorMotor, registrarNaTarefa, vidaNova } from "@hubagentes/nucleo";
+import { type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, numerosDaConversa, ProvedorMotor, registrarNaTarefa, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
 import { guardarAnexo, LIMITE_ANEXO } from "./anexos";
-import type { Armazem, Mudanca } from "./armazem";
+import { type Armazem, FORMATO_DO_BANCO, type Mudanca } from "./armazem";
 import { curto } from "./caixa";
 import { type Cofre, criarCofre } from "./cofre";
 import { fixarEquipeDoHub } from "./equipe";
@@ -581,6 +581,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         throw new ErroHttp(405, "Método não permitido.");
       }
       if (pathname === "/api/eventos") return abrirEventos(req, res);
+      // D46: a versão deste hub (o painel compara com a dele).
+      if (pathname === "/api/versao") return enviarJson(res, 200, { versao: VERSAO, canal: canalDaVersao(), formato: FORMATO_DO_BANCO });
       if (pathname === "/oauth/google" && req.method === "GET") return await voltaDoGoogle(new URL(req.url ?? "/", "http://localhost"), res);
       if (pathname === "/api/anexos") {
         // O original de um arquivo anexado ao pedido (D35). O nome vem no cabeçalho X-Nome.

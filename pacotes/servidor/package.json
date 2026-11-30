@@ -1,6 +1,6 @@
 {
   "name": "@hubagentes/servidor",
-  "version": "0.1.0",
+  "version": "0.2.0-beta.1",
   "private": true,
   "type": "module",
   "description": "Servidor local do hubagentes: guarda o espaço em arquivo, serve o HUD e expõe as ferramentas MCP.",
@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
-    "@hubagentes/contratos": "0.1.0",
-    "@hubagentes/nucleo": "0.1.0",
+    "@hubagentes/contratos": "0.2.0-beta.1",
+    "@hubagentes/nucleo": "0.2.0-beta.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@napi-rs/keyring": "2.1.2",
     "nodemailer": "10.5.0",

@@ -4345,6 +4345,21 @@ code {
   font-size: 13.5px;
 }
 
+/* D46: a versão no rodapé do menu. */
+.nav-base {
+  flex-wrap: wrap;
+}
+
+.nav-versao {
+  flex-basis: 100%;
+  color: var(--texto-3);
+  font: 400 11px/1.4 var(--fonte-mono);
+}
+
+.nav-versao-aviso {
+  color: var(--aviso, var(--texto-2));
+}
+
 /* D45: entrar com o Google, e a senha de app como alternativa. */
 .entrar-google {
   display: grid;
