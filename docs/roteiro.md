@@ -291,7 +291,7 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [x] Travas do Windows: a raiz do disco, as pastas do sistema e os comandos perigosos do cmd e do PowerShell
 - [x] Resultados nos Documentos que o sistema indicar (OneDrive incluído)
 - [x] Guia: docs/windows.md (testar do zero, desenvolver, continuar numa máquina nova)
-- [ ] Primeira execução do workflow no Windows: os testes passando lá e o instalador gerado
+- [x] Workflow no Windows: os 422 testes passando lá e o instalador gerado (terceira execução, 2026-11-29)
 - [ ] Teste do zero na Área Restrita do Windows, pelo roteiro do guia (o Gabriel)
 - [ ] Ícone do app; assinatura do instalador quando houver distribuição
 
