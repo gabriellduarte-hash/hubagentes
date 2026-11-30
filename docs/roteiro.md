@@ -295,6 +295,32 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [ ] Teste do zero na Área Restrita do Windows, pelo roteiro do guia (o Gabriel)
 - [ ] Ícone do app; assinatura do instalador quando houver distribuição
 
+### Envio com confirmação e ferramentas no primeiro uso (D44), feita em 2026-11-30
+
+- [x] O envio é do hub, com "Confirme o envio" no resultado (e "Conectar o e-mail" ali mesmo); registro do envio, sem enviar duas vezes sem querer
+- [x] "Envie a planilha para…" depois de pronto: proposta de envio do último resultado, sem rodar o agente de novo
+- [x] Planilha sem tabela vira texto; assunto pelo título ou pelo pedido
+- [x] Primeiro uso: "Entrar com o Claude" (Claude Code) no topo; passos da Tavily e do e-mail
+- [x] Busca: Tavily com a conta → Tavily sem chave → DuckDuckGo
+- [x] Política: o perfil inicial do roteiro v0.2 (3 níveis de ajuda, 2 tentativas, 4 agentes por tarefa)
+- [ ] Entrar com o Google (OAuth, gmail.send): decidir quem cria e mantém o projeto no Google Cloud (roteiro v0.2, §13.1)
+- [ ] Teste no Windows com o .exe novo (o Gabriel)
+
+### Roteiro v0.2: Connectors Hub e Agent Operations, a planejar
+
+As fases estão em [roteiro-conectores-v0.2.md](roteiro-conectores-v0.2.md) (§11 e §17). Partem
+do que já existe (D44): cofre do sistema, cliente MCP, Tool Gateway (Claude Code), permissões
+com aprovação, política, agendador e Desempenho.
+
+- [ ] Fase A: contrato de comportamento dos agentes no HPS (objetivos, limites, autonomia)
+- [ ] Fase B: delegação e consulta formalizadas, timeouts por etapa e por tarefa
+- [ ] Fase C: Agent Operations, Event Bus, Trigger Engine (estado no SQLite)
+- [ ] Fase D: Policy Engine por agente e operação; Context Manager e Memory Manager
+- [ ] Fase E: Connector Manager, Authentication Manager, Tool Registry, auditoria
+- [ ] Fase F: Gmail com escopos mínimos e um caso proativo
+- [ ] Fase G: Tavily, Drive, Sheets, Slack, Notion; Tool Gateway no Codex
+- [ ] Fase H: Explore (Apps, Agents, Skills, Workflows) com o gerenciador de pacotes
+
 ### Etapa 11. Skills e a página de cada agente. Arquitetura v0.3: §6.12, §6.15, §8.3
 
 - [ ] Registro de skills no formato Agent Skills (`SKILL.md`): o agente vê o nome e a descrição e carrega o texto quando precisa

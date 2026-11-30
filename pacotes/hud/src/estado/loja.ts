@@ -142,6 +142,11 @@ interface Acoes {
   /** Começa uma execução já com o material (sem o passo de "Executar agora" e depois colar). */
   comecarCom(tarefaId: string, material: string, anexos?: readonly AnexoDoPedido[], roteiro?: Roteiro): boolean;
   /**
+   * D44: "envie o resultado para…" sem nada novo a fazer: não roda o agente de novo. Propõe enviar
+   * o último resultado da tarefa (a conversa mostra a confirmação). Sem resultado, devolve false.
+   */
+  proporEnvio(tarefaId: string, para: readonly string[]): boolean;
+  /**
    * Pedido direto a um personagem (D17): usa a tarefa "Pedidos para <nome>" (cria na primeira
    * vez), começa com o material e abre a conversa. Devolve o id da tarefa.
    */
@@ -623,6 +628,19 @@ export const useLoja = create<Loja>()(
           const agora = get().vidas[tarefaId];
           if (!agora?.coleta) return false;
           return get().enviar(tarefaId, "entrada", texto, undefined, { ...(anexos?.length ? { anexos } : {}), ...(roteiro ? { roteiro } : {}) });
+        },
+
+        proporEnvio(tarefaId, para) {
+          const vida = get().vidas[tarefaId];
+          const ultima = [...(vida?.eventos ?? [])].reverse().find((e) => e.tipo === "concluida" && ((e.dados?.saidas as unknown[] | undefined)?.length ?? 0) > 0);
+          if (!ultima?.execucao_id) return false;
+          const numero = vida?.rodadas.find((r) => r.id === ultima.execucao_id)?.numero;
+          const destino = [...new Set(para.map((p) => p.trim()).filter(Boolean))].join(", ");
+          return comVida(tarefaId, (v, ctx) =>
+            registrarNaTarefa(v, ctx, "nota", `Pronto para enviar o resultado da execução #${numero ?? "?"}${destino ? ` para ${destino}` : ""}. Confira e confirme.`, {
+              dados: { envio_proposto: { execucao_id: ultima.execucao_id, para: destino } },
+            }),
+          );
         },
 
         pedirDireto({ cargoId, material, enviarPara, anexos, roteiro }) {

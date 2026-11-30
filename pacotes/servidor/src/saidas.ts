@@ -42,7 +42,8 @@ export function salvarConclusoes(vida: Vida, tarefa: Pick<Tarefa, "nome">, pasta
       const caminhos: string[] = [];
       for (const saida of (ev.dados?.saidas ?? []) as SaidaFinal[]) {
         // Com destinatário, vai junto um rascunho de e-mail com o arquivo anexado (D19).
-        const email = saida.enviar_para ? emailDaSaida(saida, tarefa.nome) : undefined;
+        const pedido = vida.eventos.filter((e) => e.tipo === "entrada" && e.execucao_id === ev.execucao_id).map((e) => e.texto).join("\n\n");
+        const email = saida.enviar_para ? emailDaSaida(saida, tarefa.nome, undefined, pedido) : undefined;
         for (const arquivo of [...arquivosDaSaida(saida), ...(email ? [email.arquivo] : [])]) {
           const caminho = join(destino, arquivo.nome);
           writeFileSync(caminho, arquivo.dados);

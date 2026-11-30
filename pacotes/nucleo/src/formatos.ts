@@ -257,14 +257,21 @@ export function emailDaSaida(
   saida: { rotulo: string; formato: Formato; conteudo: string; enviar_para?: string | undefined },
   tarefa: string,
   para = saida.enviar_para ?? "",
+  /** O pedido da pessoa: o assunto vem dele quando o resultado não tem título (D44). */
+  pedido?: string,
 ): { email: Email; anexos: Arquivo[]; arquivo: Arquivo } | undefined {
   if (saida.formato === "email") return undefined;
+  // D44: "planilha" sem nenhuma tabela (uma mensagem, um erro) vai como texto, sem anexo inventado.
+  if (saida.formato === "planilha" && !extrairTabelas(saida.conteudo).tabelas.length) {
+    return emailDaSaida({ ...saida, formato: "texto" }, tarefa, para, pedido);
+  }
   const anexos = saida.formato === "texto" ? [] : arquivosDaSaida(saida).slice(0, 1);
+  const assunto = tituloDoMarkdown(saida.conteudo) ?? (pedido ? assuntoDoPedido(pedido) : undefined) ?? saida.rotulo;
   // D36: o e-mail é só o resultado, formatado; nada sobre a tarefa, o fluxo ou os agentes.
   const email: Email =
     saida.formato === "texto"
-      ? { para, assunto: tituloDoMarkdown(saida.conteudo) ?? saida.rotulo, corpo: markdownParaTexto(saida.conteudo), html: markdownParaHtml(saida.conteudo) }
-      : { para, assunto: tituloDoMarkdown(saida.conteudo) ?? saida.rotulo, corpo: `Segue em anexo: ${anexos[0]?.nome ?? saida.rotulo}.` };
+      ? { para, assunto, corpo: markdownParaTexto(saida.conteudo), html: markdownParaHtml(saida.conteudo) }
+      : { para, assunto, corpo: `Segue em anexo: ${anexos[0]?.nome ?? saida.rotulo}.` };
   return {
     email,
     anexos,
@@ -285,11 +292,31 @@ export function abasDaPlanilha(conteudo: string): Aba[] {
   return abas;
 }
 
+/**
+ * O assunto pelo pedido da pessoa (D44): a primeira frase, sem o pedaço do envio e sem os
+ * endereços ("Liste os pedidos não faturados e envie para x@y.com" → "Liste os pedidos não faturados").
+ */
+export function assuntoDoPedido(pedido: string): string | undefined {
+  const corte = pedido.search(/^### Arquivo( anexado)?:/m);
+  const texto = (corte >= 0 ? pedido.slice(0, corte) : pedido).replace(/\s+/g, " ").trim();
+  const frase = (texto.split(/(?<=[.!?])\s/)[0] ?? "")
+    .replace(/[,;]?\s*(e\s+)?(depois\s+)?(envi|mand|encaminh|dispar)\w*\b.*$/i, "")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, "")
+    .replace(/[\s,.;:]+$/, "")
+    .trim();
+  if (frase.length < 3) return undefined;
+  const curto = frase.length <= 80 ? frase : `${frase.slice(0, 80).replace(/\s+\S*$/, "")}…`;
+  return curto[0]!.toUpperCase() + curto.slice(1);
+}
+
 /** Os arquivos de uma saída concluída, prontos para baixar ou salvar. */
 export function arquivosDaSaida(saida: { rotulo: string; formato: Formato; conteudo: string }): Arquivo[] {
   const base = nomeDeArquivo(saida.rotulo);
   switch (saida.formato) {
     case "planilha": {
+      // D44: sem nenhuma tabela, não há planilha a gerar: fica o texto (uma planilha com uma
+      // mensagem de erro numa célula não serve a ninguém).
+      if (!extrairTabelas(saida.conteudo).tabelas.length) return [{ nome: `${base}.txt`, tipo: TIPO.txt, dados: strToU8(saida.conteudo) }];
       const abas = abasDaPlanilha(saida.conteudo);
       const primeira = abas[0]?.linhas ?? [];
       return [

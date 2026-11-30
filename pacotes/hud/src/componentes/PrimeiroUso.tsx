@@ -3,12 +3,13 @@
  *
  * - O hub procura sozinho o que já existe no computador (Codex logado, Ollama rodando). Se o
  *   Codex já tem conta, conecta sem perguntar nada.
- * - Quatro caminhos, do mais fácil ao mais manual: entrar com o ChatGPT (Codex), entrar com o
- *   OpenRouter, Ollama no computador, ou colar qualquer chave (o hub reconhece de quem é).
+ * - Os caminhos, do mais fácil ao mais manual: entrar com o Claude (Claude Code, D44) ou com o
+ *   ChatGPT (Codex), entrar com o OpenRouter, Ollama no computador, ou colar qualquer chave (o
+ *   hub reconhece de quem é).
  * - Depois, o teste automático aparece como uma lista: conta, modelos, resposta, ferramentas e
  *   streaming. Deu certo: sugestões de primeiro pedido. Detalhes ficam em IA da equipe.
  */
-import { ArrowRight, ArrowUpRight, Check, ChevronRight, KeyRound, LoaderCircle, LogIn, Minus, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, ChevronRight, KeyRound, LoaderCircle, LogIn, Mail, Minus, Search, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { armazenamento } from "../estado/armazenamento";
@@ -16,7 +17,10 @@ import { useLoja } from "../estado/loja";
 import { conectarOpenRouter, type Deteccao, detectarNoComputador, entrarNoCodex, type ResultadoConexao, useMotores } from "../motores/conexoes";
 import { type Ajuda, detectarProvedor, ErroMotor, nomeCurto, type Provedor, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import type { ResultadoTeste } from "@hubagentes/nucleo";
+import { useContaEmail } from "../estado/contaEmail";
 import { Comando } from "./Comando";
+import { ConectarTavily } from "./ConectarTavily";
+import { FormularioEmail } from "./Integracoes";
 import { PassoOllama } from "./PassoOllama";
 import { Personagem } from "./Personagem";
 import { SUGESTOES } from "./PedidoRapido";
@@ -32,7 +36,7 @@ export const useVoltaDoLogin = create<{ resultado: (ResultadoConexao & { provedo
   erro: null,
 }));
 
-type Caminho = "chatgpt" | "openrouter" | "ollama" | "chave";
+type Caminho = "claude" | "chatgpt" | "openrouter" | "ollama" | "chave";
 
 type Teste =
   | { estado: "rodando"; provedor: Provedor }
@@ -148,6 +152,82 @@ function ListaDoTeste({ t, aoTentar, aoVoltar }: { t: Teste; aoTentar: () => voi
   );
 }
 
+/**
+ * D44: depois da IA, as ferramentas que a equipe mais usa, em passos opcionais: a busca na web
+ * pela Tavily (recomendada; sem ela, a busca funciona com limite) e o e-mail para envio (cada
+ * envio pede a confirmação da pessoa). Conectar aqui é o mesmo que em Ferramentas.
+ */
+function PassosDeFerramentas() {
+  const [aberto, setAberto] = useState<"busca" | "email" | null>(null);
+  const [tavily, setTavily] = useState(false);
+  const email = useContaEmail();
+  const carregarBusca = () =>
+    fetch("/api/busca")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d: { conectada?: boolean }) => setTavily(!!d.conectada))
+      .catch(() => undefined);
+  useEffect(() => {
+    void carregarBusca();
+    void useContaEmail.getState().recarregar();
+  }, []);
+  return (
+    <div className="opcoes passos-ferramentas" role="list">
+      <Opcao
+        icone={<Search size={16} strokeWidth={1.75} />}
+        titulo="Pesquisar na web com a Tavily"
+        detalhe={tavily ? "Conectada: a equipe busca com a sua conta" : "Resultados com o trecho que importa: preços, datas, números"}
+        selo={tavily ? "conectada" : "recomendado"}
+        ativa={aberto === "busca"}
+        aoClicar={() => setAberto(aberto === "busca" ? null : "busca")}
+      />
+      {aberto === "busca" && (
+        <div className="opcao-corpo">
+          {tavily ? (
+            <p className="dica">
+              <Check size={12} /> A Tavily está conectada. Dá para trocar em Ferramentas.
+            </p>
+          ) : (
+            <>
+              <ConectarTavily
+                aoConectar={() => {
+                  setAberto(null);
+                  void carregarBusca();
+                }}
+              />
+              <p className="dica">Sem conectar, a equipe busca do mesmo jeito, pela Tavily sem conta (com limite) e pelo DuckDuckGo.</p>
+            </>
+          )}
+        </div>
+      )}
+      <Opcao
+        icone={<Mail size={16} strokeWidth={1.75} />}
+        titulo="Enviar e-mails pela sua conta"
+        detalhe={email.conectada ? `Conectado: ${email.conta ?? "sua conta"}` : "Cada envio pede a sua confirmação"}
+        selo={email.conectada ? "conectado" : undefined}
+        ativa={aberto === "email"}
+        aoClicar={() => setAberto(aberto === "email" ? null : "email")}
+      />
+      {aberto === "email" && (
+        <div className="opcao-corpo">
+          {email.conectada ? (
+            <p className="dica">
+              <Check size={12} /> E-mail conectado. Quando um pedido disser para enviar, o resultado mostra "Confirme o envio".
+            </p>
+          ) : (
+            <>
+              <p className="dica">
+                Quando um pedido disser "envie para…", o hub mostra a mensagem e o anexo e só envia depois do seu clique. Por enquanto, a conexão
+                usa uma senha de app do Gmail (ou o SMTP do seu provedor); entrar direto com o Google está nos próximos passos.
+              </p>
+              <FormularioEmail aoConectar={() => setAberto(null)} />
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Onde conseguir uma chave, por IA (escondido num toggle). */
 const ONDE_PEGAR: Provedor[] = ["gemini", "groq", "openrouter", "github", "mistral", "openai"];
 
@@ -231,6 +311,21 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
     void rodarTeste("codex", () => useMotores.getState().testar("codex"));
   }, [codexConectado]);
 
+  // D44: o Claude Code já logado conecta sozinho quando o hub procura: o teste aparece e a
+  // introdução segue para as ferramentas, como no Codex.
+  const claudeLigado = !!conexoes.claude_code;
+  const claudeJaEstava = useRef(claudeLigado);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reage à conexão do Claude Code aparecer
+  useEffect(() => {
+    if (!claudeLigado || claudeJaEstava.current || teste) return;
+    setCaminho("claude");
+    void rodarTeste("claude_code", async () => {
+      const t = await useMotores.getState().testar("claude_code");
+      if (!embutido) useLoja.getState().atualizarCaderno({ motor_padrao: { provedor: "claude_code", modelo: t.modelo } });
+      return t;
+    });
+  }, [claudeLigado]);
+
   async function entrarComChatgpt() {
     setErroCodex(null);
     try {
@@ -277,6 +372,20 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
   const motor = useLoja((s) => s.caderno.motor_padrao);
   const codex = deteccao?.codex;
   const ollama = deteccao?.ollama;
+  const claudeCode = deteccao?.claudeCode;
+  const claudeConectado = !!conexoes.claude_code;
+  // D44: o comando de instalação oficial do Claude Code muda com o sistema.
+  const instalarClaude =
+    ollama?.plataforma === "windows" ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash";
+
+  /** Conecta o Claude Code (o login é dele: o hub só confere e testa) e o põe na equipe. */
+  function conectarClaude() {
+    void rodarTeste("claude_code", async () => {
+      const r = claudeConectado ? { teste: await useMotores.getState().testar("claude_code") } : await useMotores.getState().conectar("claude_code", "");
+      if (!embutido) useLoja.getState().atualizarCaderno({ motor_padrao: { provedor: "claude_code", modelo: r.teste.modelo } });
+      return r.teste;
+    });
+  }
 
   return (
     <div className={cx("primeiro-uso", embutido && "embutido")}>
@@ -297,6 +406,8 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
                   ? "Procurando o que já existe neste computador…"
                   : embutido
                     ? "Como você quer conectar?"
+                  : claudeCode?.conta?.logado
+                    ? "Achei o Claude Code neste computador, já com a sua conta. Conecte e a equipe usa o seu plano do Claude."
                   : codex?.instalado && !codex.conta?.tipo
                     ? "Achei o Codex neste computador. Entre com a sua conta do ChatGPT e a equipe usa o seu plano."
                     : ollama?.rodando
@@ -306,6 +417,54 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
             </Fala>
 
             <div className="opcoes" role="list">
+              <Opcao
+                icone={<span className="opcao-letra">C</span>}
+                titulo="Entrar com o Claude"
+                detalhe="Usa o seu plano (Pro ou Max), pelo Claude Code"
+                selo={claudeConectado ? "conectado" : claudeCode?.instalado ? "encontrado" : undefined}
+                ativa={caminho === "claude"}
+                aoClicar={() => setCaminho(caminho === "claude" ? null : "claude")}
+              />
+              {caminho === "claude" && (
+                <div className="opcao-corpo">
+                  {!hub ? (
+                    <p className="dica">O Claude Code precisa do hub ligado. No terminal: <code>npm run hub</code> e abra http://localhost:4321.</p>
+                  ) : claudeCode && !claudeCode.instalado ? (
+                    <>
+                      <p>O Claude Code ainda não está instalado. Instale uma vez, no {ollama?.plataforma === "windows" ? "PowerShell" : "terminal"}:</p>
+                      <Comando texto={instalarClaude} />
+                      <p>Depois, entre com a sua conta do Claude:</p>
+                      <Comando texto="claude auth login" />
+                      <div className="linha-botoes">
+                        <button type="button" className="botao" disabled={procurando} onClick={() => void procurar()}>
+                          {procurando ? <LoaderCircle size={14} className="girando" /> : null} Verificar de novo
+                        </button>
+                        <a className="link" href={PROVEDORES.claude_code.criarChave} target="_blank" rel="noreferrer">
+                          Sobre o Claude Code <ArrowUpRight size={12} />
+                        </a>
+                      </div>
+                    </>
+                  ) : claudeCode?.instalado && !claudeCode.conta?.logado && !claudeConectado ? (
+                    <>
+                      <p>O Claude Code está instalado. Entre com a sua conta do Claude, uma vez, no {ollama?.plataforma === "windows" ? "PowerShell" : "terminal"}:</p>
+                      <Comando texto="claude auth login" />
+                      <div className="linha-botoes">
+                        <button type="button" className="botao botao-primario" disabled={procurando} onClick={() => void procurar()}>
+                          {procurando ? <LoaderCircle size={14} className="girando" /> : null} Já entrei, verificar
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="botao botao-primario" disabled={procurando} onClick={conectarClaude}>
+                        {claudeConectado ? "Usar o Claude Code na equipe" : "Conectar o Claude Code"} <ArrowRight size={14} />
+                      </button>
+                      <p className="dica">O login fica no Claude Code; o hub nunca vê a sua senha.</p>
+                    </>
+                  )}
+                </div>
+              )}
+
               <Opcao
                 icone={<LogIn size={16} strokeWidth={1.75} />}
                 titulo="Entrar com o ChatGPT"
@@ -490,9 +649,13 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
           <>
             <Fala>
               <p>
-                Pronto. A equipe trabalha com {motor ? rotuloDoMotor(motor.provedor, motor.modelo) : nomeCurto(teste.provedor)}. Que tal um primeiro
-                pedido?
+                Pronto. A equipe trabalha com {motor ? rotuloDoMotor(motor.provedor, motor.modelo) : nomeCurto(teste.provedor)}. Mais dois passos, se
+                quiser: para a equipe pesquisar com precisão e enviar e-mails por você.
               </p>
+            </Fala>
+            <PassosDeFerramentas />
+            <Fala>
+              <p>Que tal um primeiro pedido?</p>
             </Fala>
             <div className="sugestoes sugestoes-intro">
               {SUGESTOES.map((s) => (

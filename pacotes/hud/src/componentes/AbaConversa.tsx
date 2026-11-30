@@ -6,7 +6,7 @@
  * Quem faz as etapas é a IA conectada por MCP, ou você no modo manual: copia as instruções
  * do agente, cola na IA que usa e traz a resposta pelo campo de baixo.
  */
-import { chaveDaEtapa, daTarefa, type Evento, formatarQuando, motorEfetivo, type Roteiro } from "@hubagentes/nucleo";
+import { chaveDaEtapa, daTarefa, emailsDoPedido, type Evento, formatarQuando, motorEfetivo, type Roteiro, roteiroSimples } from "@hubagentes/nucleo";
 import { ArrowUp, CalendarClock, Check, CircleX, Info, LoaderCircle, PanelRight, Play, StickyNote } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { catalogo } from "../dados/catalogo";
@@ -21,6 +21,7 @@ import { materialCom, referenciasDosAnexos } from "../arquivos/ler";
 import { BotaoAnexar, ListaAnexos, useAnexos } from "./Anexos";
 import { BlocoExecucao } from "./BlocoExecucao";
 import { RoteiroProposto, useRoteiro } from "./RoteiroProposto";
+import { EnvioProposto } from "./SaidaFinal";
 import { armazenamento } from "../estado/armazenamento";
 import { cx } from "./util";
 
@@ -310,6 +311,16 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
 
   function comecarComRoteiro(confirmado: Roteiro) {
     roteiro.fechar();
+    // D44: só enviar, sem nada novo a fazer: o hub propõe enviar o último resultado (não roda o
+    // agente de novo, que poderia "entregar" uma mensagem no lugar do arquivo).
+    // A IA do roteiro às vezes põe um "fazer" genérico: o pedido pelas palavras também conta.
+    const soEnvia = (r: Roteiro) => r.etapas.length > 0 && r.etapas.every((e) => e.tipo === "enviar_email");
+    const soEnvio = soEnvia(confirmado) || soEnvia(roteiroSimples(texto));
+    const para = [...confirmado.etapas.flatMap((e) => e.para), ...emailsDoPedido(texto)];
+    if (soEnvio && !anexos.anexos.length && acoes().proporEnvio(tarefa.id, para)) {
+      limparCampo();
+      return;
+    }
     if (acoes().comecarCom(tarefa.id, material, referenciasDosAnexos(anexos.anexos), confirmado)) limparCampo();
   }
 
@@ -330,12 +341,16 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   function renderizar(ev: Evento): ReactNode {
     const via = typeof ev.dados?.via === "string" ? ev.dados.via : undefined;
     switch (ev.tipo) {
-      case "nota":
+      case "nota": {
+        // D44: a proposta de enviar o último resultado vira a confirmação, aqui na conversa.
+        const proposta = ev.dados?.envio_proposto as { execucao_id: string; para: string } | undefined;
+        if (proposta) return <EnvioProposto ev={ev} proposta={proposta} tarefa={tarefa} />;
         return (
           <Balao lado="voce" ev={ev} autor={<strong><StickyNote size={12} /> Nota{via ? ` (pelo ${via})` : ""}</strong>}>
             <p>{ev.texto}</p>
           </Balao>
         );
+      }
       case "erro": {
         const problemas = (ev.dados?.problemas ?? []) as string[];
         return (

@@ -103,8 +103,9 @@ describe("busca na web sem conta (D41)", () => {
     ]);
   });
 
-  it("sem a Tavily, busca pelo DuckDuckGo; a mesma consulta logo depois sai da memória", async () => {
+  it("com a Tavily sem chave desligada, busca pelo DuckDuckGo; a mesma consulta logo depois sai da memória", async () => {
     esquecerBuscas();
+    process.env.HUBAGENTES_TAVILY_SEM_CHAVE = "0";
     const pedidos: { url: string; corpo: string; agente: string | null }[] = [];
     const buscar = (async (url: string, init: RequestInit) => {
       pedidos.push({ url: String(url), corpo: String(init.body), agente: new Headers(init.headers).get("User-Agent") });
@@ -118,6 +119,24 @@ describe("busca na web sem conta (D41)", () => {
     expect(pedidos[0]!.agente).toBe("hubagentes (agente de pesquisa)");
     await buscarNaWeb("Preço  papel A4 ", { buscar });
     expect(pedidos).toHaveLength(1);
+    delete process.env.HUBAGENTES_TAVILY_SEM_CHAVE;
+  });
+
+  it("D44: sem a conta, a busca vai pela Tavily sem chave; se ela chegar ao limite, pelo DuckDuckGo", async () => {
+    esquecerBuscas();
+    const cabecalhos: Headers[] = [];
+    const semChave = (async (url: string, init: RequestInit) => {
+      cabecalhos.push(new Headers(init.headers));
+      return String(url).includes("/search") ? Response.json({ results: [{ title: "Loja", url: "https://loja.exemplo", content: "Resma A4 por R$ 24,90" }] }) : new Response("?", { status: 500 });
+    }) as unknown as typeof fetch;
+    expect(await buscarNaWeb("preço papel A4", { buscar: semChave })).toMatchObject({ fonte: "Tavily (sem conta)", resultados: [{ trecho: "Resma A4 por R$ 24,90" }] });
+    expect(cabecalhos[0]!.get("X-Tavily-Access-Mode")).toBe("keyless");
+    expect(cabecalhos[0]!.get("Authorization")).toBeNull();
+    const noLimite = (async (url: string) =>
+      String(url).includes("/search") ? new Response("Keyless limit reached. Get a free API key at app.tavily.com.", { status: 429 }) : new Response(PAGINA_DDG, { status: 200 })) as unknown as typeof fetch;
+    const r = await buscarNaWeb("outra busca", { buscar: noLimite });
+    expect(r.fonte).toBe("DuckDuckGo");
+    expect(r.aviso).toMatch(/Tavily sem conta chegou ao limite.*DuckDuckGo/);
   });
 
   it("com a Tavily: vai por ela; se ela falhar, cai no DuckDuckGo e diz por quê", async () => {
@@ -146,6 +165,7 @@ describe("busca na web sem conta (D41)", () => {
 
   it("a ferramenta buscar_web funciona sem chave e diz na conversa por onde buscou", async () => {
     esquecerBuscas();
+    process.env.HUBAGENTES_TAVILY_SEM_CHAVE = "0";
     const buscar = (async () => new Response(PAGINA_DDG, { status: 200 })) as unknown as typeof fetch;
     const feito = await executarFerramenta("buscar_web", { consulta: "preço papel A4" }, {
       permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()),
@@ -155,5 +175,6 @@ describe("busca na web sem conta (D41)", () => {
     expect(feito.resumo).toBe('Buscou na web pelo DuckDuckGo: "preço papel A4" (2 resultados)');
     expect(feito.paraModelo).toContain("busca pelo DuckDuckGo");
     expect(feito.paraModelo).toContain("https://www.papelaria.exemplo/a4");
+    delete process.env.HUBAGENTES_TAVILY_SEM_CHAVE;
   });
 });

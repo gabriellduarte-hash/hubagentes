@@ -90,7 +90,10 @@ describe("paralelo na vida da tarefa (D38)", () => {
     expect(paralelasDaPlanta(papelaria, { caderno: local, agentes: papelaria.agentes })).toBe(1);
     expect(paralelasDaPlanta(papelaria, { caderno: papelaria.caderno, agentes: papelaria.agentes })).toBe(1);
     const ajustada = { ...nuvem, politica: politicaDe({ politica: { simultaneas: { local: 1, nuvem: 5, assinatura: 1 } } as never }) };
-    expect(paralelasDaPlanta(papelaria, { caderno: ajustada, agentes: papelaria.agentes })).toBe(5);
+    // D44: no máximo 4 agentes ao mesmo tempo por tarefa (o perfil inicial); ajustável.
+    expect(paralelasDaPlanta(papelaria, { caderno: ajustada, agentes: papelaria.agentes })).toBe(4);
+    const solta = { ...nuvem, politica: politicaDe({ politica: { simultaneas: { local: 1, nuvem: 5, assinatura: 1 }, agentes_por_tarefa: 8 } } as never) };
+    expect(paralelasDaPlanta(papelaria, { caderno: solta, agentes: papelaria.agentes })).toBe(5);
   });
 
   it("com o executor do hub, os ramos independentes da papelaria começam juntos", () => {

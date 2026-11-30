@@ -171,7 +171,8 @@ export function markdownParaTexto(md: string): string {
  * primeira frase (cortada numa palavra, se for longa). Nunca o nome da tarefa (D36).
  */
 export function tituloDoMarkdown(md: string): string | undefined {
-  const primeira = md.split("\n").find((l) => l.trim());
+  // D44: linha de tabela, separador e cerca de código não são título ("| Data | Valor |" não é assunto).
+  const primeira = md.split("\n").find((l) => l.trim() && !/^\s*(\||[-*_=]{3,}\s*$|```)/.test(l));
   if (!primeira) return undefined;
   const negrito = /^\s*(?:#{1,6}\s+)?\*\*([^*]{3,120}?)\*\*/.exec(primeira);
   const limpa = (t: string) => limparLinha(t.replace(/^\s*#{1,6}\s+/, "")).replace(/[:.]\s*$/, "").trim();

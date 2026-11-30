@@ -187,13 +187,24 @@ export interface DadosDoPedido {
   partes?: readonly number[] | undefined;
   /** O nome de quem faz cada cargo, para o agente saber quem cuida do resto ("Hex (Revisor)"). */
   quem?: ((cargo: string) => string) | undefined;
+  /**
+   * D44: este agente envia e-mail sozinho (tem a ferramenta e o motor dele a usa). Sem isso, o
+   * envio do roteiro é do hub, com a confirmação da pessoa, e o agente só entrega o resultado.
+   */
+  envia?: boolean | undefined;
 }
+
+/** O que o agente lê numa etapa de envio que ele mesmo faz, ou que fica com o hub (D44). */
+export const COMO_ENVIAR = {
+  agente: " Use a ferramenta enviar_email (ela pede a aprovação da pessoa).",
+  hub: " Quem envia é o hub: quando você entregar, a pessoa confirma e o hub manda o resultado, com o arquivo anexado. Não tente enviar e não diga que enviou; só entregue o resultado.",
+};
 
 /**
  * O roteiro confirmado, como o agente lê: as etapas numeradas, para quem e quando. No fluxo da
  * equipe (D38, `partes`), o agente vê o roteiro todo, mas faz só a parte dele.
  */
-export function linhasDoRoteiro(roteiro: Roteiro, partes?: readonly number[], quem?: (cargo: string) => string): string[] {
+export function linhasDoRoteiro(roteiro: Roteiro, partes?: readonly number[], quem?: (cargo: string) => string, envia = true): string[] {
   const minha = (n: number) => !partes || partes.includes(n);
   return [
     partes
@@ -207,7 +218,7 @@ export function linhasDoRoteiro(roteiro: Roteiro, partes?: readonly number[], qu
         const dono = e.cargo ? (quem?.(e.cargo) ?? e.cargo) : "outro agente";
         return `${n}. ${e.descricao}${para} (com ${dono})`;
       }
-      const como = e.tipo === "enviar_email" ? " Use a ferramenta enviar_email (ela pede a aprovação da pessoa)." : "";
+      const como = e.tipo === "enviar_email" ? (envia ? COMO_ENVIAR.agente : COMO_ENVIAR.hub) : "";
       return `${n}. ${e.descricao}${para}${anexar}${como}${partes ? " ← a sua parte" : ""}`;
     }),
     `Quando: ${roteiro.quando.descricao || (roteiro.quando.tipo === "agora" ? "agora" : "no horário combinado")}.`,
@@ -221,7 +232,7 @@ export function linhasDoRoteiro(roteiro: Roteiro, partes?: readonly number[], qu
 export function montarPedido(dados: DadosDoPedido): TextoMontado {
   return renderizar([
     { camada: "tarefa", titulo: "Sua tarefa agora", linhas: [dados.tarefa] },
-    { camada: "tarefa", titulo: "Roteiro do pedido", linhas: dados.roteiro ? linhasDoRoteiro(dados.roteiro, dados.partes, dados.quem) : [] },
+    { camada: "tarefa", titulo: "Roteiro do pedido", linhas: dados.roteiro ? linhasDoRoteiro(dados.roteiro, dados.partes, dados.quem, dados.envia ?? true) : [] },
     {
       camada: "tarefa",
       titulo: "Material recebido",

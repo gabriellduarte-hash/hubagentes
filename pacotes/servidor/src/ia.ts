@@ -834,7 +834,10 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               // D38: no fluxo da equipe, só as etapas deste bloco.
               const roteiro = v.execucao?.roteiro;
               const partes = roteiro ? partesDoNo(roteiro, etapa.no_id) : undefined;
-              const faltando = roteiro ? etapasNaoFeitas(roteiro, resposta.usos, partes) : [];
+              // D44: quem não envia sozinho (sem a ferramenta, ou no Codex) deixa o envio com o hub: o
+              // resultado pede a confirmação da pessoa, então não é "etapa não feita".
+              const envia = (op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []).includes("enviar_email") && motor.provedor !== "codex";
+              const faltando = roteiro && envia ? etapasNaoFeitas(roteiro, resposta.usos, partes) : [];
               // D36: o agente diz que mandou um e-mail, mas nenhum saiu pelo hub? A conversa avisa
               // (no fluxo da equipe, só no bloco que tem envio: os outros nem deveriam enviar).
               const enviaAqui = !partes || partes.some((n) => roteiro?.etapas[n - 1]?.tipo === "enviar_email");

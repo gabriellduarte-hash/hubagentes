@@ -13,6 +13,8 @@
  *   costuma passar (fora do ar, limite por minuto).
  * - revisao_externa: o que sai do hub (e-mail) passa antes pela revisão do Hex.
  * - orcamento_tokens: limite de tokens por execução (0 = sem limite).
+ * - agentes_por_tarefa (D44): no máximo quantas etapas de uma execução ao mesmo tempo, qualquer
+ *   que seja a IA (o perfil inicial do roteiro de conectores: 4).
  */
 import { type Agente, type Caderno, type Planta, Politica, type ProvedorMotor } from "./esquema";
 import { motorEfetivo } from "./ia";
@@ -51,5 +53,5 @@ export function paralelasDaPlanta(
     const motor = motorEfetivo(agente, ctx.caderno);
     if (motor) maior = Math.max(maior, simultaneasDo(motor.provedor, politica));
   }
-  return maior;
+  return Math.min(maior, politica.agentes_por_tarefa);
 }

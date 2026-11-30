@@ -4335,6 +4335,72 @@ code {
   font-size: 12.5px;
 }
 
+/* D44: conectar a Tavily (Ferramentas e primeiro uso) e os passos de ferramentas do primeiro uso. */
+.conectar-tavily {
+  display: grid;
+  gap: 10px;
+}
+
+.busca-extra > strong {
+  font-size: 13.5px;
+}
+
+/* D44: o envio pedido vira confirmação; depois de enviado, só o registro. */
+.enviar-email-confirmar {
+  border-color: var(--borda-forte);
+}
+
+.enviar-email-pedido {
+  display: grid;
+  gap: 2px;
+}
+
+.enviar-email-pedido span {
+  color: var(--texto-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.enviar-email-feito {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.enviar-email-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.enviar-email-conectar,
+.form-email {
+  display: grid;
+  gap: 8px;
+}
+
+.enviar-email-conectar {
+  padding-top: 8px;
+  border-top: 1px solid var(--borda);
+}
+
+.envio-proposto {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.envio-proposto > .dica {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* ───────────────────────── Motores de IA (D11) ───────────────────────── */
 .grade-motores {
   display: grid;

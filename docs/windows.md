@@ -156,7 +156,7 @@ Remove-Item -Recurse -Force "$env:TEMP\hub-teste"
 As conversas do Claude Code ficam no computador onde aconteceram. Para continuar no Windows, o
 contexto está no próprio repositório:
 
-- **[decisoes.md](decisoes.md):** todas as decisões, de D1 a D43. As mais recentes são as do
+- **[decisoes.md](decisoes.md):** todas as decisões, de D1 a D44. As mais recentes são as do
   fim.
 - **[roteiro.md](roteiro.md):** as etapas feitas e as que faltam.
 - **[README.md](../README.md):** o que o app faz e como usar.
@@ -177,11 +177,13 @@ Ao abrir o Claude Code na pasta do projeto, comece com algo assim:
 - O mais simples é pedir ao Claude Code, na primeira conversa, para ler os arquivos copiados e
   guardar o que importa.
 
-### Onde paramos (2026-11-29)
+### Onde paramos (2026-11-30)
 
 - **Feito:**
   - D38 a D41: orquestração, motores, Desempenho, busca sem conta;
-  - D43: os ajustes para o Windows.
+  - D43: os ajustes para o Windows;
+  - D44: envio com confirmação, Claude Code e ferramentas no primeiro uso, Tavily principal.
+- **Referência para as próximas fases:** [roteiro-conectores-v0.2.md](roteiro-conectores-v0.2.md).
 - **A planejar:** a D42, com a Tavily como principal e a configuração guiada das ferramentas.
   Vai ser planejada com o GPT.
 - **Pendente:**

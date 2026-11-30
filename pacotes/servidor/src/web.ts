@@ -1,10 +1,12 @@
 /**
  * Web (etapa 6, D41): buscar e ler páginas.
  *
- * - buscar_web funciona sem conta e sem chave (D41): o hub pesquisa no DuckDuckGo (a versão em
- *   HTML simples), daqui do computador, como uma pessoa no navegador. Só o texto da busca sai.
- *   Com a Tavily conectada (opcional: 1.000 buscas grátis por mês, feita para agentes), a busca
- *   vai por ela; se ela falhar ou as buscas grátis acabarem, o hub volta ao DuckDuckGo.
+ * - buscar_web (D41, revisto em D42/D44): a Tavily é a busca principal.
+ *   1. com a conta da pessoa (a chave, 1.000 buscas grátis por mês), se ela conectou;
+ *   2. sem conta, no modo sem chave da Tavily (cabeçalho X-Tavily-Access-Mode: keyless, com
+ *      limite que a Tavily não publica); HUBAGENTES_TAVILY_SEM_CHAVE=0 desliga;
+ *   3. de reserva, o DuckDuckGo (a versão em HTML simples), daqui do computador.
+ *   Só o texto da busca sai do computador.
  *   Para não pesar no DuckDuckGo: uma busca por vez, com um intervalo, e a mesma consulta
  *   repetida em poucos minutos sai da memória.
  * - ler_pagina abre a página daqui mesmo (sem serviço de terceiro) e tira o texto. Endereços da
@@ -77,8 +79,11 @@ export interface ResultadoBusca {
   trecho: string;
 }
 
-/** Quem fez a busca: aparece na conversa ("Buscou na web pelo DuckDuckGo"). */
-export type FonteDaBusca = "DuckDuckGo" | "Tavily";
+/** Quem fez a busca: aparece na conversa ("Buscou na web pela Tavily"). */
+export type FonteDaBusca = "Tavily" | "Tavily (sem conta)" | "DuckDuckGo";
+
+/** O modo sem chave da Tavily está ligado (D44)? */
+const semChaveLigado = () => process.env.HUBAGENTES_TAVILY_SEM_CHAVE !== "0";
 
 export interface Busca {
   fonte: FonteDaBusca;
@@ -88,13 +93,16 @@ export interface Busca {
   aviso?: string;
 }
 
-/** Busca na Tavily (opcional). Erros dizem o que fazer (chave, cota). */
-export async function buscarNaTavily(consulta: string, chave: string, buscar: Buscar = fetch): Promise<Omit<Busca, "fonte">> {
+/**
+ * Busca na Tavily. Com a chave, pela conta da pessoa; sem chave (D44), no modo sem chave da
+ * Tavily. Erros dizem o que fazer (chave, cota).
+ */
+export async function buscarNaTavily(consulta: string, chave: string | undefined, buscar: Buscar = fetch): Promise<Omit<Busca, "fonte">> {
   let resposta: Response;
   try {
     resposta = await buscar(`${BASE_TAVILY}/search`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${chave}` },
+      headers: { "Content-Type": "application/json", ...(chave ? { Authorization: `Bearer ${chave}` } : { "X-Tavily-Access-Mode": "keyless" }) },
       body: JSON.stringify({ query: consulta, max_results: 5, search_depth: "basic", include_answer: true }),
       signal: AbortSignal.timeout(30_000),
     });
@@ -102,9 +110,15 @@ export async function buscarNaTavily(consulta: string, chave: string, buscar: Bu
     throw new Error("A busca não respondeu: confira a internet.");
   }
   if (resposta.status === 401 || resposta.status === 403) throw new Error("A Tavily não aceitou a chave: confira em Ferramentas.");
-  if (resposta.status === 429 || resposta.status === 432) throw new Error("As buscas grátis da Tavily acabaram por agora.");
+  if (resposta.status === 429 || resposta.status === 432) throw new Error(chave ? "As buscas grátis da Tavily acabaram por agora." : "A Tavily sem conta chegou ao limite por agora.");
   if (!resposta.ok) throw new Error(`A busca falhou (${resposta.status}).`);
-  const dados = (await resposta.json()) as { answer?: string; results?: { title?: string; url?: string; content?: string }[] };
+  let dados: { answer?: string; results?: { title?: string; url?: string; content?: string }[] };
+  try {
+    dados = (await resposta.json()) as typeof dados;
+  } catch {
+    throw new Error("A Tavily respondeu algo que não é uma busca.");
+  }
+  if (!Array.isArray(dados.results)) throw new Error("A Tavily não devolveu resultados.");
   return {
     ...(dados.answer ? { resposta: dados.answer } : {}),
     resultados: (dados.results ?? []).map((r) => ({ titulo: r.title ?? r.url ?? "", url: r.url ?? "", trecho: (r.content ?? "").slice(0, 600) })),
@@ -196,14 +210,14 @@ export function esquecerBuscas() {
 }
 
 /**
- * Busca na web (D41): pela Tavily, se a pessoa conectou; senão, ou se ela falhar, pelo
- * DuckDuckGo. Sem nenhuma configuração, funciona.
+ * Busca na web (D41, D44): a Tavily com a conta da pessoa; sem conta, a Tavily sem chave; se ela
+ * falhar, o DuckDuckGo. Sem nenhuma configuração, funciona.
  */
 export async function buscarNaWeb(consulta: string, op: { chave?: string | undefined; buscar?: Buscar } = {}): Promise<Busca> {
   let aviso: string | undefined;
-  if (op.chave) {
+  if (op.chave || semChaveLigado()) {
     try {
-      return { fonte: "Tavily", ...(await buscarNaTavily(consulta, op.chave, op.buscar)) };
+      return { fonte: op.chave ? "Tavily" : "Tavily (sem conta)", ...(await buscarNaTavily(consulta, op.chave, op.buscar)) };
     } catch (erro) {
       aviso = `a Tavily falhou (${erro instanceof Error ? erro.message.replace(/\.$/, "") : String(erro)}), e a busca foi pelo DuckDuckGo`;
     }

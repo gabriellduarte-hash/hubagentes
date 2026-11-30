@@ -15,6 +15,7 @@ import { ErroHub } from "./erros";
 import { tarefaDoBloco } from "./equipe";
 import type { Formato } from "./formatos";
 import { type EntradaRecebida, montarInstrucoes, montarPedido, type TextoMontado } from "./montador";
+import { motorEfetivo } from "./ia";
 import { partesDoNo } from "./orquestracao";
 
 /** Uma etapa: o que um agente precisa fazer agora, com as instruções montadas. */
@@ -154,6 +155,9 @@ function contexto(ex: Execucao, catalogo?: Catalogo) {
         roteiro: ex.roteiro,
         // D38: no fluxo da equipe, cada bloco faz só a etapa dele do roteiro.
         partes: ex.roteiro ? partesDoNo(ex.roteiro, id) : undefined,
+        // D44: quem envia o e-mail sozinho é quem tem a ferramenta e um motor que use as do hub
+        // (o Codex ainda não usa: D39). Os outros entregam, e o hub envia com a confirmação da pessoa.
+        envia: arquetipo.ferramentas.includes("enviar_email") && motorEfetivo(agente, planta.caderno)?.provedor !== "codex",
         quem: (cargo) => {
           const a = planta.agentes.find((x) => x.arquetipo === cargo);
           const c = catalogo?.get(cargo);

@@ -10,6 +10,7 @@ import { cargos } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
 import { Integracoes } from "./Integracoes";
+import { ConectarTavily } from "./ConectarTavily";
 import { Personagem } from "./Personagem";
 import { corDoCargo, cx } from "./util";
 
@@ -145,38 +146,35 @@ function Pastas() {
 }
 
 /**
- * Busca na web (D41): funciona sem conta, pelo DuckDuckGo, daqui do computador. A Tavily é um
- * extra opcional (buscas mais estáveis para quem busca muito), com a chave no cofre do sistema.
- * "Fazer uma busca de teste" mostra que funciona e por onde foi, antes de a equipe precisar.
+ * Busca na web (D41, D44): a Tavily é a principal. Sem configurar nada, a equipe já busca pela
+ * Tavily sem conta (com limite) e, de reserva, pelo DuckDuckGo. A conta grátis da Tavily dá
+ * buscas estáveis, só da pessoa: o cartão recomenda, sem obrigar. "Fazer uma busca de teste"
+ * mostra que funciona e por onde foi.
  */
 function BuscaNaWeb() {
-  const [conectada, setConectada] = useState<boolean | null>(null);
-  const [chave, setChave] = useState("");
+  const [estado, setEstado] = useState<{ conectada: boolean; fonte: string } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [consulta, setConsulta] = useState("");
   const [teste, setTeste] = useState<{ consulta: string; fonte: string; resultados: { titulo: string; url: string }[]; aviso?: string } | null>(null);
   const [testando, setTestando] = useState(false);
 
-  async function chamar(caminho: string, corpo?: unknown) {
-    setOcupado(true);
-    setErro(null);
+  async function carregar() {
     try {
-      const r = await fetch(`/api/busca${caminho}`, {
-        method: corpo === undefined ? "GET" : "POST",
-        headers: { "Content-Type": "application/json" },
-        ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
-      });
-      const dados = (await r.json().catch(() => ({}))) as { conectada?: boolean; erro?: string };
-      if (!r.ok) throw new Error(r.status === 404 && !dados.erro ? "Este hub é de uma versão anterior: reinicie o hub." : (dados.erro ?? "O hub recusou."));
-      setConectada(!!dados.conectada);
-      return true;
+      const r = await fetch("/api/busca");
+      const dados = (await r.json().catch(() => ({}))) as { conectada?: boolean; fonte?: string };
+      if (!r.ok) throw new Error(r.status === 404 ? "Este hub é de uma versão anterior: reinicie o hub." : "O hub recusou.");
+      setEstado({ conectada: !!dados.conectada, fonte: dados.fonte ?? "Tavily (sem conta)" });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não deu certo.");
-      return false;
-    } finally {
-      setOcupado(false);
     }
+  }
+
+  async function desconectar() {
+    setOcupado(true);
+    await fetch("/api/busca/desconectar", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => undefined);
+    setOcupado(false);
+    await carregar();
   }
 
   async function testar() {
@@ -196,24 +194,25 @@ function BuscaNaWeb() {
   }
 
   useEffect(() => {
-    void chamar("");
+    void carregar();
   }, []);
 
+  const conectada = estado?.conectada ?? false;
   return (
     <details className="cartao ferramentas-pastas recolhivel" aria-label="Busca na web">
       <summary className="cartao-topo">
         <h2>Busca na web</h2>
-        {conectada !== null && <span className="pilula pilula-ok">{conectada ? "Funcionando · Tavily" : "Funcionando · sem conta"}</span>}
+        {estado && <span className="pilula pilula-ok">{conectada ? "Funcionando · Tavily, sua conta" : `Funcionando · ${estado.fonte}`}</span>}
       </summary>
       {conectada ? (
         <p className="dica">
-          A equipe busca pela Tavily. Se ela falhar ou as buscas grátis acabarem, o hub busca pelo DuckDuckGo, sem você fazer nada.
-          Só o texto da busca sai do computador.
+          A equipe busca pela Tavily, com a sua conta. Se ela falhar ou as buscas grátis acabarem, o hub busca pelo DuckDuckGo, sem você fazer
+          nada. Só o texto da busca sai do computador.
         </p>
       ) : (
         <p className="dica">
-          A equipe já busca na web, sem conta e sem chave: o hub pesquisa no DuckDuckGo daqui do seu computador, como você faria no
-          navegador. Só o texto da busca sai do computador, nunca os seus arquivos. Ler uma página também não precisa de nada.
+          A equipe já busca na web sem você configurar nada: pela Tavily, no modo sem conta (com limite), e pelo DuckDuckGo de reserva. Só o texto
+          da busca sai do computador, nunca os seus arquivos.
         </p>
       )}
 
@@ -233,8 +232,8 @@ function BuscaNaWeb() {
         <div className="busca-teste" role="status">
           <p className="dica">
             {teste.resultados.length
-              ? `Funcionou: ${teste.resultados.length === 1 ? "1 resultado" : `${teste.resultados.length} primeiros resultados`} para "${teste.consulta}", pelo ${teste.fonte}.`
-              : `A busca pelo ${teste.fonte} funcionou, mas não achou nada para "${teste.consulta}". Tente outras palavras.`}
+              ? `Funcionou: ${teste.resultados.length === 1 ? "1 resultado" : `${teste.resultados.length} primeiros resultados`} para "${teste.consulta}", ${teste.fonte === "DuckDuckGo" ? "pelo" : "pela"} ${teste.fonte}.`
+              : `A busca ${teste.fonte === "DuckDuckGo" ? "pelo" : "pela"} ${teste.fonte} funcionou, mas não achou nada para "${teste.consulta}". Tente outras palavras.`}
             {teste.aviso ? ` (${teste.aviso}.)` : ""}
           </p>
           {teste.resultados.length > 0 && (
@@ -254,47 +253,16 @@ function BuscaNaWeb() {
 
       {conectada ? (
         <div className="linha-botoes">
-          <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => void chamar("/desconectar", {})}>
+          <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => void desconectar()}>
             Desconectar a Tavily
           </button>
         </div>
       ) : (
-        conectada === false && (
-          <details className="busca-extra">
-            <summary>Buscas mais estáveis (opcional)</summary>
-            <p className="dica">
-              Se a equipe busca muito, o DuckDuckGo às vezes pede uma pausa de alguns minutos. A Tavily é um serviço de busca feito para
-              agentes: 1.000 buscas grátis por mês, sem cartão, mas pede uma conta. Não é preciso para a equipe funcionar.
-            </p>
-            <ol className="ia-passos">
-              <li>Abra a Tavily e crie a conta (Google, GitHub ou e-mail).</li>
-              <li>No painel, copie a API key (começa com tvly-).</li>
-              <li>Cole aqui e conecte: o hub faz uma busca de teste.</li>
-            </ol>
-            <a className="botao ia-abrir" href="https://app.tavily.com" target="_blank" rel="noreferrer">
-              Abrir a Tavily <ArrowUpRight size={14} />
-            </a>
-            <form
-              className="nova-pasta"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void chamar("/conectar", { chave }).then((ok) => ok && setChave(""));
-              }}
-            >
-              <input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="Cole a chave (tvly-…)"
-                value={chave}
-                onChange={(e) => setChave(e.target.value)}
-                aria-label="Chave da Tavily"
-              />
-              <button type="submit" className="botao botao-primario" disabled={ocupado || !chave.trim()}>
-                {ocupado ? "Testando…" : "Conectar e testar"}
-              </button>
-            </form>
-          </details>
+        estado && (
+          <div className="busca-extra">
+            <strong>Conectar a sua conta da Tavily (recomendado)</strong>
+            <ConectarTavily aoConectar={() => void carregar()} />
+          </div>
         )
       )}
       {erro && <p className="dica dica-aviso">{erro}</p>}

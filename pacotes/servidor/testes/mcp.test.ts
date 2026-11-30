@@ -90,11 +90,11 @@ describe("ferramentas MCP", () => {
     expect(pastaExecucao).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}h\d{2} - execução 1$/);
     expect(readdirSync(join(pastaSaidas, pastaTarefa!, pastaExecucao!)).sort()).toEqual([
       "Rascunhos aprovados.txt",
-      "Resumo financeiro.csv",
-      "Resumo financeiro.xlsx",
+      // D44: a "planilha" veio sem tabela (só uma frase): fica o texto, sem .xlsx inventado.
+      "Resumo financeiro.txt",
     ]);
     expect(r.texto).toContain("Arquivos gerados (no computador do usuário; diga a ele onde estão):");
-    expect(r.texto).toContain("Resumo financeiro.xlsx");
+    expect(r.texto).toContain("Resumo financeiro.txt");
 
     // O registro guarda por onde cada ação veio (o nome do cliente MCP).
     const vida = armazem.retrato().vidas.emails!;

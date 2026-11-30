@@ -134,6 +134,23 @@ describe("o roteiro vai para o agente e é conferido no fim (D37)", () => {
     expect(pedido).toContain("não finja: diga qual etapa ficou faltando");
   });
 
+  it("D44: com um motor que não usa as ferramentas do hub (Codex), o agente não é mandado enviar: o hub envia", () => {
+    let n = 0;
+    const c: ContextoVida = {
+      agora: SEXTA,
+      novoId: () => `r-${++n}`,
+      catalogo,
+      tarefa,
+      caderno: { ...papelaria.caderno, motor_padrao: { provedor: "codex", modelo: "padrão" } },
+      agentes: papelaria.agentes.map(({ motor: _m, ...a }) => a),
+    };
+    const roteiro = roteiroSimples(PEDIDO, ANEXOS, SEXTA);
+    const vida = receberEntrada(comecarRodada(vidaNova(), c), c, "e-mails do dia", [], roteiro);
+    const pedido = etapaAtual(vida, catalogo)!.pedido.texto;
+    expect(pedido).not.toContain("Use a ferramenta enviar_email");
+    expect(pedido).toContain("Quem envia é o hub: quando você entregar, a pessoa confirma");
+  });
+
   it("sem roteiro, o pedido fica como antes", () => {
     const c = ctx();
     const vida = receberEntrada(comecarRodada(vidaNova(), c), c, "e-mails do dia");

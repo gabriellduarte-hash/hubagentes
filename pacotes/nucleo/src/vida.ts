@@ -76,8 +76,8 @@ const mudarRodada = (vida: Vida, id: string, mudanca: Partial<Rodada>): Vida => 
 });
 
 /** Registra um evento da tarefa que não pertence a uma execução (criada, pausada...). */
-export function registrarNaTarefa(vida: Vida, ctx: ContextoVida, tipo: TipoEvento, texto: string): Vida {
-  return registrar(vida, evento(ctx, tipo, "sistema", texto));
+export function registrarNaTarefa(vida: Vida, ctx: ContextoVida, tipo: TipoEvento, texto: string, extra: Pick<Evento, "execucao_id" | "no_id" | "dados"> = {}): Vida {
+  return registrar(vida, evento(ctx, tipo, "sistema", texto, extra));
 }
 
 /**

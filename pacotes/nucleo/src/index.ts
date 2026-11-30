@@ -121,6 +121,7 @@ export {
   abasDaPlanilha,
   type Arquivo,
   arquivosDaSaida,
+  assuntoDoPedido,
   type Email,
   extrairEmails,
   extrairTabelas,

@@ -82,7 +82,12 @@ createServer(async (req, res) => {
       const viu = sistema.includes("não procure esses arquivos nas pastas") ? "As instruções disseram que o anexo já está no material." : "";
       // Como no teste do Gabriel: pediu e-mail, o "modelo" diz que enviou sem usar a ferramenta.
       const inventa = /envie por e-?mail/i.test(pedido) ? "\n\n**Observação:** O email foi enviado conforme instruído." : "";
-      mensagem = { role: "assistant", content: etapa ? `**Resumo${anexo ? ` do ${anexo}` : ""}:** a loja tem problemas de estoque e atendimento. ${viu}${inventa}` : "pronto" };
+      // D44: o pedido da planilha de pedidos (o teste do Gabriel no Windows) devolve uma tabela.
+      const tabela = "| Data do pedido | Pedidos não faturados | Valor vendido |\n|---|---|---|\n| 25/11/2026 | 36 | R$ 20.915,89 |\n| 24/11/2026 | 24 | R$ 15.664,85 |";
+      mensagem = {
+        role: "assistant",
+        content: etapa && /n[ãa]o faturados/i.test(pedido) ? tabela : etapa ? `**Resumo${anexo ? ` do ${anexo}` : ""}:** a loja tem problemas de estoque e atendimento. ${viu}${inventa}` : "pronto",
+      };
     }
     if (corpo.stream) {
       res.writeHead(200, { "Content-Type": "text/event-stream" });

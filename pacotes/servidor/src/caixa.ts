@@ -243,14 +243,14 @@ async function consultarArquivo(ctx: ContextoCaixa, args: { caminho: string; sql
 }
 
 async function buscar(ctx: ContextoCaixa, args: { consulta: string }): Promise<Feito> {
-  // D41: funciona sem conta (DuckDuckGo); com a Tavily conectada, vai por ela.
+  // D44: a Tavily (com a conta da pessoa, ou sem chave); de reserva, o DuckDuckGo.
   const r = await buscarNaWeb(args.consulta, { chave: ctx.web?.chaveBusca(), ...(ctx.web?.buscar ? { buscar: ctx.web.buscar } : {}) });
   const linhas = r.resultados.map((x, i) => `${i + 1}. ${x.titulo}\n   ${x.url}\n   ${x.trecho}`);
   const n = r.resultados.length;
   return {
     caminho: args.consulta,
-    paraModelo: `${r.resposta ? `Resumo da busca: ${r.resposta}\n\n` : ""}Resultados para "${args.consulta}" (busca pelo ${r.fonte}):\n${linhas.join("\n") || "(nada encontrado: tente outras palavras, mais curtas)"}`,
-    resumo: `Buscou na web pelo ${r.fonte}: "${args.consulta}" (${n} ${n === 1 ? "resultado" : "resultados"})${r.aviso ? `; ${r.aviso}` : ""}`,
+    paraModelo: `${r.resposta ? `Resumo da busca: ${r.resposta}\n\n` : ""}Resultados para "${args.consulta}" (busca ${r.fonte === "DuckDuckGo" ? "pelo" : "pela"} ${r.fonte}):\n${linhas.join("\n") || "(nada encontrado: tente outras palavras, mais curtas)"}`,
+    resumo: `Buscou na web ${r.fonte === "DuckDuckGo" ? "pelo" : "pela"} ${r.fonte}: "${args.consulta}" (${n} ${n === 1 ? "resultado" : "resultados"})${r.aviso ? `; ${r.aviso}` : ""}`,
   };
 }
 

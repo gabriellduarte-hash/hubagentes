@@ -3,11 +3,14 @@
  * planilha, e-mails para e-mail) e os arquivos para baixar (.xlsx, .csv, .docx, .eml...).
  * Os arquivos são gerados aqui mesmo, no navegador, com o mesmo código do servidor.
  */
-import { type Arquivo, arquivosDaSaida, emailDaSaida, extrairEmails, extrairTabelas, type Formato } from "@hubagentes/nucleo";
-import { Download, FolderOpen, Mail, Send, TriangleAlert } from "lucide-react";
+import { type Arquivo, arquivosDaSaida, emailDaSaida, type Evento, extrairEmails, extrairTabelas, type Formato } from "@hubagentes/nucleo";
+import { Check, Download, FolderOpen, Mail, Send, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { BotaoCopiar, TextoLongo } from "./Textos";
-import { FORMATOS } from "./util";
+import { useContaEmail } from "../estado/contaEmail";
+import { useLoja } from "../estado/loja";
+import { FormularioEmail } from "./Integracoes";
+import { cx, FORMATOS } from "./util";
 import { useMotores } from "../motores/conexoes";
 
 export interface DadosSaida {
@@ -123,34 +126,52 @@ const LIMITE_MAILTO = 1500;
 /** Envia pela conta conectada no hub (etapa 8): o clique é a aprovação. */
 function useEnvioPeloHub() {
   const modo = useMotores((s) => s.modo);
-  const [conectada, setConectada] = useState(false);
+  const conectada = useContaEmail((s) => s.conectada);
   useEffect(() => {
-    if (modo !== "hub") return;
-    fetch("/api/email")
-      .then((r) => (r.ok ? r.json() : { conectada: false }))
-      .then((d: { conectada?: boolean }) => setConectada(!!d.conectada))
-      .catch(() => setConectada(false));
+    if (modo === "hub") void useContaEmail.getState().recarregar();
   }, [modo]);
-  return conectada;
+  return modo === "hub" && conectada;
 }
 
-function EnviarPorEmail({
+/** Um envio que já aconteceu: pelo "Enviar agora" (uma nota do hub) ou pelo agente, com a ferramenta. */
+export interface EnvioFeito {
+  para: string;
+  quem?: string | undefined;
+}
+
+/**
+ * Enviar o resultado por e-mail. D44: quando o pedido disse para quem mandar, isto é a
+ * confirmação do envio ("Você pediu para enviar este resultado para…"): o hub envia pela conta
+ * da pessoa depois do clique, com o arquivo anexado. Sem a conta, dá para conectar aqui mesmo.
+ * Depois de enviado, o botão some (nada de duas vezes sem querer); "Enviar de novo" traz de volta.
+ */
+export function EnviarPorEmail({
   saida,
   tarefa,
   onde,
   emailsDoPedido = [],
+  pedido,
+  enviados = [],
 }: {
   saida: DadosSaida;
   tarefa: string;
   onde?: { tarefaId: string; execucaoId: string } | undefined;
   emailsDoPedido?: readonly string[];
+  /** O texto do pedido daquela execução: o assunto vem dele quando o resultado não tem título. */
+  pedido?: string | undefined;
+  enviados?: readonly EnvioFeito[];
 }) {
   // D36: o destino do pedido vem preenchido; um endereço diferente pede confirmação.
-  const doPedido = emailsDoPedido[0] ?? "";
+  const doPedido = emailsDoPedido.join(", ");
+  const pediuEnvio = !!saida.enviar_para || emailsDoPedido.length > 0;
   const [para, setPara] = useState(saida.enviar_para || doPedido);
-  const [aberto, setAberto] = useState(!!saida.enviar_para || !!doPedido);
+  const [aberto, setAberto] = useState(pediuEnvio);
+  const modo = useMotores((s) => s.modo);
   const pelaConta = useEnvioPeloHub() && !!onde;
+  const [conectando, setConectando] = useState(false);
   const [envio, setEnvio] = useState<{ tom: "ok" | "erro" | "indo"; texto: string } | null>(null);
+  const [deNovo, setDeNovo] = useState(false);
+  const feito = envio?.tom === "ok" ? [{ para: para.trim() }] : enviados;
 
   async function enviarAgora() {
     if (!onde) return;
@@ -161,43 +182,78 @@ function EnviarPorEmail({
       body: JSON.stringify({ tarefa: onde.tarefaId, execucao_id: onde.execucaoId, no_id: saida.no_id, para: para.trim() }),
     }).catch(() => undefined);
     const dados = (await r?.json().catch(() => ({}))) as { erro?: string } | undefined;
+    setDeNovo(false);
     setEnvio(r?.ok ? { tom: "ok", texto: `Enviado para ${para.trim()}.` } : { tom: "erro", texto: dados?.erro ?? "O hub não respondeu." });
   }
-  const pronto = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para.trim());
+  const enderecos = para.split(/[,;\s]+/).filter(Boolean);
+  const pronto = enderecos.length > 0 && enderecos.every((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
   if (saida.formato === "email") return null;
   if (!aberto) {
     return (
       <button type="button" className="link enviar-email-abrir" onClick={() => setAberto(true)}>
-        <Send size={12} /> Enviar por e-mail…
+        <Send size={13} /> Enviar por e-mail…
       </button>
     );
   }
-  const pacote = pronto ? emailDaSaida(saida, tarefa, para.trim()) : undefined;
+  const pacote = pronto ? emailDaSaida(saida, tarefa, para.trim(), pedido) : undefined;
   const corpo = pacote?.email.corpo ?? "";
   const mailto = pacote
     ? `mailto:${encodeURIComponent(para.trim())}?subject=${encodeURIComponent(pacote.email.assunto)}&body=${encodeURIComponent(
         corpo.length > LIMITE_MAILTO ? `${corpo.slice(0, LIMITE_MAILTO)}\n\n(continua no arquivo)` : corpo,
       )}`
     : undefined;
-  const destino = para.trim().toLowerCase();
-  const divergente = pronto && emailsDoPedido.length > 0 && !emailsDoPedido.includes(destino);
+  const divergente = pronto && emailsDoPedido.length > 0 && enderecos.some((e) => !emailsDoPedido.includes(e.toLowerCase()));
+  const anexo = pacote?.anexos[0]?.nome;
+
+  // Já foi: mostra o que aconteceu, sem o botão (enviar de novo só se a pessoa pedir).
+  if (feito.length && !deNovo) {
+    return (
+      <div className="enviar-email enviar-email-feito" role="status">
+        <span className="enviar-email-ok">
+          <Check size={14} /> Enviado para {feito.map((f) => f.para).filter(Boolean).join(", ") || "o destino do pedido"}
+          {feito.some((f) => f.quem) ? ` por ${feito.find((f) => f.quem)?.quem}` : ""}.
+        </span>
+        <button type="button" className="link" onClick={() => setDeNovo(true)}>
+          Enviar de novo…
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="enviar-email">
-      <span className="rotulo-mono">Enviar por e-mail</span>
+    <div className={cx("enviar-email", pediuEnvio && "enviar-email-confirmar")}>
+      {pediuEnvio ? (
+        <div className="enviar-email-pedido">
+          <strong>Confirme o envio</strong>
+          <span>
+            Você pediu para enviar este resultado para {doPedido || saida.enviar_para}
+            {anexo ? `, com ${anexo} anexado` : ""}.
+          </span>
+        </div>
+      ) : (
+        <span className="rotulo-mono">Enviar por e-mail</span>
+      )}
       <div className="enviar-email-linha">
-        <input type="email" placeholder="para@email.com" value={para} onChange={(e) => setPara(e.target.value)} aria-label="Enviar para" />
-        {pelaConta && (
+        <input type="email" multiple placeholder="para@email.com" value={para} onChange={(e) => setPara(e.target.value)} aria-label="Enviar para" />
+        {pelaConta ? (
           <button
             type="button"
             className={divergente ? "botao botao-p" : "botao botao-primario botao-p"}
             disabled={!pacote || envio?.tom === "indo"}
             onClick={() => void enviarAgora()}
           >
-            <Send size={13} /> {divergente ? "Enviar mesmo assim" : "Enviar agora"}
+            <Send size={13} /> {envio?.tom === "indo" ? "Enviando…" : divergente ? "Enviar mesmo assim" : "Enviar agora"}
           </button>
+        ) : (
+          modo === "hub" &&
+          !!onde && (
+            <button type="button" className="botao botao-primario botao-p" aria-expanded={conectando} onClick={() => setConectando(!conectando)}>
+              <Mail size={13} /> Conectar o e-mail
+            </button>
+          )
         )}
-        <button type="button" className={pelaConta ? "botao botao-p" : "botao botao-primario botao-p"} disabled={!pacote} onClick={() => pacote && baixar(pacote.arquivo)}>
-          <Send size={13} /> Rascunho com anexo (.eml)
+        <button type="button" className="botao botao-p" disabled={!pacote} onClick={() => pacote && baixar(pacote.arquivo)}>
+          <Download size={13} /> Rascunho (.eml)
         </button>
         {mailto ? (
           <a className="botao botao-p" href={mailto}>
@@ -209,21 +265,34 @@ function EnviarPorEmail({
           </button>
         )}
       </div>
+      {conectando && !pelaConta && (
+        <div className="enviar-email-conectar">
+          <p className="dica">Conecte o e-mail uma vez e envie daqui. Cada envio continua pedindo o seu clique.</p>
+          <FormularioEmail aoConectar={() => setConectando(false)} />
+        </div>
+      )}
       {divergente && (
         <p className="permissao-alerta" role="alert">
-          <TriangleAlert size={14} /> O pedido pedia para mandar para {emailsDoPedido.join(", ")}, e este endereço é outro.{" "}
+          <TriangleAlert size={14} /> O pedido pedia para mandar para {doPedido}, e este endereço é outro.{" "}
           <button type="button" className="link" onClick={() => setPara(doPedido)}>
             Usar {doPedido}
           </button>
         </p>
       )}
-      {pacote && <small className="dica">Assunto: {pacote.email.assunto}</small>}
+      {pacote && (
+        <small className="dica">
+          Assunto: {pacote.email.assunto}
+          {anexo ? ` · Anexo: ${anexo}` : " · Sem anexo (o resultado vai no corpo)"}
+        </small>
+      )}
       {envio && <small className={envio.tom === "erro" ? "dica dica-aviso" : "dica"}>{envio.texto}</small>}
-      <small className="dica">
-        {pelaConta
-          ? `"Enviar agora" manda pela sua conta, com ${pacote?.anexos[0]?.nome ?? "o arquivo"} anexado. O rascunho .eml abre no seu programa de e-mail.`
-          : `O rascunho .eml abre no seu programa de e-mail já com ${pacote?.anexos[0]?.nome ?? "o arquivo"} anexado: é só clicar em Enviar. Para enviar daqui, conecte o e-mail em Ferramentas.`}
-      </small>
+      {!pelaConta && !conectando && (
+        <small className="dica">
+          {modo === "hub"
+            ? "Sem a conta conectada, o rascunho .eml abre no seu programa de e-mail já com o anexo: é só clicar em Enviar."
+            : `O rascunho .eml abre no seu programa de e-mail já com ${anexo ?? "o arquivo"} anexado.`}
+        </small>
+      )}
     </div>
   );
 }
@@ -234,6 +303,8 @@ export function SaidaFinal({
   tarefa,
   onde,
   emailsDoPedido,
+  pedido,
+  enviados,
 }: {
   saida: DadosSaida;
   salvos: readonly string[];
@@ -242,8 +313,14 @@ export function SaidaFinal({
   onde?: { tarefaId: string; execucaoId: string } | undefined;
   /** Os endereços que a pessoa escreveu no pedido (D36). */
   emailsDoPedido?: readonly string[];
+  /** O pedido desta execução (o assunto do e-mail vem dele quando o resultado não tem título). */
+  pedido?: string | undefined;
+  /** Os envios que já aconteceram deste resultado (D44). */
+  enviados?: readonly EnvioFeito[];
 }) {
   const arquivos = useMemo(() => arquivosDaSaida(saida), [saida]);
+  // D44: "planilha" que veio sem tabela (uma mensagem, um erro): não há planilha, e a tela diz.
+  const semTabela = saida.formato === "planilha" && !extrairTabelas(saida.conteudo).tabelas.length;
   const salvosDaqui = salvos.filter((caminho) => arquivos.some((a) => caminho.endsWith(a.nome)));
   const pasta = salvosDaqui[0]?.replace(/[\\/][^\\/]+$/, "");
 
@@ -261,7 +338,14 @@ export function SaidaFinal({
           <BotaoCopiar texto={saida.conteudo} />
         </div>
       </div>
-      {saida.formato === "planilha" ? (
+      {semTabela ? (
+        <>
+          <p className="dica dica-aviso">
+            <TriangleAlert size={12} /> A entrega não veio em tabela, então não há planilha para baixar. Peça um ajuste se esperava os dados.
+          </p>
+          <TextoLongo texto={saida.conteudo} linhas={6} markdown />
+        </>
+      ) : saida.formato === "planilha" ? (
         <PreviaPlanilha conteudo={saida.conteudo} />
       ) : saida.formato === "email" ? (
         <PreviaEmails conteudo={saida.conteudo} />
@@ -269,7 +353,9 @@ export function SaidaFinal({
         <TextoLongo texto={saida.conteudo} linhas={6} markdown />
       )}
       {/* D38: a saída "Envio por e-mail" do fluxo da equipe é a confirmação do envio, não algo a enviar. */}
-      {saida.no_id !== "envio" && <EnviarPorEmail saida={saida} tarefa={tarefa} onde={onde} emailsDoPedido={emailsDoPedido ?? []} />}
+      {saida.no_id !== "envio" && (
+        <EnviarPorEmail saida={saida} tarefa={tarefa} onde={onde} emailsDoPedido={emailsDoPedido ?? []} pedido={pedido} enviados={enviados ?? []} />
+      )}
       {pasta && (
         <small className="dica salvo-em">
           <FolderOpen size={12} /> Também salvo no computador, em {pasta}
@@ -278,3 +364,48 @@ export function SaidaFinal({
     </div>
   );
 }
+
+/**
+ * D44: a proposta de enviar o último resultado de uma tarefa ("envie a planilha para…" depois de
+ * pronto). É a mesma confirmação do resultado, presa à execução de onde o arquivo sai.
+ */
+export function EnvioProposto({
+  ev,
+  proposta,
+  tarefa,
+}: {
+  ev: { texto: string; em: string };
+  proposta: { execucao_id: string; para: string };
+  tarefa: { id: string; nome: string };
+}) {
+  const eventos = useLoja((s) => s.vidas[tarefa.id]?.eventos ?? SEM_EVENTOS);
+  const concluida = eventos.find((e) => e.tipo === "concluida" && e.execucao_id === proposta.execucao_id);
+  const saida = ((concluida?.dados?.saidas ?? []) as DadosSaida[]).find((x) => x.no_id !== "envio");
+  const pedido = eventos.filter((e) => e.tipo === "entrada" && e.execucao_id === proposta.execucao_id).map((e) => e.texto).join("\n\n");
+  const enviados = eventos.flatMap((e) => {
+    const envio = e.tipo === "nota" && e.em > ev.em ? (e.dados?.envio as { execucao_id?: string; para?: string } | undefined) : undefined;
+    return envio?.execucao_id === proposta.execucao_id ? [{ para: envio.para ?? "" }] : [];
+  });
+  return (
+    <div className="envio-proposto">
+      <p className="dica">
+        <Send size={12} /> {ev.texto}
+      </p>
+      {saida ? (
+        <EnviarPorEmail
+          saida={{ ...saida, enviar_para: proposta.para || saida.enviar_para }}
+          tarefa={tarefa.nome}
+          onde={{ tarefaId: tarefa.id, execucaoId: proposta.execucao_id }}
+          emailsDoPedido={extrairEnderecos(proposta.para)}
+          pedido={pedido}
+          enviados={enviados}
+        />
+      ) : (
+        <p className="dica dica-aviso">Não achei o resultado dessa execução.</p>
+      )}
+    </div>
+  );
+}
+
+const SEM_EVENTOS: readonly Evento[] = [];
+const extrairEnderecos = (texto: string) => texto.split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@"));

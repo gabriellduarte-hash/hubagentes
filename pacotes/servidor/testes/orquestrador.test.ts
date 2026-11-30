@@ -179,6 +179,9 @@ describe("orquestrador no hub (etapa 5)", () => {
       }),
     );
     await ia.conectar("groq", "gsk_x");
+    // A política fixa 2 níveis (o padrão passou a 3 na D44): o terceiro só faz.
+    const politica = armazem.retrato();
+    armazem.aplicar([{ secao: "caderno", base: politica.revisoes.caderno!, valor: { ...politica.espaco.caderno, politica: { profundidade: 2 } } }]);
     tarefaDoPlano(
       armazem,
       { titulo: "Custo do papel", resumo: "", etapas: [{ id: "analise", cargo: "analista-dados", instrucao: "Calcule o custo.", depende_de: [] }], formato: "texto", aprovacao: false },

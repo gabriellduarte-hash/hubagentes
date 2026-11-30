@@ -56,9 +56,12 @@ export const Politica = z.strictObject({
       assinatura: inteiro(1, 3, 1),
     })
     .default({ local: 1, nuvem: 3, assinatura: 1 }),
-  profundidade: inteiro(0, 3, 2),
+  // D44: o perfil inicial do roteiro de conectores v0.2 (3 níveis de ajuda, 2 tentativas a mais,
+  // até 4 agentes ao mesmo tempo por tarefa). Tudo ajustável em Avançado.
+  profundidade: inteiro(0, 3, 3),
   ajudas: inteiro(0, 5, 2),
-  tentativas: inteiro(0, 3, 1),
+  tentativas: inteiro(0, 3, 2),
+  agentes_por_tarefa: inteiro(1, 8, 4),
   revisao_externa: z.boolean().catch(true).default(true),
   orcamento_tokens: inteiro(0, 10_000_000, 0),
   /** D40: quando a IA de um agente falha (limite, fora do ar), a IA da equipe assume a etapa. */

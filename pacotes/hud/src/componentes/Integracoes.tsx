@@ -4,6 +4,7 @@
  */
 import { ArrowUpRight, Trash } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
+import { useContaEmail } from "../estado/contaEmail";
 import { cx } from "./util";
 
 async function hub<T>(caminho: string, corpo?: unknown): Promise<T> {
@@ -41,14 +42,73 @@ function useChamada<T>(inicial: string) {
   return { dados, erro, ocupado, chamar };
 }
 
+/**
+ * O formulário da conta de e-mail (SMTP; no Gmail, com a senha de app). Fica em Ferramentas e,
+ * desde a D44, também no resultado ("Conectar o e-mail") e no primeiro uso, sem sair de onde está.
+ */
+export function FormularioEmail({ aoConectar }: { aoConectar?: () => void }) {
+  const [f, setF] = useState({ host: "smtp.gmail.com", porta: "465", seguro: true, usuario: "", senha: "", remetente: "" });
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const gmail = f.host === "smtp.gmail.com";
+  const conectar = async (e: FormEvent) => {
+    e.preventDefault();
+    setOcupado(true);
+    setErro(null);
+    try {
+      await hub("/api/email/conectar", { ...f, porta: Number(f.porta) });
+      setF({ ...f, senha: "" });
+      await useContaEmail.getState().recarregar();
+      aoConectar?.();
+    } catch (falha) {
+      setErro(falha instanceof Error ? falha.message : "Não deu certo.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return (
+    <div className="form-email">
+      {gmail && (
+        <ol className="ia-passos">
+          <li>Na sua conta Google, ligue a verificação em duas etapas (se ainda não estiver).</li>
+          <li>Abra "Senhas de app", crie uma com o nome hubagentes e copie as 16 letras.</li>
+          <li>Preencha o seu e-mail e cole a senha de app abaixo. A senha normal do Gmail não funciona aqui.</li>
+        </ol>
+      )}
+      {gmail && (
+        <a className="botao ia-abrir" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
+          Abrir as senhas de app do Google <ArrowUpRight size={14} />
+        </a>
+      )}
+      <form className="form-integracao" onSubmit={(e) => void conectar(e)}>
+        <label className="campo">
+          <span className="rotulo">Servidor</span>
+          <input value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} />
+        </label>
+        <label className="campo campo-curto">
+          <span className="rotulo">Porta</span>
+          <input inputMode="numeric" value={f.porta} onChange={(e) => setF({ ...f, porta: e.target.value, seguro: e.target.value === "465" })} />
+        </label>
+        <label className="campo">
+          <span className="rotulo">Seu e-mail</span>
+          <input type="email" value={f.usuario} onChange={(e) => setF({ ...f, usuario: e.target.value })} placeholder="voce@gmail.com" />
+        </label>
+        <label className="campo">
+          <span className="rotulo">{gmail ? "Senha de app" : "Senha"}</span>
+          <input type="password" autoComplete="off" value={f.senha} onChange={(e) => setF({ ...f, senha: e.target.value })} />
+        </label>
+        <button type="submit" className="botao botao-primario" disabled={ocupado || !f.usuario || !f.senha}>
+          {ocupado ? "Testando…" : "Conectar e testar"}
+        </button>
+      </form>
+      <small className="dica">Outlook e Hotmail pessoais não aceitam mais senha por SMTP; use o Gmail ou o SMTP do seu provedor.</small>
+      {erro && <p className="dica dica-aviso">{erro}</p>}
+    </div>
+  );
+}
+
 function Email() {
   const { dados, erro, ocupado, chamar } = useChamada<{ conectada: boolean; conta: { usuario: string; host: string } | null }>("/api/email");
-  const [f, setF] = useState({ host: "smtp.gmail.com", porta: "465", seguro: true, usuario: "", senha: "", remetente: "" });
-  const gmail = f.host === "smtp.gmail.com";
-  const conectar = (e: FormEvent) => {
-    e.preventDefault();
-    void chamar("/api/email/conectar", { ...f, porta: Number(f.porta) }).then((ok) => ok && setF({ ...f, senha: "" }));
-  };
   return (
     <details className="cartao ferramentas-pastas recolhivel" aria-label="E-mail">
       <summary className="cartao-topo">
@@ -58,11 +118,16 @@ function Email() {
       {dados?.conectada ? (
         <>
           <p className="dica">
-            A equipe pode enviar e-mails pela sua conta ({dados.conta?.host}). <strong>Cada envio pede a sua aprovação</strong>, mostrando a
+            A equipe pode enviar e-mails pela sua conta ({dados.conta?.host}). <strong>Cada envio pede a sua confirmação</strong>, mostrando a
             mensagem. Nos resultados, aparece "Enviar agora".
           </p>
           <div className="linha-botoes">
-            <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => void chamar("/api/email/desconectar", {})}>
+            <button
+              type="button"
+              className="botao botao-perigo"
+              disabled={ocupado}
+              onClick={() => void chamar("/api/email/desconectar", {}).then(() => useContaEmail.getState().recarregar())}
+            >
               Desconectar
             </button>
           </div>
@@ -70,40 +135,7 @@ function Email() {
       ) : (
         <>
           <p className="dica">Para enviar pela sua conta (SMTP). Sem isso, os resultados viram rascunho .eml para você enviar.</p>
-          {gmail && (
-            <ol className="ia-passos">
-              <li>Na sua conta Google, ligue a verificação em duas etapas (se ainda não estiver).</li>
-              <li>Abra "Senhas de app", crie uma com o nome hubagentes e copie as 16 letras.</li>
-              <li>Preencha o seu e-mail e cole a senha de app abaixo. A senha normal do Gmail não funciona aqui.</li>
-            </ol>
-          )}
-          {gmail && (
-            <a className="botao ia-abrir" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
-              Abrir as senhas de app do Google <ArrowUpRight size={14} />
-            </a>
-          )}
-          <form className="form-integracao" onSubmit={conectar}>
-            <label className="campo">
-              <span className="rotulo">Servidor</span>
-              <input value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} />
-            </label>
-            <label className="campo campo-curto">
-              <span className="rotulo">Porta</span>
-              <input inputMode="numeric" value={f.porta} onChange={(e) => setF({ ...f, porta: e.target.value, seguro: e.target.value === "465" })} />
-            </label>
-            <label className="campo">
-              <span className="rotulo">Seu e-mail</span>
-              <input type="email" value={f.usuario} onChange={(e) => setF({ ...f, usuario: e.target.value })} placeholder="voce@gmail.com" />
-            </label>
-            <label className="campo">
-              <span className="rotulo">{gmail ? "Senha de app" : "Senha"}</span>
-              <input type="password" autoComplete="off" value={f.senha} onChange={(e) => setF({ ...f, senha: e.target.value })} />
-            </label>
-            <button type="submit" className="botao botao-primario" disabled={ocupado || !f.usuario || !f.senha}>
-              {ocupado ? "Testando…" : "Conectar e testar"}
-            </button>
-          </form>
-          <small className="dica">Outlook e Hotmail pessoais não aceitam mais senha por SMTP; use o Gmail ou o SMTP do seu provedor.</small>
+          <FormularioEmail aoConectar={() => void chamar("/api/email")} />
         </>
       )}
       {erro && <p className="dica dica-aviso">{erro}</p>}

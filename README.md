@@ -180,8 +180,9 @@ Com o hub ligado, os agentes podem:
 - **olhar pastas**;
 - **salvar arquivos** (.docx e .xlsx de verdade, ou texto);
 - **consultar planilhas com SQL**, sem mandar o arquivo inteiro para a IA;
-- **buscar na web**, sem conta e sem chave: o hub pesquisa no DuckDuckGo daqui do computador (só o
-  texto da busca sai). A Tavily é opcional, para buscas mais estáveis;
+- **buscar na web** pela Tavily: com a sua conta grátis (recomendada no primeiro uso) ou, sem
+  configurar nada, no modo sem conta da Tavily, com o DuckDuckGo de reserva. Só o texto da busca
+  sai do computador;
 - **ler páginas**;
 - **programar**, só o Patch: numa pasta marcada como **projeto de código**, ele lê, busca e edita
   código com diff, roda testes no terminal e usa git. Comandos perigosos são bloqueados, os
@@ -201,8 +202,9 @@ Na página **Ferramentas**, autorize as pastas de trabalho e diga se a equipe po
 
 **Integrações** (também em Ferramentas):
 
-- **E-mail.** Pela sua conta, por SMTP (no Gmail, com uma senha de app). Todo envio pede
-  aprovação mostrando a mensagem; nos resultados, aparece "Enviar agora".
+- **E-mail.** Pela sua conta, por SMTP (no Gmail, com uma senha de app). Todo envio pede a sua
+  confirmação: quando o pedido diz "envie para…", o resultado mostra "Confirme o envio", com o
+  assunto e o anexo, e só sai depois do clique. Sem a conta, dá para conectar ali mesmo.
 - **GitHub.** Com um token seu: os agentes leem repositórios, issues e PRs; abrir issue,
   comentar e abrir PR pedem aprovação.
 - **Servidores MCP de fora.** Por comando ou endereço. Os agentes usam as ferramentas deles,
@@ -333,6 +335,8 @@ ficam em `pacotes/contratos`, sem depender do núcleo nem da interface.
 - [`docs/roteiro.md`](docs/roteiro.md): o que já foi feito e as próximas etapas: depois do app
   desktop e da conexão fluida, as etapas 10 a 14 (pacotes, skills, gerenciador, código isolado, SDK).
 - [`docs/decisoes.md`](docs/decisoes.md): registro das decisões, com o porquê de cada uma.
+- [`docs/roteiro-conectores-v0.2.md`](docs/roteiro-conectores-v0.2.md): o roteiro do Connectors
+  Hub e do comportamento dos agentes (v0.2), a referência para as próximas fases (D44).
 - [`docs/windows.md`](docs/windows.md): o app no Windows: gerar o instalador, testar do zero,
   desenvolver e continuar o projeto numa máquina nova.
 - [`docs/motores-gratuitos.md`](docs/motores-gratuitos.md): pesquisa dos planos gratuitos e

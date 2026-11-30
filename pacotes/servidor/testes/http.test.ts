@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { afterEach, describe, expect, it } from "vitest";
 import type { Retrato } from "../src/armazem";
 import { iniciarServidor, type ServidorHub } from "../src/http";
+import { criarCofre } from "../src/cofre";
 import { readdirSync } from "node:fs";
 import {
   comecarRodada,
@@ -122,6 +123,37 @@ describe("servidor HTTP", () => {
     const fim = armazem.retrato().vidas.emails?.eventos.at(-1);
     expect(fim?.tipo).toBe("concluida");
     expect((fim?.dados?.arquivos as string[]).length).toBe(3);
+  });
+
+  it("D44: 'Enviar agora' manda o resultado com o assunto do pedido e deixa o envio registrado", async () => {
+    const armazem = armazemDeTeste();
+    const enviados: Record<string, unknown>[] = [];
+    const criarTransporte = () => ({ verify: async () => true, sendMail: async (m: Record<string, unknown>) => (enviados.push(m), { messageId: "x" }) });
+    const hub = await iniciarServidor({ armazem, catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo"), criarTransporte });
+    abertos.push(hub);
+    let n = 0;
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `s-${++n}`, catalogo, tarefa: TAREFA, caderno: planta.caderno, agentes: planta.agentes };
+    let vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Liste o resumo financeiro e envie para marcia@papelaria.com");
+    vida = entregarEtapa(vida, ctx, "triagem");
+    vida = entregarEtapa(vida, ctx, "Para: a@x.com\nAssunto: Pedido\n\nOlá!");
+    vida = entregarEtapa(vida, ctx, "| Quem | Valor |\n|---|---|\n| Lápis | R$ 1.840,00 |");
+    vida = decidirAprovacao(vida, ctx, "revisar", "aprovar");
+    const post = (caminho: string, corpo: unknown) =>
+      fetch(`${hub.url}${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    await fetch(`${hub.url}/api/espaco`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mudancas: [{ secao: "vidas/emails", base: 0, valor: vida }] }),
+    });
+    expect((await post("/api/email/conectar", { host: "smtp.gmail.com", porta: 465, seguro: true, usuario: "eu@gmail.com", senha: "abcd" })).status).toBe(200);
+    const concluida = armazem.retrato().vidas.emails!.eventos.find((e) => e.tipo === "concluida")!;
+    const planilha = (concluida.dados!.saidas as { no_id: string; formato: string }[]).find((x) => x.formato === "planilha")!;
+    const r = await post("/api/email/enviar-saida", { tarefa: "emails", execucao_id: concluida.execucao_id, no_id: planilha.no_id, para: "marcia@papelaria.com" });
+    expect(r.status).toBe(200);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]).toMatchObject({ to: "marcia@papelaria.com", subject: "Liste o resumo financeiro" });
+    const nota = armazem.retrato().vidas.emails!.eventos.findLast((e) => e.tipo === "nota");
+    expect(nota?.dados?.envio).toEqual({ execucao_id: concluida.execucao_id, no_id: planilha.no_id, para: "marcia@papelaria.com" });
   });
 
   it("porta ocupada vira mensagem clara, não um erro técnico", async () => {

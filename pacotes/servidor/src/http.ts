@@ -412,7 +412,9 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         const concluida = vida?.eventos.find((e) => e.tipo === "concluida" && e.execucao_id === texto("execucao_id"));
         const saidas = (concluida?.dados?.saidas ?? []) as { no_id: string; rotulo: string; formato: "texto" | "documento" | "planilha" | "email"; conteudo: string }[];
         const saida = saidas.find((x) => x.no_id === texto("no_id"));
-        const montado = saida && tarefa ? emailDaSaida(saida, tarefa.nome, texto("para")) : undefined;
+        // O assunto vem do resultado ou, sem título, do pedido daquela execução (D44).
+        const pedido = (vida?.eventos ?? []).filter((e) => e.tipo === "entrada" && e.execucao_id === texto("execucao_id")).map((e) => e.texto).join("\n\n");
+        const montado = saida && tarefa ? emailDaSaida(saida, tarefa.nome, texto("para"), pedido) : undefined;
         if (!montado || !texto("para")) return falha(new Error("Não achei o resultado para mandar."));
         try {
           await enviarEmail(c, senha, { ...montado.email, anexos: montado.anexos.map((a) => ({ nome: a.nome, dados: a.dados, tipo: a.tipo })) }, op.criarTransporte);
@@ -423,7 +425,9 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
           const t = atual.espaco.tarefas.find((x) => x.id === tarefa!.id)!;
           const ctx = { agora: new Date(), novoId: () => randomUUID(), catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
           const nota = `E-mail "${montado.email.assunto}" enviado para ${texto("para")}${montado.anexos.length ? ", com o anexo" : ""}.`;
-          return { vidas: { [t.id]: registrarNaTarefa(atual.vidas[t.id] ?? vidaNova(), ctx, "nota", nota) }, resultado: undefined };
+          // D44: o envio fica registrado com a execução e o resultado, para o painel não oferecer de novo.
+          const envio = { execucao_id: texto("execucao_id"), no_id: texto("no_id"), para: texto("para") };
+          return { vidas: { [t.id]: registrarNaTarefa(atual.vidas[t.id] ?? vidaNova(), ctx, "nota", nota, { dados: { envio } }) }, resultado: undefined };
         });
         avisarEmBreve();
       } else if (acao !== "" || req.method !== "GET") {
@@ -563,7 +567,9 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
           throw new ErroHttp(405, "Método não permitido.");
         }
         const conectada = cofreBusca.chave("tavily") !== undefined;
-        return enviarJson(res, 200, { conectada, fonte: conectada ? "Tavily" : "DuckDuckGo" });
+        // D44: sem a conta, a busca vai pela Tavily sem chave (se não estiver desligada), com o DuckDuckGo de reserva.
+        const fonte = conectada ? "Tavily" : process.env.HUBAGENTES_TAVILY_SEM_CHAVE !== "0" ? "Tavily (sem conta)" : "DuckDuckGo";
+        return enviarJson(res, 200, { conectada, fonte });
       }
       if (pathname.startsWith("/api/email") || pathname.startsWith("/api/github") || pathname.startsWith("/api/mcp")) {
         return await tratarIntegracoes(pathname, req, res);

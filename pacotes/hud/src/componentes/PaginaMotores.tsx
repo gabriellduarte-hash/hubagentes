@@ -448,10 +448,11 @@ function Orquestracao() {
       <div className="politica-grade">
         <CampoPolitica rotulo="No seu computador" ajuda="Ollama: o processador é um só." sufixo="por vez" valor={politica.simultaneas.local} min={1} max={4} aoMudar={(n) => simultaneas("local", n)} />
         <CampoPolitica rotulo="Na nuvem" ajuda="Groq, Gemini, OpenRouter..." sufixo="por vez" valor={politica.simultaneas.nuvem} min={1} max={6} aoMudar={(n) => simultaneas("nuvem", n)} />
-        <CampoPolitica rotulo="Na sua assinatura" ajuda="Codex: para não esbarrar no limite do plano." sufixo="por vez" valor={politica.simultaneas.assinatura} min={1} max={3} aoMudar={(n) => simultaneas("assinatura", n)} />
+        <CampoPolitica rotulo="Na sua assinatura" ajuda="Codex e Claude Code: para não esbarrar no limite do plano." sufixo="por vez" valor={politica.simultaneas.assinatura} min={1} max={3} aoMudar={(n) => simultaneas("assinatura", n)} />
+        <CampoPolitica rotulo="Por tarefa" ajuda="No máximo, quantos agentes trabalham ao mesmo tempo numa execução." sufixo="agentes" valor={politica.agentes_por_tarefa} min={1} max={8} aoMudar={(n) => mudar({ agentes_por_tarefa: n })} />
       </div>
       <div className="politica-grade">
-        <CampoPolitica rotulo="Níveis de ajuda" ajuda="1: o agente pede a um colega. 2: o colega também pode pedir. 0: ninguém pede." valor={politica.profundidade} min={0} max={3} aoMudar={(n) => mudar({ profundidade: n })} />
+        <CampoPolitica rotulo="Níveis de ajuda" ajuda="1: o agente pede a um colega. 2 ou 3: o colega também pode pedir. 0: ninguém pede." valor={politica.profundidade} min={0} max={3} aoMudar={(n) => mudar({ profundidade: n })} />
         <CampoPolitica rotulo="Pedidos de ajuda" ajuda="Quantas vezes cada agente pode pedir numa etapa." sufixo="por etapa" valor={politica.ajudas} min={0} max={5} aoMudar={(n) => mudar({ ajudas: n })} />
         <CampoPolitica rotulo="Tentar de novo" ajuda="Quando a IA falha de um jeito que costuma passar." sufixo="vez(es)" valor={politica.tentativas} min={0} max={3} aoMudar={(n) => mudar({ tentativas: n })} />
       </div>

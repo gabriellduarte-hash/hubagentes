@@ -257,12 +257,24 @@ export function BlocoExecucao(props: {
   const saidas = (bloco.concluida?.dados?.saidas ?? []) as DadosSaida[];
   // Os endereços que a pessoa escreveu no pedido (D36): o "Enviar por e-mail" já vem com eles e
   // avisa se o destino digitado for outro.
-  const emailsDaExecucao = emailsDoPedido(
-    bloco.atividades
-      .filter((a) => a.tipo === "entrada")
-      .flatMap((a) => a.eventos.filter((e) => e.tipo === "entrada").map((e) => e.texto))
-      .join("\n\n"),
+  const pedidoDaExecucao = bloco.atividades
+    .filter((a) => a.tipo === "entrada")
+    .flatMap((a) => a.eventos.filter((e) => e.tipo === "entrada").map((e) => e.texto))
+    .join("\n\n");
+  const emailsDaExecucao = emailsDoPedido(pedidoDaExecucao);
+  // D44: o que já foi enviado deste resultado: pelo "Enviar agora" (nota do hub) ou pelo agente
+  // com a ferramenta (o Dot, no fluxo da equipe). Assim o resultado não oferece enviar de novo.
+  const eventosDaTarefa = useLoja((s) => s.vidas[tarefa.id]?.eventos);
+  const enviadosPeloHub = (eventosDaTarefa ?? []).flatMap((e) => {
+    const envio = e.tipo === "nota" ? (e.dados?.envio as { execucao_id?: string; no_id?: string; para?: string } | undefined) : undefined;
+    return envio?.execucao_id === bloco.id ? [{ no_id: envio.no_id ?? "", para: envio.para ?? "" }] : [];
+  });
+  const enviadosPeloAgente = bloco.atividades.flatMap((a) =>
+    a.eventos
+      .filter((e) => e.tipo === "ferramenta" && e.dados?.ferramenta === "enviar_email" && e.dados?.ok === true)
+      .map(() => ({ para: "", quem: a.tipo === "agente" ? agenteDe(a)?.nome : undefined })),
   );
+  const enviadosDe = (noId: string) => [...enviadosPeloHub.filter((e) => e.no_id === noId), ...enviadosPeloAgente];
   const salvos = (bloco.concluida?.dados?.arquivos ?? []) as string[];
 
   /** O que a IA do agente está fazendo nesta etapa, ou por que ninguém está (e o que fazer). */
@@ -638,7 +650,16 @@ export function BlocoExecucao(props: {
                 <MandarParaOutra bloco={bloco} tarefa={tarefa} saidas={saidas} />
               </div>
               {saidas.map((s) => (
-                <SaidaFinal key={s.no_id} saida={s} salvos={salvos} tarefa={tarefa.nome} onde={{ tarefaId: tarefa.id, execucaoId: bloco.id }} emailsDoPedido={emailsDaExecucao} />
+                <SaidaFinal
+                  key={s.no_id}
+                  saida={s}
+                  salvos={salvos}
+                  tarefa={tarefa.nome}
+                  onde={{ tarefaId: tarefa.id, execucaoId: bloco.id }}
+                  emailsDoPedido={emailsDaExecucao}
+                  pedido={pedidoDaExecucao}
+                  enviados={enviadosDe(s.no_id)}
+                />
               ))}
             </div>
           )}

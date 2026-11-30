@@ -1716,3 +1716,140 @@ deixar usar, seguimos.
     teste lê o arquivo como JSON.
   - **Terceira execução:** os 422 testes passaram no Windows e no Linux, e o instalador do
     Windows (`hubagentes Setup 0.1.0.exe`) saiu no artefato `hubagentes-windows-latest`.
+
+## D44. Envio com confirmação, Claude Code e ferramentas no primeiro uso, Tavily principal e o roteiro v0.2 (2026-11-30)
+
+**Contexto.** O Gabriel testou o .exe no Windows e trouxe correções, pedidos e um documento
+novo de estrutura.
+
+- **O e-mail não funcionou:**
+  - o pedido já tinha o endereço, e nada foi enviado;
+  - depois, "envie a planilha" ficou rodando e terminou com a "planilha" contendo só o erro
+    "a ferramenta enviar_email não está disponível";
+  - essa planilha saiu por e-mail, com o assunto tirado da primeira linha (a linha de uma
+    tabela).
+- **O Claude Code** não aparecia no primeiro uso, ao lado do Codex.
+- **Pediu no primeiro uso** uma etapa para a Tavily e outra para entrar com a conta de e-mail
+  (de preferência o Google). Dentro da tarefa: pedir a confirmação e enviar no clique.
+- **O documento** [roteiro-conectores-v0.2.md](roteiro-conectores-v0.2.md) (Connectors Hub e
+  comportamento dos agentes) atualiza pontos estruturais.
+
+**Por que o e-mail falhou.**
+
+1. **O agente não tinha a ferramenta.** Um pedido dentro da tarefa de um agente vai todo para
+   ele (D37). No caso, era o Byte, e só o Dot tem `enviar_email`. Mesmo assim, o roteiro dizia
+   "Use a ferramenta enviar_email". Com o Codex como motor, nenhum agente recebe as ferramentas do
+   hub (o Tool Gateway ainda não está ligado nele, D39). Então o agente escreveu o erro como
+   entrega.
+2. **O erro virou planilha.** Uma saída de planilha sem nenhuma tabela virava um .xlsx com o
+   texto numa célula, e era isso que ia anexado.
+3. **O assunto saía da primeira linha** do resultado: quando era tabela, vinha
+   `| Data do pedido | … |`.
+4. **"Enviar agora" não guardava que já tinha enviado.** Dava para mandar de novo sem querer.
+
+O hub não manda cópia para a própria conta. Os e-mails que chegaram na conta do remetente foram
+enviados para esse endereço, provavelmente o último que o campo lembrou.
+
+**Decisão: o envio é do hub, com a confirmação da pessoa.**
+
+- **Quem envia sozinho:** só quem tem a ferramenta e um motor que use as do hub. Hoje, é o Dot
+  fora do Codex. Os outros leem: "Quem envia é o hub: quando você entregar, a pessoa confirma e o
+  hub manda o resultado, com o arquivo anexado. Não tente enviar…". O hub não chama isso de
+  "etapa não feita".
+- **"Confirme o envio" no resultado.** Quando o pedido diz para quem mandar (no texto ou no campo
+  de envio), o resultado mostra:
+  - "Você pediu para enviar este resultado para X, com Resultado.xlsx anexado";
+  - o assunto e o anexo;
+  - "Enviar agora";
+  - sem a conta conectada, "Conectar o e-mail", com o formulário ali mesmo, sem sair da tarefa.
+- **Depois de enviado,** fica "Enviado para X". Enviar de novo só por um link, de propósito. O
+  envio fica registrado na nota do hub (`dados.envio`), então a tela sabe disso mesmo ao recarregar.
+  Envio feito pelo agente com a ferramenta também conta.
+- **"Envie a planilha para…" sem trabalho novo.** O agente não roda de novo. O hub propõe enviar
+  o último resultado da tarefa, e a conversa mostra a mesma confirmação, presa àquela execução.
+  Vale quando o roteiro é só de envio ou quando o pedido, pelas palavras, é só um envio: a IA do
+  roteiro às vezes põe um "fazer" genérico.
+- **Planilha sem tabela não é planilha.** Vira texto (.txt), sem anexo inventado. O resultado
+  avisa: "A entrega não veio em tabela".
+- **O assunto** vem do título do resultado. Linha de tabela, separador e cerca de código não
+  contam como título. Sem título, vem do pedido: a primeira frase, sem o "e envie para…" e sem os
+  endereços.
+
+**Decisão: o primeiro uso.**
+
+- **"Entrar com o Claude" vem primeiro**, ao lado de "Entrar com o ChatGPT".
+  - Não instalado: o comando oficial do sistema (PowerShell no Windows) e `claude auth login`.
+  - Instalado sem login: só o `claude auth login`.
+  - Logado: o hub conecta ao procurar, o teste roda sozinho e o Claude Code vira a IA da equipe.
+- **Depois da IA, dois passos opcionais:**
+  - **"Pesquisar na web com a Tavily" (recomendado):** os passos da conta grátis, o campo da
+    chave e o teste;
+  - **"Enviar e-mails pela sua conta":** o mesmo formulário de Ferramentas, com a senha de app.
+
+  Os dois deixam claro que dá para seguir sem eles.
+- **Entrar com o Google, de verdade (OAuth), ainda não.** Exige um projeto no Google Cloud, a tela
+  de consentimento e o escopo `gmail.send`, que é sensível. Para um app distribuído, isso pede a
+  verificação do Google; sem ela, o app fica em "teste", com até 100 usuários e um aviso. Quem cria
+  e mantém esse projeto é uma decisão do Gabriel (o roteiro v0.2, §13.1). Até lá: senha de app,
+  com a tela dizendo isso.
+
+**Decisão: a busca (a parte 1 da D42).**
+
+- **A ordem:**
+  1. a Tavily com a conta da pessoa;
+  2. a Tavily sem chave (`X-Tavily-Access-Mode: keyless`);
+  3. o DuckDuckGo, de reserva.
+
+  A conversa diz por onde foi: "pela Tavily", "pela Tavily (sem conta)" ou "pelo DuckDuckGo".
+- **`HUBAGENTES_TAVILY_SEM_CHAVE=0` desliga o modo sem chave.** Fica para o caso de os termos da
+  Tavily não permitirem esse modo num app distribuído; a pergunta à Tavily continua em aberto
+  (D42).
+- **Ferramentas > Busca na web:** mostra a fonte atual e "Conectar a sua conta da Tavily
+  (recomendado)", com o mesmo componente do primeiro uso.
+
+**Decisão: o roteiro v0.2 como referência estrutural.**
+
+- **O documento fica no repositório como está.** As próximas fases saem dele: Connectors Hub,
+  Agent Operations, eventos, Explore.
+- **O perfil inicial da política (§15.9) virou o padrão:**
+  - 3 níveis de ajuda (antes 2);
+  - 2 tentativas a mais (antes 1);
+  - até 4 agentes ao mesmo tempo por tarefa (campo novo, "Por tarefa" em Avançado).
+
+  Tudo continua ajustável.
+- **O que já existe e o roteiro v0.2 reaproveita:**
+  - o cofre do sistema (`@napi-rs/keyring`, que no Windows é o Gerenciador de Credenciais);
+  - o cliente MCP (etapa 8);
+  - o Tool Gateway por etapa, para o Claude Code (D39);
+  - as permissões por pasta e por ação, com aprovação (etapa 3);
+  - a política da equipe (D38);
+  - o agendador;
+  - o Desempenho (D40), que cobre parte das métricas do §15.13.
+- **O que é novo:**
+  - o Connection/Credential Reference como contrato;
+  - as permissões por agente e por ferramenta de conector;
+  - Agent Operations, Event Bus e Trigger Engine;
+  - os níveis de autonomia;
+  - o Context Manager e o Memory Manager;
+  - o Explore.
+- **Um ponto em que a pesquisa difere do v0.2.** O v0.2 diz para não presumir OAuth na Tavily.
+  A documentação oficial do servidor MCP da Tavily descreve o login por OAuth (D42). Fica como o
+  v0.2 recomenda: chave e modo sem chave agora, OAuth só depois de testado com um app local.
+
+**Testado.**
+
+- 429 testes. Os novos cobrem:
+  - o texto do envio para quem não envia e no Codex;
+  - o Byte entregando sem aviso de etapa não feita;
+  - o assunto pelo pedido;
+  - a planilha sem tabela;
+  - o "Enviar agora" com o assunto do pedido e o envio registrado;
+  - a Tavily sem chave (com o cabeçalho) e a reserva no limite;
+  - a política com o limite por tarefa.
+- **No navegador** (hub de teste, Claude Code e Ollama de mentira):
+  - o primeiro uso com "Entrar com o Claude" no topo, o teste sozinho e os dois passos de
+    ferramentas;
+  - o pedido ao Byte com o e-mail no campo: "Confirme o envio", o assunto do pedido e o
+    formulário no próprio resultado;
+  - "envie a planilha para outra@…": a proposta de envio, sem a execução #2;
+  - sem rolagem lateral no celular e sem erros no console.
