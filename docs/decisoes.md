@@ -2034,6 +2034,6 @@ fechado por enquanto.
 - O e-mail de contato nos dois textos.
 - Publicar a política de privacidade num endereço (o GitHub Pages serve). A verificação do Google
   pede esse endereço.
-- O repositório continua público (o código visível) ou vira privado? Isso muda o passo 3 da D46.
-  Com o código privado, os instaladores e a atualização precisam de um repositório público só de
-  versões (os Releases de um repositório privado exigiriam uma senha dentro do app).
+- ~~O repositório continua público ou vira privado?~~ **Decidido (2026-11-30): continua
+  público,** com o código visível e todos os direitos reservados, que também serve de portfólio.
+  O passo 3 da D46 usa os Releases de pré-lançamento do próprio repositório.
