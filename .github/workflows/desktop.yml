@@ -2,7 +2,7 @@
 # cada sistema.
 # - À mão (Actions › desktop › Run workflow): os instaladores ficam como artefatos da execução.
 # - Numa tag v* (por exemplo v0.2.0-beta.2): publica a versão. Primeiro um Release em rascunho;
-#   cada sistema sobe o instalador e o arquivo de atualização (beta.yml / beta-linux.yml); no
+#   cada sistema sobe o instalador e o arquivo de atualização (latest.yml / latest-linux.yml); no
 #   fim, o Release vira pré-lançamento, com as notas do CHANGELOG. Só aí o app enxerga a versão
 #   nova e se atualiza sozinho.
 name: desktop

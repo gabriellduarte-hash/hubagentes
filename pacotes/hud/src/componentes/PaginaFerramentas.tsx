@@ -11,6 +11,7 @@ import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
 import { Integracoes } from "./Integracoes";
 import { ConectarTavily } from "./ConectarTavily";
+import { CartaoDadosDeUso } from "./DadosDeUso";
 import { Personagem } from "./Personagem";
 import { corDoCargo, cx } from "./util";
 
@@ -319,6 +320,7 @@ export function PaginaFerramentas() {
           <PedidosPendentes />
           <Pastas />
           <BuscaNaWeb />
+      <CartaoDadosDeUso />
           <Integracoes />
         </>
       ) : (

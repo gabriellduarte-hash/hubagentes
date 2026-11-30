@@ -4,6 +4,13 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## A publicar (0.2.0-beta.2)
+
+- **Dados de uso, opcionais (D48):** o código para enviar contagens anônimas, com o seu aceite e
+  sem o conteúdo dos seus pedidos. Fica inativo até haver um destino configurado; até lá, nada é
+  registrado.
+- **O formato dos dados passa ao 2:** o hub guarda uma cópia antes de converter.
+
 ## 0.2.0-beta.1 (2026-11-30): o primeiro beta
 
 **O que tem:**

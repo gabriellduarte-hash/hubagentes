@@ -2047,8 +2047,9 @@ fechado por enquanto.
   do Google pede.
 - **Publicar uma versão:** a tag `v*` faz o workflow `desktop`:
   1. criar um Release em rascunho;
-  2. subir, de cada sistema, o instalador e o arquivo de atualização (`beta.yml`,
-     `beta-linux.yml`);
+  2. subir, de cada sistema, o instalador e o arquivo de atualização (`latest.yml`,
+     `latest-linux.yml`; o app do beta procura nos pré-lançamentos, então o canal beta vem do
+     pré-lançamento);
   3. publicar o Release como pré-lançamento, com as notas da versão tiradas do CHANGELOG
      (`scripts/notas.mjs`).
 
@@ -2068,4 +2069,62 @@ fechado por enquanto.
     dentro do app.
 - **Os termos do beta no instalador:** a pessoa aceita ao instalar (a página de licença do NSIS,
   em texto com BOM, para os acentos).
+
+
+## D48. Dados de uso, com aceite, anônimos e sem conteúdo (2026-11-30)
+
+**Contexto.** O passo 4 da D46. O Gabriel pediu para seguir com tudo o que estava pendente. A
+política de privacidade (D47) diz que hoje o app não envia dados de uso, e que só enviaria com
+aceite, anônimos e sem conteúdo, atualizando a política antes.
+
+**Decisão.**
+
+- **A coleta só existe com um destino configurado no build:** o projeto no PostHog, por
+  `HUBAGENTES_TELEMETRIA_URL` e `HUBAGENTES_TELEMETRIA_CHAVE` (`servidor/src/telemetria.ts`).
+  - Sem destino, nada é registrado, o painel não mostra nada e a política continua verdadeira.
+  - Hoje não há destino.
+- **Com destino, fica desligada até a pessoa ligar:**
+  - uma pergunta no fim do primeiro uso, sem nada marcado por padrão;
+  - em Ferramentas, o cartão "Dados de uso", com ligar e desligar.
+
+  Desligar apaga o que ainda não saiu.
+- **Anônima:** um código aleatório da instalação, que a pessoa pode trocar. Cada evento vai com
+  `$process_person_profile: false` (o PostHog não monta perfil de pessoa).
+- **Sem conteúdo.** Cada evento tem uma lista fechada de campos (`EVENTOS`), só números,
+  sim/não e categorias; o que não está na lista não sai, e uma categoria desconhecida vira
+  "outra". Os eventos:
+  - `app_aberto`: o sistema e se é o app desktop;
+  - `primeiro_uso`: o passo (IA, Tavily, e-mail), feito ou pulado;
+  - `ia_conectada`: o tipo e qual IA;
+  - `execucao`: concluída ou cancelada, individual ou equipe, as etapas e os segundos;
+  - `envio`: enviado ou falhou, Google ou SMTP.
+
+  O painel só pode registrar o do primeiro uso; o resto, o próprio hub registra.
+- **A fila fica no banco:** a tabela `telemetria`, que é a migração 2 da D46 (com a cópia antes de
+  migrar). O envio sai em lotes ao abrir e a cada 6 horas, no formato do PostHog (`/batch/`).
+  Sem internet, a fila espera.
+- **"O que é enviado"** mostra os últimos eventos de verdade, enviados ou na fila.
+
+**Para ligar** (quando o Gabriel quiser):
+
+1. criar o projeto no PostHog (região UE, plano grátis);
+2. pôr a URL e a chave do projeto no build;
+3. atualizar a política de privacidade, a seção "Dados de uso", **antes** de publicar a versão.
+
+**Testado.**
+
+- O filtro dos campos.
+- Sem destino, nada.
+- Com destino:
+  - nada antes do aceite;
+  - o lote anônimo, sem o e-mail que tentou passar;
+  - desligar apaga a fila;
+  - trocar o código.
+- Pelo hub, o painel liga, vê os eventos e só registra o primeiro uso.
+- O banco já abre no formato 2.
+
+**O primeiro beta publicado (2026-11-30).** A tag `v0.2.0-beta.1` gerou o Release de
+pré-lançamento com o instalador do Windows (`hubagentes-Setup-0.2.0-beta.1.exe`), o AppImage, o
+blockmap e os arquivos de atualização:
+https://github.com/gabriellduarte-hash/hubagentes/releases/tag/v0.2.0-beta.1
 

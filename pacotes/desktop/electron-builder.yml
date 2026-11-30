@@ -2,8 +2,8 @@
 #   npm run empacotar -w @hubagentes/desktop
 # O instalador do Windows sai pelo CI (.github/workflows/desktop.yml), numa máquina Windows.
 # D46: numa tag v*, o CI publica no Release (rascunho criado antes; publicado como pré-lançamento
-# no fim). Versão com "-beta.N" gera beta.yml / beta-linux.yml, que o electron-updater lê no
-# canal beta.
+# no fim). O arquivo de atualização sai como latest.yml / latest-linux.yml; o app do beta lê esse
+# arquivo nos pré-lançamentos (allowPrerelease), então o canal beta vem do pré-lançamento.
 appId: dev.hubagentes.app
 productName: hubagentes
 executableName: hubagentes

@@ -31,7 +31,7 @@ import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
-import { type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, numerosDaConversa, ProvedorMotor, registrarNaTarefa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, numerosDaConversa, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
@@ -50,6 +50,7 @@ import { chamarGithub, type ContaEmail, enviarEmail, lerConfig, mudarConfig, tes
 import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
 import { gravarLimites, inicios, lerLimites } from "./limites";
 import { criarPermissoes, type Permissoes } from "./permissoes";
+import { criarTelemetria } from "./telemetria";
 import { buscarNaTavily, buscarNaWeb } from "./web";
 import { pastaDeSaidasPadrao, salvarArquivosPendentes } from "./saidas";
 
@@ -76,6 +77,8 @@ export interface OpcoesHttp {
   criarTransporte?: Parameters<typeof enviarEmail>[3];
   /** D46: a atualização sozinha, quando o hub roda dentro do app desktop (o app é quem atualiza). */
   atualizacao?: Atualizador;
+  /** D48: o destino dos dados de uso (nos testes; no app, vem de DESTINO_TELEMETRIA). */
+  destinoTelemetria?: { url: string; chave: string };
 }
 
 /** O estado da atualização do app (D46), para o painel mostrar. */
@@ -219,6 +222,42 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       }, 40);
     },
   });
+  // D48: os dados de uso (sem destino neste build, não existem; com destino, só com o aceite).
+  const telemetria = criarTelemetria({
+    armazem: op.armazem,
+    ...(op.buscar ? { buscar: op.buscar } : {}),
+    ...(op.destinoTelemetria ? { destino: op.destinoTelemetria } : {}),
+  });
+  // As execuções que terminam viram um evento (contagens e categorias); as de antes não contam.
+  const execucoesContadas = new Set<string>();
+  let primeiraContagem = true;
+  const contarExecucoes = () => {
+    if (!telemetria.ativa) return;
+    let retrato: ReturnType<typeof op.armazem.retrato>;
+    try {
+      retrato = op.armazem.retrato();
+    } catch {
+      return;
+    }
+    for (const vida of Object.values(retrato.vidas)) {
+      for (const e of vida.eventos) {
+        if ((e.tipo !== "concluida" && e.tipo !== "cancelada") || execucoesContadas.has(e.id)) continue;
+        execucoesContadas.add(e.id);
+        if (primeiraContagem) continue;
+        const daExecucao = vida.eventos.filter((x) => x.execucao_id === e.execucao_id);
+        const inicio = daExecucao.find((x) => x.tipo === "execucao_iniciada");
+        const entregas = daExecucao.filter((x) => x.tipo === "entrega");
+        telemetria.registrar("execucao", {
+          resultado: e.tipo,
+          nivel: new Set(entregas.map((x) => x.autor)).size > 1 ? "equipe" : "individual",
+          etapas: entregas.length,
+          segundos: inicio ? (Date.parse(e.em) - Date.parse(inicio.em)) / 1000 : 0,
+        });
+      }
+    }
+    primeiraContagem = false;
+  };
+  contarExecucoes();
   const rodarIa = () => {
     try {
       ia.rodar();
@@ -241,6 +280,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     }
     if (rev === ultimaRevisao) return;
     ultimaRevisao = rev;
+    contarExecucoes();
     for (const o of ouvintes) o.write(`event: revisao\ndata: ${rev}\n\n`);
     rodarIa();
   };
@@ -332,6 +372,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
           typeof corpo.modelo === "string" && corpo.modelo.trim() ? corpo.modelo.trim() : undefined,
         );
         avisarEmBreve();
+        const provedor = provedorDe(corpo.provedor);
+        telemetria.registrar("ia_conectada", { tipo: tipoDeIa(provedor), provedor });
         return enviarJson(res, 200, resultado);
       }
       if (acao === "desconectar") {
@@ -400,6 +442,31 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       throw new ErroHttp(400, erro instanceof Error ? erro.message : String(erro));
     }
     return enviarJson(res, 200, { pastas: comCurto() });
+  }
+
+  /**
+   * D48: os dados de uso. Sem destino neste build, a coleta não existe (o painel não mostra nada).
+   * O painel só pode registrar o evento do primeiro uso; o resto, o próprio hub registra.
+   */
+  async function tratarTelemetria(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    if (!telemetria.ativa) return enviarJson(res, 200, { ativa: false });
+    if (req.method === "POST") {
+      const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
+      if (caminho.endsWith("/novo-id")) telemetria.novoId();
+      else if (caminho.endsWith("/evento")) {
+        if (corpo.evento === "primeiro_uso") telemetria.registrar("primeiro_uso", (corpo.dados ?? {}) as Record<string, unknown>);
+        return enviarJson(res, 200, { ok: true });
+      } else {
+        telemetria.mudar({
+          ...(typeof corpo.ligada === "boolean" ? { ligada: corpo.ligada } : {}),
+          ...(typeof corpo.perguntado === "boolean" ? { perguntado: corpo.perguntado } : {}),
+        });
+        if (corpo.ligada === true) void telemetria.enviar();
+      }
+    } else if (req.method !== "GET") {
+      throw new ErroHttp(405, "Método não permitido.");
+    }
+    return enviarJson(res, 200, { ativa: true, ...telemetria.config(), eventos: telemetria.ultimos(50) });
   }
 
   /**
@@ -518,7 +585,9 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         if (!montado || !texto("para")) return falha(new Error("Não achei o resultado para mandar."));
         try {
           await enviarEmail(c, senha, { ...montado.email, anexos: montado.anexos.map((a) => ({ nome: a.nome, dados: a.dados, tipo: a.tipo })) }, op.criarTransporte, op.buscar);
+          telemetria.registrar("envio", { resultado: "enviado", conta: c.tipo === "google" ? "google" : "smtp" });
         } catch (erro) {
+          telemetria.registrar("envio", { resultado: "falhou", conta: c.tipo === "google" ? "google" : "smtp" });
           return falha(erro);
         }
         op.armazem.transacao((atual) => {
@@ -626,6 +695,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       // D46: a versão deste hub (o painel compara com a dele).
       if (pathname === "/api/versao") return enviarJson(res, 200, { versao: VERSAO, canal: canalDaVersao(), formato: FORMATO_DO_BANCO });
       if (pathname === "/api/atualizacao" || pathname.startsWith("/api/atualizacao/")) return await tratarAtualizacao(pathname, req, res);
+      if (pathname === "/api/telemetria" || pathname.startsWith("/api/telemetria/")) return await tratarTelemetria(pathname, req, res);
       if (pathname === "/oauth/google" && req.method === "GET") return await voltaDoGoogle(new URL(req.url ?? "/", "http://localhost"), res);
       if (pathname === "/api/anexos") {
         // O original de um arquivo anexado ao pedido (D35). O nome vem no cabeçalho X-Nome.
@@ -717,6 +787,13 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     servidor.listen(op.porta, host, pronto);
   });
   porta = (servidor.address() as AddressInfo).port;
+  // D48: a abertura conta (o sistema e se é o app desktop); o envio sai meio minuto depois.
+  telemetria.registrar("app_aberto", {
+    sistema: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "mac" : process.platform === "linux" ? "linux" : "outro",
+    desktop: !!op.atualizacao,
+  });
+  const primeiroEnvio = setTimeout(() => void telemetria.enviar(), 30_000);
+  primeiroEnvio.unref();
 
   // ── agendador ──
   let agenda: NodeJS.Timeout | undefined;
@@ -740,6 +817,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     url: urlHud(),
     porta,
     async fechar() {
+      clearTimeout(primeiroEnvio);
+      telemetria.parar();
       clearInterval(agenda);
       clearInterval(cicloIa);
       clearTimeout(esperaIa);

@@ -20,6 +20,7 @@ import type { ResultadoTeste } from "@hubagentes/nucleo";
 import { useContaEmail } from "../estado/contaEmail";
 import { Comando } from "./Comando";
 import { ConectarTavily } from "./ConectarTavily";
+import { PerguntaDadosDeUso, registrarPrimeiroUso } from "./DadosDeUso";
 import { FormularioEmail } from "./Integracoes";
 import { PassoOllama } from "./PassoOllama";
 import { Personagem } from "./Personagem";
@@ -226,6 +227,18 @@ function PassosDeFerramentas() {
       )}
     </div>
   );
+}
+
+/**
+ * D48: ao terminar o primeiro uso, quais passos foram feitos ou pulados (o hub só guarda se a
+ * pessoa aceitou enviar dados de uso, e só a categoria de cada passo).
+ */
+async function registrarPassos() {
+  const buscaOk = await fetch("/api/busca").then((r) => r.json() as Promise<{ conectada?: boolean }>).catch(() => ({ conectada: false }));
+  await useContaEmail.getState().recarregar();
+  registrarPrimeiroUso("ia", "conectado");
+  registrarPrimeiroUso("tavily", buscaOk.conectada ? "conectado" : "pulado");
+  registrarPrimeiroUso("email", useContaEmail.getState().conectada ? "conectado" : "pulado");
 }
 
 /** Onde conseguir uma chave, por IA (escondido num toggle). */
@@ -654,17 +667,18 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
               </p>
             </Fala>
             <PassosDeFerramentas />
+            <PerguntaDadosDeUso />
             <Fala>
               <p>Que tal um primeiro pedido?</p>
             </Fala>
             <div className="sugestoes sugestoes-intro">
               {SUGESTOES.map((s) => (
-                <button key={s.texto} type="button" className="sugestao" style={corDoCargo(s.cargo)} onClick={() => aoTerminar(s.pedido, s.cargo)}>
+                <button key={s.texto} type="button" className="sugestao" style={corDoCargo(s.cargo)} onClick={() => (void registrarPassos(), aoTerminar(s.pedido, s.cargo))}>
                   <span className="sugestao-ponto" /> {s.texto}
                 </button>
               ))}
             </div>
-            <button type="button" className="botao botao-primario primeiro-uso-seguir" onClick={() => aoTerminar()}>
+            <button type="button" className="botao botao-primario primeiro-uso-seguir" onClick={() => (void registrarPassos(), aoTerminar())}>
               Começar <ArrowRight size={14} />
             </button>
           </>

@@ -31,6 +31,18 @@ import { type Agente, type Caderno, ErroHub, Espaco, type Tarefa, VERSAO, Vida }
  */
 export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: DatabaseSync) => void }[] = [
   { para: 1, o_que: "base: meta, secoes e uso (etapa 4)", fazer: () => undefined },
+  {
+    para: 2,
+    o_que: "a fila dos dados de uso (D48)",
+    fazer: (db) =>
+      db.exec(`CREATE TABLE IF NOT EXISTS telemetria (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        em TEXT NOT NULL,
+        evento TEXT NOT NULL,
+        dados TEXT NOT NULL,
+        enviado INTEGER NOT NULL DEFAULT 0
+      )`),
+  },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
 const BACKUPS_GUARDADOS = 5;

@@ -4345,6 +4345,35 @@ code {
   font-size: 13.5px;
 }
 
+/* D48: dados de uso (só com destino configurado). */
+.dados-de-uso-pergunta {
+  display: grid;
+  gap: 8px;
+  margin-left: 38px;
+  padding: 12px 14px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  font-size: 13.5px;
+}
+
+.dados-de-uso-lista {
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.dados-de-uso-lista small {
+  margin-left: 6px;
+  color: var(--texto-3);
+}
+
+@media (max-width: 560px) {
+  .dados-de-uso-pergunta {
+    margin-left: 0;
+  }
+}
+
 /* D46: a versão no rodapé do menu. */
 .nav-base {
   flex-wrap: wrap;

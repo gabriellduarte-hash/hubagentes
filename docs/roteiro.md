@@ -315,7 +315,9 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [x] O código continua público (visível, todos os direitos reservados); os betas saem como Releases do próprio repositório
 - [x] Passo 3: Releases de pré-lançamento pela tag (rascunho → instaladores → publicação com as notas do CHANGELOG); o app se atualiza sozinho no canal beta; termos do beta no instalador
 - [ ] Testar a atualização de verdade: instalar a 0.2.0-beta.1 e receber a 0.2.0-beta.2 (o Gabriel)
-- [ ] Passo 4: coleta de uso com aceite, anônima e sem conteúdo; "O que é enviado"; diagnóstico sob demanda
+- [x] Passo 4: coleta de uso com aceite, anônima e sem conteúdo, e "O que é enviado" (D48); inativa até haver destino
+- [ ] Ligar a coleta: o projeto no PostHog (UE, grátis), a URL e a chave no build, e a política atualizada antes (o Gabriel)
+- [ ] "Enviar diagnóstico" sob demanda (registros limpos para anexar a um relato)
 
 ### Roteiro v0.2: Connectors Hub e Agent Operations, a planejar
 
