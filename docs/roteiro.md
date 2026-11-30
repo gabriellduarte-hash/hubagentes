@@ -303,7 +303,8 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [x] Primeiro uso: "Entrar com o Claude" (Claude Code) no topo; passos da Tavily e do e-mail
 - [x] Busca: Tavily com a conta → Tavily sem chave → DuckDuckGo
 - [x] Política: o perfil inicial do roteiro v0.2 (3 níveis de ajuda, 2 tentativas, 4 agentes por tarefa)
-- [ ] Entrar com o Google (OAuth, gmail.send): decidir quem cria e mantém o projeto no Google Cloud (roteiro v0.2, §13.1)
+- [x] Entrar com o Google (D45): OAuth com PKCE e retorno no próprio hub, envio pela API do Gmail, renovação e revogação
+- [ ] Criar o projeto e o cliente OAuth no Google Cloud, seguindo docs/google-oauth.md, e testar de verdade (o Gabriel)
 - [ ] Teste no Windows com o .exe novo (o Gabriel)
 
 ### Roteiro v0.2: Connectors Hub e Agent Operations, a planejar

@@ -14,7 +14,9 @@
  *   /api/desempenho  como a equipe está indo (D40): ?dias=7
  *   /api/busca     a busca na web (D41: funciona sem conta, pelo DuckDuckGo): a Tavily (opcional)
  *                  está conectada?; POST /testar (uma busca de verdade), /conectar e /desconectar
- *   /api/email     a conta de e-mail (etapa 8): POST /conectar, /desconectar, /enviar-saida
+ *   /api/email     a conta de e-mail (etapa 8): POST /conectar, /desconectar, /enviar-saida;
+ *                  D45: POST /google/cliente (o cliente OAuth), /google/entrar (a URL de login)
+ *   /oauth/google  a volta do login do Google (PKCE e state de uso único)
  *   /api/github    o token do GitHub (etapa 8): POST /conectar, /desconectar
  *   /api/mcp       servidores MCP de fora (etapa 8): POST /adicionar, /remover
  *   /api/anexos    POST: o original de um arquivo anexado ao pedido (D35), nome em X-Nome
@@ -43,6 +45,7 @@ import { criarCodex } from "./codex";
 import { criarClaudeCode } from "./claude-code";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
 import { criarIa } from "./ia";
+import { comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin } from "./google";
 import { chamarGithub, type ContaEmail, enviarEmail, lerConfig, mudarConfig, testarContaEmail } from "./integracoes";
 import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
 import { gravarLimites, inicios, lerLimites } from "./limites";
@@ -170,6 +173,12 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   const mcp = criarClientesMcp(op.armazem.pasta);
   // D39: o Tool Gateway (as ferramentas do hub por MCP, um endereço por etapa) e o Claude Code da pessoa.
   const gateway = criarGateway(() => `http://127.0.0.1:${porta}`);
+  // D45: logins do Google em andamento, pelo state (valem 10 minutos e são de uso único).
+  const loginsGoogle = new Map<string, LoginPendente>();
+  const clienteGoogle = () => {
+    const id = lerConfig<{ google?: { cliente_id?: string } }>(op.armazem.pasta).google?.cliente_id;
+    return id ? { id, segredo: cofre.chave("google_cliente") } : undefined;
+  };
   const ia = criarIa({
     mcp,
     codex: criarCodex(),
@@ -373,6 +382,34 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     return enviarJson(res, 200, { pastas: comCurto() });
   }
 
+  /** D45: a volta do login do Google. A página diz o que aconteceu; o painel percebe sozinho. */
+  async function voltaDoGoogle(url: URL, res: ServerResponse) {
+    const pagina = (titulo: string, texto: string, ok: boolean) => {
+      res.writeHead(ok ? 200 : 400, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+      res.end(
+        `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hubagentes</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;line-height:1.5"><h1 style="font-size:1.3rem">${esc(titulo)}</h1><p>${esc(texto)}</p></body></html>`,
+      );
+    };
+    const estado = url.searchParams.get("state") ?? "";
+    const pendente = loginsGoogle.get(estado);
+    loginsGoogle.delete(estado);
+    if (url.searchParams.get("error")) return pagina("Login cancelado", "O Google não liberou o acesso. Volte ao hubagentes e tente de novo quando quiser.", false);
+    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", "Volte ao hubagentes e clique em Entrar com o Google de novo.", false);
+    const cliente = clienteGoogle();
+    if (!cliente) return pagina("Falta configurar o Google", "O ID do cliente OAuth sumiu da configuração. Configure de novo em Ferramentas > E-mail.", false);
+    try {
+      const { email, refresh } = await terminarLogin(cliente, pendente, url.searchParams.get("code") ?? "", op.buscar);
+      cofre.guardar("email", JSON.stringify({ refresh, ...(cliente.segredo ? { segredo: cliente.segredo } : {}) }));
+      const nova: ContaEmail = { tipo: "google", cliente_id: cliente.id, host: "gmail.googleapis.com", porta: 443, seguro: true, usuario: email };
+      mudarConfig(op.armazem.pasta, { email: nova });
+      avisarEmBreve();
+      return pagina("Pronto", `O hubagentes já envia pelo Gmail de ${email}, sempre com a sua confirmação. Pode fechar esta aba e voltar ao hubagentes.`, true);
+    } catch (erro) {
+      return pagina("Não deu certo", erro instanceof Error ? erro.message : String(erro), false);
+    }
+  }
+
   // ── integrações (etapa 8) ──
   async function tratarIntegracoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
     const corpo = req.method === "POST" ? (((await lerCorpo(req)) ?? {}) as Record<string, unknown>) : {};
@@ -382,6 +419,24 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     if (caminho.startsWith("/api/email")) {
       const acao = caminho.slice("/api/email".length);
       const conta = () => lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email;
+      if (acao === "/google/cliente") {
+        // D45: o cliente OAuth do projeto no Google Cloud (docs/google-oauth.md). O ID é público.
+        const id = texto("id");
+        if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) return falha(new Error("O ID do cliente termina em .apps.googleusercontent.com: confira no Google Cloud."));
+        mudarConfig(op.armazem.pasta, { google: { cliente_id: id } });
+        if (texto("segredo")) cofre.guardar("google_cliente", texto("segredo"));
+        else cofre.apagar("google_cliente");
+        return enviarJson(res, 200, { configurado: true });
+      }
+      if (acao === "/google/entrar") {
+        const cliente = clienteGoogle();
+        if (!cliente) return falha(new Error("Configure o login com o Google primeiro (o ID do cliente OAuth)."));
+        const agora = Date.now();
+        for (const [estado, p] of loginsGoogle) if (agora - p.criado > 10 * 60_000) loginsGoogle.delete(estado);
+        const { url, pendente } = comecarLogin(cliente, `http://127.0.0.1:${porta}/oauth/google`);
+        loginsGoogle.set(pendente.estado, pendente);
+        return enviarJson(res, 200, { url });
+      }
       if (acao === "/conectar") {
         const nova: ContaEmail = {
           host: texto("host"),
@@ -399,6 +454,9 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         cofre.guardar("email", texto("senha"));
         mudarConfig(op.armazem.pasta, { email: nova });
       } else if (acao === "/desconectar") {
+        // D45: com o Google, avisa para invalidar o acesso antes de esquecer.
+        const credencial = conta()?.tipo === "google" ? lerCredencialGoogle(cofre.chave("email") ?? "") : undefined;
+        if (credencial) await revogarGoogle(credencial, op.buscar);
         cofre.apagar("email");
         mudarConfig(op.armazem.pasta, { email: undefined });
       } else if (acao === "/enviar-saida") {
@@ -417,7 +475,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         const montado = saida && tarefa ? emailDaSaida(saida, tarefa.nome, texto("para"), pedido) : undefined;
         if (!montado || !texto("para")) return falha(new Error("Não achei o resultado para mandar."));
         try {
-          await enviarEmail(c, senha, { ...montado.email, anexos: montado.anexos.map((a) => ({ nome: a.nome, dados: a.dados, tipo: a.tipo })) }, op.criarTransporte);
+          await enviarEmail(c, senha, { ...montado.email, anexos: montado.anexos.map((a) => ({ nome: a.nome, dados: a.dados, tipo: a.tipo })) }, op.criarTransporte, op.buscar);
         } catch (erro) {
           return falha(erro);
         }
@@ -434,7 +492,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         throw new ErroHttp(404, "Não encontrado.");
       }
       const c = conta();
-      return enviarJson(res, 200, { conectada: !!c && cofre.chave("email") !== undefined, conta: c ?? null });
+      return enviarJson(res, 200, { conectada: !!c && cofre.chave("email") !== undefined, conta: c ?? null, google: { configurado: !!clienteGoogle() } });
     }
 
     if (caminho.startsWith("/api/github")) {
@@ -523,6 +581,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         throw new ErroHttp(405, "Método não permitido.");
       }
       if (pathname === "/api/eventos") return abrirEventos(req, res);
+      if (pathname === "/oauth/google" && req.method === "GET") return await voltaDoGoogle(new URL(req.url ?? "/", "http://localhost"), res);
       if (pathname === "/api/anexos") {
         // O original de um arquivo anexado ao pedido (D35). O nome vem no cabeçalho X-Nome.
         if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");

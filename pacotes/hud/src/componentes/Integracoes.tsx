@@ -3,7 +3,7 @@
  * Senhas e tokens vão para o cofre do sistema, pelo hub; o painel só sabe se está conectado.
  */
 import { ArrowUpRight, Trash } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useContaEmail } from "../estado/contaEmail";
 import { cx } from "./util";
 
@@ -42,6 +42,118 @@ function useChamada<T>(inicial: string) {
   return { dados, erro, ocupado, chamar };
 }
 
+/** O guia de como criar o cliente OAuth no Google Cloud (uma vez, por quem cuida do hub). */
+const GUIA_GOOGLE = "https://github.com/gabriellduarte-hash/hubagentes/blob/main/docs/google-oauth.md";
+
+/**
+ * D45: entrar com o Google, sem senha de app. Abre o login do Google no navegador; a volta cai no
+ * hub, que guarda o acesso no cofre do sistema. Sem o cliente OAuth configurado, mostra como
+ * configurar (o ID do projeto no Google Cloud, uma vez).
+ */
+function EntrarComGoogle({ aoConectar }: { aoConectar?: (() => void) | undefined }) {
+  const configurado = useContaEmail((s) => s.googleConfigurado);
+  const [esperando, setEsperando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [configurando, setConfigurando] = useState(false);
+  const [cliente, setCliente] = useState({ id: "", segredo: "" });
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    void useContaEmail.getState().recarregar();
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+
+  async function entrar() {
+    setErro(null);
+    try {
+      const { url } = await hub<{ url: string }>("/api/email/google/entrar", {});
+      setEsperando(true);
+      window.open(url, "_blank", "noopener");
+      // Espera a volta do login (o hub grava a conta): confere a cada 2 s, por até 5 minutos.
+      for (let i = 0; i < 150 && vivo.current; i++) {
+        await new Promise((pronto) => setTimeout(pronto, 2000));
+        await useContaEmail.getState().recarregar();
+        if (useContaEmail.getState().conectada) {
+          setEsperando(false);
+          aoConectar?.();
+          return;
+        }
+      }
+      if (vivo.current) {
+        setEsperando(false);
+        setErro("O login com o Google não terminou. Tente de novo.");
+      }
+    } catch (e) {
+      setEsperando(false);
+      setErro(e instanceof Error ? e.message : "Não deu certo.");
+    }
+  }
+
+  async function salvarCliente(e: FormEvent) {
+    e.preventDefault();
+    setErro(null);
+    try {
+      await hub("/api/email/google/cliente", { id: cliente.id.trim(), segredo: cliente.segredo.trim() });
+      setCliente({ id: "", segredo: "" });
+      setConfigurando(false);
+      await useContaEmail.getState().recarregar();
+    } catch (falha) {
+      setErro(falha instanceof Error ? falha.message : "Não deu certo.");
+    }
+  }
+
+  return (
+    <div className="entrar-google">
+      {configurado && !configurando ? (
+        <>
+          <button type="button" className="botao botao-primario" disabled={esperando} onClick={() => void entrar()}>
+            {esperando ? "Esperando o login…" : "Entrar com o Google"}
+          </button>
+          <small className="dica">
+            {esperando
+              ? "Termine o login na janela que abriu. Esta tela continua sozinha."
+              : "O Google pede só a permissão de enviar e-mails em seu nome. Cada envio continua pedindo o seu clique."}{" "}
+            <button type="button" className="link" onClick={() => setConfigurando(true)}>
+              Trocar o cliente OAuth
+            </button>
+          </small>
+        </>
+      ) : (
+        <>
+          <p className="dica">
+            Para entrar com o Google, o hub precisa do cliente OAuth do seu projeto no Google Cloud. Quem cuida do hub faz isso uma vez,{" "}
+            <a className="link" href={GUIA_GOOGLE} target="_blank" rel="noreferrer">
+              seguindo o guia <ArrowUpRight size={12} />
+            </a>
+            .
+          </p>
+          <form className="form-integracao" onSubmit={(e) => void salvarCliente(e)}>
+            <label className="campo">
+              <span className="rotulo">ID do cliente</span>
+              <input value={cliente.id} onChange={(e) => setCliente({ ...cliente, id: e.target.value })} placeholder="….apps.googleusercontent.com" spellCheck={false} />
+            </label>
+            <label className="campo">
+              <span className="rotulo">Segredo do cliente (opcional)</span>
+              <input type="password" autoComplete="off" value={cliente.segredo} onChange={(e) => setCliente({ ...cliente, segredo: e.target.value })} />
+            </label>
+            <button type="submit" className="botao" disabled={!cliente.id.trim()}>
+              Salvar
+            </button>
+            {configurado && (
+              <button type="button" className="botao botao-fantasma" onClick={() => setConfigurando(false)}>
+                Cancelar
+              </button>
+            )}
+          </form>
+        </>
+      )}
+      {erro && <p className="dica dica-aviso">{erro}</p>}
+    </div>
+  );
+}
+
 /**
  * O formulário da conta de e-mail (SMTP; no Gmail, com a senha de app). Fica em Ferramentas e,
  * desde a D44, também no resultado ("Conectar o e-mail") e no primeiro uso, sem sair de onde está.
@@ -66,8 +178,9 @@ export function FormularioEmail({ aoConectar }: { aoConectar?: () => void }) {
       setOcupado(false);
     }
   };
-  return (
-    <div className="form-email">
+  const googleConfigurado = useContaEmail((x) => x.googleConfigurado);
+  const smtp = (
+    <>
       {gmail && (
         <ol className="ia-passos">
           <li>Na sua conta Google, ligue a verificação em duas etapas (se ainda não estiver).</li>
@@ -103,12 +216,28 @@ export function FormularioEmail({ aoConectar }: { aoConectar?: () => void }) {
       </form>
       <small className="dica">Outlook e Hotmail pessoais não aceitam mais senha por SMTP; use o Gmail ou o SMTP do seu provedor.</small>
       {erro && <p className="dica dica-aviso">{erro}</p>}
+    </>
+  );
+  return (
+    <div className="form-email">
+      <EntrarComGoogle aoConectar={aoConectar} />
+      {googleConfigurado ? (
+        <details className="form-email-smtp">
+          <summary>Ou use uma senha de app (SMTP)</summary>
+          {smtp}
+        </details>
+      ) : (
+        <>
+          <span className="form-email-ou">ou com a senha de app</span>
+          {smtp}
+        </>
+      )}
     </div>
   );
 }
 
 function Email() {
-  const { dados, erro, ocupado, chamar } = useChamada<{ conectada: boolean; conta: { usuario: string; host: string } | null }>("/api/email");
+  const { dados, erro, ocupado, chamar } = useChamada<{ conectada: boolean; conta: { usuario: string; host: string; tipo?: string } | null }>("/api/email");
   return (
     <details className="cartao ferramentas-pastas recolhivel" aria-label="E-mail">
       <summary className="cartao-topo">
@@ -118,8 +247,8 @@ function Email() {
       {dados?.conectada ? (
         <>
           <p className="dica">
-            A equipe pode enviar e-mails pela sua conta ({dados.conta?.host}). <strong>Cada envio pede a sua confirmação</strong>, mostrando a
-            mensagem. Nos resultados, aparece "Enviar agora".
+            A equipe pode enviar e-mails pela sua conta ({dados.conta?.tipo === "google" ? "Gmail, entrou com o Google" : dados.conta?.host}).{" "}
+            <strong>Cada envio pede a sua confirmação</strong>, mostrando a mensagem. Nos resultados, aparece "Enviar agora".
           </p>
           <div className="linha-botoes">
             <button
@@ -134,7 +263,7 @@ function Email() {
         </>
       ) : (
         <>
-          <p className="dica">Para enviar pela sua conta (SMTP). Sem isso, os resultados viram rascunho .eml para você enviar.</p>
+          <p className="dica">Para enviar pela sua conta: entrando com o Google ou por SMTP. Sem isso, os resultados viram rascunho .eml para você enviar.</p>
           <FormularioEmail aoConectar={() => void chamar("/api/email")} />
         </>
       )}

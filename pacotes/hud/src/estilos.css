@@ -4345,6 +4345,33 @@ code {
   font-size: 13.5px;
 }
 
+/* D45: entrar com o Google, e a senha de app como alternativa. */
+.entrar-google {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.entrar-google .form-integracao {
+  justify-self: stretch;
+}
+
+.form-email-ou {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.form-email-smtp {
+  display: grid;
+  gap: 8px;
+}
+
+.form-email-smtp > summary {
+  cursor: pointer;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
 /* D44: o envio pedido vira confirmação; depois de enviado, só o registro. */
 .enviar-email-confirmar {
   border-color: var(--borda-forte);

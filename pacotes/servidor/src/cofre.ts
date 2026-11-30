@@ -21,8 +21,9 @@ import { type Provedor, ProvedorMotor } from "@hubagentes/nucleo";
 export type OndeGuarda = "sistema" | "arquivo";
 
 /** O que o cofre guarda: as IAs e os serviços das ferramentas (a busca na web, etapa 6). */
-export type IdCofre = Provedor | "tavily" | "email" | "github_api";
-const SERVICOS = new Set(["tavily", "email", "github_api"]);
+/** D45: "google_cliente" é o segredo (opcional) do cliente OAuth do Google. */
+export type IdCofre = Provedor | "tavily" | "email" | "github_api" | "google_cliente";
+const SERVICOS = new Set(["tavily", "email", "github_api", "google_cliente"]);
 const eIdCofre = (x: string): x is IdCofre => SERVICOS.has(x) || ProvedorMotor.safeParse(x).success;
 
 export interface ConexaoIa {

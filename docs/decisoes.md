@@ -1853,3 +1853,58 @@ enviados para esse endereço, provavelmente o último que o campo lembrou.
     formulário no próprio resultado;
   - "envie a planilha para outra@…": a proposta de envio, sem a execução #2;
   - sem rolagem lateral no celular e sem erros no console.
+
+## D45. Entrar com o Google para enviar pelo Gmail (2026-11-30)
+
+**Contexto.** Na D44, ficou em aberto quem cria e mantém o projeto no Google Cloud (o roteiro
+v0.2, §13.1). O Gabriel escolheu: ele cria o projeto e o cliente OAuth, em modo de teste com as
+contas dele; o hub implementa o login, o envio pela API do Gmail e a renovação do acesso.
+
+**Decisão.**
+
+- **OAuth de app de computador,** como a documentação do Google recomenda:
+  - o retorno vem para o próprio hub (`http://127.0.0.1:<porta>/oauth/google`, loopback), com
+    PKCE (S256);
+  - o `state` é de uso único e vale 10 minutos;
+  - o segredo do cliente é opcional (o Google não o trata como confidencial num app de
+    computador). Se houver, vai para o cofre.
+- **Permissões mínimas:** `gmail.send` (enviar em nome da pessoa; "sensível", não "restrita") e o
+  e-mail da conta (`openid email`). O hub não lê a caixa de entrada.
+- **Onde fica cada coisa:**
+  - o ID do cliente fica na configuração do hub;
+  - o refresh token (e o segredo) ficam no cofre do sistema, no lugar da senha do SMTP;
+  - a conta vira um tipo novo da mesma conta de e-mail (`tipo: "google"`).
+
+  Assim, o "Enviar agora", o `enviar_email` com aprovação e o "Confirme o envio" (D44) funcionam
+  iguais, sem caminho novo.
+- **O envio:** a mensagem é montada pelo nodemailer em memória e sai pela API do Gmail, no envio
+  por upload (aceita anexos grandes). O token de acesso (1 hora) é renovado sozinho.
+- **Erros com o que fazer:**
+  - acesso expirado ou revogado (`invalid_grant`): "entre com o Google de novo; em modo de teste,
+    a cada 7 dias";
+  - cliente errado;
+  - permissão de envio não marcada.
+- **Desconectar** avisa o Google para revogar o acesso e só então esquece.
+- **No painel:**
+  - "Entrar com o Google" vem primeiro no formulário de e-mail (Ferramentas, resultado e primeiro
+    uso);
+  - a senha de app fica como alternativa;
+  - sem o cliente configurado, o formulário pede o ID e o segredo e aponta o guia
+    [google-oauth.md](google-oauth.md).
+- **Modo de teste do Google:**
+  - até 100 usuários cadastrados;
+  - o aviso "app não verificado" na tela de login;
+  - o acesso dura 7 dias.
+
+  Para distribuir: publicar e passar pela verificação do Google para o `gmail.send` (sem auditoria
+  de segurança, que é só para escopos restritos). Isso entra na decisão de distribuição, com a
+  licença.
+
+**Testado.**
+- **Os testes novos,** com um Google de mentira:
+  - a URL de login (escopos, PKCE e retorno);
+  - de ponta a ponta: configurar o cliente, entrar, voltar com o código, conferir o
+    `code_verifier`, conta conectada, o state que não vale duas vezes, o "Enviar agora" pela API do
+    Gmail (cabeçalhos e a mensagem com o anexo), e o desconectar com revogação;
+  - o acesso expirado.
+- **De verdade:** quando o projeto no Google Cloud existir (o Gabriel).

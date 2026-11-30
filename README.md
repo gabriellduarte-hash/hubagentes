@@ -202,7 +202,8 @@ Na página **Ferramentas**, autorize as pastas de trabalho e diga se a equipe po
 
 **Integrações** (também em Ferramentas):
 
-- **E-mail.** Pela sua conta, por SMTP (no Gmail, com uma senha de app). Todo envio pede a sua
+- **E-mail.** Pela sua conta: entrando com o Google (o cliente OAuth é criado uma vez,
+  [`docs/google-oauth.md`](docs/google-oauth.md)) ou por SMTP (no Gmail, com uma senha de app). Todo envio pede a sua
   confirmação: quando o pedido diz "envie para…", o resultado mostra "Confirme o envio", com o
   assunto e o anexo, e só sai depois do clique. Sem a conta, dá para conectar ali mesmo.
 - **GitHub.** Com um token seu: os agentes leem repositórios, issues e PRs; abrir issue,

@@ -2,7 +2,7 @@
  * Integrações (etapa 8, arquitetura fase 6): e-mail com envio de verdade e GitHub.
  *
  * - E-mail: pela conta da pessoa, por SMTP (Gmail com senha de app, ou outro provedor), com o
- *   nodemailer (MIT-0). A senha vai para o cofre do sistema; o resto, para `<dados>/config.json`.
+ *   nodemailer (MIT-0), ou entrando com o Google (D45: OAuth, envio pela API do Gmail). A senha vai para o cofre do sistema; o resto, para `<dados>/config.json`.
  *   Todo envio pede aprovação mostrando a mensagem (arquitetura §11: "Enviar e-mail: Aprovação").
  * - GitHub: API REST com um token da pessoa (cofre). Ler é direto; criar issue, comentar e abrir
  *   PR pedem aprovação. Push continua com a pessoa (D30).
@@ -10,6 +10,7 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import nodemailer from "nodemailer";
+import { enviarPeloGmail, lerCredencialGoogle } from "./google";
 
 // ───────────── config.json (deste computador) ─────────────
 
@@ -34,6 +35,10 @@ export function mudarConfig(pasta: string, mudanca: Record<string, unknown>) {
 // ───────────── e-mail ─────────────
 
 export interface ContaEmail {
+  /** D45: "google" envia pela API do Gmail (entrar com o Google); sem nada, SMTP. */
+  tipo?: "smtp" | "google" | undefined;
+  /** No Google: o ID do cliente OAuth com que a pessoa entrou. */
+  cliente_id?: string | undefined;
   host: string;
   porta: number;
   /** TLS direto (porta 465). Falso: STARTTLS (porta 587). */
@@ -89,7 +94,13 @@ export async function testarContaEmail(conta: ContaEmail, senha: string, criar: 
   }
 }
 
-export async function enviarEmail(conta: ContaEmail, senha: string, m: Mensagem, criar: CriarTransporte = transportePadrao): Promise<string> {
+export async function enviarEmail(conta: ContaEmail, senha: string, m: Mensagem, criar: CriarTransporte = transportePadrao, buscar: typeof fetch = fetch): Promise<string> {
+  if (conta.tipo === "google") {
+    // D45: com o Google, o "segredo" guardado é a credencial do OAuth (refresh token).
+    const credencial = lerCredencialGoogle(senha);
+    if (!credencial || !conta.cliente_id) throw new Error("A conta do Google precisa entrar de novo (Ferramentas > E-mail).");
+    return enviarPeloGmail({ id: conta.cliente_id }, credencial, { de: conta.remetente || conta.usuario, ...m }, buscar);
+  }
   try {
     const r = await transporte(conta, senha, criar).sendMail({
       from: conta.remetente || conta.usuario,

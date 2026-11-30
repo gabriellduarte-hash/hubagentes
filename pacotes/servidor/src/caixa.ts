@@ -304,7 +304,7 @@ async function mandarEmail(ctx: ContextoCaixa, a: { para: string; assunto: strin
     ...(alerta ? { alerta } : {}),
   });
   if (!ok) throw new Error("A pessoa não aprovou o envio. Entregue o e-mail como rascunho.");
-  await enviarEmail(conta.conta, conta.senha, mensagem, ctx.integracoes?.criarTransporte);
+  await enviarEmail(conta.conta, conta.senha, mensagem, ctx.integracoes?.criarTransporte, ctx.integracoes?.buscar);
   return {
     caminho: a.para,
     paraModelo: `E-mail enviado para ${a.para}.`,
