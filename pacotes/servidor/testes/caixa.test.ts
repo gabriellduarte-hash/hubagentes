@@ -183,6 +183,8 @@ describe("agente com ferramentas no hub (etapa 3)", () => {
     ia.responder(TAREFA.id, pedido!.id, true, true);
     await promessa;
     expect(existsSync(join(casa, ".hubagentes", "permissoes.json"))).toBe(true);
-    expect(readFileSync(join(casa, ".hubagentes", "permissoes.json"), "utf8")).toContain(join(casa, "fora"));
+    // Lido como JSON: no Windows, as barras do caminho aparecem escapadas no texto (C:\\Users).
+    const salvas = JSON.parse(readFileSync(join(casa, ".hubagentes", "permissoes.json"), "utf8")) as { pastas: { caminho: string }[] };
+    expect(salvas.pastas.map((x) => x.caminho)).toContain(join(casa, "fora"));
   });
 });

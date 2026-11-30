@@ -1711,4 +1711,7 @@ deixar usar, seguimos.
     trocadas no Windows passaria pela comparação. Agora a própria trava normaliza (`..`,
     atalhos, nome curto) e, no Windows, compara sem diferenciar maiúsculas. Dois testes provam:
     falham sem a correção e passam com ela.
+  - **Segunda execução:** sobrou 1 teste, que procurava o caminho no texto do
+    `permissoes.json`, onde as barras do Windows aparecem escapadas (`C:\\Users`). Agora o
+    teste lê o arquivo como JSON.
   - 422 testes no Linux.
