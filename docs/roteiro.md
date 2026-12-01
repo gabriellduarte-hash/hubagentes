@@ -335,26 +335,17 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [x] Visualizador de documentos: documento, tabela e cartões; arquivos salvos pela equipe
 - [ ] Testar no Windows: PDF, envio agendado e visualizador (o Gabriel)
 
-### Roteiro v0.2: Connectors Hub e Agent Operations, a planejar
+### Roteiro v0.2: Connectors Hub e Agent Operations
 
-As fases estão em [roteiro-conectores-v0.2.md](roteiro-conectores-v0.2.md) (§11 e §17). Partem
-do que já existe (D44): cofre do sistema, cliente MCP, Tool Gateway (Claude Code), permissões
-com aprovação, política, agendador e Desempenho.
-
-- [ ] Fase A: contrato de comportamento dos agentes no HPS (objetivos, limites, autonomia)
-- [ ] Fase B: delegação e consulta formalizadas, timeouts por etapa e por tarefa
-- [ ] Fase C: Agent Operations, Event Bus, Trigger Engine (estado no SQLite)
-- [ ] Fase D: Policy Engine por agente e operação; Context Manager e Memory Manager
-- [ ] Fase E: Connector Manager, Authentication Manager, Tool Registry, auditoria
-- [ ] Fase F: Gmail com escopos mínimos e um caso proativo
-- [ ] Fase G: Tavily, Drive, Sheets, Slack, Notion; Tool Gateway no Codex
-- [ ] Fase H: Explore (Apps, Agents, Skills, Workflows) com o gerenciador de pacotes
+As fases A a H do [roteiro-conectores-v0.2.md](roteiro-conectores-v0.2.md) (§17) entraram nas
+Etapas 15 a 21 (D54). O mapa fase por fase está em [plano-operacoes.md](plano-operacoes.md), §5.
 
 ### Etapa 11. Skills e a página de cada agente. Arquitetura v0.3: §6.12, §6.15, §8.3
 
 - [ ] Registro de skills no formato Agent Skills (`SKILL.md`): o agente vê o nome e a descrição e carrega o texto quando precisa
 - [ ] Uma skill usada por dois agentes (aceite da v0.3); skills nativas tiradas do que os cargos já sabem fazer
 - [ ] Página do agente (o "workspace" da v0.3): configurações, skills, permissões, rotinas (tarefas agendadas com ele) e histórico. O trabalho continua nas tarefas, com o fluxo; nada de um chat para cada agente
+
 
 ### Etapa 12. Gerenciador de pacotes local (declarativo). Arquitetura v0.3: §6.13, §8.10, §8.12–8.14
 
@@ -378,6 +369,57 @@ com aprovação, política, agendador e Desempenho.
 - [ ] **Aceite:** alguém cria e testa uma extensão usando só o SDK e a documentação
 
 **Depois:** catálogo remoto e distribuição, junto com a decisão da licença (D32).
+
+## Projetos, memória, operações e colaboração entre IAs (D54), a planejar
+
+O plano completo, com o que já existe e quando cada etapa fica pronta, está em
+[plano-operacoes.md](plano-operacoes.md). A origem é
+[discussoes-2026-12-01.md](discussoes-2026-12-01.md). Ordem proposta: 15 → 16 → 17 → 18 → 19 →
+21, com a 20 em paralelo.
+
+### Etapa 15. Projetos e a pasta de conhecimento (com o Obsidian nível A)
+
+- [ ] O projeto (nome, pasta, tarefas do projeto)
+- [ ] A pasta `.hubagentes/` em Markdown, com propriedades em YAML
+- [ ] A página do projeto e "Abrir no Obsidian"
+- [ ] Proposta de mudança nos documentos oficiais; edição de fora sem sobrescrever
+
+### Etapa 16. Estado do projeto, histórico e checkpoints
+
+- [ ] O estado no SQLite e o progresso pela contagem de tarefas
+- [ ] A entrega estruturada e o checkpoint; "Retomar"
+- [ ] O histórico pesquisável (FTS5)
+
+### Etapa 17. Contexto sob medida
+
+- [ ] O pacote de contexto em camadas, o mesmo para qualquer IA
+- [ ] O orçamento por IA e o uso do contexto no Desempenho
+
+### Etapa 18. Contrato do agente, autonomia e políticas
+
+- [ ] Objetivos, critérios de qualidade e autonomia no HPS
+- [ ] As categorias de ferramenta (leitura, escrita, envio externo, destrutiva)
+- [ ] A política por agente e por operação, com aprovações prévias (o caso geral da D53)
+- [ ] Os limites de custo, tempo e turnos
+
+### Etapa 19. Operações e gatilhos
+
+- [ ] Objetivo, Operação, Rotina e Evento
+- [ ] Gatilhos sem IA (arquivo, commit, execução, limite) e regras locais
+- [ ] A página "Operações"
+- [ ] O Patch acompanhando um repositório; a rotina de e-mail como operação
+
+### Etapa 20. Conexões (em paralelo)
+
+- [ ] A página "Conexões": estado, permissões, agentes, saúde, desconectar
+- [ ] O registro de ferramentas, a auditoria e o diagnóstico
+- [ ] Drive (`drive.file`), Agenda, leitura de e-mail (decisão pendente), Notion, Slack
+
+### Etapa 21. Colaboração entre IAs
+
+- [ ] A IA por etapa e a escolha pela capacidade
+- [ ] A passagem entre IAs pelo hub e a revisão com outra IA
+- [ ] O contrato comum dos adaptadores, escrito
 
 ## Pausado: nuvem (D21)
 

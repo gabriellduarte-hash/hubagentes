@@ -2398,3 +2398,58 @@ o e-mail chegou com o texto do Hex, sem a comunicação certa. Junto, ele pediu:
     arquivo salvo abriu no visualizador;
   - o "⋯" mostrou as opções certas;
   - no tema escuro e no celular, sem rolagem lateral nem erros no console.
+
+## D54. Projetos, memória, operações e colaboração entre IAs: o desmembramento (2026-12-01)
+
+**Contexto.** O Gabriel trouxe a consolidação das discussões de 30/11 e 01/12
+([discussoes-2026-12-01.md](discussoes-2026-12-01.md)). O documento leva o produto para uma
+plataforma de operações: os agentes acompanham objetivos e reagem a eventos, e o pedido no chat
+deixa de ser a única porta.
+
+- **Já estava no roteiro v0.2** (§15 a §17): agentes, autonomia, operações e conectores.
+- **É novo:**
+  - a colaboração entre IAs, com papéis por etapa;
+  - a memória de projetos: Markdown para o conhecimento, SQLite para o estado, checkpoints e a
+    busca FTS5;
+  - o Obsidian como interface opcional da pasta de conhecimento;
+  - uma ordem que põe a memória primeiro.
+
+**Decisão.**
+
+- **O documento fica no repositório** como fonte, igual ao do roteiro v0.2.
+- **O desmembramento está em [plano-operacoes.md](plano-operacoes.md).** Para cada componente do
+  documento, ele diz o que já existe no código e o que falta. As **Etapas 15 a 21** dizem o que
+  construir e quando cada uma fica pronta:
+
+  | Etapa | O quê |
+  |---|---|
+  | 15 | Projetos e a pasta de conhecimento, com o Obsidian nível A |
+  | 16 | Estado, histórico e checkpoints |
+  | 17 | Contexto sob medida |
+  | 18 | Contrato do agente, autonomia e políticas |
+  | 19 | Operações e gatilhos |
+  | 20 | Conexões |
+  | 21 | Colaboração entre IAs |
+- **As fases A a H do roteiro v0.2 entram nessas etapas,** e o mapa fica no plano, §5. A lista
+  delas no [roteiro](roteiro.md) foi trocada por esse mapa, para não haver duas listas do mesmo
+  trabalho.
+- **A ordem proposta:** 15 → 16 → 17 → 18 → 19 → 21, com a 20 em paralelo.
+  - A memória vem primeiro, como o documento pede.
+  - A autonomia vem antes das operações: uma operação que age sozinha precisa dos limites.
+  - As conexões quase não dependem do resto e podem subir na fila se os testes do beta pedirem.
+- **O que o documento pede e já existe** não vira trabalho novo:
+  - os limites de delegação do §4.3 (D44);
+  - a passagem entre agentes só pelo hub (o `pedir_ajuda`);
+  - o MCP por STDIO e por HTTP;
+  - o cofre;
+  - o OAuth com PKCE;
+  - o envio com aprovação, e a aprovação prévia ao agendar (D53);
+  - a regra de login das IAs.
+
+**Pendente com o Gabriel.**
+
+- **O nome da pasta de conhecimento:** `.hubagentes/` (proposta) ou `.hud/`.
+- **Ler e-mails e criar rascunhos no Gmail.** Pelo login do Google são permissões restritas, com
+  avaliação de segurança paga (D51). As saídas são o IMAP com a senha de app, esperar, ou deixar
+  de fora.
+- **A ordem das etapas,** e as recomendações para as 12 questões em aberto (plano, §6).
