@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  pedeAjuste,
   comecarRodada,
   type ContextoVida,
   distribuir,
@@ -84,9 +85,40 @@ describe("orquestrador unificado: quem faz cada etapa (D38)", () => {
       ["pesquisador", []],
       ["analista-dados", []],
       ["assistente-geral", [1, 2]],
-      ["revisor-qualidade", [3]],
+      // D53: a revisão recebe todo o trabalho, não só a última etapa antes do envio.
+      ["revisor-qualidade", [1, 2, 3]],
       ["assistente-geral", [4]],
     ]);
+  });
+
+  it("D53: conteúdo → PDF → envio: o Hex recebe o conteúdo também, e o resultado é a versão revisada", () => {
+    const roteiro = distribuir(
+      {
+        titulo: "Posts de Natal",
+        etapas: [
+          { tipo: "fazer", descricao: "Criar 5 referências de posts com copy", cargo: "criador-conteudo", para: [], anexar: [] },
+          { tipo: "fazer", descricao: "Montar o PDF", cargo: "criador-conteudo", para: [], anexar: [], depende_de: [1] },
+          { tipo: "enviar_email", descricao: "Enviar o PDF", para: ["gabriel@empresa.com.br"], anexar: [], depende_de: [2] },
+        ],
+        quando: { tipo: "agora", descricao: "" },
+        duvidas: [],
+        origem: "ia",
+      },
+      { catalogo },
+    );
+    expect(roteiro.etapas.map((e) => [e.tipo, e.cargo, e.depende_de])).toEqual([
+      ["fazer", "criador-conteudo", []],
+      ["fazer", "criador-conteudo", [1]],
+      ["revisar", "revisor-qualidade", [1, 2]],
+      ["enviar_email", "assistente-geral", [3]],
+    ]);
+    const modelo = modeloDaEquipe(roteiro, "Crie os posts e envie o PDF para gabriel@empresa.com.br");
+    const no = (id: string) => modelo.etapas.find((e) => e.id === id) as { de?: string[] };
+    expect(no("r3").de).toEqual(["pedido", "r1", "r2"]);
+    expect(no("resultado").de).toEqual(["r3"]);
+    expect(pedeAjuste("PRECISA DE AJUSTE: o total não confere")).toBe(true);
+    expect(pedeAjuste("**PRECISA DE AJUSTE:** falta o endereço")).toBe(true);
+    expect(pedeAjuste("Versão final do texto")).toBe(false);
   });
 });
 

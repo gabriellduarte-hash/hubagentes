@@ -212,6 +212,7 @@ export {
   type OpcoesDistribuir,
   PORTA_DE_ENTRADA,
   partesDoNo,
+  pedeAjuste,
   quemEnvia,
   REVISOR,
   roteiroIndividual,

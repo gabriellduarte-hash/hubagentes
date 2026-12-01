@@ -3,7 +3,7 @@
  * planilha, e-mails para e-mail) e os arquivos para baixar (.xlsx, .csv, .docx, .eml...).
  * Os arquivos são gerados aqui mesmo, no navegador, com o mesmo código do servidor.
  */
-import { type Arquivo, arquivosDaSaida, emailDaSaida, type Evento, extrairEmails, extrairTabelas, type Formato } from "@hubagentes/nucleo";
+import { type Arquivo, arquivosDaSaida, emailDaSaida, type Evento, extrairEmails, extrairTabelas, type Formato, pedeAjuste } from "@hubagentes/nucleo";
 import { Check, Download, FolderOpen, Mail, Send, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { BotaoCopiar, TextoLongo } from "./Textos";
@@ -188,6 +188,15 @@ export function EnviarPorEmail({
   const enderecos = para.split(/[,;\s]+/).filter(Boolean);
   const pronto = enderecos.length > 0 && enderecos.every((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
   if (saida.formato === "email") return null;
+  // D53: a revisão pediu ajuste: nada a enviar até o ajuste.
+  if (pedeAjuste(saida.conteudo)) {
+    return (
+      <p className="permissao-alerta" role="status">
+        <TriangleAlert size={14} /> A revisão pediu ajuste antes de sair, então este resultado não é enviado. Peça o ajuste na conversa; a
+        versão nova traz o envio de volta.
+      </p>
+    );
+  }
   if (!aberto) {
     return (
       <button type="button" className="link enviar-email-abrir" onClick={() => setAberto(true)}>

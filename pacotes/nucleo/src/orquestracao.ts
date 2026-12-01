@@ -23,6 +23,9 @@ import type { Formato } from "./formatos";
 import type { EtapaModelo, Modelo } from "./modelos";
 import { POLITICA_PADRAO } from "./politica";
 
+/** A revisão pediu ajuste: o resultado não está pronto para sair (D53). */
+export const pedeAjuste = (texto: string) => /^\s*\**\s*PRECISA DE AJUSTE/i.test(texto);
+
 /** Quem revisa o que sai do hub (o Hex). */
 export const REVISOR = "revisor-qualidade";
 /** A porta de entrada da equipe (o Dot): faz o que ninguém foi escolhido para fazer. */
@@ -80,9 +83,9 @@ export function distribuir(roteiro: Roteiro, op: OpcoesDistribuir): Roteiro {
     const envios = lista.filter((e) => e.tipo === "enviar_email" && !jaRevisado(e));
     if (envios.length) {
       const doEnvio = new Set(lista.filter((e) => e.tipo === "enviar_email").map((e) => e.chave));
-      // A revisão recebe o que ia para o envio; os envios passam a receber a revisão.
-      let deps = [...new Set(envios.flatMap((e) => e.deps.filter((d) => !doEnvio.has(d))))];
-      if (!deps.length) deps = lista.filter((e) => e.tipo !== "enviar_email" && lista.indexOf(e) < primeiroEnvio).map((e) => e.chave);
+      // D53: a revisão recebe TODO o trabalho (antes, só o que ia direto para o envio: se a última
+      // etapa falhava, como um PDF que não saiu, o Hex nunca via o conteúdo). Os envios recebem a revisão.
+      const deps = lista.filter((e) => e.tipo !== "enviar_email").map((e) => e.chave);
       const revisao: Interna = {
         tipo: "revisar",
         descricao: DESCRICAO_DA_REVISAO,

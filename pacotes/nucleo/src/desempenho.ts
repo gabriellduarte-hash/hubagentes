@@ -13,7 +13,7 @@
  */
 import type { Agente, Politica, Vida } from "./esquema";
 import { POLITICA_PADRAO } from "./politica";
-import { REVISOR } from "./orquestracao";
+import { pedeAjuste, REVISOR } from "./orquestracao";
 
 export interface NumerosDeUso {
   /** Chamadas de IA (uma etapa pode ter várias: as voltas com ferramentas e as ajudas). */
@@ -56,7 +56,7 @@ export function numerosDaConversa(vidas: Readonly<Record<string, Vida>>, agentes
       if (typeof e.dados?.aviso === "string") de(e.autor).avisos++;
       if (revisores.has(e.autor)) {
         revisoes.total++;
-        if (/^\s*\**PRECISA DE AJUSTE/i.test(e.texto)) revisoes.com_ajuste++;
+        if (pedeAjuste(e.texto)) revisoes.com_ajuste++;
       }
     }
   }

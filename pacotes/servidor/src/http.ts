@@ -31,7 +31,7 @@ import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
-import { type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, numerosDaConversa, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
@@ -582,6 +582,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         const concluida = vida?.eventos.find((e) => e.tipo === "concluida" && e.execucao_id === texto("execucao_id"));
         const saidas = (concluida?.dados?.saidas ?? []) as { no_id: string; rotulo: string; formato: "texto" | "documento" | "planilha" | "email"; conteudo: string }[];
         const saida = saidas.find((x) => x.no_id === texto("no_id"));
+        // D53: a revisão pediu ajuste: o resultado não sai (nem pelo botão).
+        if (saida && pedeAjuste(saida.conteudo)) return falha(new Error("A revisão pediu ajuste antes de sair: peça o ajuste na conversa e envie a versão nova."));
         // O assunto vem do resultado ou, sem título, do pedido daquela execução (D44).
         const pedido = (vida?.eventos ?? []).filter((e) => e.tipo === "entrada" && e.execucao_id === texto("execucao_id")).map((e) => e.texto).join("\n\n");
         const montado = saida && tarefa ? emailDaSaida(saida, tarefa.nome, texto("para"), pedido) : undefined;
