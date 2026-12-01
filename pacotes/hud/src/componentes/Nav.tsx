@@ -5,6 +5,7 @@
  */
 import { analisarPlanta, canalDaVersao, daTarefa, formatarQuando, proximosDisparos, VERSAO } from "@hubagentes/nucleo";
 import { Building, Cpu, Download, Ellipsis, Gauge, House, LifeBuoy, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
+import { MenuDaTarefa } from "./MenuDaTarefa";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { Agente } from "@hubagentes/nucleo";
@@ -166,7 +167,7 @@ export function Nav() {
           const s = situacaoDaTarefa(t, vidas[t.id], agentes, agora, daTarefa(falhas, t.id)[0]);
           const ativa = rota.pagina === "tarefa" && rota.id === t.id;
           return (
-            <li key={t.id}>
+            <li key={t.id} className="nav-tarefa-item">
               <button
                 type="button"
                 className={cx("nav-tarefa", ativa && "ativo")}
@@ -183,6 +184,7 @@ export function Nav() {
                   <small className="nav-tarefa-quando">{s.texto.replace(/^Próxima: /, "")}</small>
                 ) : null}
               </button>
+              <MenuDaTarefa tarefa={t} />
             </li>
           );
         })}

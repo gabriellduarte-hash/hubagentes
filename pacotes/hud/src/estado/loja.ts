@@ -482,7 +482,9 @@ export const useLoja = create<Loja>()(
             const { [id]: _removida, ...vidas } = s.vidas;
             return { tarefas: s.tarefas.filter((t) => t.id !== id), vidas };
           });
-          get().navegar({ pagina: "inicio" });
+          // D53: pelo menu "⋯", a tarefa excluída pode não ser a que está aberta.
+          const rota = get().rota;
+          if (rota.pagina === "tarefa" && rota.id === id) get().navegar({ pagina: "inicio" });
         },
 
         renomearTarefa(id, nome) {
