@@ -21,6 +21,11 @@ await build({
   // Ficam de fora: o Electron, os módulos nativos e os que carregam arquivos próprios.
   external: ["electron", "electron-updater", "@napi-rs/keyring", "pdfjs-dist", "pdfjs-dist/*", "nodemailer"],
   banner: { js: 'import { createRequire as __criarRequire } from "node:module"; const require = __criarRequire(import.meta.url);' },
+  // D51: o cliente OAuth do Google vem dentro do app (no CI, da variável e do segredo do repositório).
+  define: {
+    "process.env.HUBAGENTES_GOOGLE_CLIENTE_ID": JSON.stringify(process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? ""),
+    "process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO": JSON.stringify(process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO ?? ""),
+  },
   logLevel: "warning",
 });
 

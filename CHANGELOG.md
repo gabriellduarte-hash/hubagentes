@@ -9,6 +9,8 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 - **O Codex com as ferramentas do hub (D50):** os agentes no Codex leem arquivos, consultam
   planilhas, buscam na web e enviam e-mails pelo hub, com a mesma permissão de sempre.
 - **O Codex do app ChatGPT para Linux** é encontrado sozinho.
+- **Entrar com o Google sem configurar nada (D51):** o app já vem com o cliente do Google; é
+  só clicar em "Entrar com o Google".
 
 ## 0.2.0-beta.2 (2026-11-30)
 

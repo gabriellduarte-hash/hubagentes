@@ -45,7 +45,7 @@ import { criarCodex } from "./codex";
 import { criarClaudeCode } from "./claude-code";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
 import { criarIa } from "./ia";
-import { comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin } from "./google";
+import { clienteGoogleEmbutido, comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin } from "./google";
 import { chamarGithub, type ContaEmail, enviarEmail, lerConfig, mudarConfig, testarContaEmail } from "./integracoes";
 import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
 import { gravarLimites, inicios, lerLimites } from "./limites";
@@ -199,10 +199,12 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   const gateway = criarGateway(() => `http://127.0.0.1:${porta}`);
   // D45: logins do Google em andamento, pelo state (valem 10 minutos e são de uso único).
   const loginsGoogle = new Map<string, LoginPendente>();
+  // O cliente OAuth do Google: o configurado à mão (Ferramentas) ou, sem ele, o que vem no app (D51).
   const clienteGoogle = () => {
     const id = lerConfig<{ google?: { cliente_id?: string } }>(op.armazem.pasta).google?.cliente_id;
-    return id ? { id, segredo: cofre.chave("google_cliente") } : undefined;
+    return id ? { id, segredo: cofre.chave("google_cliente") } : clienteGoogleEmbutido();
   };
+  const googleEmbutido = () => !lerConfig<{ google?: { cliente_id?: string } }>(op.armazem.pasta).google?.cliente_id && !!clienteGoogleEmbutido();
   const ia = criarIa({
     mcp,
     codex: criarCodex(),
@@ -604,7 +606,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         throw new ErroHttp(404, "Não encontrado.");
       }
       const c = conta();
-      return enviarJson(res, 200, { conectada: !!c && cofre.chave("email") !== undefined, conta: c ?? null, google: { configurado: !!clienteGoogle() } });
+      return enviarJson(res, 200, { conectada: !!c && cofre.chave("email") !== undefined, conta: c ?? null, google: { configurado: !!clienteGoogle(), embutido: googleEmbutido() } });
     }
 
     if (caminho.startsWith("/api/github")) {

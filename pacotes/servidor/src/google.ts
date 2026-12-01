@@ -23,6 +23,19 @@ export const GOOGLE = {
 
 export const ESCOPOS_GOOGLE = ["openid", "email", "https://www.googleapis.com/auth/gmail.send"] as const;
 
+/**
+ * D51: o cliente OAuth que vem dentro do app, para a pessoa só clicar em "Entrar com o Google".
+ * No app desktop, o build do CI troca estas leituras pelos valores (variável e segredo do
+ * repositório no GitHub; nunca no código). No `npm run hub`, vêm do ambiente. Em app de
+ * computador, o Google não trata o segredo como confidencial, mas ele fica fora do repositório
+ * público mesmo assim (o GitHub avisa e o Google pode cancelar segredo publicado).
+ */
+export function clienteGoogleEmbutido(): ClienteGoogle | undefined {
+  const id = process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? "";
+  const segredo = process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO ?? "";
+  return id ? { id, ...(segredo ? { segredo } : {}) } : undefined;
+}
+
 type Buscar = typeof fetch;
 
 export interface ClienteGoogle {

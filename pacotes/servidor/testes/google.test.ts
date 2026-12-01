@@ -118,4 +118,19 @@ describe("entrar com o Google (D45)", () => {
     ).rejects.toThrow(/entre com o Google de novo.*7 dias/);
     expect(google.chamadas.some((c) => c.url.includes("/messages/send"))).toBe(false);
   });
+
+  it("D51: com o cliente dentro do app, a pessoa só clica em entrar (nada a configurar)", async () => {
+    process.env.HUBAGENTES_GOOGLE_CLIENTE_ID = "999-embutido.apps.googleusercontent.com";
+    try {
+      const hub = await iniciarServidor({ armazem: armazemDeTeste(), catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo") });
+      abertos.push(hub);
+      expect(await (await fetch(`${hub.url}/api/email`)).json()).toMatchObject({ conectada: false, google: { configurado: true, embutido: true } });
+      const r = await fetch(`${hub.url}/api/email/google/entrar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const { url } = (await r.json()) as { url: string };
+      expect(new URL(url).searchParams.get("client_id")).toBe("999-embutido.apps.googleusercontent.com");
+    } finally {
+      delete process.env.HUBAGENTES_GOOGLE_CLIENTE_ID;
+    }
+  });
 });
+

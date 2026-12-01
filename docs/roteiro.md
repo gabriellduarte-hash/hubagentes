@@ -305,7 +305,10 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [x] Busca: Tavily com a conta → Tavily sem chave → DuckDuckGo
 - [x] Política: o perfil inicial do roteiro v0.2 (3 níveis de ajuda, 2 tentativas, 4 agentes por tarefa)
 - [x] Entrar com o Google (D45): OAuth com PKCE e retorno no próprio hub, envio pela API do Gmail, renovação e revogação
-- [ ] Criar o projeto e o cliente OAuth no Google Cloud, seguindo docs/google-oauth.md, e testar de verdade (o Gabriel)
+- [x] O projeto e o cliente OAuth no Google Cloud (o Gabriel, 2026-11-30)
+- [x] O cliente dentro do app: só "Entrar com o Google" (D51)
+- [ ] Pôr o ID e o segredo no GitHub (`gh variable set` / `gh secret set`) e publicar o app no Google (o Gabriel)
+- [ ] A verificação do Google para o gmail.send (Search Console, vídeo, motivo) (o Gabriel)
 - [ ] Teste no Windows com o .exe novo (o Gabriel)
 
 ### Beta: versões, atualização e uso (D46)

@@ -2230,3 +2230,40 @@ dentro (`codex-cli 0.171.0-alpha.13.2`).
   - um `dynamicTools` inválido, recusado pelo próprio Codex ("expected a sequence").
 - **Falta:** o turno completo, com a IA chamando a ferramenta de verdade, depois do login do
   Gabriel no Codex.
+
+## D51. Entrar com o Google sem configurar nada (o cliente dentro do app) (2026-11-30)
+
+**Contexto.** O Gabriel criou o projeto no Google Cloud e perguntou como fazer o login "só
+funcionar": entrar com o e-mail e ter as ferramentas, sem a configuração complicada.
+
+**Decisão.**
+
+- **O cliente OAuth vem dentro do app.**
+  - **De onde vem:** o workflow do instalador lê a variável `GOOGLE_CLIENTE_ID` e o segredo
+    `GOOGLE_CLIENTE_SEGREDO` do repositório no GitHub, e o `construir.mjs` grava os dois no
+    bundle (`define` do esbuild).
+  - **Quem vale:** o configurado à mão em Ferramentas, se houver; senão, o do app.
+  - **O painel:** com o do app, mostra só "Entrar com o Google" (some o "Trocar o cliente OAuth").
+- **O segredo nunca vai para o código.** O repositório é público, e o GitHub detecta segredos do
+  Google publicados, que o Google pode cancelar. Em app de computador, o segredo não é
+  confidencial de verdade (fica dentro do app), e o Google trata assim. O ID também não é
+  segredo.
+- **O lado do Google, que só o Gabriel pode fazer** (passo a passo em
+  [google-oauth.md](google-oauth.md)):
+  - **publicar o app** (de "Em teste" para "Em produção"): qualquer conta Google entra, sem
+    cadastrar usuários de teste. Fica o aviso de app não verificado e o limite de 100 pessoas no
+    total do projeto;
+  - **a verificação do Google:** tira o aviso e o limite. O `gmail.send` é sensível, não
+    restrito: sem auditoria paga. Pede a página inicial e a política (já publicadas), o domínio
+    verificado no Search Console (o arquivo entra no site), o motivo do uso e um vídeo curto.
+- **"Ter as ferramentas como num uso normal":** hoje, o login com o Google dá o envio pelo Gmail
+  (com a confirmação de sempre).
+  - Ler a caixa de entrada (`gmail.readonly`) e criar rascunhos (`gmail.compose`) são permissões
+    restritas: exigem a auditoria de segurança paga do Google, e ficam fora.
+  - O Drive com `drive.file` (só os arquivos que o app cria ou que a pessoa escolhe) não é
+    sensível; as Planilhas e a Agenda são sensíveis. Entram pela fase do Google Workspace do
+    roteiro v0.2, uma permissão por vez.
+
+**Testado.** Com o cliente no ambiente, o hub o usa sem configuração manual (`embutido: true`), e
+a URL de login leva o ID certo. O bundle do app leva o ID quando a variável existe no build, e
+não leva nada sem ela.

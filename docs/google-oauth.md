@@ -78,3 +78,60 @@ Desconectar avisa o Google para cancelar o acesso.
 
 - https://developers.google.com/identity/protocols/oauth2/native-app
 - https://developers.google.com/workspace/gmail/api/auth/scopes
+
+## Para qualquer pessoa só clicar em "Entrar com o Google" (D51)
+
+Os passos acima são para quem cuida do hub, uma vez. Para quem instala o app não ver nada disso,
+o cliente OAuth vai dentro do app.
+
+### 1. Pôr o cliente no GitHub (uma vez)
+
+O ID e o segredo nunca entram no código: o repositório é público. O GitHub avisa quando um
+segredo do Google aparece num repositório público, e o Google pode cancelá-lo. Eles ficam nas
+configurações do repositório, e o workflow do instalador os coloca dentro do app.
+
+**Terminal:**
+
+```
+cd ~/hubagentes
+gh variable set GOOGLE_CLIENTE_ID --body "SEU-ID.apps.googleusercontent.com"
+gh secret set GOOGLE_CLIENTE_SEGREDO
+```
+
+O segundo comando pede o segredo: cole e dê Enter. Ele não aparece na tela nem no histórico.
+
+A partir da próxima versão publicada, o app já vem com o login do Google pronto. No `npm run hub`
+(desenvolvimento), dá para usar as mesmas variáveis no terminal
+(`HUBAGENTES_GOOGLE_CLIENTE_ID` e `HUBAGENTES_GOOGLE_CLIENTE_SEGREDO`), ou configurar à mão em
+Ferramentas, como antes.
+
+### 2. Abrir o app para qualquer conta Google
+
+Em **Google Auth Platform › Público**, clique em **Publicar app**. O status muda de **Em teste**
+para **Em produção**:
+
+- não precisa mais cadastrar cada usuário de teste: qualquer conta Google entra;
+- o Google continua mostrando "O Google não verificou este app" (a pessoa clica em
+  **Continuar**);
+- sem a verificação, o limite é de 100 pessoas no total, para sempre, neste projeto.
+
+A expiração de 7 dias é documentada só para o modo de teste.
+
+### 3. Tirar o aviso e o limite (verificação do Google)
+
+Em **Google Auth Platform › Central de verificação**, o Google pede:
+
+- **a página inicial e a política de privacidade:** já existem
+  (https://gabriellduarte-hash.github.io/hubagentes/ e …/privacidade.html);
+- **o domínio verificado:** o `gabriellduarte-hash.github.io`, pelo Google Search Console. O
+  Search Console dá um arquivo `google….html`, que precisa ficar na raiz do endereço
+  (`https://gabriellduarte-hash.github.io/google….html`). O site do hub fica em `/hubagentes/`, então
+  a raiz pede um repositório `gabriellduarte-hash.github.io` (grátis) só com esse arquivo e um
+  link para o site do hub;
+- **o motivo do `gmail.send`:** "enviar, pela conta da pessoa, os e-mails que ela mesma confirma
+  no app";
+- **um vídeo curto (YouTube, pode ser não listado)** mostrando o login, a tela de permissão e um
+  envio confirmado.
+
+O `gmail.send` é uma permissão "sensível", e não "restrita": não precisa da auditoria de
+segurança paga. A análise costuma levar alguns dias.

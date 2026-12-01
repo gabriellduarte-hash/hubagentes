@@ -52,6 +52,7 @@ const GUIA_GOOGLE = "https://github.com/gabriellduarte-hash/hubagentes/blob/main
  */
 function EntrarComGoogle({ aoConectar }: { aoConectar?: (() => void) | undefined }) {
   const configurado = useContaEmail((s) => s.googleConfigurado);
+  const embutido = useContaEmail((s) => s.googleEmbutido);
   const [esperando, setEsperando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [configurando, setConfigurando] = useState(false);
@@ -115,9 +116,11 @@ function EntrarComGoogle({ aoConectar }: { aoConectar?: (() => void) | undefined
             {esperando
               ? "Termine o login na janela que abriu. Esta tela continua sozinha."
               : "O Google pede só a permissão de enviar e-mails em seu nome. Cada envio continua pedindo o seu clique."}{" "}
-            <button type="button" className="link" onClick={() => setConfigurando(true)}>
-              Trocar o cliente OAuth
-            </button>
+            {!embutido && (
+              <button type="button" className="link" onClick={() => setConfigurando(true)}>
+                Trocar o cliente OAuth
+              </button>
+            )}
           </small>
         </>
       ) : (
