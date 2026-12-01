@@ -5,14 +5,14 @@
  * antigas continuam apontando para eles. O passo principal usa o trabalho de sempre do cargo; passos com
  * pedido diferente levam uma instrução específica.
  */
-import type { Agendamento, Arquetipo, Fluxo, No } from "./esquema";
+import type { Agendamento, Arquetipo, Fluxo, Motor, No } from "./esquema";
 
 type Formato = "texto" | "email" | "planilha" | "documento";
 
 export type EtapaModelo =
   | { id: string; tipo: "entrada"; rotulo: string; descricao?: string }
   /** Sem `tarefa`, o agente faz o trabalho de sempre do cargo. */
-  | { id: string; tipo: "agente"; cargo: string; tarefa?: string; de: string[] }
+  | { id: string; tipo: "agente"; cargo: string; tarefa?: string; de: string[]; motor?: Motor }
   | { id: string; tipo: "aprovacao"; rotulo: string; de: string }
   | { id: string; tipo: "saida"; rotulo: string; formato: Formato; de: string[] };
 
@@ -265,7 +265,7 @@ export function fluxoDoModelo(modelo: Modelo, agentePorCargo: (cargoId: string) 
           ? { id: e.id, tipo: "entrada", rotulo: e.rotulo, descricao: e.descricao }
           : { id: e.id, tipo: "entrada", rotulo: e.rotulo };
       case "agente":
-        return { id: e.id, tipo: "agente", agente_id: agentePorCargo(e.cargo), tarefa: e.tarefa ?? "" };
+        return { id: e.id, tipo: "agente", agente_id: agentePorCargo(e.cargo), tarefa: e.tarefa ?? "", ...(e.motor ? { motor: e.motor } : {}) };
       case "aprovacao":
         return { id: e.id, tipo: "aprovacao", rotulo: e.rotulo };
       case "saida":

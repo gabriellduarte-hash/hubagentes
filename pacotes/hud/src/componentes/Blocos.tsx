@@ -2,7 +2,7 @@
  * Os quatro tipos de bloco do canvas. Cada um tem uma etiqueta presa na borda de cima
  * (ENTRADA, AGENTE...) e, quando há problema, um selo com a contagem no canto direito.
  */
-import { type Problema, verificarAgente } from "@hubagentes/nucleo";
+import { type Problema, verificarAgente, nomeDaIa } from "@hubagentes/nucleo";
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { CircleX, TriangleExclamationPoint } from "lucide-react";
 import type { ReactNode } from "react";
@@ -87,6 +87,11 @@ export function BlocoAgente({ id, data, selected }: NodeProps<NoCanvasDe<"agente
           <small>{cargo?.nome ?? "Cargo desconhecido"}</small>
         </div>
       </div>
+      {data.motor && (
+        <span className="bloco-ia" title="A IA desta etapa (escolhida no bloco)">
+          {nomeDaIa(data.motor.provedor)} · {data.motor.modelo}
+        </span>
+      )}
       {data.tarefa.trim() ? (
         <p className="bloco-tarefa">{data.tarefa}</p>
       ) : (

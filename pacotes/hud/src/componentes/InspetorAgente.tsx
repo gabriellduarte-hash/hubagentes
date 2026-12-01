@@ -1,8 +1,10 @@
-import { type Formalidade, formatoDaEntrega, montarInstrucoes, montarPedido, type No, type Autonomia, NIVEIS_DE_AUTONOMIA } from "@hubagentes/nucleo";
+import { type Formalidade, formatoDaEntrega, montarInstrucoes, montarPedido, type No, type Autonomia, NIVEIS_DE_AUTONOMIA, necessidadesDaEtapa, nomeDaIa, ORDEM_PROVEDORES, type Provedor, sugerirIa } from "@hubagentes/nucleo";
 import { Eraser, Trash } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { catalogo } from "../dados/catalogo";
 import { tarefaAtual, useLoja } from "../estado/loja";
+import { useMotores } from "../motores/conexoes";
 import type { LigacaoCanvas, NoCanvas } from "../estado/tipos";
 import { Campo, Cartao, ListaRegras, Segmentado } from "./campos";
 import { Conexoes } from "./Conexoes";
@@ -18,6 +20,56 @@ type OpcaoFormalidade = Formalidade | "padrao";
 const MATERIAL_FUTURO = "(o conteúdo chega aqui na hora da execução)";
 const SEM_NOS: NoCanvas[] = [];
 const SEM_LIGACOES: LigacaoCanvas[] = [];
+
+/**
+ * Etapa 21: a IA desta etapa (planejar com uma, fazer com outra). Sem nada, a do agente. O hub
+ * sugere pela necessidade da etapa, entre as IAs conectadas.
+ */
+function IaDoBloco({ noId, cargoId }: { noId: string; cargoId: string }) {
+  const no = useLoja((s) => tarefaAtual(s)?.nos.find((n) => n.id === noId));
+  const conexoes = useMotores((s) => s.conexoes);
+  const conectadas = ORDEM_PROVEDORES.filter((p) => conexoes[p]);
+  const [carregando, setCarregando] = useState(false);
+  const motor = no?.data.tipo === "agente" ? no.data.motor : undefined;
+  const sugestao = conectadas.length > 1 ? sugerirIa(necessidadesDaEtapa(catalogo.get(cargoId)), conectadas) : undefined;
+  if (!no || conectadas.length < 2) return null;
+
+  async function escolher(provedor: string) {
+    if (!provedor) return useLoja.getState().atualizarNo<"agente">(noId, { motor: undefined });
+    setCarregando(true);
+    try {
+      const modelos = await useMotores.getState().modelos(provedor as Provedor);
+      useLoja.getState().atualizarNo<"agente">(noId, { motor: { provedor: provedor as Provedor, modelo: modelos[0]?.id ?? "padrão" } });
+    } catch (falha) {
+      useLoja.getState().avisar(falha instanceof Error ? falha.message : "Não deu para carregar os modelos.", "erro");
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  return (
+    <div className="campo">
+      <label htmlFor={`ia-${noId}`}>IA desta etapa</label>
+      <select id={`ia-${noId}`} value={motor?.provedor ?? ""} disabled={carregando} onChange={(e) => void escolher(e.target.value)}>
+        <option value="">A do agente (padrão)</option>
+        {conectadas.map((p) => (
+          <option key={p} value={p}>
+            {nomeDaIa(p)}
+          </option>
+        ))}
+      </select>
+      {motor && <small className="dica">Modelo: {motor.modelo}. O trabalho chega a esta IA pelo hub, com o contexto das etapas anteriores.</small>}
+      {sugestao && sugestao.provedor !== motor?.provedor && (
+        <small className="dica">
+          Sugestão do hub: {nomeDaIa(sugestao.provedor)} ({sugestao.motivo}).{" "}
+          <button type="button" className="link" onClick={() => void escolher(sugestao.provedor)}>
+            Usar
+          </button>
+        </small>
+      )}
+    </div>
+  );
+}
 
 export function InspetorAgente({ agenteId, noId }: { agenteId: string; noId?: string | undefined }) {
   const { agente, no, caderno, nos, ligacoes, agentes, tarefas } = useLoja(
@@ -147,6 +199,7 @@ export function InspetorAgente({ agenteId, noId }: { agenteId: string; noId?: st
                   )}
                 </Campo>
               )}
+              <IaDoBloco noId={no.id} cargoId={cargo.id} />
               <Conexoes noId={no.id} />
             </Cartao>
           )}

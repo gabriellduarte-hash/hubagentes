@@ -2780,3 +2780,49 @@ consumir IA o tempo todo.
 - **Núcleo (1):** o fluxo da correção espera a aprovação.
 - **No navegador, o ciclo inteiro:** criar pela tela; commit com os testes passando; commit que
   quebra; o Patch diagnostica; aprovar; aplicar; os testes passam de novo.
+
+## D61. Etapa 21 feita: uma IA por etapa, a passagem pelo hub e a revisão independente (2026-12-01)
+
+**Contexto.** A sexta etapa da ordem do D55. O documento pede que IAs diferentes colaborem numa
+mesma tarefa, sempre pelo hub. O "pronto quando":
+
+> Claude planeja → Codex implementa e testa → Claude revisa → Hex revisa.
+
+**Decisão.**
+
+- **A IA por etapa:** o bloco de agente ganha um `motor` opcional, que vale antes da IA do
+  agente e da da equipe. A reserva da D40 continua valendo.
+  - **No roteiro:** a etapa também pode trazer a IA (`EtapaDoRoteiro.motor`), que vai para o bloco
+    quando o roteiro vira fluxo.
+  - **Na tela:** o bloco escolhe a IA ("IA desta etapa", com o modelo recomendado dela) e o canvas
+    mostra a IA no bloco.
+- **A escolha pela capacidade começa como sugestão** (`nucleo/src/colaboracao.ts`).
+  - O que a etapa precisa vem do perfil e das ferramentas do cargo e do tamanho do material:
+    ferramentas, código, imagem, material longo, raciocínio, economia.
+  - Cada IA tem pesos simples e explicáveis. O material longo afasta as janelas pequenas.
+  - A sugestão aparece no roteiro e no bloco ("Usar"). O hub não escolhe sozinho.
+- **A passagem entre IAs, sempre pelo hub.**
+  - Cada etapa recebe o pacote de contexto com as entregas de que depende, venha de que IA vier.
+  - Quando a etapa anterior foi feita por outra IA, a conversa registra a passagem: de qual para
+    qual, e quantos tokens de contexto foram. O registro sai da tabela de uso, atravessando as
+    aprovações.
+- **A revisão independente:** opção da política (`revisao_independente`, desligada por padrão),
+  em IA da equipe › Avançado.
+  - O Hex usa uma IA diferente de todas as que trabalharam na execução: a da equipe, se ela não
+    trabalhou; senão, a sugerida entre as conectadas.
+  - Sem outra IA conectada, fica a dele. A conversa registra a troca.
+- **O contrato comum dos adaptadores está escrito** em
+  [contrato-dos-adaptadores.md](contrato-dos-adaptadores.md), com as seis partes: começar,
+  texto ao vivo, ferramenta, permissão, cancelar e uso. Diz como cada um dos quatro adaptadores
+  cumpre cada parte.
+
+**Testes.**
+- **Servidor (3):**
+  - o fluxo de quatro etapas com três IAs: planeja com a primeira, implementa com a segunda,
+    revisa o código com a primeira, e o Hex com a terceira pela revisão independente. A entrega
+    de cada etapa chega à seguinte, e as passagens ficam registradas;
+  - sem a opção, o Hex fica com a IA dele;
+  - a sugestão de IA.
+
+  As IAs são de mentira (Groq, Mistral, Gemini, pelas URLs delas), no lugar de Claude e Codex: o
+  contrato é o mesmo.

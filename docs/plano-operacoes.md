@@ -263,19 +263,19 @@ A numeração continua a do [roteiro](roteiro.md), depois da Etapa 14 (o SDK). A
 
 ### Etapa 21. Colaboração entre IAs
 
-*Do documento: Fase 4 e §5.*
+*Do documento: Fase 4 e §5. Feita: D61 (o contrato escrito: [contrato-dos-adaptadores.md](contrato-dos-adaptadores.md)).*
 
 **Construir:**
 
-- [ ] **A IA por etapa:** no roteiro e no fluxo, cada etapa pode ter a sua (planejar com uma,
+- [x] **A IA por etapa:** no roteiro e no fluxo, cada etapa pode ter a sua (planejar com uma,
   executar com outra, revisar com uma terceira). Hoje, a IA é do agente.
-- [ ] **A escolha pela capacidade:** a etapa diz do que precisa (ferramentas, imagem, contexto
+- [x] **A escolha pela capacidade:** a etapa diz do que precisa (ferramentas, imagem, contexto
   longo, custo), e o hub escolhe entre as IAs conectadas. Começa como sugestão no roteiro.
-- [ ] **A passagem entre IAs, sempre pelo hub,** como o `pedir_ajuda` já faz: o pedido, o pacote
+- [x] **A passagem entre IAs, sempre pelo hub,** como o `pedir_ajuda` já faz: o pedido, o pacote
   de contexto e o resultado ficam registrados.
-- [ ] **A revisão independente:** o Hex com uma IA diferente da que fez o trabalho (uma opção da
+- [x] **A revisão independente:** o Hex com uma IA diferente da que fez o trabalho (uma opção da
   política).
-- [ ] **O contrato comum dos adaptadores, escrito:** começar, texto ao vivo, chamada de
+- [x] **O contrato comum dos adaptadores, escrito:** começar, texto ao vivo, chamada de
   ferramenta, permissão, cancelar e uso. Os quatro adaptadores de hoje já fazem isso.
 
 **Pronto quando:** "Claude planeja → Codex implementa e testa → Claude revisa → Hex revisa" roda

@@ -66,6 +66,8 @@ export const Politica = z.strictObject({
   orcamento_tokens: inteiro(0, 10_000_000, 0),
   /** D40: quando a IA de um agente falha (limite, fora do ar), a IA da equipe assume a etapa. */
   reserva: z.boolean().catch(true).default(true),
+  /** Etapa 21: a revisão do Hex usa uma IA diferente das que fizeram o trabalho (quando há outra conectada). */
+  revisao_independente: z.boolean().catch(false).default(false),
   /**
    * Etapa 17: o contexto do Ollama da pessoa, em tokens (o hub não consegue mudar pelo endereço
    * compatível com a OpenAI). Quem aumentou no app do Ollama informa aqui; o padrão é o dele.
@@ -142,6 +144,8 @@ export const NoAgente = z.strictObject({
   tipo: z.literal("agente"),
   agente_id: identificador,
   tarefa: z.string().trim().default(""),
+  /** Etapa 21: a IA desta etapa (planejar com uma, fazer com outra). Sem nada: a do agente. */
+  motor: Motor.optional(),
   posicao: Posicao.optional(),
 });
 
@@ -239,6 +243,8 @@ export const EtapaDoRoteiro = z.strictObject({
   depende_de: z.array(z.number().int().min(1).max(8)).optional(),
   /** Posta pelo hub (a revisão obrigatória da política), não pela pessoa nem pela IA. */
   automatica: z.boolean().optional(),
+  /** Etapa 21: a IA desta etapa, escolhida pela pessoa (o hub sugere). Sem nada: a do agente. */
+  motor: Motor.optional(),
 });
 export type EtapaDoRoteiro = z.infer<typeof EtapaDoRoteiro>;
 

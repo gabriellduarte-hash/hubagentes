@@ -7446,3 +7446,21 @@ select:focus {
 .nova-operacao .campo select {
   max-width: 520px;
 }
+
+/* ── Etapa 21: a IA de cada etapa ── */
+.bloco-ia {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  color: var(--texto-2);
+  font: 10.5px/1.6 var(--fonte-mono);
+}
+
+.roteiro-ia {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--texto-3);
+  font-size: 12px;
+}

@@ -195,10 +195,12 @@ export function modeloDaEquipe(roteiro: Roteiro, pedido: string, opcoes: { agend
   const blocos: EtapaModelo[] = etapas.map((e, i): EtapaModelo => {
     const deps = (e.depende_de ?? []).map(idDaEtapa);
     const tarefa = tarefaDaEtapa(e);
+    // Etapa 21: a IA que a pessoa escolheu para a etapa vai para o bloco.
+    const ia = e.motor ? { motor: e.motor } : {};
     if (opcoes.agendado) {
-      return { id: idDaEtapa(i + 1), tipo: "agente", cargo: e.cargo ?? PORTA_DE_ENTRADA, tarefa: deps.length ? tarefa : `${tarefa}\n\nPedido: ${textoPedido}`, de: deps };
+      return { id: idDaEtapa(i + 1), tipo: "agente", cargo: e.cargo ?? PORTA_DE_ENTRADA, tarefa: deps.length ? tarefa : `${tarefa}\n\nPedido: ${textoPedido}`, de: deps, ...ia };
     }
-    return { id: idDaEtapa(i + 1), tipo: "agente", cargo: e.cargo ?? PORTA_DE_ENTRADA, tarefa, de: ["pedido", ...deps] };
+    return { id: idDaEtapa(i + 1), tipo: "agente", cargo: e.cargo ?? PORTA_DE_ENTRADA, tarefa, de: ["pedido", ...deps], ...ia };
   });
 
   return {

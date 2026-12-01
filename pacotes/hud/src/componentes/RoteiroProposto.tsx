@@ -20,9 +20,8 @@ import {
   quandoEmPalavras,
   type Roteiro,
   roteiroIndividual,
-  roteiroSimples,
-} from "@hubagentes/nucleo";
-import { CircleHelp, Clock, LoaderCircle, Mail, Paperclip, ShieldCheck, Users } from "lucide-react";
+  roteiroSimples, necessidadesDaEtapa, nomeDaIa, ORDEM_PROVEDORES, sugerirIa } from "@hubagentes/nucleo";
+import { CircleHelp, Clock, LoaderCircle, Mail, Paperclip, ShieldCheck, Users, Cpu } from "lucide-react";
 import { useRef, useState } from "react";
 import { catalogo, cargos } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
@@ -115,6 +114,14 @@ export function RoteiroProposto(props: {
   const cargo = cargos.find((c) => c.id === quemFaz);
   const agendado = roteiro.quando.tipo === "agendado" && !!roteiro.quando.agendamento;
   const pessoas = new Set(roteiro.etapas.map((e) => e.cargo)).size;
+  // Etapa 21: com mais de uma IA conectada, o hub sugere a IA de cada etapa (só sugestão).
+  const conexoes = useMotores((s) => s.conexoes);
+  const conectadas = ORDEM_PROVEDORES.filter((p) => conexoes[p]);
+  const sugestaoDe = (cargoId: string) => {
+    if (conectadas.length < 2) return undefined;
+    const s = sugerirIa(necessidadesDaEtapa(cargos.find((c) => c.id === cargoId)), conectadas);
+    return s ? `sugestão: ${nomeDaIa(s.provedor)} (${s.motivo})` : undefined;
+  };
 
   const corrigir = () => {
     if (!correcao.trim()) return;
@@ -179,6 +186,11 @@ export function RoteiroProposto(props: {
                     </span>
                   )}
                   {ordem && <span className="roteiro-ordem">· {ordem}</span>}
+                </span>
+              )}
+              {equipe && dono && sugestaoDe(dono.id) && (
+                <span className="roteiro-ia" title="A sugestão do hub pelo que a etapa precisa. Para usar, escolha a IA no bloco, no fluxo da tarefa.">
+                  <Cpu size={11} /> {sugestaoDe(dono.id)}
                 </span>
               )}
             </li>

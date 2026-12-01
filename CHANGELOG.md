@@ -54,6 +54,12 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   - **Cada operação mostra** os últimos eventos e quanto gastou ("nenhuma chamada de IA" quando
     os testes passam).
   - **As tarefas agendadas aparecem como rotinas,** com o que já segue sem perguntar.
+- **Uma IA por etapa (D61):** no fluxo, cada bloco pode ter a sua IA (planejar com uma, fazer
+  com outra, revisar com uma terceira). O hub sugere a IA pelo que a etapa precisa (código,
+  imagens, material longo, economia), no roteiro e no bloco.
+  - A passagem entre as IAs é sempre pelo hub, e a conversa registra cada uma.
+  - **Revisão com outra IA** (IA da equipe › Avançado): o Hex revisa com uma IA diferente das que
+    fizeram o trabalho.
 
 ## 0.2.0-beta.3 (2026-12-01)
 

@@ -417,11 +417,11 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 - [ ] O registro de ferramentas, a auditoria e o diagnóstico
 - [ ] Drive (`drive.file`), Agenda, leitura de e-mail (decisão pendente), Notion, Slack
 
-### Etapa 21. Colaboração entre IAs
+### Etapa 21. Colaboração entre IAs (D61)
 
-- [ ] A IA por etapa e a escolha pela capacidade
-- [ ] A passagem entre IAs pelo hub e a revisão com outra IA
-- [ ] O contrato comum dos adaptadores, escrito
+- [x] A IA por etapa e a escolha pela capacidade
+- [x] A passagem entre IAs pelo hub e a revisão com outra IA
+- [x] O contrato comum dos adaptadores, escrito
 
 ## Pausado: nuvem (D21)
 

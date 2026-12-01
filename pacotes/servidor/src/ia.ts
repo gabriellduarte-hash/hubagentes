@@ -52,6 +52,11 @@ import {
   motorEfetivo,
   novoAgenteDoCargo,
   ATUALIZAR_PROJETO,
+  ORDEM_PROVEDORES,
+  REVISOR,
+  necessidadesDaEtapa,
+  nomeDaIa,
+  sugerirIa,
   aprovacoesDaTarefa,
   aprovadoAntes,
   autonomiaDe,
@@ -314,6 +319,41 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   }
 
   /** O orçamento de tokens por execução (D38): passou, as próximas etapas param com o motivo. */
+  /** Etapa 21: as IAs que já trabalharam nesta execução (fora o bloco `fora`), pela tabela de uso. */
+  function provedoresDaExecucao(execucaoId: string, fora?: string): Provedor[] {
+    return (
+      op.armazem.db.prepare("SELECT DISTINCT provedor FROM uso WHERE execucao_id = ? AND (no_id IS NULL OR no_id != ?)").all(execucaoId, fora ?? "") as { provedor: Provedor }[]
+    ).map((l) => l.provedor);
+  }
+
+  /** Etapa 21: a IA que fez cada bloco de agente que vem antes deste (atravessando aprovações e entradas). */
+  function iasAntes(execucao: NonNullable<Vida["execucao"]>, noId: string): { no: string; provedor: Provedor }[] {
+    const { nos, ligacoes } = execucao.planta.fluxo;
+    const vistos = new Set<string>();
+    const agentes: string[] = [];
+    const fila = ligacoes.filter((l) => l.para === noId).map((l) => l.de);
+    while (fila.length) {
+      const id = fila.shift()!;
+      if (vistos.has(id)) continue;
+      vistos.add(id);
+      const no = nos.find((n) => n.id === id);
+      if (no?.tipo === "agente") agentes.push(id);
+      else fila.push(...ligacoes.filter((l) => l.para === id).map((l) => l.de));
+    }
+    if (!agentes.length) return [];
+    return (
+      op.armazem.db
+        .prepare(`SELECT no_id AS no, provedor FROM uso WHERE execucao_id = ? AND no_id IN (${agentes.map(() => "?").join(",")}) GROUP BY no_id`)
+        .all(execucao.id, ...agentes) as { no: string; provedor: Provedor }[]
+    );
+  }
+
+  /** O modelo de uma IA quando o hub escolhe por ela (o resto escolhe o recomendado ao rodar). */
+  function modeloPadraoDe(p: Provedor): string {
+    if (p === "claude") return MODELOS_CLAUDE[0]!.id;
+    return PROVEDORES[p].modeloExtra?.id ?? "";
+  }
+
   /** Etapa 18: a execução passou do tempo da política (0 = sem limite). */
   function tempoEstourado(iniciadaEm: string, politica: Politica): string | undefined {
     if (!politica.tempo_execucao) return undefined;
@@ -425,10 +465,31 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     const chaveEtapa = chaveDaEtapa(tarefa.id, etapa.no_id);
     {
       const doAgente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
-      let motor = motorEfetivo(doAgente, r.espaco.caderno);
+      // Etapa 21: a IA do bloco (escolhida no roteiro ou no fluxo) vale antes da do agente.
+      const doNo = vida.execucao?.planta.fluxo.nos.find((n) => n.id === etapa.no_id);
+      let motor = (doNo?.tipo === "agente" ? doNo.motor : undefined) ?? motorEfetivo(doAgente, r.espaco.caderno);
       // D40, a reserva: a IA do agente já falhou nesta tentativa; a IA da equipe (outra, conectada) assume.
       const desvio = desvios.get(chaveEtapa);
       const daEquipe = r.espaco.caderno.motor_padrao;
+      // Etapa 21, a revisão independente: o Hex revisa com uma IA diferente das que fizeram o trabalho.
+      let revisaoIndependente: string | undefined;
+      if (politica.revisao_independente && motor && doAgente?.arquetipo === REVISOR && vida.execucao) {
+        const feitoPor = provedoresDaExecucao(vida.execucao.id, etapa.no_id);
+        if (feitoPor.includes(motor.provedor)) {
+          const conectadas = ORDEM_PROVEDORES.filter((p) => chaveDe(p) !== undefined);
+          const outra =
+            daEquipe && !feitoPor.includes(daEquipe.provedor) && chaveDe(daEquipe.provedor) !== undefined
+              ? daEquipe
+              : (() => {
+                  const p = sugerirIa(necessidadesDaEtapa(op.catalogo.get(REVISOR)), conectadas, feitoPor)?.provedor;
+                  return p ? { provedor: p, modelo: modeloPadraoDe(p) } : undefined;
+                })();
+          if (outra) {
+            revisaoIndependente = `${nomeDaIa(motor.provedor)} fez o trabalho; a revisão vai com ${nomeDaIa(outra.provedor)}`;
+            motor = outra;
+          }
+        }
+      }
       if (motor && desvio?.tentativa === etapa.tentativa && desvio.de === motor.provedor && daEquipe && chaveDe(daEquipe.provedor) !== undefined) {
         motor = daEquipe;
       }
@@ -562,6 +623,25 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       );
       const instrucoes = pacote.sistema;
       const pedidoDaEtapa = pacote.pedido;
+      // Etapa 21: a passagem entre IAs, sempre pelo hub. Quando a etapa anterior foi feita por outra
+      // IA, a conversa registra o que passou (o pedido, as entregas e o contexto).
+      const antes = vida.execucao ? iasAntes(vida.execucao, etapa.no_id) : [];
+      const outras = [...new Set(antes.map((a) => a.provedor))].filter((p) => p !== motor.provedor);
+      if (outras.length || revisaoIndependente) {
+        const texto = revisaoIndependente
+          ? `Revisão independente: ${revisaoIndependente}. O hub passou o trabalho e o contexto (${pacote.uso.tokens.toLocaleString("pt-BR")} tokens).`
+          : `Passagem pelo hub: o trabalho feito com ${outras.map(nomeDaIa).join(" e ")} segue para ${etapa.agente.nome}, com ${nomeDaIa(motor.provedor)}. Foram o pedido, as entregas e o contexto (${pacote.uso.tokens.toLocaleString("pt-BR")} tokens).`;
+        op.armazem.transacao((atual) => {
+          const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
+          const v = atual.vidas[tarefa.id];
+          if (!t || !v) return { resultado: undefined };
+          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          return {
+            vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", texto, { execucao_id: execucaoId, no_id: etapa.no_id, dados: { passagem: { de: outras, para: motor.provedor, contexto: pacote.uso.tokens } } }) },
+            resultado: undefined,
+          };
+        });
+      }
       // Modelo local (Ollama) roda no processador da pessoa: mais lento, então mais tempo por etapa.
       const sinal = AbortSignal.any([controle.signal, AbortSignal.timeout(op.limite ?? (motor.provedor === "ollama" ? 15 : 5) * 60_000)]);
       let usouFerramenta = false;
@@ -830,6 +910,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         // D39: um contrato só; o adaptador fala com a IA do jeito dela.
         const adaptador = adaptadorDe(motor.provedor);
         let modelo = motor.modelo;
+        // Etapa 21: a IA escolhida pelo hub (a revisão independente) ainda sem modelo: o recomendado dela.
+        if (!modelo) {
+          modelo = (await modelosDe(motor.provedor).catch(() => []))[0]?.id ?? motor.modelo;
+          trabalho.modelo = modelo;
+        }
         if (perfil) {
           try {
             modelo = modeloDoPerfil(motor.provedor, perfil, await modelosDe(motor.provedor), motor.modelo);

@@ -517,6 +517,13 @@ function Orquestracao() {
         </span>
       </label>
       <label className="opcao-linha">
+        <input type="checkbox" checked={politica.revisao_independente} onChange={(e) => mudar({ revisao_independente: e.target.checked })} />
+        <span>
+          <strong>Revisão com outra IA</strong>
+          <small className="dica">O Hex revisa com uma IA diferente das que fizeram o trabalho (quando há outra conectada), para um olhar independente.</small>
+        </span>
+      </label>
+      <label className="opcao-linha">
         <input type="checkbox" checked={politica.reserva} onChange={(e) => mudar({ reserva: e.target.checked })} />
         <span>
           <strong>Reserva quando a IA do agente falhar</strong>
