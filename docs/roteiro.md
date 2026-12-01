@@ -411,11 +411,13 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 - [x] A página "Operações"
 - [x] O Patch acompanhando um repositório; a rotina de e-mail como operação
 
-### Etapa 20. Conexões (em paralelo)
+### Etapa 20. Conexões (em paralelo, D62)
 
-- [ ] A página "Conexões": estado, permissões, agentes, saúde, desconectar
-- [ ] O registro de ferramentas, a auditoria e o diagnóstico
-- [ ] Drive (`drive.file`), Agenda, leitura de e-mail (decisão pendente), Notion, Slack
+- [x] A página "Conexões": estado, permissões, agentes, saúde, desconectar
+- [x] O registro de ferramentas, a auditoria e o diagnóstico
+- [ ] Drive (`drive.file`), Agenda, leitura de e-mail (decisão pendente), Notion, Slack: dependem
+  de decisões e de passos no Google Cloud do Gabriel (D62); Notion e Slack já entram como
+  servidor MCP
 
 ### Etapa 21. Colaboração entre IAs (D61)
 

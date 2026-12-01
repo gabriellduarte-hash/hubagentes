@@ -14,6 +14,8 @@
  *                  /<id>/remover, /<id>/propostas/<proposta>/aceitar e /descartar
  *   /api/historico Etapa 16: GET ?q=palavras[&projeto=id] procura nas entregas, pedidos, notas e documentos
  *   /api/operacoes Etapa 19: GET (operações e rotinas), POST cria; /<id>/pausar, /ativar, /remover, /verificar
+ *   /api/conexoes  Etapa 20: GET (conexões, diagnóstico e o registro das ferramentas); POST /<id>/testar
+ *   /api/auditoria Etapa 20: GET as chamadas de ferramenta, com filtro
  *   /api/consumo   o que a equipe gastou hoje e no mês, e os limites (etapa 4); POST /limites
  *   /api/desempenho  como a equipe está indo (D40): ?dias=7
  *   /api/busca     a busca na web (D41: funciona sem conta, pelo DuckDuckGo): a Tavily (opcional)
@@ -49,7 +51,7 @@ import { criarCodex } from "./codex";
 import { criarClaudeCode } from "./claude-code";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
 import { criarIa } from "./ia";
-import { clienteGoogleEmbutido, comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin } from "./google";
+import { clienteGoogleEmbutido, comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin, testarGoogle } from "./google";
 import { chamarGithub, type ContaEmail, enviarEmail, lerConfig, mudarConfig, testarContaEmail } from "./integracoes";
 import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
 import { gravarLimites, inicios, lerLimites } from "./limites";
@@ -61,6 +63,7 @@ import { pastaDeSaidasPadrao, salvarArquivosPendentes } from "./saidas";
 import { buscarNoHistorico } from "./historico";
 import { criarAprendiz } from "./autonomia";
 import { criarOperador, tarefasDaOperacao } from "./operacoes";
+import { auditoria, montarConexoes, registroDeFerramentas } from "./conexoes";
 import { acharProjeto, criarProjeto, decidirProposta, listarDocumentos, removerProjeto, renomearProjeto } from "./projetos";
 
 export interface OpcoesHttp {
@@ -543,6 +546,68 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   }
 
   /**
+   * Etapa 20: as conexões. GET: cada conexão (estado, permissões, agentes, diagnóstico) e o
+   * registro das ferramentas; POST /<id>/testar: o teste de saúde. Desconectar usa as rotas de
+   * sempre (/api/email/desconectar, /api/github/desconectar, /api/busca/desconectar, /api/mcp/remover).
+   */
+  let escoposGoogle: string[] | undefined;
+  async function tratarConexoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const partes = caminho.slice("/api/conexoes".length).split("/").filter(Boolean).map(decodeURIComponent);
+    const esperando = () => {
+      const contagem: Record<string, number> = {};
+      for (const p of Object.values(ia.estado().pedidos)) contagem[p.ferramenta] = (contagem[p.ferramenta] ?? 0) + 1;
+      return contagem;
+    };
+    const opcoes = { armazem: op.armazem, catalogo: op.catalogo, cofre, permissoes, mcp, esperando, escoposGoogle: () => escoposGoogle };
+    if (req.method === "GET" && partes.length === 0) {
+      return enviarJson(res, 200, { conexoes: await montarConexoes(opcoes), ferramentas: await registroDeFerramentas(opcoes) });
+    }
+    if (req.method !== "POST" || partes.length !== 2 || partes[1] !== "testar") throw new ErroHttp(404, "Não encontrado.");
+    const id = partes[0]!;
+    try {
+      let detalhe: string;
+      if (id === "email") {
+        const conta = lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email;
+        const senha = cofre.chave("email");
+        if (!conta || !senha) throw new Error("A conta de e-mail não está conectada.");
+        if (conta.tipo === "google") {
+          const cliente = clienteGoogle();
+          const credencial = lerCredencialGoogle(senha);
+          if (!cliente || !credencial) throw new Error("O login com o Google precisa ser feito de novo.");
+          escoposGoogle = (await testarGoogle(cliente, credencial, op.buscar)).escopos;
+          detalhe = `O Google respondeu. Permissões: ${escoposGoogle.map((e) => e.replace("https://www.googleapis.com/auth/", "")).join(", ") || "nenhuma"}.`;
+        } else {
+          await testarContaEmail(conta, senha, op.criarTransporte);
+          detalhe = `O servidor ${conta.host} aceitou o login.`;
+        }
+      } else if (id === "busca") {
+        const r = await buscarNaWeb("hubagentes teste de conexão", { chave: cofre.chave("tavily"), ...(op.buscar ? { buscar: op.buscar } : {}) });
+        detalhe = `A busca respondeu (${r.resultados.length} resultados, ${r.fonte}).`;
+      } else if (id === "github") {
+        const token = cofre.chave("github_api");
+        if (!token) throw new Error("O GitHub não está conectado.");
+        const eu = (await chamarGithub(token, "GET", "/user", undefined, op.buscar)) as { login?: string };
+        detalhe = `O GitHub respondeu: conta ${eu.login ?? "?"}.`;
+      } else if (id.startsWith("mcp:")) {
+        const nome = id.slice(4);
+        const delas = (await mcp.ferramentas()).filter((f) => f.servidor.nome === nome);
+        if (!delas.length) throw new Error(`O servidor ${nome} não respondeu com ferramentas.`);
+        detalhe = `${nome} respondeu: ${delas.map((f) => f.nomeOriginal).join(", ")}.`;
+      } else if (id === "pastas") {
+        const faltando = permissoes.pastas().filter((p) => !existsSync(p.caminho));
+        if (faltando.length) throw new Error(`Estas pastas não existem mais: ${faltando.map((p) => p.caminho).join(", ")}.`);
+        detalhe = `${permissoes.pastas().length} pasta(s) no lugar.`;
+      } else {
+        throw new ErroHttp(404, "Conexão desconhecida.");
+      }
+      return enviarJson(res, 200, { ok: true, detalhe });
+    } catch (erro) {
+      if (erro instanceof ErroHttp) throw erro;
+      return enviarJson(res, 200, { ok: false, detalhe: erro instanceof Error ? erro.message : String(erro) });
+    }
+  }
+
+  /**
    * Etapa 19: as operações. GET lista (com os últimos eventos e quanto gastaram) e as rotinas (as
    * tarefas agendadas); POST cria; /<id>/pausar, /ativar, /remover e /verificar (agora).
    */
@@ -947,6 +1012,20 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (pathname === "/api/permissoes" || pathname.startsWith("/api/permissoes/")) return await tratarPermissoes(pathname, req, res);
       if (pathname === "/api/projetos" || pathname.startsWith("/api/projetos/")) return await tratarProjetos(pathname, req, res);
       if (pathname === "/api/operacoes" || pathname.startsWith("/api/operacoes/")) return await tratarOperacoes(pathname, req, res);
+      if (pathname === "/api/conexoes" || pathname.startsWith("/api/conexoes/")) return await tratarConexoes(pathname, req, res);
+      // Etapa 20: a auditoria das chamadas de ferramenta (?dias=7&ferramenta=&agente=&resultado=ok|falhou).
+      if (pathname === "/api/auditoria" && req.method === "GET") {
+        const q = new URL(req.url ?? "/", "http://localhost").searchParams;
+        const resultado = q.get("resultado");
+        return enviarJson(res, 200, {
+          linhas: auditoria(op.armazem, {
+            dias: Math.min(90, Math.max(1, Number(q.get("dias")) || 7)),
+            ferramenta: q.get("ferramenta") || undefined,
+            agente: q.get("agente") || undefined,
+            resultado: resultado === "ok" || resultado === "falhou" ? resultado : undefined,
+          }),
+        });
+      }
       // Etapa 16: o histórico pesquisável (entregas, pedidos, notas e documentos dos projetos).
       if (pathname === "/api/historico" && req.method === "GET") {
         const busca = new URL(req.url ?? "/", "http://localhost").searchParams;

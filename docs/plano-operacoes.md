@@ -230,20 +230,20 @@ A numeração continua a do [roteiro](roteiro.md), depois da Etapa 14 (o SDK). A
 
 ### Etapa 20. Conexões
 
-*Do documento: Fase 3. Do roteiro v0.2: as Fases E a G.*
+*Do documento: Fase 3. Do roteiro v0.2: as Fases E a G. Feita a página, o registro, a auditoria e o diagnóstico: D62. Os conectores novos esperam decisões (D62).*
 
 **Construir:**
 
-- [ ] **A página "Conexões":** cada conta (Google, e-mail, Tavily, GitHub, servidores MCP) com:
+- [x] **A página "Conexões":** cada conta (Google, e-mail, Tavily, GitHub, servidores MCP) com:
   - o estado;
   - as permissões dadas pelo serviço;
   - os agentes que a usam;
   - o teste de saúde;
   - desconectar, que revoga o acesso quando o serviço deixa.
-- [ ] **O registro de ferramentas:** a categoria de cada uma e os agentes que podem usá-la (hoje,
+- [x] **O registro de ferramentas:** a categoria de cada uma e os agentes que podem usá-la (hoje,
   é pelo cargo).
-- [ ] **A auditoria:** a lista das chamadas, com filtro. Os eventos já existem; falta a vista.
-- [ ] **O diagnóstico** com os estados do §6.7:
+- [x] **A auditoria:** a lista das chamadas, com filtro. Os eventos já existem; falta a vista.
+- [x] **O diagnóstico** com os estados do §6.7:
   - conta desconectada;
   - permissão do serviço faltando;
   - sem permissão no hub;

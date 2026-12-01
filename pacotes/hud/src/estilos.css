@@ -7464,3 +7464,54 @@ select:focus {
   color: var(--texto-3);
   font-size: 12px;
 }
+
+/* ── Etapa 20: conexões ── */
+.conexao-diagnostico {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--texto-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.conexao-diagnostico svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--verde);
+}
+
+.conexao-diagnostico.atencao svg {
+  color: var(--aviso);
+}
+
+.conexao-teste {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.conexao-teste.ok {
+  color: var(--verde);
+}
+
+.conexao-teste.falhou {
+  color: var(--erro);
+}
+
+.auditoria-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+
+.auditoria-filtros label {
+  color: var(--texto-3);
+}
+
+.auditoria-tabela tr.falhou td {
+  color: var(--erro);
+}

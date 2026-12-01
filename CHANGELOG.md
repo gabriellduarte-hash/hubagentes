@@ -60,6 +60,14 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   - A passagem entre as IAs é sempre pelo hub, e a conversa registra cada uma.
   - **Revisão com outra IA** (IA da equipe › Avançado): o Hex revisa com uma IA diferente das que
     fizeram o trabalho.
+- **Conexões (D62):** uma página com cada conta e servidor (e-mail, busca, GitHub, servidores
+  MCP, pastas do computador).
+  - **Cada um mostra:** o estado, as permissões, quem usa, o diagnóstico (o motivo e o que fazer),
+    Testar e Desconectar.
+  - **Ferramentas:** o registro de todas, com a categoria de cada uma (leitura, escrita, envio
+    externo, pode apagar).
+  - **Auditoria:** cada ferramenta que os agentes usaram, com filtro e com a sua resposta à
+    permissão.
 
 ## 0.2.0-beta.3 (2026-12-01)
 

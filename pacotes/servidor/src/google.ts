@@ -84,7 +84,7 @@ export function comecarLogin(cliente: ClienteGoogle, retorno: string): { url: st
   return { url: url.toString(), pendente: { estado, verificador, retorno, criado: Date.now() } };
 }
 
-type RespostaToken = { access_token?: string; refresh_token?: string; expires_in?: number; id_token?: string; error?: string; error_description?: string };
+type RespostaToken = { access_token?: string; refresh_token?: string; expires_in?: number; id_token?: string; scope?: string; error?: string; error_description?: string };
 
 /** Erros do Google em português, com o que fazer. */
 function erroDoGoogle(d: RespostaToken | undefined, status?: number): Error {
@@ -164,6 +164,21 @@ async function tokenDeAcesso(cliente: ClienteGoogle, credencial: CredencialGoogl
   if (!d.access_token) throw erroDoGoogle(d);
   acessos.set(credencial.refresh, { token: d.access_token, expira: Date.now() + (d.expires_in ?? 3600) * 1000 });
   return d.access_token;
+}
+
+/**
+ * Etapa 20: o teste de saúde da conta Google. Renova o acesso (o Google diz quais permissões a
+ * pessoa deu) sem enviar nada. Erro: a mensagem diz o que fazer (expirou, foi revogado...).
+ */
+export async function testarGoogle(cliente: ClienteGoogle, credencial: CredencialGoogle, buscar: Buscar = fetch): Promise<{ escopos: string[] }> {
+  const segredo = credencial.segredo ?? cliente.segredo;
+  const d = await pedirToken(
+    { client_id: cliente.id, ...(segredo ? { client_secret: segredo } : {}), grant_type: "refresh_token", refresh_token: credencial.refresh },
+    buscar,
+  );
+  if (!d.access_token) throw erroDoGoogle(d);
+  acessos.set(credencial.refresh, { token: d.access_token, expira: Date.now() + (d.expires_in ?? 3600) * 1000 });
+  return { escopos: (d.scope ?? "").split(/\s+/).filter(Boolean) };
 }
 
 /** Esquece os tokens de acesso guardados (para os testes). */

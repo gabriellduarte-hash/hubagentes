@@ -2826,3 +2826,75 @@ mesma tarefa, sempre pelo hub. O "pronto quando":
 
   As IAs são de mentira (Groq, Mistral, Gemini, pelas URLs delas), no lugar de Claude e Codex: o
   contrato é o mesmo.
+
+## D62. Etapa 20 feita em parte: a página Conexões, o registro, a auditoria e o diagnóstico (2026-12-01)
+
+**Contexto.** A etapa que corre em paralelo (D55). O documento pede:
+- uma vista única das conexões, com estado, permissões, agentes, saúde e desconectar;
+- o registro das ferramentas;
+- a auditoria;
+- o diagnóstico com os estados do §6.7;
+- conectores novos.
+
+**Decisão.**
+
+- **A página "Conexões"** (menu), alimentada por `/api/conexoes` (`servidor/src/conexoes.ts`).
+  Junta o e-mail (SMTP ou Google), a busca na web, o GitHub, cada servidor MCP e as pastas do
+  computador. Cada um mostra:
+  - o estado e a conta;
+  - as permissões: as que o Google deu, lidas no teste de saúde; "confiável" ou "pergunta" no
+    MCP; o que cada pasta deixa fazer;
+  - as ferramentas e os agentes que podem usá-las (pelo cargo, ou "todos" no MCP);
+  - o diagnóstico com o motivo e o que fazer. Os estados do §6.7:
+    - **desconectada;**
+    - **falta permissão do serviço:** o Google sem gmail.send;
+    - **sem permissão no hub:** nenhuma pasta autorizada;
+    - **precisa aprovar:** pedidos de permissão esperando, contados por ferramenta.
+- **O teste de saúde** (`/api/conexoes/<id>/testar`) não envia nada:
+  - **Google:** renova o acesso e lê as permissões dadas (`testarGoogle`);
+  - **SMTP:** o login;
+  - **GitHub:** `/user`;
+  - **MCP:** a lista de ferramentas;
+  - **pastas:** confere se elas existem.
+- **Desconectar** usa as rotas de sempre: o e-mail com a revogação do Google (D45), o GitHub, a
+  chave da Tavily, a remoção do servidor MCP. Corta o acesso de todos os agentes de uma vez, porque
+  a chave sai do cofre.
+- **O registro das ferramentas:** todas as do hub, mais as três que dependem do contexto
+  (`pedir_ajuda`, `atualizar_projeto`, `buscar_no_projeto`) e as dos servidores MCP, com a
+  categoria e quem usa.
+  - **As categorias:**
+    - leitura: inclusive buscar e ler na web, que saem do hub, mas não enviam nada em nome da
+      pessoa;
+    - escrita;
+    - envio externo: e-mail, GitHub e MCP;
+    - pode apagar: o terminal.
+- **A auditoria** (`/api/auditoria`): cada evento de ferramenta de todas as tarefas.
+  - Os filtros: período, resultado e ferramenta.
+  - A resposta à permissão vem do registro da Etapa 18: permitiu, negou ou aprovado antes.
+  - Os eventos já existiam: faltava a vista.
+- **Configurar** (colar uma chave, entrar com o Google, autorizar uma pasta) continua em
+  Ferramentas; a página leva até lá.
+
+**Pendente: os conectores novos.** Dependem de decisões e de passos fora do código.
+
+- **Google Drive (`drive.file`):** a permissão não é sensível, mas precisa entrar na tela de
+  consentimento do projeto do Google Cloud do Gabriel e no login. Isso muda o que a verificação
+  do Google (D51/D52) olha. *Decisão do Gabriel.*
+- **Google Agenda:** a permissão é sensível e entra com a verificação do Google, que pede o
+  domínio próprio (D52).
+- **Ler e-mail e criar rascunhos:** a decisão pendente da D55 (IMAP com a senha de app, esperar,
+  ou deixar de fora).
+- **Notion e Slack:** já entram como servidor MCP (Ferramentas › Servidores MCP), e a página de
+  Conexões mostra o estado, as ferramentas, a saúde e a auditoria deles. Falta conferir se o
+  servidor MCP oficial de cada um exige o login OAuth do próprio MCP, que o cliente do hub ainda
+  não faz.
+
+**Testes.**
+- **Servidor (5):**
+  - sem nada conectado;
+  - "precisa aprovar" e "falta permissão do serviço";
+  - o registro com as categorias;
+  - a auditoria com os filtros;
+  - as rotas (lista, testar o GitHub e as pastas, a auditoria filtrada).
+- **No navegador:** os cartões, testar as pastas, o registro e a auditoria, sem rolagem lateral
+  no celular.

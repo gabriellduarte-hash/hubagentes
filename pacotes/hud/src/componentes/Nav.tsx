@@ -4,7 +4,7 @@
  * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
  */
 import { analisarPlanta, canalDaVersao, daTarefa, formatarQuando, proximosDisparos, VERSAO } from "@hubagentes/nucleo";
-import { Building, Cpu, Download, Ellipsis, FolderOpen, Gauge, House, Zap, LifeBuoy, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
+import { Building, Cpu, Download, Ellipsis, FolderOpen, Gauge, House, Plug, Zap, LifeBuoy, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
 import { MenuDaTarefa } from "./MenuDaTarefa";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -135,8 +135,8 @@ export function Nav() {
     }
   }
 
-  const ir = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "inicio") => acoes().navegar({ pagina });
-  const item = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes", Icone: typeof Users, texto: string, extra?: ReactNode) => (
+  const ir = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "conexoes" | "inicio") => acoes().navegar({ pagina });
+  const item = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "conexoes", Icone: typeof Users, texto: string, extra?: ReactNode) => (
     <button
       type="button"
       className={cx("nav-item", (rota.pagina === pagina || (pagina === "projetos" && rota.pagina === "projeto")) && "ativo")}
@@ -234,6 +234,7 @@ export function Nav() {
             </span>
           ) : undefined,
         )}
+        {item("conexoes", Plug, "Conexões")}
         {item("desempenho", Gauge, "Desempenho")}
         <div className="nav-base">
           <span
