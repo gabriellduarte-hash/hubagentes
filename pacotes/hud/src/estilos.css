@@ -6462,3 +6462,36 @@ select:focus {
   color: var(--texto-3);
   font: 400 11.5px var(--fonte-mono);
 }
+
+/* D53: o envio aprovado ao agendar (na agenda da tarefa e no roteiro, antes do clique). */
+.envio-aprovado {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  font-size: 13px;
+}
+
+.envio-aprovado p {
+  margin: 0;
+}
+
+.envio-aprovado svg {
+  vertical-align: -2px;
+  color: var(--verde, var(--texto-2));
+}
+
+.roteiro-aprova {
+  margin: 0 0 6px;
+}
+
+.enviar-email-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}

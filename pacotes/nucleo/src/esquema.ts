@@ -273,6 +273,12 @@ export const Tarefa = z.strictObject({
   ativa: z.boolean().default(true),
   criada_em: texto,
   fluxo: Fluxo,
+  /**
+   * D53: os endereços que a pessoa aprovou ao agendar. No horário, ninguém está olhando: o envio
+   * para eles sai sem perguntar de novo, só nas execuções do agendamento (outro endereço, ou uma
+   * execução manual, pergunta como sempre).
+   */
+  envio_aprovado: z.strictObject({ para: z.array(texto).max(20), em: texto }).optional(),
 });
 export type Tarefa = z.infer<typeof Tarefa>;
 

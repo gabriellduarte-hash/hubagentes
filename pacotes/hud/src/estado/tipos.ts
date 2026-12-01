@@ -35,6 +35,8 @@ export interface TarefaHud {
   fuso: string;
   ativa: boolean;
   criada_em: string;
+  /** D53: os endereços aprovados ao agendar (o envio no horário não pergunta de novo). */
+  envio_aprovado?: { para: string[]; em: string } | undefined;
   nos: NoCanvas[];
   ligacoes: LigacaoCanvas[];
 }

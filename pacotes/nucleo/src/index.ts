@@ -4,6 +4,7 @@
  */
 export * from "./esquema";
 export {
+  enviosDoRoteiro,
   etapasNaoFeitas,
   falaDeHorario,
   instrucoesDoRoteiro,
@@ -122,7 +123,9 @@ export {
   abasDaPlanilha,
   type Arquivo,
   arquivosDaSaida,
+  assuntoDaSaida,
   assuntoDoPedido,
+  trechoDoConteudo,
   type Email,
   extrairEmails,
   extrairTabelas,

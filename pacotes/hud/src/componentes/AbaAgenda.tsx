@@ -1,5 +1,5 @@
 import type { Agendamento } from "@hubagentes/nucleo";
-import { CalendarClock, Pause, Play } from "lucide-react";
+import { CalendarClock, MailCheck, Pause, Play } from "lucide-react";
 import { useState } from "react";
 import { useLoja } from "../estado/loja";
 import type { TarefaHud } from "../estado/tipos";
@@ -60,6 +60,17 @@ export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
           </ol>
         )}
         <p className="dica">Fuso: {tarefa.fuso}</p>
+        {tarefa.envio_aprovado && (
+          <div className="envio-aprovado">
+            <p>
+              <MailCheck size={14} /> No horário, o e-mail para <strong>{tarefa.envio_aprovado.para.join(", ")}</strong> sai sem perguntar: você aprovou ao
+              agendar. Outro endereço, ou uma execução manual, pergunta.
+            </p>
+            <button type="button" className="botao botao-p" onClick={() => acoes().esquecerEnvioAprovado(tarefa.id)}>
+              Pedir confirmação de novo
+            </button>
+          </div>
+        )}
       </Cartao>
 
       <Cartao titulo="Como os horários funcionam">

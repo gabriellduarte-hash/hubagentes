@@ -51,6 +51,11 @@ export interface ContextoCaixa {
   anexos?: readonly { nome: string; caminho: string }[];
   /** Os endereços de e-mail que a pessoa escreveu no pedido (D36), para conferir o destinatário. */
   emailsDoPedido?: readonly string[];
+  /**
+   * D53: os endereços que a pessoa aprovou ao agendar a tarefa (só numa execução do agendamento).
+   * O envio para eles sai sem perguntar: ela já confirmou, e no horário ninguém está olhando.
+   */
+  enviosAprovados?: readonly string[] | undefined;
   /** Pergunta à pessoa e espera a resposta (a etapa fica parada). true = pode. */
   perguntar(pedido: PedidoDePermissao): Promise<boolean>;
 }
@@ -300,21 +305,26 @@ async function mandarEmail(ctx: ContextoCaixa, a: { para: string; assunto: strin
     : pedidos.length
       ? `O pedido fala em ${pedidos.join(", ")}, e este e-mail vai para ${estranhos.join(", ")}. Confira antes de permitir.`
       : `${estranhos.join(", ")} não aparece no pedido. Confira o destinatário antes de permitir.`;
-  // Enviar sempre pergunta, mostrando a mensagem (arquitetura §11).
-  const ok = await ctx.perguntar({
+  // Enviar sempre pergunta, mostrando a mensagem (arquitetura §11). D53: menos quando a pessoa já
+  // aprovou estes endereços ao agendar (e esta execução é a do agendamento).
+  const aprovados = (ctx.enviosAprovados ?? []).map((x) => x.toLowerCase());
+  const jaAprovado = destinos.length > 0 && destinos.every((d) => aprovados.includes(d));
+  const ok =
+    jaAprovado ||
+    (await ctx.perguntar({
     ferramenta: "enviar_email",
     acao: "enviar",
     caminho: a.para,
     motivo: "um e-mail sai em seu nome",
     detalhe: previaDoEmail(mensagem),
     ...(alerta ? { alerta } : {}),
-  });
+    }));
   if (!ok) throw new Error("A pessoa não aprovou o envio. Entregue o e-mail como rascunho.");
   await enviarEmail(conta.conta, conta.senha, mensagem, ctx.integracoes?.criarTransporte, ctx.integracoes?.buscar);
   return {
     caminho: a.para,
     paraModelo: `E-mail enviado para ${a.para}.`,
-    resumo: `Enviou o e-mail "${a.assunto}" para ${a.para}${anexos.length ? ` (${anexos.length} anexo${anexos.length > 1 ? "s" : ""})` : ""}`,
+    resumo: `Enviou o e-mail "${a.assunto}" para ${a.para}${anexos.length ? ` (${anexos.length} anexo${anexos.length > 1 ? "s" : ""})` : ""}${jaAprovado ? ", como você aprovou ao agendar" : ""}`,
   };
 }
 

@@ -31,7 +31,7 @@ import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
-import { type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, htmlParaImprimir, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, htmlParaImprimir, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
@@ -589,7 +589,17 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         if (saida && pedeAjuste(saida.conteudo)) return falha(new Error("A revisão pediu ajuste antes de sair: peça o ajuste na conversa e envie a versão nova."));
         // O assunto vem do resultado ou, sem título, do pedido daquela execução (D44).
         const pedido = (vida?.eventos ?? []).filter((e) => e.tipo === "entrada" && e.execucao_id === texto("execucao_id")).map((e) => e.texto).join("\n\n");
-        const montado = saida && tarefa ? emailDaSaida(saida, tarefa.nome, texto("para"), pedido) : undefined;
+        // D53: anexar como PDF (o app imprime), no lugar do .docx, quando a pessoa escolhe.
+        let anexo: { nome: string; tipo: string; dados: Uint8Array } | undefined;
+        if (corpo.pdf === true && op.gerarPdf && saida && (saida.formato === "documento" || saida.formato === "texto")) {
+          const titulo = assuntoDaSaida(saida, pedido);
+          try {
+            anexo = { nome: `${nomeDeArquivo(titulo)}.pdf`, tipo: "application/pdf", dados: await op.gerarPdf(htmlParaImprimir(saida.conteudo, titulo)) };
+          } catch (erro) {
+            return falha(new Error(`Não deu para gerar o PDF: ${erro instanceof Error ? erro.message : String(erro)}`));
+          }
+        }
+        const montado = saida && tarefa ? emailDaSaida(saida, tarefa.nome, texto("para"), pedido, { anexo }) : undefined;
         if (!montado || !texto("para")) return falha(new Error("Não achei o resultado para mandar."));
         try {
           await enviarEmail(c, senha, { ...montado.email, anexos: montado.anexos.map((a) => ({ nome: a.nome, dados: a.dados, tipo: a.tipo })) }, op.criarTransporte, op.buscar);

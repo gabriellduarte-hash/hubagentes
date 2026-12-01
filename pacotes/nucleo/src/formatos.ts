@@ -259,24 +259,51 @@ export function emailDaSaida(
   para = saida.enviar_para ?? "",
   /** O pedido da pessoa: o assunto vem dele quando o resultado não tem título (D44). */
   pedido?: string,
+  /** D53: o anexo pronto, no lugar do gerado aqui (o PDF que o app imprime). */
+  opcoes: { anexo?: Arquivo | undefined } = {},
 ): { email: Email; anexos: Arquivo[]; arquivo: Arquivo } | undefined {
   if (saida.formato === "email") return undefined;
   // D44: "planilha" sem nenhuma tabela (uma mensagem, um erro) vai como texto, sem anexo inventado.
   if (saida.formato === "planilha" && !extrairTabelas(saida.conteudo).tabelas.length) {
-    return emailDaSaida({ ...saida, formato: "texto" }, tarefa, para, pedido);
+    return emailDaSaida({ ...saida, formato: "texto" }, tarefa, para, pedido, opcoes);
   }
-  const anexos = saida.formato === "texto" ? [] : arquivosDaSaida(saida).slice(0, 1);
-  const assunto = tituloDoMarkdown(saida.conteudo) ?? (pedido ? assuntoDoPedido(pedido) : undefined) ?? saida.rotulo;
+  const anexos = opcoes.anexo ? [opcoes.anexo] : saida.formato === "texto" ? [] : arquivosDaSaida(saida).slice(0, 1);
+  const assunto = assuntoDaSaida(saida, pedido);
   // D36: o e-mail é só o resultado, formatado; nada sobre a tarefa, o fluxo ou os agentes.
-  const email: Email =
-    saida.formato === "texto"
-      ? { para, assunto, corpo: markdownParaTexto(saida.conteudo), html: markdownParaHtml(saida.conteudo) }
-      : { para, assunto, corpo: `Segue em anexo: ${anexos[0]?.nome ?? saida.rotulo}.` };
+  // D53: com anexo, uma mensagem de verdade (o que segue e um trecho), não só "Segue em anexo: x".
+  const email: Email = anexos.length
+    ? mensagemDoAnexo(para, assunto, anexos[0]!.nome, saida.formato === "planilha" ? "a planilha" : "o documento", saida.conteudo)
+    : { para, assunto, corpo: markdownParaTexto(saida.conteudo), html: markdownParaHtml(saida.conteudo) };
   return {
     email,
     anexos,
     arquivo: { nome: `${nomeDeArquivo(saida.rotulo)} - e-mail.eml`, tipo: TIPO.eml, dados: gerarEmlComAnexos(email, anexos) },
   };
+}
+
+/** D53: o assunto do e-mail de um resultado: o título dele ou, sem título, o pedido (D44). */
+export const assuntoDaSaida = (saida: { rotulo: string; conteudo: string }, pedido?: string) =>
+  tituloDoMarkdown(saida.conteudo) ?? (pedido ? assuntoDoPedido(pedido) : undefined) ?? saida.rotulo;
+
+/** O primeiro parágrafo de texto do resultado (sem título, tabela, lista de código ou citação). */
+export function trechoDoConteudo(md: string, limite = 320): string | undefined {
+  const blocos = md.split(/\n\s*\n/).map((b) => b.trim());
+  const texto = blocos.find((b) => b && !/^(#|\||```|>|-{3,}|\*{3,}|PRECISA DE AJUSTE)/i.test(b));
+  if (!texto) return undefined;
+  const limpo = markdownParaTexto(texto).replace(/\s+/g, " ").trim();
+  if (!limpo) return undefined;
+  return limpo.length > limite ? `${limpo.slice(0, limite).replace(/\s+\S*$/, "")}…` : limpo;
+}
+
+/**
+ * D53: o e-mail que leva um resultado anexado: diz o que segue, mostra um trecho para a pessoa
+ * saber do que se trata sem abrir, e convida a responder. Neutro (serve para qualquer empresa).
+ */
+function mensagemDoAnexo(para: string, assunto: string, arquivo: string, oQue: string, conteudo: string): Email {
+  const trecho = trechoDoConteudo(conteudo);
+  const linhas = ["Olá,", `Segue em anexo ${oQue} "${assunto}" (${arquivo}).`, ...(trecho ? [trecho] : []), "Qualquer dúvida, é só responder este e-mail."];
+  const html = linhas.map((l) => `<p>${l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`).join("\n");
+  return { para, assunto, corpo: linhas.join("\n\n"), html };
 }
 
 /** As abas da planilha de uma entrega (uma por tabela, mais as observações). */

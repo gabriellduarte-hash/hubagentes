@@ -13,6 +13,7 @@
 import {
   cargoDoRoteiro,
   distribuir,
+  enviosDoRoteiro,
   nivelDoRoteiro,
   politicaDe,
   quandoDe,
@@ -237,6 +238,12 @@ export function RoteiroProposto(props: {
           </div>
         </div>
       ) : (
+        <>
+        {agendado && enviosDoRoteiro(roteiro).length > 0 && (
+          <p className="dica roteiro-aprova">
+            Ao agendar, você aprova o envio para {enviosDoRoteiro(roteiro).join(", ")} no horário: o e-mail sai sem perguntar de novo.
+          </p>
+        )}
         <div className="linha-botoes">
           {agendado ? (
             <>
@@ -264,6 +271,7 @@ export function RoteiroProposto(props: {
             Cancelar
           </button>
         </div>
+        </>
       )}
     </section>
   );

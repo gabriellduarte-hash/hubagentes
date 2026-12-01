@@ -461,6 +461,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           .map((e) => e.texto)
           .join("\n\n"),
       );
+      // D53: numa execução do agendamento, os endereços aprovados ao agendar saem sem perguntar.
+      const doAgendamento = (vida.eventos ?? []).some((e) => e.tipo === "disparo" && e.execucao_id === execucaoId);
+      const enviosAprovados = doAgendamento ? (tarefa.envio_aprovado?.para ?? []).map((x) => x.toLowerCase()) : [];
       let enviouEmail = false;
       const instrucoes = [
         etapa.instrucoes.texto,
@@ -634,7 +637,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           const feito = await executarFerramenta(id, argumentos, {
             permissoes: op.permissoes,
             anexos,
-            emailsDoPedido: pedidoDaPessoa,
+            emailsDoPedido: [...new Set([...pedidoDaPessoa, ...enviosAprovados])],
+            enviosAprovados,
             perguntar,
             web: { chaveBusca: () => op.cofre.chave("tavily"), buscar, ...(op.resolver ? { resolver: op.resolver } : {}) },
             ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),

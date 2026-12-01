@@ -3,7 +3,18 @@
  * planilha, e-mails para e-mail) e os arquivos para baixar (.xlsx, .csv, .docx, .eml...).
  * Os arquivos são gerados aqui mesmo, no navegador, com o mesmo código do servidor.
  */
-import { type Arquivo, arquivosDaSaida, emailDaSaida, type Evento, extrairEmails, extrairTabelas, type Formato, pedeAjuste } from "@hubagentes/nucleo";
+import {
+  type Arquivo,
+  arquivosDaSaida,
+  assuntoDaSaida,
+  emailDaSaida,
+  type Evento,
+  extrairEmails,
+  extrairTabelas,
+  type Formato,
+  nomeDeArquivo,
+  pedeAjuste,
+} from "@hubagentes/nucleo";
 import { Check, Download, FolderOpen, Mail, Send, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
@@ -211,6 +222,12 @@ export function EnviarPorEmail({
   const [envio, setEnvio] = useState<{ tom: "ok" | "erro" | "indo"; texto: string } | null>(null);
   const [deNovo, setDeNovo] = useState(false);
   const feito = envio?.tom === "ok" ? [{ para: para.trim() }] : enviados;
+  // D53: anexar em PDF (o app imprime). Já vem marcado quando o pedido fala em PDF.
+  const temPdf = usePdf((s) => s.disponivel);
+  useEffect(() => usePdf.getState().conferir(), []);
+  const podePdf = !!temPdf && pelaConta && (saida.formato === "documento" || saida.formato === "texto");
+  const [emPdf, setEmPdf] = useState(() => /\bpdf\b/i.test(pedido ?? ""));
+  const comoPdf = podePdf && emPdf;
 
   async function enviarAgora() {
     if (!onde) return;
@@ -218,7 +235,7 @@ export function EnviarPorEmail({
     const r = await fetch("/api/email/enviar-saida", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tarefa: onde.tarefaId, execucao_id: onde.execucaoId, no_id: saida.no_id, para: para.trim() }),
+      body: JSON.stringify({ tarefa: onde.tarefaId, execucao_id: onde.execucaoId, no_id: saida.no_id, para: para.trim(), pdf: comoPdf }),
     }).catch(() => undefined);
     const dados = (await r?.json().catch(() => ({}))) as { erro?: string } | undefined;
     setDeNovo(false);
@@ -251,7 +268,7 @@ export function EnviarPorEmail({
       )}`
     : undefined;
   const divergente = pronto && emailsDoPedido.length > 0 && enderecos.some((e) => !emailsDoPedido.includes(e.toLowerCase()));
-  const anexo = pacote?.anexos[0]?.nome;
+  const anexo = comoPdf ? `${nomeDeArquivo(assuntoDaSaida(saida, pedido))}.pdf` : pacote?.anexos[0]?.nome;
 
   // Já foi: mostra o que aconteceu, sem o botão (enviar de novo só se a pessoa pedir).
   if (feito.length && !deNovo) {
@@ -326,6 +343,11 @@ export function EnviarPorEmail({
             Usar {doPedido}
           </button>
         </p>
+      )}
+      {podePdf && (
+        <label className="enviar-email-pdf">
+          <input type="checkbox" checked={emPdf} onChange={(e) => setEmPdf(e.target.checked)} /> Anexar em PDF
+        </label>
       )}
       {pacote && (
         <small className="dica">

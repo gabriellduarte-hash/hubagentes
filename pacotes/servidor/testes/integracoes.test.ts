@@ -84,6 +84,47 @@ describe("e-mail com envio de verdade (etapa 8)", () => {
   }
 });
 
+describe("D53: envio aprovado ao agendar", () => {
+
+  for (const caso of [
+    { nome: "no horário, para o endereço aprovado: sai sem perguntar", gatilho: "agendamento" as const, para: "marcia@papelaria.com", pergunta: false },
+    { nome: "no horário, para outro endereço: pergunta", gatilho: "agendamento" as const, para: "outra@papelaria.com", pergunta: true },
+    { nome: "execução manual da mesma tarefa: pergunta", gatilho: "manual" as const, para: "marcia@papelaria.com", pergunta: true },
+  ]) {
+    it(caso.nome, async () => {
+      // Cada caso com a sua caixa de saída: as etapas seguintes da tarefa continuam rodando depois.
+      const enviados: Record<string, unknown>[] = [];
+      const criarTransporte = () => ({ verify: async () => true, sendMail: async (m: Record<string, unknown>) => (enviados.push(m), { messageId: "x" }) });
+      const { armazem, ia, cofre } = montar(dotFalso({ nome: "enviar_email", argumentos: { para: caso.para, assunto: "Posts de Natal", corpo: "Seguem os posts." } }), { criarTransporte });
+      await ia.conectar("groq", "gsk_x");
+      mudarConfig(armazem.pasta, { email: { host: "smtp.exemplo.com", porta: 465, seguro: true, usuario: "eu@exemplo.com" } });
+      cofre.guardar("email", "senha-de-app");
+      const tarefa = { ...TAREFA, envio_aprovado: { para: ["marcia@papelaria.com"], em: new Date().toISOString() } };
+      const r = armazem.retrato();
+      armazem.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas!, valor: [tarefa] }]);
+      let n = 0;
+      armazem.transacao((atual) => {
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `a-${++n}`, catalogo, tarefa, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx, caso.gatilho, new Date()), ctx, "Os posts de Natal.") }, resultado: undefined };
+      });
+      const [promessa] = ia.rodar();
+      if (caso.pergunta) {
+        const pedido = await esperarPedido(ia);
+        expect(pedido).toMatchObject({ ferramenta: "enviar_email", caminho: caso.para });
+        ia.responder(TAREFA.id, pedido.id, false);
+        await promessa;
+        expect(enviados).toHaveLength(0);
+      } else {
+        await promessa;
+        expect(Object.keys(ia.estado().pedidos)).toHaveLength(0);
+        expect(enviados).toEqual([expect.objectContaining({ to: "marcia@papelaria.com", subject: "Posts de Natal" })]);
+        const uso = armazem.retrato().vidas[TAREFA.id]!.eventos.find((e) => e.tipo === "ferramenta");
+        expect(uso?.texto).toContain("como você aprovou ao agendar");
+      }
+    });
+  }
+});
+
 describe("GitHub (etapa 8)", () => {
   it("ler é direto; abrir issue pede aprovação e manda o pedido certo", async () => {
     const chamadas: { metodo: string; url: string; corpo?: unknown }[] = [];

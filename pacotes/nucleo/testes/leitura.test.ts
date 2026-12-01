@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { emailDaSaida, gerarDocx, gerarXlsx, lerArquivo, modeloAvulso, fluxoDoModelo, textoDoHtml } from "../src/index";
+import { emailDaSaida, gerarDocx, gerarXlsx, lerArquivo, modeloAvulso, fluxoDoModelo, textoDoHtml, trechoDoConteudo } from "../src/index";
 import { catalogo } from "./apoio";
 
 describe("arquivos como material", () => {
@@ -38,10 +38,27 @@ describe("arquivos como material", () => {
 });
 
 describe("resultado por e-mail", () => {
+  it("D53: com anexo, a mensagem diz o que segue e mostra um trecho; o PDF pronto toma o lugar do .docx", () => {
+    const conteudo = "# Posts de Natal\n\n> copy\n\nCinco posts para a campanha de Natal, com a copy e a referência de cada um.\n\n| Post | Tema |\n|---|---|\n| 1 | Ceia |";
+    const pdf = { nome: "Posts de Natal.pdf", tipo: "application/pdf", dados: new TextEncoder().encode("%PDF-1.4") };
+    const r = emailDaSaida({ rotulo: "Resultado", formato: "documento", conteudo }, "Natal", "a@b.com", undefined, { anexo: pdf })!;
+    expect(r.anexos.map((a) => a.nome)).toEqual(["Posts de Natal.pdf"]);
+    expect(r.email.corpo).toContain('Segue em anexo o documento "Posts de Natal" (Posts de Natal.pdf).');
+    expect(r.email.corpo).toContain("Cinco posts para a campanha de Natal");
+    expect(r.email.html).toContain("<p>Olá,</p>");
+    expect(trechoDoConteudo("PRECISA DE AJUSTE: falta a fonte")).toBeUndefined();
+    expect(trechoDoConteudo(`texto ${"longo ".repeat(100)}`)?.endsWith("…")).toBe(true);
+  });
+
   it("documento vai anexado (.docx) num rascunho .eml com destinatário e assunto", () => {
     const r = emailDaSaida({ rotulo: "Documento revisado", formato: "documento", conteudo: "# Texto revisado", enviar_para: "eu@exemplo.com" }, "Pedidos para Dot")!;
     // D36: o assunto vem do próprio resultado, não do nome da tarefa.
-    expect(r.email).toMatchObject({ para: "eu@exemplo.com", assunto: "Texto revisado", corpo: "Segue em anexo: Documento revisado.docx." });
+    // D53: uma mensagem de verdade, não só "Segue em anexo: x".
+    expect(r.email).toMatchObject({
+      para: "eu@exemplo.com",
+      assunto: "Texto revisado",
+      corpo: 'Olá,\n\nSegue em anexo o documento "Texto revisado" (Documento revisado.docx).\n\nQualquer dúvida, é só responder este e-mail.',
+    });
     expect(r.anexos.map((a) => a.nome)).toEqual(["Documento revisado.docx"]);
     const eml = strFromU8(r.arquivo.dados);
     expect(eml).toContain("To: eu@exemplo.com");

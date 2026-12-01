@@ -350,3 +350,8 @@ export function modeloDoRoteiro(roteiro: Roteiro, cargo: string, pedido: string)
     ],
   };
 }
+
+/** D53: os endereços dos envios do roteiro (o que a pessoa aprova ao clicar em "Agendar"). */
+export const enviosDoRoteiro = (roteiro: Roteiro): string[] => [
+  ...new Set(roteiro.etapas.filter((e) => e.tipo === "enviar_email").flatMap((e) => e.para.map((p) => p.trim().toLowerCase()).filter(Boolean))),
+];

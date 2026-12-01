@@ -36,6 +36,7 @@ import {
   entregarEtapa,
   receberEntrada,
   registrarNaTarefa,
+  enviosDoRoteiro,
   rodadaAberta,
   vidaNova,
 } from "@hubagentes/nucleo";
@@ -122,6 +123,8 @@ interface Acoes {
   renomearTarefa(id: string, nome: string): void;
   salvarAgendamento(id: string, agendamento: Agendamento): void;
   alternarAtiva(id: string): void;
+  /** D53: desfaz o envio aprovado ao agendar (no horário, o envio volta a perguntar). */
+  esquecerEnvioAprovado(id: string): void;
 
   aoMudarNos(mudancas: NodeChangeset<NoCanvas>): void;
   aoMudarLigacoes(mudancas: EdgeChangeset<LigacaoCanvas>): void;
@@ -495,6 +498,11 @@ export const useLoja = create<Loja>()(
           get().avisar("Agendamento salvo.");
         },
 
+        esquecerEnvioAprovado(id) {
+          naTarefa(id, () => ({ envio_aprovado: undefined }));
+          comVida(id, (vida, ctx) => registrarNaTarefa(vida, ctx, "nota", "Envio no horário volta a pedir a sua confirmação."));
+        },
+
         alternarAtiva(id) {
           const tarefa = get().tarefas.find((t) => t.id === id);
           if (!tarefa) return;
@@ -670,6 +678,15 @@ export const useLoja = create<Loja>()(
           const modelo =
             nivelDoRoteiro(roteiro) === "equipe" ? modeloDaEquipe(roteiro, material, { agendado: true }) : modeloDoRoteiro(roteiro, cargoId, material);
           const id = get().criarTarefa({ nome: roteiro.titulo, descricao: roteiro.quando.descricao, modeloId: modelo.id, agendamento: modelo.agendamento, modelo });
+          // D53: agendar com envio é aprovar o envio para esses endereços (no horário, ninguém está
+          // olhando). O roteiro mostrou isso antes do clique; a agenda da tarefa deixa desfazer.
+          const para = enviosDoRoteiro(roteiro);
+          if (para.length) {
+            naTarefa(id, () => ({ envio_aprovado: { para, em: new Date().toISOString() } }));
+            comVida(id, (vida, ctx) =>
+              registrarNaTarefa(vida, ctx, "nota", `Envio aprovado ao agendar: no horário, o e-mail para ${para.join(", ")} sai sem perguntar de novo.`),
+            );
+          }
           get().navegar({ pagina: "tarefa", id, aba: "conversa" });
           get().avisar(`Tarefa agendada: ${roteiro.quando.descricao}.`);
           return id;
