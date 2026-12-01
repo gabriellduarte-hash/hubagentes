@@ -31,7 +31,7 @@ import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
-import { type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, htmlParaImprimir, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
@@ -78,6 +78,8 @@ export interface OpcoesHttp {
   criarTransporte?: Parameters<typeof enviarEmail>[3];
   /** D46: a atualização sozinha, quando o hub roda dentro do app desktop (o app é quem atualiza). */
   atualizacao?: Atualizador;
+  /** D53: imprimir HTML em PDF (o app desktop dá, com o Chromium dele). */
+  gerarPdf?: (html: string) => Promise<Uint8Array>;
   /** D48: o destino dos dados de uso (nos testes; no app, vem de DESTINO_TELEMETRIA). */
   destinoTelemetria?: { url: string; chave: string };
 }
@@ -211,6 +213,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     claudeCode: criarClaudeCode(),
     gateway,
     ...(op.criarTransporte ? { criarTransporte: op.criarTransporte } : {}),
+    ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
     armazem: op.armazem,
     catalogo: op.catalogo,
     cofre,
@@ -701,6 +704,20 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (pathname === "/api/versao") return enviarJson(res, 200, { versao: VERSAO, canal: canalDaVersao(), formato: FORMATO_DO_BANCO });
       if (pathname === "/api/atualizacao" || pathname.startsWith("/api/atualizacao/")) return await tratarAtualizacao(pathname, req, res);
       if (pathname === "/api/telemetria" || pathname.startsWith("/api/telemetria/")) return await tratarTelemetria(pathname, req, res);
+      // D53: o resultado em PDF (só no app desktop, que imprime com o Chromium).
+      if (pathname === "/api/pdf") {
+        if (req.method === "GET") return enviarJson(res, 200, { disponivel: !!op.gerarPdf });
+        if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+        if (!op.gerarPdf) throw new ErroHttp(409, "O PDF sai só no app do hubagentes.");
+        const corpo = ((await lerCorpo(req)) ?? {}) as { conteudo?: unknown; titulo?: unknown };
+        const conteudo = typeof corpo.conteudo === "string" ? corpo.conteudo : "";
+        if (!conteudo.trim()) throw new ErroHttp(400, "Nada para imprimir.");
+        const titulo = typeof corpo.titulo === "string" && corpo.titulo.trim() ? corpo.titulo.trim().slice(0, 120) : "hubagentes";
+        const pdf = await op.gerarPdf(htmlParaImprimir(conteudo, titulo));
+        res.writeHead(200, { "Content-Type": "application/pdf", "Cache-Control": "no-store" });
+        res.end(Buffer.from(pdf));
+        return;
+      }
       // D49: o diagnóstico para a pessoa ver, baixar e anexar a um relato (nada sai sozinho).
       if (pathname === "/api/diagnostico" && req.method === "GET") {
         return enviarJson(

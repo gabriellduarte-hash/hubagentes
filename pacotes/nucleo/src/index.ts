@@ -16,7 +16,7 @@ export {
   quandoEmPalavras,
   roteiroSimples,
 } from "./roteiro";
-export { dizQueEnviouEmail, emailsDoPedido, emailsNoTexto, markdownParaHtml, markdownParaTexto, tituloDoMarkdown } from "./markdown";
+export { dizQueEnviouEmail, emailsDoPedido, emailsNoTexto, htmlParaImprimir, markdownParaHtml, markdownParaTexto, tituloDoMarkdown } from "./markdown";
 export { ErroHub } from "./erros";
 export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";

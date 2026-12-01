@@ -10,7 +10,8 @@
  *   abrir e uma vez por dia, baixa em segundo plano, e o painel mostra "atualizar". Instalar
  *   passa pelo hub, que espera as etapas em andamento terminarem.
  */
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, Menu, nativeImage, shell, Tray } from "electron";
@@ -95,6 +96,26 @@ function criarAtualizador(): Atualizador | undefined {
   };
 }
 
+/**
+ * D53: imprime HTML em PDF com o Chromium do app (acentos, emojis e tabelas como na tela). Uma
+ * janela invisível, sem JavaScript, abre um arquivo temporário (um endereço data: tem limite de
+ * tamanho) e imprime em A4.
+ */
+async function gerarPdf(html: string): Promise<Uint8Array> {
+  const pasta = mkdtempSync(join(tmpdir(), "hubagentes-pdf-"));
+  const arquivo = join(pasta, "documento.html");
+  writeFileSync(arquivo, html, "utf8");
+  const janelaPdf = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });
+  try {
+    await janelaPdf.loadFile(arquivo);
+    const pdf = await janelaPdf.webContents.printToPDF({ pageSize: "A4", printBackground: true, preferCSSPageSize: true });
+    return new Uint8Array(pdf);
+  } finally {
+    janelaPdf.destroy();
+    rmSync(pasta, { recursive: true, force: true });
+  }
+}
+
 async function subirHub(): Promise<string> {
   capturarRegistros(); // D49: as últimas linhas de erro e aviso, para o diagnóstico
   const catalogo = await carregarCatalogo(join(recursos, "agentes-nativos"));
@@ -109,6 +130,7 @@ async function subirHub(): Promise<string> {
       // no OneDrive, e o Electron pergunta ao sistema onde ela fica (D43).
       pastaSaidas: process.env.HUBAGENTES_SAIDAS ?? join(app.getPath("documents"), "hubagentes"),
       atualizacao: criarAtualizador(),
+      gerarPdf,
     });
     return hub.url;
   } catch (erro) {

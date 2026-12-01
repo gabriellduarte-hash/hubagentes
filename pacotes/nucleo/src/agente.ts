@@ -60,11 +60,11 @@ export const FERRAMENTAS = {
     id: "salvar_arquivo",
     nome: "Salvar arquivo",
     descricao:
-      "Salva um arquivo no computador. Pela extensão: .docx vira documento do Word (escreva em Markdown), .xlsx vira planilha (escreva tabelas em Markdown), .md/.txt/.csv/.json ficam como texto. Não sobrescreva sem precisar.",
+      "Salva um arquivo no computador. Pela extensão: .docx vira documento do Word e .pdf vira PDF (escreva em Markdown), .xlsx vira planilha (escreva tabelas em Markdown), .md/.txt/.csv/.json ficam como texto. Não sobrescreva sem precisar.",
     acesso: "escrever",
     entrada: z.object({
       caminho,
-      conteudo: z.string().min(1, "o conteúdo está vazio").describe("O conteúdo do arquivo (Markdown para .docx e .xlsx)."),
+      conteudo: z.string().min(1, "o conteúdo está vazio").describe("O conteúdo do arquivo (Markdown para .docx, .pdf e .xlsx)."),
     }),
   },
   consultar_dados: {

@@ -131,3 +131,26 @@ describe("pastas autorizadas: a raiz do disco nunca (D43)", () => {
     expect(() => p.autorizar(raiz, false)).toThrow(/não a pasta pessoal inteira nem o sistema/);
   });
 });
+
+describe("salvar em PDF (D53)", () => {
+  it("com o app desktop, salva o PDF impresso; fora dele, diz para usar .docx", async () => {
+    const { executarFerramenta } = await import("../src/caixa");
+    const { readFileSync } = await import("node:fs");
+    const pasta = pastaTemporaria();
+    const permissoes = criarPermissoes(pastaTemporaria(), pastaTemporaria());
+    permissoes.autorizar(pasta, true);
+    const htmls: string[] = [];
+    const feito = await executarFerramenta("salvar_arquivo", { caminho: join(pasta, "posts.pdf"), conteudo: "# Natal\n\n> Copy do post" }, {
+      permissoes,
+      perguntar: async () => true,
+      gerarPdf: async (html) => (htmls.push(html), new TextEncoder().encode("%PDF-1.4 teste")),
+    });
+    expect(feito.resumo).toMatch(/Salvou .*posts\.pdf/);
+    expect(readFileSync(join(pasta, "posts.pdf"), "utf8")).toBe("%PDF-1.4 teste");
+    expect(htmls[0]).toContain("<blockquote>Copy do post</blockquote>");
+    expect(htmls[0]).toContain("@page { size: A4;");
+    await expect(
+      executarFerramenta("salvar_arquivo", { caminho: join(pasta, "outro.pdf"), conteudo: "x" }, { permissoes, perguntar: async () => true }),
+    ).rejects.toThrow(/só funciona no app do hubagentes. Salve em \.docx/);
+  });
+});

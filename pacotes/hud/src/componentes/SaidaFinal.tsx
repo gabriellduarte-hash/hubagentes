@@ -6,6 +6,7 @@
 import { type Arquivo, arquivosDaSaida, emailDaSaida, type Evento, extrairEmails, extrairTabelas, type Formato, pedeAjuste } from "@hubagentes/nucleo";
 import { Check, Download, FolderOpen, Mail, Send, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { create } from "zustand";
 import { BotaoCopiar, TextoLongo } from "./Textos";
 import { useContaEmail } from "../estado/contaEmail";
 import { useLoja } from "../estado/loja";
@@ -131,6 +132,44 @@ function useEnvioPeloHub() {
     if (modo === "hub") void useContaEmail.getState().recarregar();
   }, [modo]);
   return modo === "hub" && conectada;
+}
+
+/** D53: o hub imprime em PDF? (só no app desktop, com o Chromium dele.) */
+const usePdf = create<{ disponivel: boolean | null; conferir: () => void }>((set, get) => ({
+  disponivel: null,
+  conferir() {
+    if (get().disponivel !== null) return;
+    set({ disponivel: false });
+    fetch("/api/pdf")
+      .then((r) => (r.ok ? r.json() : { disponivel: false }))
+      .then((d: { disponivel?: boolean }) => set({ disponivel: !!d.disponivel }))
+      .catch(() => set({ disponivel: false }));
+  },
+}));
+
+/** Baixa o resultado em PDF, impresso pelo app. */
+function BotaoPdf({ conteudo, rotulo }: { conteudo: string; rotulo: string }) {
+  const disponivel = usePdf((s) => s.disponivel);
+  const [gerando, setGerando] = useState(false);
+  useEffect(() => usePdf.getState().conferir(), []);
+  if (!disponivel) return null;
+  async function gerar() {
+    setGerando(true);
+    try {
+      const r = await fetch("/api/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conteudo, titulo: rotulo }) });
+      if (!r.ok) return;
+      const url = URL.createObjectURL(await r.blob());
+      Object.assign(document.createElement("a"), { href: url, download: `${rotulo || "resultado"}.pdf` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      setGerando(false);
+    }
+  }
+  return (
+    <button type="button" className="botao botao-p" disabled={gerando} onClick={() => void gerar()} title="Baixar em PDF">
+      <Download size={13} /> {gerando ? "Gerando…" : "PDF"}
+    </button>
+  );
 }
 
 /** Um envio que já aconteceu: pelo "Enviar agora" (uma nota do hub) ou pelo agente, com a ferramenta. */
@@ -344,6 +383,7 @@ export function SaidaFinal({
               <Download size={13} /> {rotuloDoArquivo(a, arquivos)}
             </button>
           ))}
+          {(saida.formato === "documento" || saida.formato === "texto") && <BotaoPdf conteudo={saida.conteudo} rotulo={saida.rotulo} />}
           <BotaoCopiar texto={saida.conteudo} />
         </div>
       </div>

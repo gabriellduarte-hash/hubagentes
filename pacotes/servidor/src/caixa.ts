@@ -9,7 +9,7 @@
 import { type Dirent, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, sep } from "node:path";
-import { arquivosDaSaida, emailsNoTexto, LIMITE_DE_TEXTO, lerArquivo, markdownParaHtml, markdownParaTexto } from "@hubagentes/nucleo";
+import { arquivosDaSaida, emailsNoTexto, htmlParaImprimir, LIMITE_DE_TEXTO, lerArquivo, markdownParaHtml, markdownParaTexto } from "@hubagentes/nucleo";
 import { executarCodigo } from "./codigo";
 import { chamarGithub, type ContaEmail, enviarEmail, previaDoEmail } from "./integracoes";
 import { consultarDados, montarBanco, tabelasDoArquivo } from "./dados";
@@ -36,6 +36,8 @@ export interface ContextoCaixa {
     criarTransporte?: Parameters<typeof enviarEmail>[3];
     buscar?: typeof fetch;
   };
+  /** D53: imprimir HTML em PDF (o app desktop faz com o Chromium dele; fora dele, não há). */
+  gerarPdf?: ((html: string) => Promise<Uint8Array>) | undefined;
   /** Web (etapa 6): a chave da Tavily (opcional, D41) e, nos testes, o fetch e o DNS simulados. */
   web?: {
     chaveBusca(): string | undefined;
@@ -191,10 +193,14 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
     const gerado = arquivosDaSaida({ rotulo: basename(caminho, ext), formato, conteudo: args.conteudo }).find((a) => a.nome.endsWith(ext));
     if (!gerado) throw new Error(`Não deu para montar o ${ext}: confira se o conteúdo está em Markdown.`);
     dados = gerado.dados;
+  } else if (ext === ".pdf") {
+    // D53: PDF pelo Chromium do app desktop. Fora dele, o agente sabe o que fazer.
+    if (!ctx.gerarPdf) throw new Error("Gerar PDF só funciona no app do hubagentes. Salve em .docx (o Word salva como PDF).");
+    dados = await ctx.gerarPdf(htmlParaImprimir(args.conteudo, basename(caminho, ext)));
   } else if (TEXTO.has(ext)) {
     dados = new TextEncoder().encode(args.conteudo);
   } else {
-    throw new Error(`Ainda não sei salvar ${ext || "arquivo sem extensão"}. Use .docx, .xlsx, .md, .txt, .csv ou .json.`);
+    throw new Error(`Ainda não sei salvar ${ext || "arquivo sem extensão"}. Use .docx, .pdf, .xlsx, .md, .txt, .csv ou .json.`);
   }
   if (dados.length > LIMITE_ESCRITA) throw new Error("O arquivo passa de 5 MB.");
   await liberar(ctx, "salvar_arquivo", "escrever", caminho);

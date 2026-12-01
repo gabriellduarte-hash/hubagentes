@@ -89,7 +89,7 @@ export function markdownParaHtml(md: string, opcoes: { email?: boolean } = {}): 
   let i = 0;
   const especial = (l: string) => {
     const t = l.trim();
-    return !t || TITULO.test(t) || ITEM.test(l) || t.startsWith("|") || t.startsWith("```") || REGUA.test(t);
+    return !t || TITULO.test(t) || ITEM.test(l) || t.startsWith("|") || t.startsWith("```") || REGUA.test(t) || t.startsWith(">");
   };
   while (i < linhas.length) {
     const linha = linhas[i]!;
@@ -116,6 +116,13 @@ export function markdownParaHtml(md: string, opcoes: { email?: boolean } = {}): 
     if (REGUA.test(t)) {
       partes.push(`<hr${estilo("border:0;border-top:1px solid #e3dfd8;margin:14px 0")}>`);
       i++;
+      continue;
+    }
+    // D53: citação ("> texto"), como as copies dos posts.
+    if (t.startsWith(">")) {
+      const citadas: string[] = [];
+      while (i < linhas.length && linhas[i]!.trim().startsWith(">")) citadas.push(emLinha(linhas[i++]!.trim().replace(/^>\s?/, "")));
+      partes.push(`<blockquote${estilo("margin:6px 0 10px;padding:4px 12px;border-left:3px solid #d6d4cc;color:#3c3b38")}>${citadas.join("<br>")}</blockquote>`);
       continue;
     }
     if (t.startsWith("|")) {
@@ -214,3 +221,34 @@ export function dizQueEnviouEmail(texto: string): boolean {
   const ressalva = /\bn[ãa]o\b|\bser enviad|\bserá enviad|\bpara enviar\b|\brascunho\b|\bprecisa\b|\bpode\b/i;
   return padroes.some((p) => [...texto.matchAll(p)].some((m) => !ressalva.test(m[0])));
 }
+
+/**
+ * D53: o Markdown como uma página pronta para imprimir em PDF (A4, margens, tabelas com borda).
+ * O app desktop imprime com o próprio Chromium (acentos e emojis do sistema).
+ */
+export function htmlParaImprimir(md: string, titulo: string): string {
+  const escapar = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>${escapar(titulo)}</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { margin: 0; color: #1d1d1b; font: 11pt/1.55 "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif; }
+  h1, h2, h3, h4 { line-height: 1.25; page-break-after: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; page-break-inside: auto; }
+  th, td { border: 1px solid #d6d4cc; padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: #f2f1ec; }
+  tr { page-break-inside: avoid; }
+  blockquote { margin: 6px 0; padding: 4px 12px; border-left: 3px solid #d6d4cc; color: #3c3b38; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+${markdownParaHtml(md, { email: false })}
+</body>
+</html>
+`;
+}
+

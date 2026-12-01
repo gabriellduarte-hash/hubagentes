@@ -162,6 +162,8 @@ export interface OpcoesIa {
   mcp?: ClientesMcp;
   /** Envio de e-mail simulado nos testes. */
   criarTransporte?: Parameters<typeof enviarEmail>[3];
+  /** D53: imprimir HTML em PDF (o app desktop dá; fora dele, salvar .pdf avisa). */
+  gerarPdf?: ((html: string) => Promise<Uint8Array>) | undefined;
   /** O Codex instalado pela pessoa (o plano do ChatGPT), rodando como motor. */
   codex?: CodexDoHub;
   /** O Claude Code instalado e logado pela pessoa (o plano do Claude), rodando como motor (D39). */
@@ -623,6 +625,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             emailsDoPedido: pedidoDaPessoa,
             perguntar,
             web: { chaveBusca: () => op.cofre.chave("tavily"), buscar, ...(op.resolver ? { resolver: op.resolver } : {}) },
+            ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
             integracoes: {
               contaEmail: () => {
                 const conta = lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email;
