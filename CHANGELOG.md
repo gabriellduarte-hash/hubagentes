@@ -4,13 +4,16 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
-## A publicar (0.2.0-beta.3)
+## 0.2.0-beta.3 (2026-12-01)
 
 - **O Codex com as ferramentas do hub (D50):** os agentes no Codex leem arquivos, consultam
   planilhas, buscam na web e enviam e-mails pelo hub, com a mesma permissão de sempre.
 - **O Codex do app ChatGPT para Linux** é encontrado sozinho.
 - **Entrar com o Google sem configurar nada (D51):** o app já vem com o cliente do Google; é
   só clicar em "Entrar com o Google".
+  O Google ainda mostra "app não verificado" no login (Avançado › Acessar hubagentes) até a
+  verificação da marca, que pede um domínio próprio (D52).
+- **A página inicial do site** diz o que o hubagentes faz e como usa a conta Google (D52).
 
 ## 0.2.0-beta.2 (2026-11-30)
 
