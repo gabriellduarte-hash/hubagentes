@@ -120,3 +120,13 @@ describe("D53: a etapa como num chat de IA (o que faz, não a instrução)", () 
     expect(fazendoAgora({ fase: "permissao" })).toBe("Esperando a sua permissão");
   });
 });
+
+describe("D53: no pedido avulso, a etapa diz o pedido", () => {
+  it("troca a instrução genérica pelo que a pessoa pediu", async () => {
+    const { resumoDaEtapa } = await import("../src/estado/atividade");
+    const { INSTRUCAO_AVULSA } = await import("@hubagentes/nucleo");
+    expect(resumoDaEtapa(INSTRUCAO_AVULSA, "Crie 3 posts de Natal com referências e envie para a@b.com")).toBe("Crie 3 posts de Natal com referências");
+    expect(resumoDaEtapa(INSTRUCAO_AVULSA)).toBeUndefined();
+    expect(resumoDaEtapa("Montar a planilha", "Outro pedido")).toBe("Montar a planilha");
+  });
+});

@@ -6426,16 +6426,16 @@ select:focus {
 }
 
 /* D53: o agente trabalhando, como num chat de IA (as ações, o que faz agora e o texto ao vivo). */
-.rastro {
+.rastro-vivo {
   display: grid;
   gap: 4px;
 }
 
-.rastro > .usos-ferramenta {
+.rastro-vivo > .usos-ferramenta {
   margin: 0;
 }
 
-.rastro-agora {
+.rastro-vivo-agora {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -6444,19 +6444,19 @@ select:focus {
   font-size: 13px;
 }
 
-.rastro-agora > svg {
+.rastro-vivo-agora > svg {
   flex-shrink: 0;
   color: var(--tom, var(--texto-2));
 }
 
-.rastro-agora > span {
+.rastro-vivo-agora > span {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.rastro-agora > small {
+.rastro-vivo-agora > small {
   flex-shrink: 0;
   margin-left: auto;
   color: var(--texto-3);
@@ -7019,4 +7019,14 @@ select:focus {
   .vis-busca input {
     width: 120px;
   }
+}
+
+/* D53: o texto ao vivo já formatado. */
+.ao-vivo-md {
+  white-space: normal;
+}
+
+.ao-vivo-md .texto-corpo.md img {
+  max-width: 220px;
+  max-height: 140px;
 }

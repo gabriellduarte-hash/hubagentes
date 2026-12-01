@@ -7,7 +7,7 @@
  * na execução aberta, o plano (vida.execucao ou o fluxo da tarefa) completa as etapas que
  * ainda não começaram. Nada novo é gravado.
  */
-import { type Agente, type Evento, type Rodada, situacao, type StatusPasso } from "@hubagentes/nucleo";
+import { type Agente, assuntoDoPedido, type Evento, INSTRUCAO_AVULSA, type Rodada, situacao, type StatusPasso } from "@hubagentes/nucleo";
 import type { TarefaHud, VidaTarefa } from "./tipos";
 
 export type StatusAtividade = "pendente" | "trabalhando" | "esperando_voce" | "feito" | "interrompido";
@@ -342,7 +342,10 @@ export function fraseDoMomento(bloco: BlocoExecucao): string {
  * D53: a etapa numa linha, para a pessoa ver o que o agente está fazendo (como num chat de IA),
  * e não a instrução inteira que ele recebeu (com as regras internas da revisão e do envio).
  */
-export function resumoDaEtapa(tarefa: string | undefined): string | undefined {
+export function resumoDaEtapa(tarefa: string | undefined, pedido?: string): string | undefined {
+  // O pedido avulso tem uma instrução genérica ("Atenda ao pedido…"): o que ele faz é o pedido.
+  if (pedido?.trim() && (!tarefa?.trim() || tarefa.trim() === INSTRUCAO_AVULSA)) return resumoDaEtapa(assuntoDoPedido(pedido) ?? pedido);
+  if (tarefa?.trim() === INSTRUCAO_AVULSA) return undefined;
   const texto = tarefa?.split(/\n\s*\n/)[0]?.replace(/\s+/g, " ").trim();
   if (!texto) return undefined;
   // Até o fim da primeira frase ou dos dois-pontos que abrem a explicação.

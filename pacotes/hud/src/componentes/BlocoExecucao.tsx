@@ -6,7 +6,7 @@
  * (não a instrução que ele recebeu) e, enquanto trabalha, o rastro ao vivo: as ações, o que faz
  * agora ("Pesquisando na web…", "Escrevendo") e o texto chegando.
  */
-import { chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, FERRAMENTAS, type IdFerramenta, motorEfetivo, politicaDe, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
+import { chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, markdownParaHtml, motorEfetivo, politicaDe, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
 import {
   ArrowUpRight,
   Ban,
@@ -33,7 +33,7 @@ import {
   Globe,
   Mail,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { catalogo } from "../dados/catalogo";
 import { type Atividade, type BlocoExecucao as Bloco, duracao, resumoDaEtapa, type StatusAtividade } from "../estado/atividade";
@@ -94,7 +94,7 @@ const ROTULO_STATUS: Record<StatusAtividade, string> = {
 };
 
 /** Título e linha de apoio de cada etapa, no jeito de um registro de agente. */
-function textos(a: Atividade): { titulo: ReactNode; apoio?: string | undefined } {
+function textos(a: Atividade, pedido?: string): { titulo: ReactNode; apoio?: string | undefined } {
   switch (a.tipo) {
     case "entrada":
       if (a.status === "feito") return { titulo: "Material recebido", apoio: a.nome };
@@ -103,7 +103,7 @@ function textos(a: Atividade): { titulo: ReactNode; apoio?: string | undefined }
     case "agente": {
       // D53: o que a etapa é, numa linha (não a instrução inteira).
       const cargo = catalogo.get(a.cargoId ?? "")?.nome;
-      const resumo = a.padrao ? undefined : resumoDaEtapa(a.tarefa);
+      const resumo = a.padrao ? undefined : resumoDaEtapa(a.tarefa, pedido);
       if (a.status === "pendente") return { titulo: a.nome, apoio: resumo ? `na fila · ${resumo}` : "na fila" };
       return { titulo: a.nome, apoio: resumo ?? cargo };
     }
@@ -125,12 +125,12 @@ function IconeDaAtividade({ a }: { a: Atividade }) {
   return <FileOutput size={15} />;
 }
 
-function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; children?: ReactNode }) {
+function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; pedido?: string; children?: ReactNode }) {
   const { a, ativa } = props;
   // Abre sozinha quando é a vez dela; depois, quem manda é o clique.
   const [escolha, setEscolha] = useState<boolean | undefined>();
   const aberta = escolha ?? ativa;
-  const { titulo, apoio } = textos(a);
+  const { titulo, apoio } = textos(a, props.pedido);
   const tempo = a.inicio && (a.fim || a.status === "trabalhando") ? duracao(a.inicio, a.fim ?? props.agora) : undefined;
   const temCorpo = !!props.children;
   return (
@@ -184,20 +184,20 @@ function roteiroDaEntrada(bruto: unknown): ReactNode {
   );
 }
 
-/** O texto da IA chegando ao vivo (streaming), sempre mostrando o fim. */
+/** O texto da IA chegando ao vivo (streaming), já formatado (D53, como num chat), sempre mostrando o fim. */
 function AoVivo({ texto }: { texto: string }) {
   const caixa = useRef<HTMLDivElement>(null);
+  const html = useMemo(() => markdownParaHtml(texto, { email: false }), [texto]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: rola a cada pedaço novo
   useEffect(() => {
     const c = caixa.current;
     if (c) c.scrollTop = c.scrollHeight;
   }, [texto]);
   return (
-    <div className="ao-vivo" ref={caixa} aria-live="off">
-      <p>
-        {texto}
-        <span className="cursor-vivo" aria-hidden="true" />
-      </p>
+    <div className="ao-vivo ao-vivo-md" ref={caixa} aria-live="off">
+      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: o núcleo escapa tudo e só gera marcas conhecidas */}
+      <div className="texto-corpo md" dangerouslySetInnerHTML={{ __html: html }} />
+      <span className="cursor-vivo" aria-hidden="true" />
     </div>
   );
 }
@@ -261,7 +261,7 @@ function RastroAoVivo({ usos, trabalho }: { usos: readonly Uso[]; trabalho: Trab
   const recentes = usos.slice(-4);
   const parado = trabalho.fase === "permissao";
   return (
-    <div className="rastro">
+    <div className="rastro-vivo">
       {antes.length > 0 && (
         <details className="usos">
           <summary>
@@ -271,7 +271,7 @@ function RastroAoVivo({ usos, trabalho }: { usos: readonly Uso[]; trabalho: Trab
         </details>
       )}
       {recentes.length > 0 && <ListaDeUsos usos={recentes} />}
-      <p className="rastro-agora" role="status">
+      <p className="rastro-vivo-agora" role="status">
         {parado ? <ShieldEllipsis size={13} /> : <LoaderCircle size={13} className="girando" />}
         <span className={cx(!parado && "brilho-texto")}>
           {fazendoAgora(trabalho)}
@@ -683,7 +683,7 @@ export function BlocoExecucao(props: {
                 bloco.aberta &&
                 (a.status === "esperando_voce" || (a.tipo === "agente" && props.etapas.some((e) => e.no_id === a.noId)));
               return (
-                <LinhaAtividade key={a.noId} a={a} ativa={ativa} agora={agora}>
+                <LinhaAtividade key={a.noId} a={a} ativa={ativa} agora={agora} pedido={pedidoDaExecucao}>
                   {corpo(a)}
                 </LinhaAtividade>
               );

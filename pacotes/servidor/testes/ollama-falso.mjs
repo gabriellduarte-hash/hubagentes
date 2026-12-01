@@ -5,6 +5,19 @@
 import { createServer } from "node:http";
 
 const porta = Number(process.argv[2] ?? 4398);
+// D53: onde o cenário dos posts de Natal salva o arquivo (a pasta dos resultados do hub de teste).
+const pastaDosPosts = process.argv[3];
+const IMAGEM = (cor) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${cor}"/><circle cx="200" cy="150" r="70" fill="#fff" opacity=".35"/></svg>`;
+const POSTS = [
+  "Referências de posts de Natal:",
+  "",
+  `1. **Post da ceia**: mesa posta com luzes quentes e a marca no guardanapo. [Ver no Instagram](https://www.instagram.com/p/exemplo1) ![ceia](http://127.0.0.1:${porta}/img/ceia.svg)`,
+  `2. **Post do presente**: caixa embrulhada com o produto em destaque. https://br.pinterest.com/pin/exemplo2 ![presente](http://127.0.0.1:${porta}/img/presente.svg)`,
+  `3. **Post da árvore**: árvore montada com os produtos da loja. [Referência no Behance](https://www.behance.net/gallery/exemplo3) ![arvore](http://127.0.0.1:${porta}/img/arvore.svg)`,
+  "",
+  "> Copy sugerida: Neste Natal, o presente é estar junto.",
+].join("\n");
 const modelos = new Map(); // nome -> tamanho
 const json = (res, corpo, status = 200) => {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -21,6 +34,11 @@ createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const corpo = req.method === "POST" ? await ler(req) : {};
   if (url.pathname === "/api/version") return json(res, { version: "0.13.0-falso" });
+  if (url.pathname.startsWith("/img/")) {
+    const cor = { "/img/ceia.svg": "#b8453a", "/img/presente.svg": "#2f6f4f", "/img/arvore.svg": "#c58b2a" }[url.pathname] ?? "#777";
+    res.writeHead(200, { "Content-Type": "image/svg+xml" });
+    return res.end(IMAGEM(cor));
+  }
   if (url.pathname === "/api/tags") return json(res, { models: [...modelos].map(([name, size]) => ({ name, size })) });
   if (url.pathname === "/api/show") return json(res, { capabilities: ["completion", "tools"] });
   if (url.pathname === "/api/pull") {
@@ -59,6 +77,28 @@ createServer(async (req, res) => {
     }
     // As etapas do pedido do papel demoram um pouco: dá para ver duas rodando ao mesmo tempo.
     if (/papel A4/i.test(pedido) && sistema.includes("## Ferramentas")) await new Promise((r) => setTimeout(r, 4000));
+    // D53: os posts de Natal: salva o arquivo (pede permissão), depois escreve devagar (o rastro ao vivo).
+    if (/posts de natal/i.test(pedido) && etapa && !sistema.includes("Você monta o ROTEIRO")) {
+      const salvar = corpo.tools?.find((t) => t.function.name === "salvar_arquivo");
+      if (salvar && pastaDosPosts && !resultados.length) {
+        mensagem = { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "salvar_arquivo", arguments: JSON.stringify({ caminho: `${pastaDosPosts}/posts-de-natal.md`, conteudo: POSTS }) } }] };
+      } else {
+        mensagem = { role: "assistant", content: POSTS };
+      }
+      if (corpo.stream) {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        for (const pedaco of (mensagem.content ?? "").match(/[\s\S]{1,10}/g) ?? []) {
+          await new Promise((r) => setTimeout(r, 120));
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: pedaco } }] })}\n\n`);
+        }
+        if (mensagem.tool_calls) {
+          await new Promise((r) => setTimeout(r, 1500));
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: mensagem.tool_calls.map((c, index) => ({ index, ...c })) } }] })}\n\n`);
+        }
+        return res.end("data: [DONE]\n\n");
+      }
+      return json(res, { model: corpo.model, choices: [{ message: mensagem }], usage: { prompt_tokens: 100, completion_tokens: 20 } });
+    }
     if (sistema.includes("Você monta o ROTEIRO")) {
       // Como uma IA: entende o pedido em etapas e pergunta o que ficou em aberto.
       const para = pedido.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
