@@ -15,7 +15,7 @@ import {
   nomeDeArquivo,
   pedeAjuste,
 } from "@hubagentes/nucleo";
-import { Check, Download, FolderOpen, Mail, Send, TriangleAlert } from "lucide-react";
+import { Check, Download, FolderOpen, Mail, Maximize2, Send, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 import { BotaoCopiar, TextoLongo } from "./Textos";
@@ -24,6 +24,7 @@ import { useLoja } from "../estado/loja";
 import { FormularioEmail } from "./Integracoes";
 import { cx, FORMATOS } from "./util";
 import { useMotores } from "../motores/conexoes";
+import { useVisualizador } from "../visualizador/Visualizador";
 
 export interface DadosSaida {
   no_id: string;
@@ -400,6 +401,14 @@ export function SaidaFinal({
         <strong>{saida.rotulo}</strong>
         <span className="pilula">{FORMATOS[saida.formato]?.rotulo ?? saida.formato}</span>
         <div className="saida-acoes">
+          <button
+            type="button"
+            className="botao botao-p"
+            title="Ver formatado, em tela cheia"
+            onClick={() => useVisualizador.getState().abrir({ titulo: saida.rotulo, conteudo: saida.conteudo, origem: tarefa, arquivos, formato: saida.formato })}
+          >
+            <Maximize2 size={13} /> Ver
+          </button>
           {arquivos.map((a) => (
             <button key={a.nome} type="button" className="botao botao-p" onClick={() => baixar(a)} title={`Baixar ${a.nome}`}>
               <Download size={13} /> {rotuloDoArquivo(a, arquivos)}

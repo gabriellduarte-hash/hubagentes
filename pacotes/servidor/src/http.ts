@@ -30,8 +30,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { extname, join, resolve, sep } from "node:path";
-import { assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, htmlParaImprimir, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { basename, extname, isAbsolute, join, resolve, sep } from "node:path";
+import { assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, htmlParaImprimir, lerArquivo, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
@@ -141,6 +141,23 @@ function enviarJson(res: ServerResponse, status: number, corpo: unknown) {
 function erroJsonRpc(res: ServerResponse, status: number, mensagem: string) {
   enviarJson(res, status, { jsonrpc: "2.0", error: { code: -32000, message: mensagem }, id: null });
 }
+
+/** D53: o tipo de um arquivo pelo nome, para baixar pelo visualizador. */
+const TIPOS_DE_ARQUIVO: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".csv": "text/csv; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json",
+  ".eml": "message/rfc822",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+const tipoDoArquivo = (nome: string) => TIPOS_DE_ARQUIVO[extname(nome).toLowerCase()] ?? "application/octet-stream";
 
 async function lerCorpo(req: IncomingMessage): Promise<unknown> {
   const partes: Buffer[] = [];
@@ -727,6 +744,40 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         res.writeHead(200, { "Content-Type": "application/pdf", "Cache-Control": "no-store" });
         res.end(Buffer.from(pdf));
         return;
+      }
+      // D53: o visualizador abre os arquivos que a equipe salvou: só na pasta dos resultados ou
+      // numa pasta que a pessoa liberou para leitura (a mesma trava das ferramentas).
+      if ((pathname === "/api/arquivo" || pathname === "/api/arquivo/bruto") && req.method === "GET") {
+        const pedido = new URL(req.url ?? "/", "http://localhost").searchParams.get("caminho") ?? "";
+        const caminho = resolve(pedido);
+        const naSaida = caminho.startsWith(resolve(pastaSaidas) + sep);
+        if (!pedido || !isAbsolute(pedido) || (!naSaida && permissoes.decidir("ler", caminho).tipo !== "permitir")) {
+          throw new ErroHttp(403, "Este arquivo está fora das pastas que a equipe pode ler.");
+        }
+        let dados: Buffer;
+        try {
+          if (statSync(caminho).size > 20 * 1024 * 1024) throw new ErroHttp(413, "O arquivo passa de 20 MB.");
+          dados = readFileSync(caminho);
+        } catch (erro) {
+          if (erro instanceof ErroHttp) throw erro;
+          throw new ErroHttp(404, "Não achei o arquivo (ele pode ter sido movido ou apagado).");
+        }
+        const nome = basename(caminho);
+        if (pathname === "/api/arquivo/bruto") {
+          res.writeHead(200, {
+            "Content-Type": tipoDoArquivo(nome),
+            "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(nome)}`,
+            "Cache-Control": "no-store",
+          });
+          res.end(dados);
+          return;
+        }
+        try {
+          const lido = lerArquivo(nome, new Uint8Array(dados));
+          return enviarJson(res, 200, { nome, caminho, texto: lido.texto, ...(lido.aviso ? { aviso: lido.aviso } : {}) });
+        } catch (erro) {
+          return enviarJson(res, 200, { nome, caminho, texto: "", aviso: erro instanceof Error ? erro.message : String(erro) });
+        }
       }
       // D49: o diagnóstico para a pessoa ver, baixar e anexar a um relato (nada sai sozinho).
       if (pathname === "/api/diagnostico" && req.method === "GET") {

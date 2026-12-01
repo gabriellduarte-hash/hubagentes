@@ -17,6 +17,7 @@ import { rotaDoEndereco } from "./estado/rota";
 import { conectarAoHub } from "./estado/sincronia";
 import { concluirConexaoPendente, useMotores } from "./motores/conexoes";
 import { ligarExecutor } from "./motores/executor";
+import { useVisualizador, Visualizador } from "./visualizador/Visualizador";
 
 /** De quanto em quanto tempo o agendador confere os horários (com o hubagentes aberto). */
 const INTERVALO_AGENDADOR = 30_000;
@@ -136,6 +137,8 @@ export function App() {
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || (e.target as HTMLElement | null)?.closest("input, textarea, select")) return;
+      // D53: com o visualizador aberto, o Esc é só dele.
+      if (useVisualizador.getState().doc) return;
       const s = useLoja.getState();
       if (s.criacao) s.fecharCriacao();
       else if (s.selecao.tipo !== "nada") s.selecionar({ tipo: "nada" });
@@ -180,6 +183,7 @@ export function App() {
           {pagina}
         </main>
         <CriarTarefa />
+        <Visualizador />
         <Notificacao />
       </div>
     </ReactFlowProvider>

@@ -193,3 +193,36 @@ describe("MCP por stdio (como o Claude Code inicia)", () => {
     await cliente.close();
   }, 30_000);
 });
+
+describe("D53: o visualizador abre os arquivos da equipe", () => {
+  it("lê da pasta dos resultados e das pastas liberadas; fora delas, recusa", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { criarPermissoes } = await import("../src/permissoes");
+    const saidas = pastaTemporaria();
+    const liberada = pastaTemporaria();
+    const fora = pastaTemporaria();
+    mkdirSync(join(saidas, "Posts"), { recursive: true });
+    writeFileSync(join(saidas, "Posts", "posts.md"), "# Posts\n\n- **Ceia** https://instagram.com/p/1");
+    writeFileSync(join(liberada, "dados.csv"), "Mês;Total\nJan;10");
+    writeFileSync(join(fora, "segredo.txt"), "não");
+    const permissoes = criarPermissoes(pastaTemporaria(), pastaTemporaria());
+    permissoes.autorizar(liberada, false);
+    const hub = await iniciarServidor({ armazem: armazemDeTeste(), catalogo, porta: 0, agendar: false, pastaSaidas: saidas, permissoes, cofre: criarCofre(pastaTemporaria(), "arquivo") });
+    try {
+      const ver = (caminho: string, bruto = false) => fetch(`${hub.url}/api/arquivo${bruto ? "/bruto" : ""}?caminho=${encodeURIComponent(caminho)}`);
+      const md = await ver(join(saidas, "Posts", "posts.md"));
+      expect(md.status).toBe(200);
+      expect(await md.json()).toMatchObject({ nome: "posts.md", texto: expect.stringContaining("**Ceia**") });
+      expect(await (await ver(join(liberada, "dados.csv"))).json()).toMatchObject({ nome: "dados.csv" });
+      const bruto = await ver(join(saidas, "Posts", "posts.md"), true);
+      expect(bruto.headers.get("content-disposition")).toContain("posts.md");
+      expect((await ver(join(fora, "segredo.txt"))).status).toBe(403);
+      expect((await ver(join(saidas, "..", "x.txt"))).status).toBe(403);
+      expect((await ver("posts.md")).status).toBe(403);
+      expect((await ver(join(saidas, "nao-existe.md"))).status).toBe(404);
+    } finally {
+      await hub.fechar();
+    }
+  });
+});

@@ -6578,3 +6578,445 @@ select:focus {
 .menu-tarefa .menu-perigo {
   color: var(--erro);
 }
+
+/* D53: citações, imagens e links nas entregas formatadas. */
+.texto-corpo.md blockquote,
+.vis-documento blockquote {
+  margin: 6px 0 10px;
+  padding: 4px 12px;
+  border-left: 3px solid var(--borda-campo);
+  color: var(--texto-2);
+}
+
+.texto-corpo.md img,
+.vis-documento img {
+  display: block;
+  max-width: min(100%, 420px);
+  max-height: 320px;
+  margin: 6px 0;
+  border-radius: var(--raio-p);
+  object-fit: cover;
+}
+
+.texto-corpo.md a,
+.vis-documento a,
+.vis-tabela a {
+  color: var(--azul);
+  overflow-wrap: anywhere;
+}
+
+/* D53: o "Ver" de cada entrega. */
+.entrega-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.entrega-topo .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+/* D53: os arquivos que a equipe salvou, para ver ou baixar. */
+.exec-arquivos {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--borda);
+}
+
+.exec-arquivos ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exec-arquivos li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.exec-arquivos li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ───────────────────────── D53: o visualizador de documentos ───────────────────────── */
+.visualizador {
+  width: min(1100px, calc(100vw - 32px));
+  max-width: none;
+  height: min(860px, calc(100dvh - 32px));
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--sombra);
+}
+
+.visualizador::backdrop {
+  background: rgb(20 20 19 / 0.45);
+}
+
+.vis-caixa {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  height: 100%;
+  min-height: 0;
+}
+
+.vis-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px 12px 18px;
+  border-bottom: 1px solid var(--borda);
+}
+
+.vis-titulo {
+  display: grid;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.vis-titulo strong {
+  overflow: hidden;
+  font-size: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vis-titulo small {
+  overflow: hidden;
+  color: var(--texto-3);
+  font: 400 11.5px var(--fonte-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vis-vistas,
+.vis-abas {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--raio-p);
+  background: var(--superficie-2);
+}
+
+.vis-vistas button,
+.vis-abas button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--raio-p) - 2px);
+  background: none;
+  color: var(--texto-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.vis-vistas button.ativo,
+.vis-abas button.ativo {
+  background: var(--superficie);
+  color: var(--texto);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.vis-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vis-aviso {
+  margin: 0;
+  padding: 8px 18px;
+}
+
+.vis-conteudo {
+  min-height: 0;
+  overflow: auto;
+  background: var(--fundo);
+}
+
+.vis-vazio {
+  padding: 24px;
+}
+
+/* Documento: como uma página, na largura de leitura. */
+.vis-documento {
+  max-width: 760px;
+  margin: 20px auto;
+  padding: 36px 44px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.vis-documento > :first-child {
+  margin-top: 0;
+}
+
+.vis-documento :is(h2, h3, h4) {
+  margin: 20px 0 8px;
+  line-height: 1.3;
+}
+
+.vis-documento h2 {
+  font-size: 21px;
+}
+
+.vis-documento h3 {
+  font-size: 17px;
+}
+
+.vis-documento :is(ul, ol) {
+  padding-left: 24px;
+  list-style: revert;
+}
+
+.vis-documento table {
+  width: 100%;
+  margin: 10px 0 14px;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.vis-documento :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid var(--borda-forte);
+  text-align: left;
+  vertical-align: top;
+}
+
+.vis-documento th {
+  background: var(--superficie-2);
+}
+
+.vis-documento pre {
+  padding: 10px 12px;
+  border-radius: var(--raio-p);
+  background: var(--superficie-2);
+  white-space: pre-wrap;
+  font: 13px/1.5 var(--fonte-mono);
+}
+
+/* Tabela: como uma planilha, com cabeçalho fixo e número da linha. */
+.vis-tabela {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  min-height: 0;
+}
+
+.vis-tabela-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--borda);
+  background: var(--superficie);
+}
+
+.vis-busca {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+  color: var(--texto-3);
+}
+
+.vis-busca input {
+  width: 180px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--texto);
+  font-size: 13px;
+}
+
+.vis-tabela-rolagem {
+  min-height: 0;
+  overflow: auto;
+}
+
+.vis-tabela table {
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--superficie);
+  font-size: 13px;
+}
+
+.vis-tabela :is(th, td) {
+  max-width: 360px;
+  padding: 6px 10px;
+  border-right: 1px solid var(--borda);
+  border-bottom: 1px solid var(--borda);
+  text-align: left;
+  vertical-align: top;
+}
+
+.vis-tabela th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0;
+  background: var(--superficie-2);
+  font-weight: 600;
+}
+
+.vis-tabela th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vis-tabela .vis-num {
+  width: 1%;
+  padding: 6px 8px;
+  color: var(--texto-3);
+  font: 400 11px var(--fonte-mono);
+  text-align: right;
+}
+
+.vis-tabela tbody tr:hover td {
+  background: color-mix(in oklab, var(--superficie-2) 60%, transparent);
+}
+
+.vis-miniatura {
+  display: block;
+  width: 56px;
+  height: 40px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+/* Cartões: a lista de itens com imagens e links, como uma vitrine. */
+.vis-cartoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 18px;
+  list-style: none;
+}
+
+.vis-cartao {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+}
+
+.vis-cartao-imagem {
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: var(--superficie-2);
+}
+
+.vis-cartao-imagem img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vis-cartao-corpo {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 12px 14px 14px;
+}
+
+.vis-cartao-corpo strong {
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.vis-cartao-corpo p {
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.vis-cartao-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.vis-cartao-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 3px 8px;
+  overflow: hidden;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  color: var(--texto);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vis-cartao-links a:hover {
+  border-color: var(--borda-forte);
+  background: var(--superficie-2);
+}
+
+@media (max-width: 640px) {
+  .visualizador {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+
+  .vis-documento {
+    margin: 0;
+    padding: 20px 16px;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .vis-busca input {
+    width: 120px;
+  }
+}

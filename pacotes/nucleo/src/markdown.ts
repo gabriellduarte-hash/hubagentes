@@ -9,10 +9,19 @@
 
 const escapar = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Negrito, itálico, código e links numa linha, já escapada. */
+/**
+ * Negrito, itálico, código e links numa linha, já escapada. D53: no painel (sem estilo de e-mail),
+ * também imagens (![texto](https://…)), endereços soltos viram link e os links abrem em outra aba.
+ */
 function emLinha(s: string): string {
-  return escapar(s.trim())
-    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, '<a href="$2">$1</a>')
+  const alvo = comEstilo ? "" : ' target="_blank" rel="noopener noreferrer"';
+  let html = escapar(s.trim());
+  if (!comEstilo) {
+    html = html.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" loading="lazy" referrerpolicy="no-referrer">');
+  }
+  html = html.replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, `<a href="$2"${alvo}>$1</a>`);
+  if (!comEstilo) html = html.replace(/(^|[\s(])(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, `$1<a href="$2"${alvo}>$2</a>`);
+  return html
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/__([^_]+)__/g, "<strong>$1</strong>")
@@ -22,6 +31,7 @@ function emLinha(s: string): string {
 /** O mesmo, sem marcação nenhuma: para o texto puro. */
 const limparLinha = (s: string) =>
   s
+    .replace(/!\[([^\]]*)\]\(([^\s)]+)\)/g, "$1 ($2)")
     .replace(/\[([^\]]+)\]\(([^\s)]+)\)/g, "$1 ($2)")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")

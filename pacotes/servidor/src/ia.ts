@@ -653,7 +653,14 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               ...(op.criarTransporte ? { criarTransporte: op.criarTransporte } : {}),
             },
           });
-          registrarUso(feito.resumo, { ferramenta: id, caminho: curto(feito.caminho, op.permissoes.casa), ok: true, via: viaDoMotor(motor.provedor, motor.modelo) });
+          registrarUso(feito.resumo, {
+            ferramenta: id,
+            caminho: curto(feito.caminho, op.permissoes.casa),
+            // D53: o arquivo salvo abre no visualizador pelo caminho completo.
+            ...(id === "salvar_arquivo" ? { arquivo: feito.caminho } : {}),
+            ok: true,
+            via: viaDoMotor(motor.provedor, motor.modelo),
+          });
           if (id === "enviar_email") enviouEmail = true;
           return feito.paraModelo;
         } catch (erro) {

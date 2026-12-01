@@ -28,6 +28,7 @@ import {
   SquareTerminal,
   TriangleAlert,
   FilePen,
+  Maximize2,
   Database,
   Globe,
   Mail,
@@ -43,6 +44,7 @@ import { nomeCurto, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import { Personagem } from "./Personagem";
 import { PreviaInstrucoes } from "./PreviaInstrucoes";
 import { type DadosSaida, SaidaFinal } from "./SaidaFinal";
+import { abrirArquivoSalvo, useVisualizador } from "../visualizador/Visualizador";
 import { BotaoCopiar, TextoLongo } from "./Textos";
 import { corDoCargo, cx } from "./util";
 
@@ -366,6 +368,14 @@ export function BlocoExecucao(props: {
   );
   const enviadosDe = (noId: string) => [...enviadosPeloHub.filter((e) => e.no_id === noId), ...enviadosPeloAgente];
   const salvos = (bloco.concluida?.dados?.arquivos ?? []) as string[];
+  // D53: os arquivos que os agentes salvaram (salvar_arquivo), para abrir no visualizador.
+  const arquivosDaEquipe = [
+    ...new Set(
+      bloco.atividades.flatMap((a) =>
+        a.eventos.filter((e) => e.tipo === "ferramenta" && e.dados?.ok === true && typeof e.dados?.arquivo === "string").map((e) => String(e.dados!.arquivo)),
+      ),
+    ),
+  ];
 
   /** O que a IA do agente está fazendo nesta etapa, ou por que ninguém está (e o que fazer). */
   function avisoDoMotor(a: Atividade): ReactNode {
@@ -549,8 +559,17 @@ export function BlocoExecucao(props: {
                     <TriangleAlert size={14} /> {e.dados.aviso}
                   </p>
                 )}
-                <span className="rotulo-mono">
-                  Entrega{Number(e.dados?.tentativa ?? 1) > 1 ? ` · tentativa ${String(e.dados?.tentativa)}` : ""} · {horaCurta(e.em)}
+                <span className="entrega-topo">
+                  <span className="rotulo-mono">
+                    Entrega{Number(e.dados?.tentativa ?? 1) > 1 ? ` · tentativa ${String(e.dados?.tentativa)}` : ""} · {horaCurta(e.em)}
+                  </span>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => useVisualizador.getState().abrir({ titulo: `Entrega de ${a.nome}`, conteudo: e.texto, origem: `${tarefa.nome} · execução #${bloco.numero}` })}
+                  >
+                    <Maximize2 size={12} /> Ver
+                  </button>
                 </span>
                 <TextoLongo texto={e.texto} linhas={5} markdown />
               </div>
@@ -683,6 +702,26 @@ export function BlocoExecucao(props: {
                   ))}
                 </ul>
               )}
+            </div>
+          )}
+
+          {arquivosDaEquipe.length > 0 && (
+            <div className="exec-arquivos">
+              <span className="rotulo-mono">Arquivos que a equipe salvou</span>
+              <ul>
+                {arquivosDaEquipe.map((caminho) => (
+                  <li key={caminho}>
+                    <FileText size={13} />
+                    <span title={caminho}>{caminho.split(/[\\/]/).at(-1)}</span>
+                    <button type="button" className="link" onClick={() => void abrirArquivoSalvo(caminho)}>
+                      Ver
+                    </button>
+                    <a className="link" href={`/api/arquivo/bruto?caminho=${encodeURIComponent(caminho)}`} download>
+                      Baixar
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
