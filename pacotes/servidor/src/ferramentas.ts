@@ -37,7 +37,8 @@ import {
 } from "@hubagentes/nucleo";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { Armazem } from "./armazem";
+import type { Armazem, Retrato } from "./armazem";
+import { projetoDaEtapa } from "./projetos";
 import { pastaDeSaidasPadrao, salvarConclusoes } from "./saidas";
 
 export interface OpcoesMcp {
@@ -103,7 +104,7 @@ export function acharTarefa(tarefas: readonly Tarefa[], ref: string): Tarefa {
   throw new ErroHub(`Não achei a tarefa "${ref}". ${tarefas.length ? `Tarefas: ${lista}.` : "Nenhuma tarefa foi criada ainda."}`);
 }
 
-function textoDaEtapa(tarefa: Tarefa, etapa: Etapa, numero: number): string {
+function textoDaEtapa(tarefa: Tarefa, etapa: Etapa, numero: number, notaDoProjeto?: string): string {
   return [
     `# Tarefa "${tarefa.nome}" · execução #${numero}`,
     `## Etapa: ${etapa.agente.nome} (${etapa.agente.cargo})${etapa.tentativa > 1 ? ` · tentativa ${etapa.tentativa}` : ""}`,
@@ -113,6 +114,7 @@ function textoDaEtapa(tarefa: Tarefa, etapa: Etapa, numero: number): string {
     "### Instruções do agente",
     etapa.instrucoes.texto,
     "",
+    ...(notaDoProjeto ? [notaDoProjeto, ""] : []),
     "### Pedido desta etapa",
     etapa.pedido.texto,
   ].join("\n");
@@ -130,7 +132,7 @@ function textoDasSaidas(ev: Evento | undefined): string[] {
 }
 
 /** Descreve onde a tarefa está e o que a IA deve fazer agora. */
-export function relatorio(tarefa: Tarefa, vida: Vida, catalogo: Catalogo, urlHud?: string): string {
+export function relatorio(tarefa: Tarefa, vida: Vida, catalogo: Catalogo, urlHud?: string, notaDoProjeto?: string): string {
   const titulo = `Tarefa "${tarefa.nome}" (id: ${tarefa.id})`;
   const linkConversa = urlHud ? `${urlHud}/#/tarefa/${encodeURIComponent(tarefa.id)}/conversa` : "";
   const aberta = rodadaAberta(vida);
@@ -175,7 +177,7 @@ export function relatorio(tarefa: Tarefa, vida: Vida, catalogo: Catalogo, urlHud
   };
 
   if (etapa) {
-    const texto = textoDaEtapa(tarefa, etapa, aberta.numero);
+    const texto = textoDaEtapa(tarefa, etapa, aberta.numero, notaDoProjeto);
     return pendentes.length
       ? `${texto}\n\nObservação: há também uma aprovação esperando o usuário (${pendentes.map(nomeAprovacao).join(", ")}). Depois desta etapa, a resposta de entregar_etapa mostra o que fazer.`
       : texto;
@@ -240,6 +242,15 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
     return { r, tarefa, vida: r.vidas[tarefa.id] ?? vidaNova() };
   };
 
+  /** Etapa 15: a pasta de conhecimento do projeto da tarefa (sem a ferramenta: por MCP, a IA só lê). */
+  const notaDe = (r: Pick<Retrato, "espaco">, tarefa: Tarefa) => {
+    try {
+      return projetoDaEtapa(r, tarefa, false)?.nota;
+    } catch {
+      return undefined;
+    }
+  };
+
   /** Muda a vida da tarefa dentro da trava do armazém e devolve o relatório novo. */
   const mudar = (ref: string, fazer: (vida: Vida, ctx: ContextoVida) => Vida): string =>
     op.armazem.transacao((r) => {
@@ -254,7 +265,7 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
         via: via(),
       };
       const vida = salvarConclusoes(fazer(r.vidas[tarefa.id] ?? vidaNova(), ctx), tarefa, pastaSaidas);
-      return { vidas: { [tarefa.id]: vida }, resultado: relatorio(tarefa, vida, op.catalogo, op.urlHud) };
+      return { vidas: { [tarefa.id]: vida }, resultado: relatorio(tarefa, vida, op.catalogo, op.urlHud, notaDe(r, tarefa)) };
     });
 
   const tarefaParam = z.string().describe("Nome ou id da tarefa (veja listar_tarefas).");
@@ -339,7 +350,7 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
           ...etapas,
           ...("problemas" in preparo ? ["", "Problemas a resolver no HUD antes de executar:", ...preparo.problemas.map((p) => `- ${p}`)] : []),
           "",
-          relatorio(tarefa, vida, op.catalogo, op.urlHud),
+          relatorio(tarefa, vida, op.catalogo, op.urlHud, notaDe(r, tarefa)),
         ]
           .filter((l, i) => l !== "" || i > 0)
           .join("\n");
@@ -405,8 +416,8 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
     },
     ({ tarefa: ref }) =>
       tentar(() => {
-        const { tarefa, vida } = ler(ref);
-        return relatorio(tarefa, vida, op.catalogo, op.urlHud);
+        const { r, tarefa, vida } = ler(ref);
+        return relatorio(tarefa, vida, op.catalogo, op.urlHud, notaDe(r, tarefa));
       }),
   );
 

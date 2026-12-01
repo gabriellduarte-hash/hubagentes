@@ -377,12 +377,12 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 [discussoes-2026-12-01.md](discussoes-2026-12-01.md). Ordem: 15 → 16 → 17 → 18 → 19 → 21, com a
 20 em paralelo. Sem Obsidian por agora; a autonomia começa no nível assistido (D55).
 
-### Etapa 15. Projetos e a pasta de conhecimento
+### Etapa 15. Projetos e a pasta de conhecimento (D56)
 
-- [ ] O projeto (nome, pasta, tarefas do projeto)
-- [ ] A pasta `.hubagentes/` em Markdown, com propriedades em YAML
-- [ ] A página do projeto, com os documentos e as propostas
-- [ ] Proposta de mudança nos documentos oficiais; edição de fora sem sobrescrever
+- [x] O projeto (nome, pasta, tarefas do projeto)
+- [x] A pasta `.hubagentes/` em Markdown, com propriedades em YAML
+- [x] A página do projeto, com os documentos e as propostas
+- [x] Proposta de mudança nos documentos oficiais; edição de fora sem sobrescrever
 
 ### Etapa 16. Estado do projeto, histórico e checkpoints
 

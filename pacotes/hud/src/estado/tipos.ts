@@ -37,6 +37,8 @@ export interface TarefaHud {
   criada_em: string;
   /** D53: os endereços aprovados ao agendar (o envio no horário não pergunta de novo). */
   envio_aprovado?: { para: string[]; em: string } | undefined;
+  /** Etapa 15: o projeto da tarefa. */
+  projeto?: string | undefined;
   nos: NoCanvas[];
   ligacoes: LigacaoCanvas[];
 }
@@ -53,7 +55,9 @@ export type Rota =
   | { pagina: "caderno" }
   | { pagina: "motores" }
   | { pagina: "ferramentas" }
-  | { pagina: "desempenho" };
+  | { pagina: "desempenho" }
+  | { pagina: "projetos" }
+  | { pagina: "projeto"; id: string };
 
 /** O que o painel da direita (inspetor) está mostrando. "nada" = fechado. */
 export type Selecao =

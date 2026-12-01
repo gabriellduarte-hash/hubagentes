@@ -202,6 +202,24 @@ export const PEDIR_AJUDA: Ferramenta = {
   }),
 };
 
+/**
+ * Etapa 15: registrar na pasta de conhecimento do projeto. Só aparece nas tarefas de um projeto.
+ * O estado muda na hora; o resto vira proposta que a pessoa aceita (D54, D55).
+ */
+export const ATUALIZAR_PROJETO: Ferramenta = {
+  id: "atualizar_projeto",
+  nome: "Atualizar o projeto",
+  descricao:
+    "Registra na pasta de conhecimento do projeto (.hubagentes). documento: estado (o ESTADO_ATUAL.md: em andamento, bloqueios, próximos passos; muda na hora), projeto (o PROJETO.md), convencoes (o CONVENCOES.md) ou decisao (uma decisão nova, com titulo). Projeto, convenções e decisões viram uma proposta que a pessoa aceita ou descarta. Mande o documento inteiro em Markdown, sem as propriedades do topo.",
+  acesso: "escrever",
+  entrada: z.object({
+    documento: z.enum(["estado", "projeto", "convencoes", "decisao"]),
+    conteudo: z.string().trim().min(1, "o conteúdo está vazio").describe("O documento inteiro, em Markdown."),
+    titulo: z.string().trim().optional().describe("O título da decisão (só para decisao)."),
+    motivo: z.string().trim().optional().describe("Por que mudar, em uma frase: a pessoa vê junto da proposta."),
+  }),
+};
+
 /** Ferramentas que os cargos já pedem e que chegam nas próximas etapas do roteiro. */
 export const FERRAMENTAS_PREVISTAS: Readonly<Record<string, { nome: string; quando: string }>> = {
   python: { nome: "Python", quando: "depois (D29)" },

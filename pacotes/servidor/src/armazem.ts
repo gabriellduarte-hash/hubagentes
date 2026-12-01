@@ -23,7 +23,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type Agente, type Caderno, ErroHub, Espaco, type Tarefa, VERSAO, Vida } from "@hubagentes/nucleo";
+import { type Agente, type Caderno, ErroHub, Espaco, type Projeto, type Tarefa, VERSAO, Vida } from "@hubagentes/nucleo";
 
 /**
  * As mudanças de formato do banco, em ordem (D46). A 1 é a base (meta, secoes, uso), que o
@@ -58,6 +58,8 @@ interface ArquivoHub {
   caderno: Secao<Caderno>;
   agentes: Secao<Agente[]>;
   tarefas: Secao<Tarefa[]>;
+  /** Etapa 15: os projetos. Só o hub escreve (o painel lê): criar mexe no disco e nas permissões. */
+  projetos: Secao<Projeto[]>;
   vidas: Record<string, Secao<Vida>>;
 }
 
@@ -65,11 +67,11 @@ interface ArquivoHub {
 export interface Retrato {
   revisao: number;
   revisoes: Record<string, number>;
-  espaco: { caderno: Caderno; agentes: Agente[]; tarefas: Tarefa[] };
+  espaco: { caderno: Caderno; agentes: Agente[]; tarefas: Tarefa[]; projetos: Projeto[] };
   vidas: Record<string, Vida>;
 }
 
-/** Uma seção mudada pelo HUD: "caderno", "agentes", "tarefas" ou "vidas/<id da tarefa>". */
+/** Uma seção mudada pelo HUD: "caderno", "agentes", "tarefas" ou "vidas/<id da tarefa>" (os projetos, não). */
 export interface Mudanca {
   secao: string;
   /** Revisão da seção em que a mudança se baseou (0 = a seção não existia). */
@@ -95,6 +97,7 @@ const arquivoVazio = (): ArquivoHub => ({
   caderno: { rev: 0, valor: cadernoVazio() },
   agentes: { rev: 0, valor: [] },
   tarefas: { rev: 0, valor: [] },
+  projetos: { rev: 0, valor: [] },
   vidas: {},
 });
 
@@ -292,14 +295,14 @@ export class Armazem {
     dados.revisao = this.revisao();
     for (const l of this.db.prepare("SELECT nome, rev, valor FROM secoes").all() as Linha[]) {
       const valor = JSON.parse(l.valor) as never;
-      if (l.nome === "caderno" || l.nome === "agentes" || l.nome === "tarefas") dados[l.nome] = { rev: l.rev, valor };
+      if (l.nome === "caderno" || l.nome === "agentes" || l.nome === "tarefas" || l.nome === "projetos") dados[l.nome] = { rev: l.rev, valor };
       else if (l.nome.startsWith("vidas/")) dados.vidas[l.nome.slice(6)] = { rev: l.rev, valor };
     }
     return dados;
   }
 
   private retratoDe(d: ArquivoHub): Retrato {
-    const revisoes: Record<string, number> = { caderno: d.caderno.rev, agentes: d.agentes.rev, tarefas: d.tarefas.rev };
+    const revisoes: Record<string, number> = { caderno: d.caderno.rev, agentes: d.agentes.rev, tarefas: d.tarefas.rev, projetos: d.projetos.rev };
     const vidas: Record<string, Vida> = {};
     for (const [id, s] of Object.entries(d.vidas)) {
       revisoes[`vidas/${id}`] = s.rev;
@@ -308,7 +311,7 @@ export class Armazem {
     return {
       revisao: d.revisao,
       revisoes,
-      espaco: { caderno: d.caderno.valor, agentes: d.agentes.valor, tarefas: d.tarefas.valor },
+      espaco: { caderno: d.caderno.valor, agentes: d.agentes.valor, tarefas: d.tarefas.valor, projetos: d.projetos.valor },
       vidas,
     };
   }
@@ -335,6 +338,23 @@ export class Armazem {
       if (mudadas.length) {
         let revisao = dados.revisao;
         for (const [id, vida] of mudadas) this.escrever(`vidas/${id}`, { rev: ++revisao, valor: vida });
+        this.definirRevisao(revisao);
+      }
+      return resultado;
+    });
+  }
+
+  /**
+   * Etapa 15: muda os projetos (só o hub faz: criar mexe no disco e nas permissões). Devolver
+   * `projetos` grava a seção; sem ela, nada muda.
+   */
+  alterarProjetos<T>(fazer: (atual: Retrato) => { projetos?: Projeto[]; resultado: T }): T {
+    return this.emTransacao(() => {
+      const dados = this.lerArquivo();
+      const { projetos, resultado } = fazer(this.retratoDe(dados));
+      if (projetos) {
+        const revisao = dados.revisao + 1;
+        this.escrever("projetos", { rev: revisao, valor: projetos });
         this.definirRevisao(revisao);
       }
       return resultado;
@@ -406,13 +426,16 @@ export class Armazem {
     const valido = Espaco.parse(espaco);
     return this.emTransacao(() => {
       const rev = this.revisao() + 1;
-      this.db.exec("DELETE FROM secoes");
+      // Os projetos são deste computador (pastas daqui): o espaço importado não os troca.
+      const projetos = this.lerArquivo().projetos;
+      this.db.exec("DELETE FROM secoes WHERE nome != 'projetos'");
       const novo: ArquivoHub = {
         formato: 1,
         revisao: rev,
         caderno: { rev, valor: valido.caderno },
         agentes: { rev, valor: valido.agentes },
         tarefas: { rev, valor: valido.tarefas },
+        projetos,
         vidas: {},
       };
       this.escrever("caderno", novo.caderno);

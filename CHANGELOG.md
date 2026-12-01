@@ -4,6 +4,19 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## Próxima versão (em andamento)
+
+- **Projetos (D56):** um projeto é uma pasta do computador. O hub cria nela a `.hubagentes/`,
+  com o PROJETO.md, o ESTADO_ATUAL.md, o CONVENCOES.md e uma pasta de decisões, em arquivos
+  `.md` que qualquer editor abre.
+  - Os agentes das tarefas do projeto leem essa pasta antes de trabalhar.
+  - O estado eles atualizam na hora; a visão geral, as convenções e as decisões viram propostas
+    que você aceita ou descarta na página do projeto.
+  - Se você mudou um documento em outro programa, o hub não escreve por cima: guarda uma cópia de
+    conflito ao lado e avisa.
+  - A página do projeto tem o campo para pedir, as propostas, as tarefas e os documentos, que
+    abrem no visualizador. No cabeçalho de cada tarefa dá para escolher o projeto.
+
 ## 0.2.0-beta.3 (2026-12-01)
 
 - **O Codex com as ferramentas do hub (D50):** os agentes no Codex leem arquivos, consultam

@@ -6,6 +6,7 @@ import { Inicio } from "./componentes/Inicio";
 import { Nav } from "./componentes/Nav";
 import { PaginaCaderno } from "./componentes/PaginaCaderno";
 import { PaginaDesempenho } from "./componentes/PaginaDesempenho";
+import { PaginaProjeto, PaginaProjetos } from "./componentes/PaginaProjetos";
 import { PaginaEquipe } from "./componentes/PaginaEquipe";
 import { PaginaFerramentas } from "./componentes/PaginaFerramentas";
 import { PaginaMotores } from "./componentes/PaginaMotores";
@@ -161,6 +162,10 @@ export function App() {
       <PaginaFerramentas />
     ) : rota.pagina === "desempenho" ? (
       <PaginaDesempenho />
+    ) : rota.pagina === "projetos" ? (
+      <PaginaProjetos />
+    ) : rota.pagina === "projeto" ? (
+      <PaginaProjeto id={rota.id} />
     ) : (
       <Inicio />
     );

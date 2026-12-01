@@ -144,7 +144,18 @@ function QuemFaz(props: {
   );
 }
 
-export function PedidoRapido({ inicial = "", inicialCargo, sugestoes = false }: { inicial?: string; inicialCargo?: string | undefined; sugestoes?: boolean }) {
+export function PedidoRapido({
+  inicial = "",
+  inicialCargo,
+  sugestoes = false,
+  projeto,
+}: {
+  inicial?: string;
+  inicialCargo?: string | undefined;
+  sugestoes?: boolean;
+  /** Etapa 15: o pedido vira tarefa deste projeto (os agentes recebem a pasta de conhecimento). */
+  projeto?: string | undefined;
+}) {
   const [texto, setTexto] = useState(inicial);
   const anexos = useAnexos();
   // Uma sugestão já diz quem faz; sem ela, "Automático".
@@ -196,7 +207,7 @@ export function PedidoRapido({ inicial = "", inicialCargo, sugestoes = false }: 
     roteiro.fechar();
     const enviarPara = porEmail ? email.trim() : "";
     if (nivelDoRoteiro(confirmado) === "equipe") {
-      useLoja.getState().criarDoRoteiro({ roteiro: confirmado, material, comecar: true, enviarPara, texto, anexos: anexos.anexos });
+      useLoja.getState().criarDoRoteiro({ roteiro: confirmado, material, comecar: true, enviarPara, texto, anexos: anexos.anexos, projeto });
       return;
     }
     useLoja.getState().pedirDireto({
@@ -205,18 +216,19 @@ export function PedidoRapido({ inicial = "", inicialCargo, sugestoes = false }: 
       enviarPara,
       anexos: referenciasDosAnexos(anexos.anexos),
       roteiro: confirmado,
+      projeto,
     });
   }
 
   function verNoCanvas(confirmado: Roteiro) {
     roteiro.fechar();
-    useLoja.getState().criarDoRoteiro({ roteiro: confirmado, material, comecar: false, enviarPara: porEmail ? email.trim() : "", texto, anexos: anexos.anexos });
+    useLoja.getState().criarDoRoteiro({ roteiro: confirmado, material, comecar: false, enviarPara: porEmail ? email.trim() : "", texto, anexos: anexos.anexos, projeto });
   }
 
   function agendar(confirmado: Roteiro) {
     if (!cargo) return;
     roteiro.fechar();
-    useLoja.getState().agendarDoRoteiro({ cargoId: cargoDoRoteiro(confirmado) ?? cargo.id, roteiro: confirmado, material: texto });
+    useLoja.getState().agendarDoRoteiro({ cargoId: cargoDoRoteiro(confirmado) ?? cargo.id, roteiro: confirmado, material: texto, projeto });
   }
 
   /** A correção entra no próprio pedido (o agente lê o mesmo texto) e o roteiro é refeito. */
@@ -234,7 +246,7 @@ export function PedidoRapido({ inicial = "", inicialCargo, sugestoes = false }: 
           ref={campo}
           value={texto}
           rows={3}
-          placeholder="Peça para a equipe, ou solte um arquivo aqui"
+          placeholder={projeto ? "Peça algo deste projeto, ou solte um arquivo aqui" : "Peça para a equipe, ou solte um arquivo aqui"}
           onChange={(e) => {
             setTexto(e.target.value);
             if (roteiro.estado) roteiro.fechar(); // o pedido mudou: o roteiro precisa ser refeito

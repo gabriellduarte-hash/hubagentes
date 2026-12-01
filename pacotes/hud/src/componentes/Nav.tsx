@@ -4,7 +4,7 @@
  * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
  */
 import { analisarPlanta, canalDaVersao, daTarefa, formatarQuando, proximosDisparos, VERSAO } from "@hubagentes/nucleo";
-import { Building, Cpu, Download, Ellipsis, Gauge, House, LifeBuoy, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
+import { Building, Cpu, Download, Ellipsis, FolderOpen, Gauge, House, LifeBuoy, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
 import { MenuDaTarefa } from "./MenuDaTarefa";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -66,6 +66,7 @@ export function Nav() {
   );
   const acoes = useLoja.getState;
   const pedidosAbertos = useMotores((s) => Object.keys(s.pedidos).length);
+  const propostas = useLoja((s) => s.projetos.reduce((n, p) => n + p.propostas.length, 0));
   const motorDaEquipe = useLoja((s) => s.caderno.motor_padrao);
   const temIaDaEquipe = useMotores((s) => !!motorDaEquipe && !!s.conexoes[motorDaEquipe.provedor]);
   const falhas = useMotores((s) => s.falhas);
@@ -134,9 +135,14 @@ export function Nav() {
     }
   }
 
-  const ir = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "inicio") => acoes().navegar({ pagina });
-  const item = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho", Icone: typeof Users, texto: string, extra?: ReactNode) => (
-    <button type="button" className={cx("nav-item", rota.pagina === pagina && "ativo")} aria-current={rota.pagina === pagina ? "page" : undefined} onClick={() => ir(pagina)}>
+  const ir = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "inicio") => acoes().navegar({ pagina });
+  const item = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos", Icone: typeof Users, texto: string, extra?: ReactNode) => (
+    <button
+      type="button"
+      className={cx("nav-item", (rota.pagina === pagina || (pagina === "projetos" && rota.pagina === "projeto")) && "ativo")}
+      aria-current={rota.pagina === pagina ? "page" : undefined}
+      onClick={() => ir(pagina)}
+    >
       <Icone size={15} strokeWidth={1.75} /> {texto}
       {extra}
     </button>
@@ -157,6 +163,16 @@ export function Nav() {
       <button type="button" className={cx("nav-item", rota.pagina === "inicio" && "ativo")} aria-current={rota.pagina === "inicio" ? "page" : undefined} onClick={() => ir("inicio")}>
         <House size={15} strokeWidth={1.75} /> Início
       </button>
+      {item(
+        "projetos",
+        FolderOpen,
+        "Projetos",
+        propostas > 0 ? (
+          <span className="nav-estado nav-estado-falta" title="Um agente propôs uma mudança num projeto">
+            {propostas}
+          </span>
+        ) : undefined,
+      )}
 
       <h2 className="secao-titulo nav-secao">
         Tarefas <span>{tarefas.length || ""}</span>

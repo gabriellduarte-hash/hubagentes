@@ -279,8 +279,49 @@ export const Tarefa = z.strictObject({
    * execução manual, pergunta como sempre).
    */
   envio_aprovado: z.strictObject({ para: z.array(texto).max(20), em: texto }).optional(),
+  /** Etapa 15: o projeto a que a tarefa pertence (os agentes recebem a pasta de conhecimento dele). */
+  projeto: identificador.optional(),
 });
 export type Tarefa = z.infer<typeof Tarefa>;
+
+// ───────────────────────────── Projeto (Etapa 15, D54, D55) ─────────────────────────────────────────
+
+/**
+ * Uma mudança que um agente propôs num documento oficial do projeto (o PROJETO.md, as
+ * convenções, uma decisão nova). Só vai para o arquivo quando a pessoa aceita.
+ */
+export const PropostaDoProjeto = z.strictObject({
+  id: texto,
+  /** O arquivo, dentro da pasta .hubagentes: "PROJETO.md", "decisoes/2026-12-01-titulo.md". */
+  documento: texto,
+  /** O documento inteiro como ficaria (com as propriedades do topo). */
+  conteudo: z.string(),
+  motivo: z.string().default(""),
+  /** Quem propôs: o id do agente. */
+  autor: texto,
+  tarefa_id: z.string().optional(),
+  em: texto,
+  /**
+   * O SHA-256 do arquivo como o agente o viu (null: o arquivo não existia). Se o arquivo mudou
+   * desde então (editado em outro programa), aceitar não sobrescreve: vira uma cópia de conflito.
+   */
+  base: z.string().nullable(),
+});
+export type PropostaDoProjeto = z.infer<typeof PropostaDoProjeto>;
+
+/**
+ * Um projeto: uma pasta deste computador com uma pasta de conhecimento (.hubagentes/) em
+ * Markdown. Fica só no hub, como as pastas autorizadas: o caminho não serve em outra máquina.
+ */
+export const Projeto = z.strictObject({
+  id: identificador,
+  nome: texto,
+  /** A pasta do projeto (absoluta, autorizada para os agentes). */
+  pasta: texto,
+  criado_em: texto,
+  propostas: z.array(PropostaDoProjeto).default([]),
+});
+export type Projeto = z.infer<typeof Projeto>;
 
 /**
  * O espaço de trabalho: caderno e equipe valem para todas as tarefas

@@ -11,7 +11,7 @@
  *
  * Sem hub (HUD aberto sozinho), nada disto liga: tudo fica no navegador, como antes.
  */
-import type { Agente, Caderno, Tarefa, Vida } from "@hubagentes/nucleo";
+import type { Agente, Caderno, Projeto, Tarefa, Vida } from "@hubagentes/nucleo";
 import { ativarModoHub, atualizarIaDoHub } from "../motores/conexoes";
 import { tarefaDoEspaco, tarefaParaExportar } from "./conversao";
 import { type Loja, useLoja } from "./loja";
@@ -20,7 +20,7 @@ import type { TarefaHud } from "./tipos";
 interface RetratoHub {
   revisao: number;
   revisoes: Record<string, number>;
-  espaco: { caderno: Caderno; agentes: Agente[]; tarefas: Tarefa[] };
+  espaco: { caderno: Caderno; agentes: Agente[]; tarefas: Tarefa[]; projetos?: Projeto[] };
   vidas: Record<string, Vida>;
 }
 
@@ -61,6 +61,8 @@ function secoesDoHub(r: RetratoHub) {
   incluir("caderno", r.espaco.caderno);
   incluir("agentes", r.espaco.agentes);
   incluir("tarefas", r.espaco.tarefas);
+  // Etapa 15: os projetos só vêm do hub (o painel nunca manda: criar mexe no disco).
+  incluir("projetos", r.espaco.projetos ?? []);
   for (const [id, vida] of Object.entries(r.vidas)) incluir(`vidas/${id}`, vida);
   return m;
 }
@@ -92,6 +94,7 @@ function aplicarNaLoja(mudar: Map<string, unknown>) {
   if (mudar.has("caderno")) novo.caderno = mudar.get("caderno") as Caderno;
   if (mudar.has("agentes")) novo.agentes = mudar.get("agentes") as Agente[];
   if (mudar.has("tarefas")) novo.tarefas = mesclarTarefas(s.tarefas, mudar.get("tarefas") as Tarefa[]);
+  if (mudar.has("projetos")) novo.projetos = (mudar.get("projetos") as Projeto[] | undefined) ?? [];
   const vidas = { ...s.vidas };
   let vidasMudaram = false;
   for (const [secao, valor] of mudar) {

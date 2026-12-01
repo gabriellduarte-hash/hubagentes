@@ -99,6 +99,24 @@ createServer(async (req, res) => {
       }
       return json(res, { model: corpo.model, choices: [{ message: mensagem }], usage: { prompt_tokens: 100, completion_tokens: 20 } });
     }
+    // Etapa 15: na tarefa de um projeto, atualiza o estado e propõe uma decisão; depois entrega.
+    if (sistema.includes("## O projeto:") && corpo.tools?.some((t) => t.function.name === "atualizar_projeto") && !sistema.includes("Você monta o ROTEIRO")) {
+      const chamadas = [
+        { documento: "estado", conteudo: "# Estado atual\n\n## Em andamento\n\n- Catálogo de produtos revisado\n\n## Próximos passos\n\n- Fotos novas" },
+        { documento: "decisao", titulo: "Catálogo em planilha única", conteudo: "Todos os produtos ficam numa planilha só, com o preço em R$.", motivo: "evitar dois catálogos" },
+      ];
+      const proxima = chamadas[resultados.length];
+      mensagem = proxima
+        ? { role: "assistant", content: null, tool_calls: [{ id: `p${resultados.length}`, type: "function", function: { name: "atualizar_projeto", arguments: JSON.stringify(proxima) } }] }
+        : { role: "assistant", content: "Revisei o catálogo, atualizei o estado do projeto e propus a decisão da planilha única." };
+      if (corpo.stream) {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        for (const pedaco of (mensagem.content ?? "").match(/[\s\S]{1,12}/g) ?? [""]) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: pedaco } }] })}\n\n`);
+        if (mensagem.tool_calls) res.write(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: mensagem.tool_calls.map((c, index) => ({ index, ...c })) } }] })}\n\n`);
+        return res.end("data: [DONE]\n\n");
+      }
+      return json(res, { model: corpo.model, choices: [{ message: mensagem }], usage: { prompt_tokens: 100, completion_tokens: 20 } });
+    }
     if (sistema.includes("Você monta o ROTEIRO")) {
       // Como uma IA: entende o pedido em etapas e pergunta o que ficou em aberto.
       const para = pedido.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];

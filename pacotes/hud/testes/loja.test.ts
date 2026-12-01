@@ -64,3 +64,51 @@ describe("equipe fixa no HUD", () => {
     expect(s.tarefas[0]!.nos.some((n) => n.data.tipo === "agente" && n.data.agente_id === "dot")).toBe(true);
   });
 });
+
+describe("projetos no HUD (Etapa 15)", () => {
+  const PROJETO = { id: "loja", nome: "Loja", pasta: "/casa/projetos/loja", criado_em: "2026-12-01T10:00:00.000Z", propostas: [] };
+
+  it("a tarefa nasce no projeto, muda de projeto e sai dele, com uma nota na conversa", () => {
+    useLoja.setState({ projetos: [PROJETO] });
+    const id = useLoja.getState().criarTarefa({ nome: "Página de produto", descricao: "", modeloId: "em-branco", agendamento: { tipo: "manual" }, projeto: "loja" });
+    let s = useLoja.getState();
+    expect(s.tarefas.find((t) => t.id === id)?.projeto).toBe("loja");
+    expect(s.vidas[id]?.eventos[0]?.texto).toContain("Projeto: Loja");
+
+    useLoja.getState().moverParaProjeto(id, undefined);
+    s = useLoja.getState();
+    expect(s.tarefas.find((t) => t.id === id)?.projeto).toBeUndefined();
+    expect(s.vidas[id]?.eventos.at(-1)?.texto).toBe("Tarefa fora de projeto.");
+
+    useLoja.getState().moverParaProjeto(id, "nao-existe");
+    expect(useLoja.getState().tarefas.find((t) => t.id === id)?.projeto).toBeUndefined();
+  });
+
+  it("o pedido direto num projeto usa uma tarefa de pedidos só do projeto", () => {
+    useLoja.setState({ projetos: [PROJETO] });
+    const fora = useLoja.getState().pedirDireto({ cargoId: "revisor-qualidade", material: "Revise." });
+    const dentro = useLoja.getState().pedirDireto({ cargoId: "revisor-qualidade", material: "Revise o README.", projeto: "loja" });
+    const deNovo = useLoja.getState().pedirDireto({ cargoId: "revisor-qualidade", material: "Mais um.", projeto: "loja" });
+    expect(dentro).not.toBe(fora);
+    expect(deNovo).toBe(dentro);
+    const t = useLoja.getState().tarefas.find((x) => x.id === dentro);
+    expect(t).toMatchObject({ projeto: "loja", nome: "Pedidos para Hex · Loja" });
+  });
+
+  it("os projetos não ficam no navegador (vêm do hub)", () => {
+    useLoja.setState({ projetos: [PROJETO] });
+    const guardado = useLoja.persist.getOptions().partialize?.(useLoja.getState()) as Record<string, unknown>;
+    expect(Object.keys(guardado)).not.toContain("projetos");
+    expect(Object.keys(guardado)).toContain("tarefas");
+  });
+});
+
+describe("rotas dos projetos", async () => {
+  const { enderecoDaRota, rotaDoEndereco } = await import("../src/estado/rota");
+  it("vai e volta pelo endereço", () => {
+    expect(rotaDoEndereco("#/projetos")).toEqual({ pagina: "projetos" });
+    expect(rotaDoEndereco("#/projeto/loja%20nova")).toEqual({ pagina: "projeto", id: "loja nova" });
+    expect(enderecoDaRota({ pagina: "projeto", id: "loja nova" })).toBe("#/projeto/loja%20nova");
+    expect(rotaDoEndereco("#/projeto")).toEqual({ pagina: "inicio" });
+  });
+});

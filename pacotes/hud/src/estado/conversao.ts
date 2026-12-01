@@ -139,6 +139,7 @@ export function tarefaParaExportar(t: TarefaHud): Tarefa {
     criada_em: t.criada_em,
     fluxo,
     ...(t.envio_aprovado?.para.length ? { envio_aprovado: t.envio_aprovado } : {}),
+    ...(t.projeto ? { projeto: t.projeto } : {}),
   };
 }
 

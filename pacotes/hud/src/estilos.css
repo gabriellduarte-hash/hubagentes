@@ -7030,3 +7030,135 @@ select:focus {
   max-width: 220px;
   max-height: 140px;
 }
+
+/* ── Etapa 15: projetos ── */
+.visualmente-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.erro-linha {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--erro);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.erro-linha svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.cartao.erro-linha {
+  border-color: color-mix(in oklab, var(--erro) 30%, var(--borda));
+  background: color-mix(in oklab, var(--erro) 5%, var(--superficie));
+}
+
+.cartao-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 14px/1.2 var(--fonte-display);
+}
+
+.novo-projeto-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 12px;
+}
+
+.secao-projeto {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.secao-projeto > .dica {
+  margin: -4px 4px 2px;
+}
+
+.secao-titulo-acao {
+  align-items: center;
+  margin-bottom: 0;
+}
+
+.secao-titulo-acao .botao {
+  font-family: var(--fonte);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.linha-clicavel {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.linha-clicavel:hover strong {
+  color: var(--destaque);
+}
+
+.linha-clicavel:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.lista-propostas li {
+  flex-wrap: wrap;
+  padding-block: 8px;
+}
+
+.lista-propostas .lista-linhas-nome {
+  flex: 1 1 260px;
+}
+
+.pasta-do-projeto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.pagina-projeto .pagina-topo .acoes {
+  display: flex;
+  gap: 4px;
+}
+
+.meta-projeto select {
+  height: 24px;
+  max-width: 200px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.meta-projeto select:hover {
+  border-color: var(--borda);
+}
+
+/* O rótulo do título com ação ao lado (Tarefas, Pasta de conhecimento) fica igual aos outros títulos. */
+.secao-titulo .secao-titulo-rotulo {
+  color: inherit;
+  font-size: inherit;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 640px) {
+  .novo-projeto-campos {
+    grid-template-columns: 1fr;
+  }
+}

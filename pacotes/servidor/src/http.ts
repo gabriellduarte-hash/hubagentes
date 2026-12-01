@@ -10,6 +10,8 @@
  *                  GET /api/ia/modelos, /api/ia/detectar (Codex e Ollama no computador);
  *                  POST /api/ia/ollama/baixar {modelo} e /ollama/cancelar, GET /ollama/baixar (progresso)
  *   /api/permissoes as pastas que os agentes podem usar (etapa 3); POST /pastas e /remover
+ *   /api/projetos  Etapa 15: POST {nome, pasta} cria; GET /<id>/documentos; POST /<id>/renomear,
+ *                  /<id>/remover, /<id>/propostas/<proposta>/aceitar e /descartar
  *   /api/consumo   o que a equipe gastou hoje e no mês, e os limites (etapa 4); POST /limites
  *   /api/desempenho  como a equipe está indo (D40): ?dias=7
  *   /api/busca     a busca na web (D41: funciona sem conta, pelo DuckDuckGo): a Tavily (opcional)
@@ -54,6 +56,7 @@ import { montarDiagnostico } from "./diagnostico";
 import { criarTelemetria } from "./telemetria";
 import { buscarNaTavily, buscarNaWeb } from "./web";
 import { pastaDeSaidasPadrao, salvarArquivosPendentes } from "./saidas";
+import { acharProjeto, criarProjeto, decidirProposta, listarDocumentos, removerProjeto, renomearProjeto } from "./projetos";
 
 export interface OpcoesHttp {
   armazem: Armazem;
@@ -468,6 +471,60 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   }
 
   /**
+   * Etapa 15: os projetos. Criar autoriza a pasta e monta a `.hubagentes/`; os documentos vêm
+   * sempre do disco (uma edição em outro programa aparece na hora); as propostas dos agentes se
+   * aceitam ou descartam aqui.
+   */
+  async function tratarProjetos(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const partes = caminho.slice("/api/projetos".length).split("/").filter(Boolean).map(decodeURIComponent);
+    const tentar = <T>(fazer: () => T): T => {
+      try {
+        return fazer();
+      } catch (erro) {
+        if (erro instanceof ErroHttp) throw erro;
+        throw new ErroHttp(400, erro instanceof Error ? erro.message : String(erro));
+      }
+    };
+    const projeto = (id: string | undefined) => {
+      const p = acharProjeto(op.armazem.retrato(), id);
+      if (!p) throw new ErroHttp(404, "Esse projeto não existe mais.");
+      return p;
+    };
+    if (req.method === "GET") {
+      if (partes.length === 2 && partes[1] === "documentos") {
+        const p = projeto(partes[0]);
+        return enviarJson(res, 200, {
+          pasta: p.pasta,
+          curto: curto(p.pasta, permissoes.casa),
+          existe: existsSync(p.pasta),
+          documentos: existsSync(p.pasta) ? listarDocumentos(p) : [],
+        });
+      }
+      throw new ErroHttp(404, "Não encontrado.");
+    }
+    if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+    const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
+    const textoDe = (x: unknown) => (typeof x === "string" ? x : "");
+    let resposta: unknown;
+    if (partes.length === 0) {
+      resposta = { projeto: tentar(() => criarProjeto(op.armazem, permissoes, { nome: textoDe(corpo.nome), pasta: textoDe(corpo.pasta) })) };
+    } else if (partes.length === 2 && partes[1] === "renomear") {
+      resposta = { projeto: tentar(() => renomearProjeto(op.armazem, projeto(partes[0]).id, textoDe(corpo.nome))) };
+    } else if (partes.length === 2 && partes[1] === "remover") {
+      tentar(() => removerProjeto(op.armazem, projeto(partes[0]).id));
+      resposta = { ok: true };
+    } else if (partes.length === 4 && partes[1] === "propostas" && (partes[3] === "aceitar" || partes[3] === "descartar")) {
+      const p = projeto(partes[0]);
+      const decidida = tentar(() => decidirProposta(op.armazem, p.id, partes[2]!, partes[3] === "aceitar"));
+      resposta = decidida.aceita ? { ...decidida, curto: curto(decidida.caminho, permissoes.casa) } : decidida;
+    } else {
+      throw new ErroHttp(404, "Não encontrado.");
+    }
+    avisarEmBreve();
+    return enviarJson(res, 200, resposta);
+  }
+
+  /**
    * D48: os dados de uso. Sem destino neste build, a coleta não existe (o painel não mostra nada).
    * O painel só pode registrar o evento do primeiro uso; o resto, o próprio hub registra.
    */
@@ -818,6 +875,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       }
       if (pathname === "/api/ia" || pathname.startsWith("/api/ia/")) return await tratarIa(pathname, req, res);
       if (pathname === "/api/permissoes" || pathname.startsWith("/api/permissoes/")) return await tratarPermissoes(pathname, req, res);
+      if (pathname === "/api/projetos" || pathname.startsWith("/api/projetos/")) return await tratarProjetos(pathname, req, res);
       if (pathname === "/api/busca" || pathname.startsWith("/api/busca/")) {
         const cofreBusca = cofre;
         if (req.method === "POST" && pathname.endsWith("/conectar")) {

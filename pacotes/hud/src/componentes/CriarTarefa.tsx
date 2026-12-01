@@ -13,16 +13,20 @@ import { corDoCargo, cx } from "./util";
 
 const TODOS = [...MODELOS, MODELO_EM_BRANCO];
 
-function Janela({ cargo }: { cargo?: string | undefined }) {
+function Janela({ cargo, projeto: projetoInicial }: { cargo?: string | undefined; projeto?: string | undefined }) {
   const inicial = (cargo && modeloDoCargo(cargo)) || MODELOS[0] || MODELO_EM_BRANCO;
   const [modeloId, setModeloId] = useState(inicial.id);
   const [nome, setNome] = useState("");
   const [descricao, setDescricao] = useState("");
   const [agendamento, setAgendamento] = useState<Agendamento>(inicial.agendamento);
   const agentes = useLoja((s) => s.agentes);
+  // Etapa 15: a tarefa pode nascer num projeto (aberta da página dele, já vem escolhido).
+  const projetos = useLoja((s) => s.projetos);
+  const [projeto, setProjeto] = useState(projetoInicial ?? "");
   const { criarTarefa, fecharCriacao } = useLoja.getState();
   const idNome = useId();
   const idDescricao = useId();
+  const idProjeto = useId();
 
   const modelo = TODOS.find((m) => m.id === modeloId) ?? MODELO_EM_BRANCO;
   const equipe = cargosDoModelo(modelo).map((cargoId) => ({
@@ -38,7 +42,7 @@ function Janela({ cargo }: { cargo?: string | undefined }) {
   }
 
   const criar = () =>
-    agendamentoValido(agendamento) && criarTarefa({ nome, descricao, modeloId, agendamento });
+    agendamentoValido(agendamento) && criarTarefa({ nome, descricao, modeloId, agendamento, projeto: projeto || undefined });
 
   return (
     <div
@@ -123,6 +127,20 @@ function Janela({ cargo }: { cargo?: string | undefined }) {
             </div>
           )}
 
+          {projetos.length > 0 && (
+            <div className="campo">
+              <label htmlFor={idProjeto}>Projeto (opcional)</label>
+              <select id={idProjeto} value={projeto} onChange={(e) => setProjeto(e.target.value)}>
+                <option value="">Sem projeto</option>
+                {projetos.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="campo">
             <span className="rotulo">Quando rodar</span>
             <AgendaCampos valor={agendamento} aoMudar={setAgendamento} />
@@ -145,5 +163,5 @@ function Janela({ cargo }: { cargo?: string | undefined }) {
 export function CriarTarefa() {
   const criacao = useLoja((s) => s.criacao);
   if (!criacao) return null;
-  return <Janela cargo={criacao.cargo} />;
+  return <Janela cargo={criacao.cargo} projeto={criacao.projeto} />;
 }

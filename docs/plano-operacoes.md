@@ -93,28 +93,28 @@ A numeração continua a do [roteiro](roteiro.md), depois da Etapa 14 (o SDK). A
 
 ### Etapa 15. Projetos e a pasta de conhecimento
 
-*Do documento: Fase 1 (itens 1 e 2). Sem Obsidian por agora (D55): só os arquivos `.md`.*
+*Do documento: Fase 1 (itens 1 e 2). Sem Obsidian por agora (D55): só os arquivos `.md`. Feita: D56.*
 
 **Construir:**
 
-- [ ] **O projeto:**
+- [x] **O projeto:**
   - no SQLite, com nome, pasta (autorizada) e data;
   - a tarefa ganha um `projeto` opcional.
-- [ ] **A pasta `.hubagentes/` na pasta do projeto,** criada aos poucos:
+- [x] **A pasta `.hubagentes/` na pasta do projeto,** criada aos poucos:
   - `PROJETO.md` (curto: objetivo, escopo, situação);
   - `ESTADO_ATUAL.md` e `CONVENCOES.md`;
   - `decisoes/`, com um arquivo por decisão.
 
   Cada um com propriedades em YAML no topo (`tipo`, `projeto`, `situacao`): Markdown comum, que
   qualquer editor abre (e o Obsidian também, se um dia entrar).
-- [ ] **A página do projeto:**
+- [x] **A página do projeto:**
   - os documentos, que abrem no visualizador (D53);
   - as tarefas do projeto;
   - as propostas dos agentes, para aceitar ou descartar.
-- [ ] **Os agentes:**
+- [x] **Os agentes:**
   - leem a pasta e escrevem nela com a trava de sempre;
   - mudar um documento oficial (o `PROJETO.md`, as decisões) é uma proposta que a pessoa aceita.
-- [ ] **Edição de fora:** antes de escrever, o hub confere se o arquivo mudou desde que foi lido.
+- [x] **Edição de fora:** antes de escrever, o hub confere se o arquivo mudou desde que foi lido.
   - Se mudou, não sobrescreve: guarda uma cópia de conflito e avisa.
   - Qualquer editor, uma sincronização ou o Git contam como edição de fora.
 

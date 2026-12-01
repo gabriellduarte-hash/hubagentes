@@ -8,8 +8,8 @@
  */
 import { type Dirent, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, sep } from "node:path";
-import { arquivosDaSaida, emailsNoTexto, htmlParaImprimir, LIMITE_DE_TEXTO, lerArquivo, markdownParaHtml, markdownParaTexto } from "@hubagentes/nucleo";
+import { basename, dirname, extname, join, normalize, sep } from "node:path";
+import { arquivosDaSaida, emailsNoTexto, htmlParaImprimir, LIMITE_DE_TEXTO, lerArquivo, markdownParaHtml, markdownParaTexto, PASTA_DE_CONHECIMENTO, type TipoDeDocumento } from "@hubagentes/nucleo";
 import { executarCodigo } from "./codigo";
 import { chamarGithub, type ContaEmail, enviarEmail, previaDoEmail } from "./integracoes";
 import { consultarDados, montarBanco, tabelasDoArquivo } from "./dados";
@@ -56,8 +56,30 @@ export interface ContextoCaixa {
    * O envio para eles sai sem perguntar: ela já confirmou, e no horário ninguém está olhando.
    */
   enviosAprovados?: readonly string[] | undefined;
+  /**
+   * Etapa 15: a tarefa é de um projeto. O atualizar_projeto passa por aqui: o hub grava o estado
+   * ou registra a proposta (ver projetos.ts).
+   */
+  projeto?: { atualizar(args: ArgsDoProjeto): Feito } | undefined;
   /** Pergunta à pessoa e espera a resposta (a etapa fica parada). true = pode. */
   perguntar(pedido: PedidoDePermissao): Promise<boolean>;
+}
+
+export interface ArgsDoProjeto {
+  documento: TipoDeDocumento;
+  conteudo: string;
+  titulo?: string | undefined;
+  motivo?: string | undefined;
+}
+
+/** Um caminho dentro de alguma `.hubagentes/` (Etapa 15): os agentes escrevem lá só pelo atualizar_projeto. */
+export const naPastaDeConhecimento = (caminho: string) => normalize(caminho).split(/[\\/]/).includes(PASTA_DE_CONHECIMENTO);
+
+/** Recusa escrever na pasta de conhecimento por fora do atualizar_projeto. */
+export function protegerConhecimento(caminho: string) {
+  if (naPastaDeConhecimento(caminho)) {
+    throw new Error(`${PASTA_DE_CONHECIMENTO} é a pasta de conhecimento do projeto: para registrar nela, use atualizar_projeto (o estado muda na hora; o resto vira proposta para a pessoa).`);
+  }
 }
 
 /** O anexo do pedido com esse nome ("relatório.docx", "anexo:relatório.docx" ou um caminho que termina nele). */
@@ -73,6 +95,8 @@ export interface Feito {
   /** Uma linha para o registro da conversa ("Leu relatório.xlsx (2.300 caracteres)"). */
   resumo: string;
   caminho: string;
+  /** Um arquivo para o visualizador abrir a partir da conversa (D53). */
+  arquivo?: string;
 }
 
 const LIMITE_LEITURA = 20 * 1024 * 1024;
@@ -208,6 +232,7 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
     throw new Error(`Ainda não sei salvar ${ext || "arquivo sem extensão"}. Use .docx, .pdf, .xlsx, .md, .txt, .csv ou .json.`);
   }
   if (dados.length > LIMITE_ESCRITA) throw new Error("O arquivo passa de 5 MB.");
+  protegerConhecimento(caminho);
   await liberar(ctx, "salvar_arquivo", "escrever", caminho);
   mkdirSync(dirname(caminho), { recursive: true });
   const tmp = `${caminho}.${process.pid}.tmp`;
@@ -418,6 +443,9 @@ export async function executarFerramenta(id: string, args: Record<string, unknow
       return mandarEmail(ctx, args as { para: string; assunto: string; corpo: string; anexos?: string[] });
     case "github":
       return usarGithub(ctx, args as unknown as ArgsGithub);
+    case "atualizar_projeto":
+      if (!ctx.projeto) throw new Error("Esta tarefa não é de um projeto: não há pasta de conhecimento para atualizar.");
+      return ctx.projeto.atualizar(args as unknown as ArgsDoProjeto);
     case "ler_codigo":
     case "buscar_codigo":
     case "editar_codigo":

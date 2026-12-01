@@ -214,7 +214,7 @@ function IconeDoUso({ uso }: { uso: Uso }) {
         ? Users
         : f === "terminal" || f === "git"
           ? SquareTerminal
-          : f === "editar_codigo"
+          : f === "editar_codigo" || f === "atualizar_projeto"
             ? FilePen
             : f === "salvar_arquivo"
               ? Save
@@ -376,6 +376,11 @@ export function BlocoExecucao(props: {
       ),
     ),
   ];
+
+  // Etapa 15: as propostas que os agentes deixaram no projeto (a pessoa aceita na página dele).
+  const usosNoProjeto = bloco.atividades.flatMap((a) => a.eventos.filter((e) => e.tipo === "ferramenta" && e.dados?.ferramenta === "atualizar_projeto" && e.dados?.ok === true));
+  const projetoDoBloco = typeof usosNoProjeto[0]?.dados?.projeto === "string" ? String(usosNoProjeto[0].dados.projeto) : undefined;
+  const propostasNoProjeto = usosNoProjeto.filter((e) => typeof e.dados?.arquivo !== "string").length;
 
   /** O que a IA do agente está fazendo nesta etapa, ou por que ninguém está (e o que fazer). */
   function avisoDoMotor(a: Atividade): ReactNode {
@@ -722,6 +727,20 @@ export function BlocoExecucao(props: {
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {projetoDoBloco && (
+            <div className="exec-arquivos">
+              <span className="rotulo-mono">No projeto</span>
+              <p className="dica">
+                {propostasNoProjeto
+                  ? `A equipe deixou ${propostasNoProjeto === 1 ? "uma proposta" : `${propostasNoProjeto} propostas`} na pasta de conhecimento: aceite ou descarte na página do projeto.`
+                  : "A equipe atualizou a pasta de conhecimento do projeto."}{" "}
+                <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "projeto", id: projetoDoBloco })}>
+                  Abrir o projeto
+                </button>
+              </p>
             </div>
           )}
 

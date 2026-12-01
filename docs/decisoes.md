@@ -2483,3 +2483,54 @@ aberto (plano, §6). Ele aceitou as recomendações, com duas mudanças.
 
 **Pendente com o Gabriel.** Ler e-mails e criar rascunhos no Gmail (IMAP com a senha de app,
 esperar ou deixar de fora). Só pesa na Etapa 20.
+
+## D56. Etapa 15 feita: projetos e a pasta de conhecimento (2026-12-01)
+
+**Contexto.** Primeira etapa da ordem do D55. O projeto é a base do estado, do contexto e das
+operações das próximas etapas.
+
+**Decisão.**
+
+- **O projeto fica só no hub,** numa seção própria do banco (`projetos`), como as pastas
+  autorizadas.
+  - O painel lê, mas não escreve: criar mexe no disco e nas permissões.
+  - Importar um espaço não apaga os projetos (o caminho de uma pasta não serve em outro
+    computador).
+  - A tarefa ganha um `projeto` opcional. Exportada para outra máquina, ela fica sem projeto.
+- **Criar um projeto** pede o nome e o caminho completo da pasta.
+  - A pasta passa a ser autorizada com escrita (se já era projeto de código, continua).
+  - O hub cria na `.hubagentes/` só os documentos que faltam: o projeto pode nascer de uma pasta
+    que já tinha essa pasta, e nada dela é sobrescrito.
+- **Os documentos são Markdown com propriedades no topo** (`tipo`, `projeto`, `situacao`,
+  `atualizado_em`). O agente escreve só o corpo; o topo é do hub, que mantém as propriedades que
+  já existiam.
+- **A ferramenta `atualizar_projeto`** aparece só nas tarefas de um projeto.
+  - `estado` grava o ESTADO_ATUAL.md na hora.
+  - `projeto`, `convencoes` e `decisao` viram uma proposta, que a pessoa aceita ou descarta na
+    página do projeto.
+  - A mesma tarefa refazendo a proposta no mesmo documento troca a anterior (no máximo 50 por
+    projeto).
+  - `salvar_arquivo` e `editar_codigo` recusam escrever dentro de `.hubagentes/` e apontam para
+    a ferramenta.
+- **Edição de fora nunca se perde.**
+  - Quando a etapa começa, o hub anota o SHA-256 de cada documento.
+  - Para gravar (pelo agente ou ao aceitar uma proposta), o arquivo precisa estar como foi visto.
+  - Se mudou (outro editor, uma sincronização, o Git), o texto novo vai para
+    `NOME.conflito-AAAAMMDD-HHMMSS.md`, ao lado. A página marca a cópia, e o agente é avisado.
+- **O que os agentes recebem:** uma nota nas instruções de cada etapa, lida do disco na hora.
+  - Traz a visão geral, o estado, as convenções e a lista das decisões (as mais novas primeiro),
+    com limites fixos de tamanho.
+  - A Etapa 17 troca esses limites por um orçamento por IA.
+  - A IA conectada por MCP recebe a mesma nota, só para ler: não tem a ferramenta.
+- **Os documentos vêm sempre do disco.** A página lê ao abrir, ao voltar para a janela e no
+  "Atualizar". Não há vigia de pasta por enquanto.
+- **Pedir num projeto:** a página do projeto tem o campo de pedido. O pedido a um agente só usa
+  uma "Pedidos para <nome> · <projeto>" própria do projeto, porque a pasta de conhecimento é
+  outra.
+
+**Testes.** 12 no núcleo, 16 no servidor e 4 no painel. No navegador, de ponta a ponta:
+- criar o projeto;
+- abrir um documento no visualizador;
+- pedir no projeto;
+- a proposta chegar e ser aceita;
+- uma edição de fora aparecer.

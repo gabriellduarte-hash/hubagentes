@@ -12,7 +12,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { type ContextoCaixa, curto, type Feito, liberar } from "./caixa";
+import { type ContextoCaixa, curto, type Feito, liberar, protegerConhecimento } from "./caixa";
 import { encerrarProcesso } from "./programas";
 
 const LIMITE_SAIDA = 30_000;
@@ -215,6 +215,7 @@ export function diffDaTroca(nome: string, antes: string, inicio: number, velho: 
 
 async function editarCodigo(ctx: ContextoCaixa, a: { caminho: string; procurar: string; trocar: string }): Promise<Feito> {
   const caminho = ctx.permissoes.resolver(a.caminho);
+  protegerConhecimento(caminho);
   const nome = basename(caminho);
   if (!a.procurar) {
     if (existsSync(caminho)) throw new Error(`${curto(caminho, ctx.permissoes.casa)} já existe: use procurar com o trecho a trocar.`);

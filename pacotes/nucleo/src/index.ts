@@ -19,6 +19,24 @@ export {
 } from "./roteiro";
 export { dizQueEnviouEmail, emailsDoPedido, emailsNoTexto, htmlParaImprimir, markdownParaHtml, markdownParaTexto, tituloDoMarkdown } from "./markdown";
 export { ErroHub } from "./erros";
+export {
+  arquivoDaDecisao,
+  comPropriedades,
+  dataDoArquivo,
+  documentoOficial,
+  type DocumentoLido,
+  DOCUMENTOS_DO_PROJETO,
+  lerPropriedades,
+  lesma,
+  modelosDoProjeto,
+  montarDocumento,
+  notaDoProjeto,
+  PASTA_DE_CONHECIMENTO,
+  PASTA_DE_DECISOES,
+  type Propriedades,
+  semModelo,
+  type TipoDeDocumento,
+} from "./projeto";
 export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";
 export { type Catalogo, criarCatalogo } from "./catalogo";
@@ -189,6 +207,7 @@ export {
   ferramentasDoCargo,
   type IdFerramenta,
   type OpcoesAgente,
+  ATUALIZAR_PROJETO,
   PEDIR_AJUDA,
   paraOModelo,
   type ResultadoAgente,

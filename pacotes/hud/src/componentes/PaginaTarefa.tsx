@@ -13,6 +13,7 @@ import { proximasFormatadas } from "./AgendaCampos";
 import { Canvas } from "./Canvas";
 import { Inspetor } from "./Inspetor";
 import { Pecas } from "./Pecas";
+import { ProjetoDaTarefa } from "./PaginaProjetos";
 import { cx, plural } from "./util";
 
 const ABAS: { aba: Aba; rotulo: string; icone: typeof Workflow }[] = [
@@ -87,6 +88,7 @@ function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
           {descreverAgendamento(tarefa.agendamento)}
           {agendada && (tarefa.ativa ? (proxima ? ` · próxima: ${proxima}` : "") : " · pausada")}
         </span>
+        <ProjetoDaTarefa tarefaId={tarefa.id} projetoId={tarefa.projeto} />
         {bloco && (
           <button
             type="button"

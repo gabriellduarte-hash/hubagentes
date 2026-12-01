@@ -27,6 +27,7 @@ import {
   modeloDaEquipe,
   nivelDoRoteiro,
   type Planta,
+  type Projeto,
   anotar,
   cancelarRodada,
   comecarRodada,
@@ -84,6 +85,8 @@ interface Dados {
   agentes: Agente[];
   tarefas: TarefaHud[];
   vidas: Record<string, VidaTarefa>;
+  /** Etapa 15: os projetos, que só o hub escreve (vêm pela sincronia; não ficam no navegador). */
+  projetos: Projeto[];
 }
 
 interface Interface {
@@ -97,8 +100,8 @@ interface Interface {
   navAberta: boolean;
   /** Painel de peças no canvas. */
   pecasAbertas: boolean;
-  /** Janela "Criar tarefa" aberta (com um cargo pré-escolhido, ou não). */
-  criacao: { cargo?: string | undefined } | null;
+  /** Janela "Criar tarefa" aberta (com um cargo ou um projeto pré-escolhido, ou não). */
+  criacao: { cargo?: string | undefined; projeto?: string | undefined } | null;
   /** "local": só neste navegador. "conectado": sincronizado com o hub (npm run hub). */
   conexao: "local" | "conectado" | "reconectando";
   /** Material deixado para o campo da conversa de uma tarefa (ex.: "mandar para outra tarefa"). */
@@ -112,11 +115,13 @@ export interface NovaTarefa {
   agendamento: Agendamento;
   /** Um modelo montado na hora (o plano do Dot, etapa 5), no lugar de um dos prontos. */
   modelo?: Modelo;
+  /** Etapa 15: a tarefa já nasce num projeto. */
+  projeto?: string | undefined;
 }
 
 interface Acoes {
   navegar(rota: Rota): void;
-  abrirCriacao(cargo?: string): void;
+  abrirCriacao(cargo?: string, projeto?: string): void;
   fecharCriacao(): void;
   criarTarefa(dados: NovaTarefa): string;
   excluirTarefa(id: string): void;
@@ -125,6 +130,8 @@ interface Acoes {
   alternarAtiva(id: string): void;
   /** D53: desfaz o envio aprovado ao agendar (no horário, o envio volta a perguntar). */
   esquecerEnvioAprovado(id: string): void;
+  /** Etapa 15: põe a tarefa num projeto (ou tira, sem projeto). */
+  moverParaProjeto(id: string, projeto: string | undefined): void;
 
   aoMudarNos(mudancas: NodeChangeset<NoCanvas>): void;
   aoMudarLigacoes(mudancas: EdgeChangeset<LigacaoCanvas>): void;
@@ -153,16 +160,16 @@ interface Acoes {
    * Pedido direto a um personagem (D17): usa a tarefa "Pedidos para <nome>" (cria na primeira
    * vez), começa com o material e abre a conversa. Devolve o id da tarefa.
    */
-  pedirDireto(pedido: { cargoId: string; material: string; enviarPara?: string; anexos?: readonly AnexoDoPedido[]; roteiro?: Roteiro }): string | undefined;
+  pedirDireto(pedido: { cargoId: string; material: string; enviarPara?: string; anexos?: readonly AnexoDoPedido[]; roteiro?: Roteiro; projeto?: string | undefined }): string | undefined;
   /** Um pedido com horário (D37) vira uma tarefa agendada própria. Devolve o id. */
-  agendarDoRoteiro(pedido: { cargoId: string; roteiro: Roteiro; material: string }): string | undefined;
+  agendarDoRoteiro(pedido: { cargoId: string; roteiro: Roteiro; material: string; projeto?: string | undefined }): string | undefined;
   /** A tarefa do plano do Dot (etapa 5): cria, e começa com o material ou abre no canvas. */
   /** `texto` e `anexos`: para o rascunho guardar o pedido com os anexos (e os originais, D35). */
   /**
    * O roteiro da equipe (D38) vira uma tarefa: cada etapa um bloco do cargo dela. `comecar`: já
    * começa com o pedido; senão, abre o fluxo no canvas com o pedido guardado no campo da conversa.
    */
-  criarDoRoteiro(pedido: { roteiro: Roteiro; material: string; comecar: boolean; enviarPara?: string; texto?: string; anexos?: Anexo[] }): string;
+  criarDoRoteiro(pedido: { roteiro: Roteiro; material: string; comecar: boolean; enviarPara?: string; texto?: string; anexos?: Anexo[]; projeto?: string | undefined }): string;
   deixarRascunho(tarefaId: string, rascunho: { texto: string; anexos: Anexo[] }): void;
   tirarRascunho(tarefaId: string): { texto: string; anexos: Anexo[] } | undefined;
   /** `via`: quem fez (um motor de IA, "Gemini · modelo"); aparece na atividade. */
@@ -385,6 +392,7 @@ export const useLoja = create<Loja>()(
         agentes: [],
         tarefas: [],
         vidas: {},
+        projetos: [],
         rota: rotaInicial(),
         selecao: { tipo: "nada" },
         tema: "sistema", // segue o computador; o botão do menu troca
@@ -409,15 +417,15 @@ export const useLoja = create<Loja>()(
           }
         },
 
-        abrirCriacao(cargo) {
-          set({ criacao: { cargo }, navAberta: false });
+        abrirCriacao(cargo, projeto) {
+          set({ criacao: { cargo, projeto }, navAberta: false });
         },
 
         fecharCriacao() {
           set({ criacao: null });
         },
 
-        criarTarefa({ nome, descricao, modeloId, agendamento, modelo: montado }) {
+        criarTarefa({ nome, descricao, modeloId, agendamento, modelo: montado, projeto }) {
           const s = get();
           const modelo = montado ?? MODELOS.find((m) => m.id === modeloId) ?? modeloAvulsoPorId(modeloId) ?? MODELO_EM_BRANCO;
           const agentes = [...s.agentes];
@@ -443,9 +451,11 @@ export const useLoja = create<Loja>()(
             fuso: fusoLocal(),
             ativa: true,
             criada_em: new Date().toISOString(),
+            ...(projeto ? { projeto } : {}),
             ...fluxoParaCanvas(fluxo),
           };
           const equipe = [...porCargo.values()].map((id) => agentes.find((a) => a.id === id)!);
+          const doProjeto = projeto ? s.projetos.find((p) => p.id === projeto) : undefined;
           const partes = [
             modelo.id === MODELO_EM_BRANCO.id
               ? "Tarefa criada em branco."
@@ -456,6 +466,7 @@ export const useLoja = create<Loja>()(
                   : `Tarefa criada a partir do modelo "${modelo.nome}".`,
             equipe.length ? `Equipe: ${equipe.map(nomeComCargo).join(", ")}.` : "",
             `Agendamento: ${descreverAgendamento(agendamento)}.`,
+            doProjeto ? `Projeto: ${doProjeto.nome} (os agentes recebem a pasta de conhecimento dele).` : "",
           ];
           const ctx: ContextoVida = {
             agora: new Date(),
@@ -498,6 +509,23 @@ export const useLoja = create<Loja>()(
             conferido_ate: ctx.agora.toISOString(),
           }));
           get().avisar("Agendamento salvo.");
+        },
+
+        moverParaProjeto(id, projeto) {
+          const s = get();
+          const tarefa = s.tarefas.find((t) => t.id === id);
+          if (!tarefa || (tarefa.projeto ?? undefined) === projeto) return;
+          const destino = projeto ? s.projetos.find((p) => p.id === projeto) : undefined;
+          if (projeto && !destino) return;
+          naTarefa(id, () => ({ projeto }));
+          comVida(id, (vida, ctx) =>
+            registrarNaTarefa(
+              vida,
+              ctx,
+              "nota",
+              destino ? `Tarefa no projeto ${destino.nome}: os agentes recebem a pasta de conhecimento dele.` : "Tarefa fora de projeto.",
+            ),
+          );
         },
 
         esquecerEnvioAprovado(id) {
@@ -653,13 +681,16 @@ export const useLoja = create<Loja>()(
           );
         },
 
-        pedirDireto({ cargoId, material, enviarPara, anexos, roteiro }) {
+        pedirDireto({ cargoId, material, enviarPara, anexos, roteiro, projeto }) {
           const cargo = catalogo.get(cargoId);
           if (!cargo) return undefined;
           const modelo = modeloAvulso(cargo);
-          let tarefa = get().tarefas.find((t) => t.modelo === modelo.id);
+          // Etapa 15: cada projeto tem as suas "Pedidos para <nome>" (a pasta de conhecimento é outra).
+          let tarefa = get().tarefas.find((t) => t.modelo === modelo.id && (t.projeto ?? "") === (projeto ?? ""));
           if (!tarefa) {
-            const id = get().criarTarefa({ nome: modelo.nome, descricao: modelo.descricao, modeloId: modelo.id, agendamento: modelo.agendamento });
+            const doProjeto = projeto ? get().projetos.find((p) => p.id === projeto) : undefined;
+            const nome = doProjeto ? `${modelo.nome} · ${doProjeto.nome}` : modelo.nome;
+            const id = get().criarTarefa({ nome, descricao: modelo.descricao, modeloId: modelo.id, agendamento: modelo.agendamento, projeto: doProjeto?.id });
             tarefa = get().tarefas.find((t) => t.id === id)!;
           }
           const destino = enviarPara?.trim();
@@ -674,12 +705,12 @@ export const useLoja = create<Loja>()(
           return tarefa.id;
         },
 
-        agendarDoRoteiro({ cargoId, roteiro, material }) {
+        agendarDoRoteiro({ cargoId, roteiro, material, projeto }) {
           if (!catalogo.get(cargoId) || roteiro.quando.tipo !== "agendado" || !roteiro.quando.agendamento) return undefined;
           // D38: com a equipe, cada etapa vira um bloco; com um agente só, o bloco dele (D37).
           const modelo =
             nivelDoRoteiro(roteiro) === "equipe" ? modeloDaEquipe(roteiro, material, { agendado: true }) : modeloDoRoteiro(roteiro, cargoId, material);
-          const id = get().criarTarefa({ nome: roteiro.titulo, descricao: roteiro.quando.descricao, modeloId: modelo.id, agendamento: modelo.agendamento, modelo });
+          const id = get().criarTarefa({ nome: roteiro.titulo, descricao: roteiro.quando.descricao, modeloId: modelo.id, agendamento: modelo.agendamento, modelo, projeto });
           // D53: agendar com envio é aprovar o envio para esses endereços (no horário, ninguém está
           // olhando). O roteiro mostrou isso antes do clique; a agenda da tarefa deixa desfazer.
           const para = enviosDoRoteiro(roteiro);
@@ -694,13 +725,13 @@ export const useLoja = create<Loja>()(
           return id;
         },
 
-        criarDoRoteiro({ roteiro, material, comecar, enviarPara, texto, anexos }) {
+        criarDoRoteiro({ roteiro, material, comecar, enviarPara, texto, anexos, projeto }) {
           // O resultado sai no formato de quem faz o trabalho final (planilha do Byte, documento do Hex...).
           const ultimo = [...roteiro.etapas].reverse().find((e) => e.tipo === "fazer")?.cargo;
           const doCargo = ultimo ? catalogo.get(ultimo) : undefined;
           const saida = doCargo ? modeloAvulso(doCargo).etapas.find((e) => e.tipo === "saida") : undefined;
           const modelo = modeloDaEquipe(roteiro, material, { formato: saida?.tipo === "saida" ? saida.formato : "texto" });
-          const id = get().criarTarefa({ nome: roteiro.titulo, descricao: modelo.descricao, modeloId: modelo.id, agendamento: modelo.agendamento, modelo });
+          const id = get().criarTarefa({ nome: roteiro.titulo, descricao: modelo.descricao, modeloId: modelo.id, agendamento: modelo.agendamento, modelo, projeto });
           const destino = enviarPara?.trim();
           if (destino) {
             naTarefa(id, (t) => ({

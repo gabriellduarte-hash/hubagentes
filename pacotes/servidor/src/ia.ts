@@ -51,6 +51,7 @@ import {
   montarInstrucoes,
   motorEfetivo,
   novoAgenteDoCargo,
+  ATUALIZAR_PROJETO,
   PEDIR_AJUDA,
   type PlanoDaEquipe,
   planejar,
@@ -78,6 +79,7 @@ import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorClaude
 import { lerLimites, limiteAtingido } from "./limites";
 import type { ClientesMcp } from "./mcp-cliente";
 import type { Permissoes } from "./permissoes";
+import { atualizarProjeto, type ProjetoDaEtapa, projetoDaEtapa } from "./projetos";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { salvarConclusoes } from "./saidas";
@@ -446,9 +448,21 @@ export function criarIa(op: OpcoesIa): IaDoHub {
 
       const agente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
       const doCargo = ferramentasDoCargo(op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []);
+      // Etapa 15: na tarefa de um projeto, a pasta de conhecimento vai nas instruções (lida do
+      // disco agora) e o agente ganha o atualizar_projeto.
+      let noProjeto: ProjetoDaEtapa | undefined;
+      try {
+        noProjeto = projetoDaEtapa(r, tarefa, true, op.permissoes.casa);
+      } catch {
+        noProjeto = undefined;
+      }
       // Todo agente pode pedir ajuda a um colega por capacidade (etapa 5); quem ajuda, não.
       // D38: sem profundidade de ajuda na política, ninguém pede ajuda.
-      const ferramentas = politica.profundidade > 0 && politica.ajudas > 0 ? [...doCargo, PEDIR_AJUDA] : doCargo;
+      const ferramentas = [
+        ...doCargo,
+        ...(noProjeto ? [ATUALIZAR_PROJETO] : []),
+        ...(politica.profundidade > 0 && politica.ajudas > 0 ? [PEDIR_AJUDA] : []),
+      ];
       // Os anexos do pedido (D35): o texto está no material; o original, guardado pelo hub.
       const anexos = anexosDaExecucao(vida, execucaoId).flatMap((a) => {
         const caminho = caminhoDoAnexo(op.armazem.pasta, a.id, a.nome);
@@ -467,6 +481,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       let enviouEmail = false;
       const instrucoes = [
         etapa.instrucoes.texto,
+        noProjeto?.nota,
         notaDeAnexos(anexosDaExecucao(vida, execucaoId).map((a) => a.nome), doCargo.map((f) => f.id)),
         notaDeFerramentas(doCargo.length > 0, agente?.arquetipo, ferramentas.includes(PEDIR_AJUDA)),
       ]
@@ -642,6 +657,13 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             perguntar,
             web: { chaveBusca: () => op.cofre.chave("tavily"), buscar, ...(op.resolver ? { resolver: op.resolver } : {}) },
             ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
+            projeto: noProjeto && {
+              atualizar: (args) => {
+                const feito = atualizarProjeto(op.armazem, { projeto: noProjeto.projeto, foto: noProjeto.foto, tarefaId: tarefa.id, autor: etapa.agente.id }, args);
+                // A proposta abre na página do projeto; o estado gravado (ou a cópia de conflito), no visualizador.
+                return { paraModelo: feito.paraModelo, resumo: feito.resumo, caminho: feito.caminho, ...(feito.proposta ? {} : { arquivo: feito.caminho }) };
+              },
+            },
             integracoes: {
               contaEmail: () => {
                 const conta = lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email;
@@ -657,7 +679,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             ferramenta: id,
             caminho: curto(feito.caminho, op.permissoes.casa),
             // D53: o arquivo salvo abre no visualizador pelo caminho completo.
-            ...(id === "salvar_arquivo" ? { arquivo: feito.caminho } : {}),
+            ...(feito.arquivo ? { arquivo: feito.arquivo } : id === "salvar_arquivo" ? { arquivo: feito.caminho } : {}),
+            ...(id === "atualizar_projeto" && noProjeto ? { projeto: noProjeto.projeto.id } : {}),
             ok: true,
             via: viaDoMotor(motor.provedor, motor.modelo),
           });
