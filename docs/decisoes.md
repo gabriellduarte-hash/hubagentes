@@ -2453,3 +2453,33 @@ deixa de ser a única porta.
   avaliação de segurança paga (D51). As saídas são o IMAP com a senha de app, esperar, ou deixar
   de fora.
 - **A ordem das etapas,** e as recomendações para as 12 questões em aberto (plano, §6).
+
+## D55. As respostas do Gabriel ao D54: assistido primeiro, Markdown sem Obsidian, `.hubagentes/` (2026-12-01)
+
+**Contexto.** O D54 deixou com o Gabriel o nome da pasta, a ordem das etapas e as 12 questões em
+aberto (plano, §6). Ele aceitou as recomendações, com duas mudanças.
+
+**Decisão.**
+
+- **A pasta de conhecimento se chama `.hubagentes/`.**
+- **A autonomia começa no nível assistido** (muda a questão 1 do plano):
+  - o agente sugere e prepara; o que sai do hub ou muda algo espera a confirmação da pessoa;
+  - **numa ação agendada,** se a primeira execução teve todos os itens permitidos pela pessoa e
+    terminou sem erro, as próximas seguem sozinhas para esses mesmos itens;
+  - um item novo (outro destinatário, outra ferramenta, outra pasta) pergunta de novo;
+  - uma execução que sai com erro volta a perguntar na seguinte (é a leitura mais segura do
+    pedido; dá para afrouxar depois);
+  - ação destrutiva nunca segue sozinha (questão 2, mantida).
+
+  É o "envio aprovado ao agendar" (D53) generalizado: em vez de a pessoa marcar os endereços ao
+  agendar, a primeira execução acompanhada vale como a aprovação. Entra nas Etapas 18 e 19.
+- **Sem Obsidian por agora** (muda a questão 10 e a Etapa 15): a pasta de conhecimento é um
+  esquema de arquivos `.md` comuns. Nada de botão, link `obsidian://` nem plugin. Como são
+  arquivos Markdown com propriedades no topo, abrir no Obsidian depois continua possível sem
+  mudar nada.
+- **As outras 10 questões seguem a recomendação do plano, §6,** e o ponto 3 da seção 3 (o agente
+  sugere o que aprendeu e a pessoa aceita) também.
+- **A ordem:** 15 → 16 → 17 → 18 → 19 → 21, com a 20 em paralelo.
+
+**Pendente com o Gabriel.** Ler e-mails e criar rascunhos no Gmail (IMAP com a senha de app,
+esperar ou deixar de fora). Só pesa na Etapa 20.

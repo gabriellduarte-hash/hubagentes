@@ -68,9 +68,8 @@ O que é novo:
 
 ## 3. Pontos para acertar antes de implementar
 
-1. **O nome da pasta.** O documento usa `.hud/`. A proposta é `.hubagentes/`: é o nome do
-   produto, e `.hud` é genérico demais para ficar na pasta de um projeto qualquer. *Decisão do
-   Gabriel.*
+1. **O nome da pasta.** O documento usa `.hud/`. Fica `.hubagentes/` (D55): é o nome do
+   produto, e `.hud` é genérico demais para ficar na pasta de um projeto qualquer.
 2. **Ler e-mails e criar rascunhos no Gmail.** O documento e a Fase F do v0.2 contam com isso.
    - **O bloqueio:** pelo login do Google, `gmail.readonly` e `gmail.compose` são permissões
      restritas. Exigem a avaliação de segurança paga do Google (D51).
@@ -94,7 +93,7 @@ A numeração continua a do [roteiro](roteiro.md), depois da Etapa 14 (o SDK). A
 
 ### Etapa 15. Projetos e a pasta de conhecimento
 
-*Do documento: Fase 1 (itens 1 e 2) e o Obsidian nível A.*
+*Do documento: Fase 1 (itens 1 e 2). Sem Obsidian por agora (D55): só os arquivos `.md`.*
 
 **Construir:**
 
@@ -106,22 +105,23 @@ A numeração continua a do [roteiro](roteiro.md), depois da Etapa 14 (o SDK). A
   - `ESTADO_ATUAL.md` e `CONVENCOES.md`;
   - `decisoes/`, com um arquivo por decisão.
 
-  Cada um com propriedades em YAML (`type`, `project`, `status`), que o Obsidian entende.
+  Cada um com propriedades em YAML no topo (`tipo`, `projeto`, `situacao`): Markdown comum, que
+  qualquer editor abre (e o Obsidian também, se um dia entrar).
 - [ ] **A página do projeto:**
   - os documentos, que abrem no visualizador (D53);
   - as tarefas do projeto;
-  - "Abrir no Obsidian" (`obsidian://open?path=…`), quando houver Obsidian.
+  - as propostas dos agentes, para aceitar ou descartar.
 - [ ] **Os agentes:**
   - leem a pasta e escrevem nela com a trava de sempre;
   - mudar um documento oficial (o `PROJETO.md`, as decisões) é uma proposta que a pessoa aceita.
 - [ ] **Edição de fora:** antes de escrever, o hub confere se o arquivo mudou desde que foi lido.
   - Se mudou, não sobrescreve: guarda uma cópia de conflito e avisa.
-  - O Obsidian Sync e o Git contam como edição de fora.
+  - Qualquer editor, uma sincronização ou o Git contam como edição de fora.
 
 **Pronto quando:**
 
 - um projeto nasce de uma pasta;
-- a mesma pasta, aberta como cofre no Obsidian e editada lá, aparece atualizada no hub;
+- um documento editado em outro programa aparece atualizado no hub;
 - um agente que tenta escrever por cima de uma edição de fora não a apaga.
 
 ### Etapa 16. Estado do projeto, histórico e checkpoints
@@ -283,8 +283,8 @@ como um fluxo, com o contexto passando pelo hub.
 
 ### Depois, sem data
 
-- **O Obsidian nível B** (um plugin) **e o nível C** (API ou MCP): só com benefício claro, depois
-  do nível A em uso.
+- **O Obsidian** (abrir a pasta como cofre, um plugin, ou a API): só depois dos arquivos `.md` em
+  uso, e com benefício claro (D55).
 - **A busca semântica:** quando a FTS5 deixar de achar o que importa em projetos reais.
 - **O Explore** (Fase H do v0.2): apps, agentes, skills e fluxos, pelo gerenciador de pacotes.
 
@@ -293,8 +293,8 @@ como um fluxo, com o contexto passando pelo hub.
 **A ordem proposta:** 15 → 16 → 17 → 18 → 19 → 21, com a 20 em paralelo.
 
 - **A memória primeiro, como o documento propõe.** Projeto, estado e contexto são a base das
-  operações e da colaboração entre IAs. O Obsidian nível A entra na Etapa 15 porque é a mesma
-  pasta: sai quase de graça.
+  operações e da colaboração entre IAs. O Obsidian fica para depois (D55): a Etapa 15 usa só
+  arquivos `.md`.
 - **A Etapa 18 antes da 19.** Uma operação que age sozinha precisa dos limites de autonomia antes.
 - **A Etapa 20 corre em paralelo.** Ela quase não depende das outras: é tela, registro e conectores
   novos. Se os testes do beta pedirem mais conectores, ela sobe na fila.
@@ -314,7 +314,13 @@ como um fluxo, com o contexto passando pelo hub.
 
 ## 6. As questões em aberto (§12), com uma recomendação
 
-São recomendações; as decisões são do Gabriel.
+O Gabriel aceitou as recomendações, menos a 1 e a 10, que mudaram (D55):
+
+- **1:** tudo começa no nível assistido. Numa ação agendada, se a primeira execução teve todos os
+  itens permitidos e terminou sem erro, as próximas seguem sozinhas para esses itens.
+- **10:** sem Obsidian por agora; só arquivos `.md`.
+
+A tabela abaixo é a recomendação original.
 
 | # | Questão | Recomendação |
 |---|---|---|

@@ -370,18 +370,18 @@ Etapas 15 a 21 (D54). O mapa fase por fase está em [plano-operacoes.md](plano-o
 
 **Depois:** catálogo remoto e distribuição, junto com a decisão da licença (D32).
 
-## Projetos, memória, operações e colaboração entre IAs (D54), a planejar
+## Projetos, memória, operações e colaboração entre IAs (D54, D55)
 
 O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 [plano-operacoes.md](plano-operacoes.md). A origem é
-[discussoes-2026-12-01.md](discussoes-2026-12-01.md). Ordem proposta: 15 → 16 → 17 → 18 → 19 →
-21, com a 20 em paralelo.
+[discussoes-2026-12-01.md](discussoes-2026-12-01.md). Ordem: 15 → 16 → 17 → 18 → 19 → 21, com a
+20 em paralelo. Sem Obsidian por agora; a autonomia começa no nível assistido (D55).
 
-### Etapa 15. Projetos e a pasta de conhecimento (com o Obsidian nível A)
+### Etapa 15. Projetos e a pasta de conhecimento
 
 - [ ] O projeto (nome, pasta, tarefas do projeto)
 - [ ] A pasta `.hubagentes/` em Markdown, com propriedades em YAML
-- [ ] A página do projeto e "Abrir no Obsidian"
+- [ ] A página do projeto, com os documentos e as propostas
 - [ ] Proposta de mudança nos documentos oficiais; edição de fora sem sobrescrever
 
 ### Etapa 16. Estado do projeto, histórico e checkpoints
@@ -399,7 +399,8 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 
 - [ ] Objetivos, critérios de qualidade e autonomia no HPS
 - [ ] As categorias de ferramenta (leitura, escrita, envio externo, destrutiva)
-- [ ] A política por agente e por operação, com aprovações prévias (o caso geral da D53)
+- [ ] A política por agente e por operação, com aprovações prévias (o caso geral da D53): começa
+  assistido; a ação agendada que passou limpa na primeira vez segue sozinha (D55)
 - [ ] Os limites de custo, tempo e turnos
 
 ### Etapa 19. Operações e gatilhos
