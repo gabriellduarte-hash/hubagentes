@@ -30,8 +30,13 @@ export const ESCOPOS_GOOGLE = ["openid", "email", "https://www.googleapis.com/au
  * computador, o Google não trata o segredo como confidencial, mas ele fica fora do repositório
  * público mesmo assim (o GitHub avisa e o Google pode cancelar segredo publicado).
  */
+/** O formato de um ID de cliente OAuth do Google ("123456789012-abc….apps.googleusercontent.com"). */
+export const ID_DE_CLIENTE_GOOGLE = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+
 export function clienteGoogleEmbutido(): ClienteGoogle | undefined {
-  const id = process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? "";
+  const bruto = process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? "";
+  // Um ID fora do formato (como o "SEU-ID…" de exemplo) não vale: o app pede a configuração.
+  const id = ID_DE_CLIENTE_GOOGLE.test(bruto) ? bruto : "";
   const segredo = process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO ?? "";
   return id ? { id, ...(segredo ? { segredo } : {}) } : undefined;
 }

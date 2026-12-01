@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { comecarRodada, type ContextoVida, decidirAprovacao, entregarEtapa, receberEntrada, vidaNova } from "@hubagentes/nucleo";
 import { afterEach, describe, expect, it } from "vitest";
 import { criarCofre } from "../src/cofre";
-import { comecarLogin, enviarPeloGmail, esquecerAcessosGoogle } from "../src/google";
+import { clienteGoogleEmbutido, comecarLogin, enviarPeloGmail, esquecerAcessosGoogle } from "../src/google";
 import { iniciarServidor, type ServidorHub } from "../src/http";
 import { armazemDeTeste, catalogo, pastaTemporaria, planta, TAREFA } from "./apoio";
 
@@ -120,6 +120,9 @@ describe("entrar com o Google (D45)", () => {
   });
 
   it("D51: com o cliente dentro do app, a pessoa só clica em entrar (nada a configurar)", async () => {
+    // Um ID de exemplo não vale: o app volta a pedir a configuração.
+    process.env.HUBAGENTES_GOOGLE_CLIENTE_ID = "SEU-ID.apps.googleusercontent.com";
+    expect(clienteGoogleEmbutido()).toBeUndefined();
     process.env.HUBAGENTES_GOOGLE_CLIENTE_ID = "999-embutido.apps.googleusercontent.com";
     try {
       const hub = await iniciarServidor({ armazem: armazemDeTeste(), catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo") });
