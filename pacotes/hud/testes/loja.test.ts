@@ -127,3 +127,19 @@ describe("peso da tarefa no projeto (Etapa 16)", () => {
     expect(peso()).toBeUndefined();
   });
 });
+
+describe("aprovações prévias no painel (Etapa 18)", () => {
+  it("desfazer um item: o do agendar sai da tarefa; o aprendido sai da vida; a conversa registra", () => {
+    const id = useLoja.getState().criarTarefa({ nome: "Relatório", descricao: "", modeloId: "em-branco", agendamento: { tipo: "semanal", dias: ["seg"], hora: "09:00" } });
+    useLoja.setState((s) => ({
+      tarefas: s.tarefas.map((t) => (t.id === id ? { ...t, envio_aprovado: { para: ["ana@x.com", "beto@x.com"], em: "2026-12-01" } } : t)),
+      vidas: { ...s.vidas, [id]: { ...s.vidas[id]!, aprovacoes: [{ ferramenta: "salvar_arquivo", acao: "escrever", alvo: "/p/r.md", em: "2026-12-01", origem: "primeira_execucao" as const }] } },
+    }));
+    useLoja.getState().esquecerAprovacao(id, { ferramenta: "enviar_email", acao: "enviar", alvo: "ana@x.com", em: "2026-12-01", origem: "agendar" });
+    expect(useLoja.getState().tarefas.find((t) => t.id === id)?.envio_aprovado?.para).toEqual(["beto@x.com"]);
+    useLoja.getState().esquecerAprovacao(id, { ferramenta: "salvar_arquivo", acao: "escrever", alvo: "/p/r.md", em: "2026-12-01", origem: "primeira_execucao" });
+    const vida = useLoja.getState().vidas[id]!;
+    expect(vida.aprovacoes).toEqual([]);
+    expect(vida.eventos.at(-1)?.texto).toBe("Volta a perguntar: salvar em /p/r.md.");
+  });
+});

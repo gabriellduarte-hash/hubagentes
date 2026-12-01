@@ -456,6 +456,26 @@ function Orquestracao() {
         <CampoPolitica rotulo="Pedidos de ajuda" ajuda="Quantas vezes cada agente pode pedir numa etapa." sufixo="por etapa" valor={politica.ajudas} min={0} max={5} aoMudar={(n) => mudar({ ajudas: n })} />
         <CampoPolitica rotulo="Tentar de novo" ajuda="Quando a IA falha de um jeito que costuma passar." sufixo="vez(es)" valor={politica.tentativas} min={0} max={3} aoMudar={(n) => mudar({ tentativas: n })} />
       </div>
+      <div className="politica-grade">
+        <CampoPolitica
+          rotulo="Voltas por etapa"
+          ajuda="Quantas vezes o agente usa ferramentas numa etapa antes de entregar (IAs pela API e Ollama)."
+          sufixo="voltas"
+          valor={politica.turnos_etapa}
+          min={2}
+          max={30}
+          aoMudar={(n) => mudar({ turnos_etapa: n })}
+        />
+        <CampoPolitica
+          rotulo="Tempo por execução"
+          ajuda="Passou, as próximas etapas param com o motivo. 0: sem limite."
+          sufixo="min"
+          valor={politica.tempo_execucao}
+          min={0}
+          max={1440}
+          aoMudar={(n) => mudar({ tempo_execucao: n })}
+        />
+      </div>
       <label className="campo politica-campo">
         <span className="rotulo">Orçamento por execução</span>
         <span className="politica-valor">

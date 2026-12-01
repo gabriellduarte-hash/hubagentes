@@ -28,6 +28,8 @@ import {
   nivelDoRoteiro,
   type Planta,
   type Projeto,
+  type AprovacaoPrevia,
+  descreverAprovacao,
   anotar,
   cancelarRodada,
   comecarRodada,
@@ -134,6 +136,8 @@ interface Acoes {
   moverParaProjeto(id: string, projeto: string | undefined): void;
   /** Etapa 16: o peso da tarefa no progresso do projeto (1 a 10; 1 é o padrão). */
   pesarTarefa(id: string, peso: number): void;
+  /** Etapa 18: desfaz uma aprovação prévia (o item volta a perguntar). */
+  esquecerAprovacao(id: string, aprovacao: AprovacaoPrevia): void;
 
   aoMudarNos(mudancas: NodeChangeset<NoCanvas>): void;
   aoMudarLigacoes(mudancas: EdgeChangeset<LigacaoCanvas>): void;
@@ -528,6 +532,18 @@ export const useLoja = create<Loja>()(
               destino ? `Tarefa no projeto ${destino.nome}: os agentes recebem a pasta de conhecimento dele.` : "Tarefa fora de projeto.",
             ),
           );
+        },
+
+        esquecerAprovacao(id, a) {
+          if (a.origem === "agendar") {
+            const tarefa = get().tarefas.find((t) => t.id === id);
+            const para = (tarefa?.envio_aprovado?.para ?? []).filter((x) => x.toLowerCase() !== a.alvo.toLowerCase());
+            naTarefa(id, () => ({ envio_aprovado: para.length && tarefa?.envio_aprovado ? { ...tarefa.envio_aprovado, para } : undefined }));
+          } else {
+            const igual = (x: AprovacaoPrevia) => x.ferramenta === a.ferramenta && x.acao === a.acao && x.alvo === a.alvo && (x.detalhe ?? "") === (a.detalhe ?? "");
+            comVida(id, (vida) => ({ ...vida, aprovacoes: (vida.aprovacoes ?? []).filter((x) => !igual(x)) }));
+          }
+          comVida(id, (vida, ctx) => registrarNaTarefa(vida, ctx, "nota", `Volta a perguntar: ${descreverAprovacao(a)}.`));
         },
 
         pesarTarefa(id, peso) {

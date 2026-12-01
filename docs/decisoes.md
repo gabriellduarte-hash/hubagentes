@@ -2630,3 +2630,74 @@ o que passa disso é cortado do começo: as instruções do agente somem sem avi
   a ordem dos cortes; um corte pequeno só na peça maior; janela e orçamento.
 - **Servidor (3):** o corte numa IA de 8 mil tokens, com as instruções inteiras; nada cortado
   numa IA grande; os trechos do histórico no pedido de uma tarefa de projeto.
+
+## D59. Etapa 18 feita: autonomia, categorias, aprovação prévia e limites (2026-12-01)
+
+**Contexto.** A quarta etapa da ordem do D55. A D55 decidiu:
+- tudo começa no nível assistido;
+- numa ação agendada, se a primeira execução teve tudo permitido e terminou sem erro, as
+  próximas seguem sozinhas para os mesmos itens;
+- um item novo pergunta;
+- um erro volta a perguntar;
+- nada destrutivo segue sozinho.
+
+**Decisão.**
+
+- **No contrato do agente (HPS),** três campos novos:
+  - `autonomia`, com padrão "assistido" em todo cargo;
+  - `objetivos`, que a Etapa 19 usa;
+  - `responsabilidades`.
+
+  Os critérios de qualidade já existiam: são o `checklist`, que o agente confere antes de
+  entregar. Os esquemas JSON publicados foram gerados de novo.
+- **Os níveis** (`nucleo/src/autonomia.ts`). A pessoa muda em Equipe › agente › Autonomia.
+  - **Reativo:** não chama colegas e nunca usa aprovação prévia.
+  - **Assistido:** a aprovação prévia vale só nas execuções do agendamento (no horário, ninguém
+    está olhando).
+  - **Coordenado:** a aprovação prévia vale em qualquer execução.
+  - **Autônomo:** aparece "em breve" e, por enquanto, vale como coordenado. Chega com as
+    operações e com números bons no Desempenho (questão 1).
+- **As categorias de cada pedido de permissão:**
+  - **leitura;**
+  - **escrita;**
+  - **envio externo:** e-mail, GitHub, servidor MCP de fora;
+  - **destrutiva:** o comando do terminal fora da lista segura. Pergunta sempre e nunca vira
+    aprovação prévia.
+- **A aprovação prévia** (`AprovacaoPrevia`) fica na vida da tarefa. Assim o hub escreve sem
+  disputar com o painel: na vida, vale a versão do hub.
+  - Cada item é a ferramenta, a ação e o alvo: o destinatário (um item por endereço), o arquivo
+    ou o servidor. No terminal, também o comando.
+  - Três origens: "agendar" (o envio da D53, que continua na tarefa), "primeira_execucao" e
+    "pessoa".
+  - Antes de perguntar, o hub confere se o pedido já foi aprovado e se a autonomia deixa. Nunca
+    com um alerta da D36 (um destinatário que não está no pedido).
+- **A regra da D55 no hub** (`servidor/src/autonomia.ts`).
+  - Cada resposta a um pedido de permissão fica no evento da ferramenta (`dados.permissao`):
+    permitiu, negou, ou "antes".
+  - Quando uma execução de uma tarefa agendada termina, o hub confere, a cada revisão nova
+    (também para as execuções que terminam pelo painel):
+    - **tudo permitido e sem erro:** o que era escrita ou envio vira aprovação prévia, com uma nota
+      na conversa;
+    - **erro, cancelada ou algo negado:** o aprendido é desfeito, e a próxima pergunta de novo;
+      as aprovações do agendar e as da pessoa ficam.
+  - Tarefa manual não aprende: a pessoa está sempre olhando.
+- **A aba Agendamento** mostra o que segue sem perguntar, com a origem de cada item e um botão
+  para voltar a perguntar.
+- **Os limites,** na política, em IA da equipe › Avançado:
+  - tempo por execução (`tempo_execucao`, 0 = sem limite): passou, as etapas seguintes param com
+    o motivo, como o orçamento de tokens;
+  - voltas com ferramentas por etapa (`turnos_etapa`, padrão 8): valem nas IAs pela API e no
+    Ollama. O Claude Code e o Codex seguem o laço deles;
+  - o custo segue pelo orçamento de tokens por execução (D38) e pelos limites de consumo.
+- **"Por operação"** entra com as operações (Etapa 19). Até lá, a política é por agente e por
+  tarefa.
+
+**Testes.**
+- **Núcleo (10):** níveis, categorias, itens, a aprovação prévia em cada nível, aprender e
+  desfazer.
+- **Servidor (7):** assistido no horário sem perguntar; manual pergunta e registra; coordenado
+  na execução manual; reativo sem ajuda; tempo por execução; aprender e desfazer pelo hub;
+  tarefa manual não aprende.
+- **Painel (1):** desfazer um item.
+- **No navegador:** a lista da aba Agendamento, desfazer, a autonomia do agente e os limites em
+  Avançado.

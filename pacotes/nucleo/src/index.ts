@@ -64,6 +64,20 @@ export {
   pecasDaEtapa,
   type UsoDoContexto,
 } from "./contexto";
+export {
+  type Aprendizado,
+  aprenderAprovacoes,
+  aprovacoesDaTarefa,
+  aprovadoAntes,
+  autonomiaDe,
+  type CategoriaDePedido,
+  categoriaDoPedido,
+  descreverAprovacao,
+  itensDoPedido,
+  NIVEIS_DE_AUTONOMIA,
+  type PedidoParaAutonomia,
+  type PermissaoRegistrada,
+} from "./autonomia";
 export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";
 export { type Catalogo, criarCatalogo } from "./catalogo";

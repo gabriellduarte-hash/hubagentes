@@ -174,18 +174,18 @@ A numeração continua a do [roteiro](roteiro.md), depois da Etapa 14 (o SDK). A
 
 ### Etapa 18. Contrato do agente, autonomia e políticas
 
-*Do documento: Fase 2 (item 4). Do roteiro v0.2: as Fases A e D.*
+*Do documento: Fase 2 (item 4). Do roteiro v0.2: as Fases A e D. Feita: D59 (a política por operação entra com a Etapa 19).*
 
 **Construir:**
 
-- [ ] **No HPS:** objetivos, responsabilidades, critérios de qualidade e a autonomia padrão
+- [x] **No HPS:** objetivos, responsabilidades, critérios de qualidade e a autonomia padrão
   (reativo, assistido, coordenado, autônomo).
-- [ ] **As categorias de ferramenta:** leitura, escrita, envio externo e destrutiva. Cada
+- [x] **As categorias de ferramenta:** leitura, escrita, envio externo e destrutiva. Cada
   ferramenta, do hub e do MCP, ganha a sua.
-- [ ] **A política por agente e por operação:** o que pode sem perguntar.
+- [x] **A política por agente e por operação:** o que pode sem perguntar.
   - O "envio aprovado ao agendar" (D53) vira um caso de aprovação prévia: destino, pasta ou
     ferramenta, sempre com desfazer.
-- [ ] **Os limites que faltam:** custo ou tokens por tarefa, tempo por tarefa e turnos por etapa.
+- [x] **Os limites que faltam:** custo ou tokens por tarefa, tempo por tarefa e turnos por etapa.
 
 **Pronto quando:**
 

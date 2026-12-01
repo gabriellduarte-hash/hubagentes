@@ -58,6 +58,7 @@ import { criarTelemetria } from "./telemetria";
 import { buscarNaTavily, buscarNaWeb } from "./web";
 import { pastaDeSaidasPadrao, salvarArquivosPendentes } from "./saidas";
 import { buscarNoHistorico } from "./historico";
+import { criarAprendiz } from "./autonomia";
 import { acharProjeto, criarProjeto, decidirProposta, listarDocumentos, removerProjeto, renomearProjeto } from "./projetos";
 
 export interface OpcoesHttp {
@@ -286,6 +287,16 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     primeiraContagem = false;
   };
   contarExecucoes();
+  // Etapa 18 (D55): no fim de cada execução de tarefa agendada, aprende ou desfaz as aprovações.
+  const aprender = criarAprendiz(op.armazem, op.catalogo);
+  const aprenderComCuidado = () => {
+    try {
+      aprender();
+    } catch (erro) {
+      console.error("Aprovações:", erro instanceof Error ? erro.message : erro);
+    }
+  };
+  aprenderComCuidado();
   const rodarIa = () => {
     try {
       ia.rodar();
@@ -309,6 +320,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     if (rev === ultimaRevisao) return;
     ultimaRevisao = rev;
     contarExecucoes();
+    aprenderComCuidado();
     for (const o of ouvintes) o.write(`event: revisao\ndata: ${rev}\n\n`);
     rodarIa();
   };

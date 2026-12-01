@@ -1,10 +1,51 @@
-import type { Agendamento } from "@hubagentes/nucleo";
-import { CalendarClock, MailCheck, Pause, Play } from "lucide-react";
+import { type Agendamento, aprovacoesDaTarefa, descreverAprovacao } from "@hubagentes/nucleo";
+import { CalendarClock, MailCheck, Pause, Play, X } from "lucide-react";
 import { useState } from "react";
 import { useLoja } from "../estado/loja";
 import type { TarefaHud } from "../estado/tipos";
 import { AgendaCampos, agendamentoValido, proximasFormatadas } from "./AgendaCampos";
 import { Cartao } from "./campos";
+
+/**
+ * Etapa 18 (D55): o que já foi aprovado nesta tarefa. No horário (e, com o agente coordenado,
+ * em qualquer execução) isso segue sem perguntar; cada item se desfaz aqui.
+ */
+function JaAprovado({ tarefa }: { tarefa: TarefaHud }) {
+  const vida = useLoja((s) => s.vidas[tarefa.id]);
+  const itens = aprovacoesDaTarefa(tarefa, vida);
+  const agendada = tarefa.agendamento.tipo !== "manual";
+  if (!itens.length) {
+    return agendada ? (
+      <p className="dica">
+        A primeira execução pergunta antes de enviar ou mudar algo. Se você permitir tudo e ela terminar sem erro, as próximas seguem sozinhas para esses
+        mesmos itens.
+      </p>
+    ) : null;
+  }
+  return (
+    <div className="envio-aprovado">
+      <p>
+        <MailCheck size={14} /> No horário, segue sem perguntar:
+      </p>
+      <ul className="lista-aprovacoes">
+        {itens.map((a) => (
+          <li key={`${a.origem}:${a.ferramenta}:${a.alvo}:${a.detalhe ?? ""}`}>
+            <span>
+              {descreverAprovacao(a)}{" "}
+              <small>
+                {a.origem === "agendar" ? "(você aprovou ao agendar)" : a.origem === "primeira_execucao" ? "(permitido numa execução sem erro)" : "(você marcou)"}
+              </small>
+            </span>
+            <button type="button" className="botao botao-icone botao-fantasma botao-p" title="Voltar a perguntar" aria-label={`Voltar a perguntar: ${descreverAprovacao(a)}`} onClick={() => useLoja.getState().esquecerAprovacao(tarefa.id, a)}>
+              <X size={13} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="dica">Um item novo, ou uma execução com erro, volta a perguntar. Execuções manuais perguntam, a não ser que o agente esteja como coordenado.</p>
+    </div>
+  );
+}
 
 export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
   const [rascunho, setRascunho] = useState<Agendamento>(tarefa.agendamento);
@@ -60,17 +101,7 @@ export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
           </ol>
         )}
         <p className="dica">Fuso: {tarefa.fuso}</p>
-        {tarefa.envio_aprovado && (
-          <div className="envio-aprovado">
-            <p>
-              <MailCheck size={14} /> No horário, o e-mail para <strong>{tarefa.envio_aprovado.para.join(", ")}</strong> sai sem perguntar: você aprovou ao
-              agendar. Outro endereço, ou uma execução manual, pergunta.
-            </p>
-            <button type="button" className="botao botao-p" onClick={() => acoes().esquecerEnvioAprovado(tarefa.id)}>
-              Pedir confirmação de novo
-            </button>
-          </div>
-        )}
+        <JaAprovado tarefa={tarefa} />
       </Cartao>
 
       <Cartao titulo="Como os horários funcionam">

@@ -1,4 +1,4 @@
-import { type Formalidade, formatoDaEntrega, montarInstrucoes, montarPedido, type No } from "@hubagentes/nucleo";
+import { type Formalidade, formatoDaEntrega, montarInstrucoes, montarPedido, type No, type Autonomia, NIVEIS_DE_AUTONOMIA } from "@hubagentes/nucleo";
 import { Eraser, Trash } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -168,6 +168,29 @@ export function InspetorAgente({ agenteId, noId }: { agenteId: string; noId?: st
 
           <Cartao titulo="Motor">
             <SeletorMotor key={agente.id} agente={agente} />
+          </Cartao>
+
+          <Cartao titulo="Autonomia">
+            <div className="campo">
+              <label htmlFor={`autonomia-${agente.id}`}>Quanto faz sem perguntar</label>
+              <select
+                id={`autonomia-${agente.id}`}
+                value={agente.autonomia ?? cargo.autonomia}
+                onChange={(e) => {
+                  const valor = e.target.value as Autonomia;
+                  acoes().atualizarAgente(agenteId, { autonomia: valor === cargo.autonomia ? undefined : valor });
+                }}
+              >
+                {(Object.keys(NIVEIS_DE_AUTONOMIA) as Autonomia[]).map((n) => (
+                  <option key={n} value={n} disabled={!NIVEIS_DE_AUTONOMIA[n].disponivel}>
+                    {NIVEIS_DE_AUTONOMIA[n].nome}
+                    {n === cargo.autonomia ? " (padrão do cargo)" : ""}
+                    {!NIVEIS_DE_AUTONOMIA[n].disponivel ? " (em breve)" : ""}
+                  </option>
+                ))}
+              </select>
+              <small className="dica">{NIVEIS_DE_AUTONOMIA[agente.autonomia ?? cargo.autonomia].descricao}</small>
+            </div>
           </Cartao>
 
           <Cartao

@@ -7290,3 +7290,22 @@ select:focus {
 .registro-etapa dt::after {
   content: ":";
 }
+
+/* ── Etapa 18: o que já foi aprovado ── */
+.lista-aprovacoes {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.lista-aprovacoes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.lista-aprovacoes small {
+  color: var(--texto-3);
+}

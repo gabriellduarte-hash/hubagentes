@@ -13,9 +13,9 @@ z.config(z.locales.pt());
 
 // O cargo (agente) e os tipos básicos vêm dos contratos do HPS (D34): o mesmo esquema para os
 // agentes nativos e os de fora.
-import { Arquetipo, Formalidade, identificador, Pergunta, Personagem, texto } from "@hubagentes/contratos";
+import { Arquetipo, Autonomia, Formalidade, identificador, Pergunta, Personagem, texto } from "@hubagentes/contratos";
 
-export { Arquetipo, Formalidade, Pergunta, Personagem };
+export { Arquetipo, Autonomia, Formalidade, Pergunta, Personagem };
 
 // ───────────────────────────── Caderno da empresa (regras de negócio do usuário) ─────────────────────
 
@@ -71,6 +71,10 @@ export const Politica = z.strictObject({
    * compatível com a OpenAI). Quem aumentou no app do Ollama informa aqui; o padrão é o dele.
    */
   contexto_ollama: inteiro(2_048, 262_144, 4_096),
+  /** Etapa 18: minutos que uma execução pode levar (0 = sem limite). Passou, as próximas etapas param. */
+  tempo_execucao: inteiro(0, 1_440, 0),
+  /** Etapa 18: voltas com ferramentas por etapa (nas IAs pela API e no Ollama). */
+  turnos_etapa: inteiro(2, 30, 8),
 });
 export type Politica = z.infer<typeof Politica>;
 
@@ -111,6 +115,8 @@ export const Agente = z.strictObject({
   /** Respostas às perguntas do cargo: { id_da_pergunta: resposta }. */
   respostas: z.record(z.string(), z.string()).default({}),
   regras: z.array(Regra).default([]),
+  /** Etapa 18: a autonomia que a pessoa escolheu para este agente. Sem nada: a do cargo (assistido). */
+  autonomia: Autonomia.optional(),
 });
 export type Agente = z.infer<typeof Agente>;
 
@@ -432,6 +438,26 @@ export const Evento = z.strictObject({
 });
 export type Evento = z.infer<typeof Evento>;
 
+/**
+ * Etapa 18 (D55): algo que a pessoa já aprovou nesta tarefa e que pode seguir sem perguntar de
+ * novo (conforme a autonomia do agente). `alvo`: o destinatário, o arquivo, a pasta, o servidor.
+ * - agendar: a pessoa aprovou ao agendar (o envio da D53);
+ * - primeira_execucao: na execução acompanhada, tudo foi permitido e terminou sem erro;
+ * - pessoa: a pessoa marcou "não perguntar de novo".
+ */
+export const AprovacaoPrevia = z.strictObject({
+  ferramenta: texto,
+  acao: texto,
+  alvo: texto,
+  /** O comando exato (terminal) ou outro detalhe que precisa ser igual. */
+  detalhe: z.string().optional(),
+  em: texto,
+  origem: z.enum(["agendar", "primeira_execucao", "pessoa"]),
+  /** A execução em que foi aprendida (primeira_execucao). */
+  execucao_id: z.string().optional(),
+});
+export type AprovacaoPrevia = z.infer<typeof AprovacaoPrevia>;
+
 export const EstadoRodada = z.enum(["coletando", "em_andamento", "aguardando_voce", "concluida", "cancelada"]);
 export type EstadoRodada = z.infer<typeof EstadoRodada>;
 
@@ -462,5 +488,7 @@ export const Vida = z.strictObject({
   coleta: z.strictObject({ rodada_id: texto, valores: z.record(z.string(), z.string()), roteiro: Roteiro.optional() }).optional(),
   /** Até que momento o agendamento já foi conferido. */
   conferido_ate: z.string().optional(),
+  /** Etapa 18: o que a pessoa já aprovou nesta tarefa (ver AprovacaoPrevia). Sem nada: nenhuma. */
+  aprovacoes: z.array(AprovacaoPrevia).optional(),
 });
 export type Vida = z.infer<typeof Vida>;

@@ -43,6 +43,17 @@ export type Personagem = z.infer<typeof Personagem>;
 export const PerfilModelo = z.enum(["economico", "equilibrado", "raciocinio", "codigo", "visao", "local"]);
 export type PerfilModelo = z.infer<typeof PerfilModelo>;
 
+/**
+ * Etapa 18 (D54, D55): quanto o agente faz sem perguntar.
+ * - reativo: trabalha só quando pedem, sem pedir ajuda a colegas e sem aprovação prévia;
+ * - assistido (o padrão): o que sai do hub ou muda algo espera a pessoa; numa tarefa agendada,
+ *   o que ela já aprovou segue sozinho no horário;
+ * - coordenado: o que a pessoa já aprovou segue sozinho em qualquer execução;
+ * - autonomo: acompanha objetivos dentro da política (chega com as operações, Etapa 19).
+ */
+export const Autonomia = z.enum(["reativo", "assistido", "coordenado", "autonomo"]);
+export type Autonomia = z.infer<typeof Autonomia>;
+
 /** Capacidade: área.ação ("dados.analise"). Cada capacidade pertence a um agente só (D34). */
 export const Capacidade = z.string().regex(/^[a-z]+(\.[a-z_]+)+$/, "use area.acao, como dados.analise");
 
@@ -75,6 +86,12 @@ export const Arquetipo = z
     perfil_modelo: PerfilModelo.default("equilibrado"),
     /** Ferramentas que o agente pode pedir (etapa 3 em diante). Quem libera é o motor de permissões. */
     ferramentas: z.array(z.string().regex(/^[a-z][a-z0-9_]*$/, "use nome_com_sublinhado")).default([]),
+    /** Etapa 18: a autonomia do cargo, até a pessoa mudar no agente (padrão: assistido, D55). */
+    autonomia: Autonomia.default("assistido"),
+    /** Etapa 18: o que o agente persegue ao longo do tempo (as operações da Etapa 19 partem daqui). */
+    objetivos: z.array(texto).default([]),
+    /** Etapa 18: pelo que ele responde na equipe. Os critérios de qualidade são o `checklist`. */
+    responsabilidades: z.array(texto).default([]),
   })
   .refine((a) => new Set(a.perguntas.map((p) => p.id)).size === a.perguntas.length, {
     message: "há perguntas com o mesmo id",

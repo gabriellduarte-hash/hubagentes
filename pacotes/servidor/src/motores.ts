@@ -43,6 +43,8 @@ export interface EntradaDoMotor {
   aoTexto?: ((pedaco: string) => void) | undefined;
   aoMudar?: OpcoesAgente["aoMudar"];
   buscar?: Buscar | undefined;
+  /** Etapa 18: voltas com ferramentas nesta etapa (da política; sem nada, 8). */
+  voltas?: number | undefined;
 }
 
 export type SaidaDoMotor = ResultadoAgente;
@@ -69,6 +71,7 @@ export const motorDeChat: MotorDeExecucao = {
       ...(e.buscar ? { buscar: e.buscar } : {}),
       ...(e.aoTexto ? { aoTexto: e.aoTexto } : {}),
       ...(e.aoMudar ? { aoMudar: e.aoMudar } : {}),
+      ...(e.voltas ? { voltas: e.voltas } : {}),
     }),
 };
 
@@ -161,7 +164,7 @@ export function motorClaude(criar: CriarClaude = clientePadrao): MotorDeExecucao
           .map((b) => b.text)
           .join("");
 
-      for (let volta = 1; volta <= VOLTAS; volta++) {
+      for (let volta = 1; volta <= (e.voltas ?? VOLTAS); volta++) {
         const m = await pedir();
         if (!m) {
           volta--;

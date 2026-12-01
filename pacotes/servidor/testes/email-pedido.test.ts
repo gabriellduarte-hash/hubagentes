@@ -88,6 +88,8 @@ describe("e-mail pedido na tarefa (D36, o teste do Gabriel)", () => {
       expect(pedido.alerta).toBe("O pedido fala em destino@empresa.com.br, e este e-mail vai para outra@pessoa.com. Confira antes de permitir.");
       ia.responder(TAREFA.id, pedido.id, true);
       await promessa;
+      // O envio segue depois da resposta (alguns passos assíncronos): espera ele sair.
+      for (let i = 0; i < 200 && !enviados.length; i++) await new Promise((r) => setTimeout(r, 15));
       expect(enviados[0]?.text).toBe("Resumo\n\n• Kanban para o estoque\n• Scrum para metas");
       expect(String(enviados[0]?.html)).toMatch(/<strong>Resumo<\/strong>[\s\S]*<ul[^>]*><li[^>]*>Kanban para o estoque<\/li>/);
       expect(entrega(armazem)?.dados?.aviso).toBeUndefined();

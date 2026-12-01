@@ -34,6 +34,17 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     (o padrão é 4.096).
   - O Desempenho mostra quanto da janela cada IA usou e quantas etapas tiveram corte.
   - Nas tarefas de projeto, o pedido já chega com os trechos do histórico que combinam com ele.
+- **Autonomia dos agentes (D59):** cada agente tem um nível (reativo, assistido ou coordenado),
+  em Equipe › agente › Autonomia. Todos começam como assistidos: o que sai do hub ou muda algo
+  espera você.
+- **A tarefa agendada aprende com você (D59):** na primeira execução, o hub pergunta antes de
+  enviar ou mudar algo.
+  - Se você permitiu tudo e ela terminou sem erro, as próximas seguem sozinhas no horário para os
+    mesmos itens.
+  - Um item novo pergunta de novo, e uma execução com erro volta a perguntar.
+  - A aba Agendamento mostra o que segue sem perguntar, e cada item se desfaz ali.
+- **Limites novos (D59):** tempo por execução e voltas com ferramentas por etapa, em IA da
+  equipe › Avançado.
 
 ## 0.2.0-beta.3 (2026-12-01)
 

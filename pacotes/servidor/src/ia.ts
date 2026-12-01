@@ -52,6 +52,10 @@ import {
   motorEfetivo,
   novoAgenteDoCargo,
   ATUALIZAR_PROJETO,
+  aprovacoesDaTarefa,
+  aprovadoAntes,
+  autonomiaDe,
+  type PermissaoRegistrada,
   estimarTokens,
   janelaDoModelo,
   montarPacote,
@@ -310,6 +314,15 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   }
 
   /** O orçamento de tokens por execução (D38): passou, as próximas etapas param com o motivo. */
+  /** Etapa 18: a execução passou do tempo da política (0 = sem limite). */
+  function tempoEstourado(iniciadaEm: string, politica: Politica): string | undefined {
+    if (!politica.tempo_execucao) return undefined;
+    const minutos = (agora().getTime() - Date.parse(iniciadaEm)) / 60_000;
+    return minutos > politica.tempo_execucao
+      ? `A execução passou de ${politica.tempo_execucao} minutos, o tempo por execução da política: as próximas etapas param aqui.`
+      : undefined;
+  }
+
   function orcamentoEstourado(execucaoId: string, politica: Politica): string | undefined {
     if (!politica.orcamento_tokens) return undefined;
     const gastos = op.armazem.consumo("", { execucao_id: execucaoId }).reduce((t, l) => t + (l.entrada ?? 0) + (l.saida ?? 0), 0);
@@ -432,7 +445,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
 
       // Limite de consumo que a pessoa definiu (etapa 4): passou, a etapa para com o motivo.
       // D38: e o orçamento de tokens por execução, da política.
-      const estouro = limiteAtingido(op.armazem, lerLimites(op.armazem.pasta), agora()) ?? orcamentoEstourado(vida.execucao!.id, politica);
+      const estouro =
+        limiteAtingido(op.armazem, lerLimites(op.armazem.pasta), agora()) ?? orcamentoEstourado(vida.execucao!.id, politica) ?? tempoEstourado(vida.execucao!.iniciada_em, politica);
       if (estouro) {
         falhas.set(chaveEtapa, {
           tarefaId: tarefa.id,
@@ -443,9 +457,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           tipo: "cota",
           mensagem: estouro,
           ajuda: {
-            texto: estouro.includes("por execução")
-              ? "Aumente o orçamento por execução em IA da equipe > Avançado e clique em Tentar de novo."
-              : "Aumente o limite em IA da equipe, no Consumo, ou espere virar o dia (ou o mês).",
+            texto: estouro.includes("minutos")
+              ? "Aumente o tempo por execução em IA da equipe > Avançado e clique em Tentar de novo."
+              : estouro.includes("por execução")
+                ? "Aumente o orçamento por execução em IA da equipe > Avançado e clique em Tentar de novo."
+                : "Aumente o limite em IA da equipe, no Consumo, ou espere virar o dia (ou o mês).",
           },
         });
         avisar();
@@ -487,10 +503,12 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       }
       // Todo agente pode pedir ajuda a um colega por capacidade (etapa 5); quem ajuda, não.
       // D38: sem profundidade de ajuda na política, ninguém pede ajuda.
+      // Etapa 18: a autonomia do agente (a dele, ou a do cargo: assistido). O reativo não chama colegas.
+      const autonomia = autonomiaDe(agente, op.catalogo.get(agente?.arquetipo ?? ""));
       const ferramentas = [
         ...doCargo,
         ...(noProjeto ? [ATUALIZAR_PROJETO, BUSCAR_NO_PROJETO] : []),
-        ...(politica.profundidade > 0 && politica.ajudas > 0 ? [PEDIR_AJUDA] : []),
+        ...(politica.profundidade > 0 && politica.ajudas > 0 && autonomia !== "reativo" ? [PEDIR_AJUDA] : []),
       ];
       // Os anexos do pedido (D35): o texto está no material; o original, guardado pelo hub.
       const anexos = anexosDaExecucao(vida, execucaoId).flatMap((a) => {
@@ -506,7 +524,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       );
       // D53: numa execução do agendamento, os endereços aprovados ao agendar saem sem perguntar.
       const doAgendamento = (vida.eventos ?? []).some((e) => e.tipo === "disparo" && e.execucao_id === execucaoId);
-      const enviosAprovados = doAgendamento ? (tarefa.envio_aprovado?.para ?? []).map((x) => x.toLowerCase()) : [];
+      // Etapa 18 (D55): o que a pessoa já aprovou nesta tarefa segue sem perguntar quando a autonomia
+      // deixa (assistido: só no agendamento; coordenado: sempre). O envio da D53 é um caso disso.
+      const aprovacoes = aprovacoesDaTarefa(tarefa, vida);
+      const usaAprovacoes = autonomia === "coordenado" || (autonomia === "assistido" && doAgendamento);
+      const enviosAprovados = usaAprovacoes ? aprovacoes.filter((a) => a.ferramenta === "enviar_email").map((a) => a.alvo) : [];
       let enviouEmail = false;
       // Etapa 16, o checkpoint: a etapa já tinha feito algo antes de parar (o app fechou, a IA
       // falhou)? O agente recebe a lista e continua de onde parou, sem repetir um envio.
@@ -590,6 +612,30 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         });
 
       /**
+       * Etapa 18: pergunta à pessoa, a não ser que o pedido já tenha sido aprovado antes (e a
+       * autonomia deixe). A resposta vai para `registro`, e de lá para o evento da ferramenta: é
+       * com ela que o hub aprende (ou desfaz) as aprovações no fim da execução (D55).
+       */
+      const perguntarRegistrando =
+        (registro: { permissao?: PermissaoRegistrada }) =>
+        async (pedido: PedidoDePermissao, desistiu?: AbortSignal): Promise<boolean> => {
+          const base = {
+            ferramenta: pedido.ferramenta,
+            acao: pedido.acao,
+            caminho: pedido.caminho,
+            ...(pedido.ferramenta === "terminal" && pedido.detalhe ? { detalhe: pedido.detalhe } : {}),
+            ...(pedido.alerta ? { alerta: pedido.alerta } : {}),
+          };
+          if (aprovadoAntes(aprovacoes, { ...pedido }, autonomia, doAgendamento)) {
+            registro.permissao = { ...base, resposta: "antes" };
+            return true;
+          }
+          const ok = await perguntar(pedido, desistiu);
+          registro.permissao = { ...base, resposta: ok };
+          return ok;
+        };
+
+      /**
        * Delegação (etapa 5; D38): acha quem oferece a capacidade e roda a parte dele. Pela
        * política, cada agente pede ajuda até `ajudas` vezes, e a ajuda vai até `profundidade`
        * níveis (o colega também pode pedir a um terceiro). Ninguém da cadeia é chamado de novo.
@@ -671,22 +717,27 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const usarMcp = async (id: string, argumentos: Record<string, unknown>) => {
         const alvo = (await op.mcp?.ferramentas())?.find((f) => f.ferramenta.id === id);
         if (!alvo) throw new Error(`A ferramenta ${id} não está disponível agora.`);
+        const registro: { permissao?: PermissaoRegistrada } = {};
         if (!alvo.servidor.confiavel) {
-          const ok = await perguntar({
+          const ok = await perguntarRegistrando(registro)({
             ferramenta: id,
             acao: "executar",
             caminho: `servidor MCP ${alvo.servidor.nome}`,
             motivo: `usar "${alvo.nomeOriginal}" de outro servidor MCP`,
             detalhe: JSON.stringify(argumentos, null, 2),
           });
-          if (!ok) throw new Error("A pessoa não permitiu usar essa ferramenta.");
+          if (!ok) {
+            registrarUso(`A pessoa não permitiu usar ${alvo.nomeOriginal} (servidor MCP ${alvo.servidor.nome})`, { ferramenta: id, ok: false, permissao: registro.permissao });
+            throw new Error("A pessoa não permitiu usar essa ferramenta.");
+          }
         }
+        const comPermissao = registro.permissao ? { permissao: registro.permissao } : {};
         try {
           const texto = await op.mcp!.chamar(id, argumentos);
-          registrarUso(`Usou ${alvo.nomeOriginal} (servidor MCP ${alvo.servidor.nome})`, { ferramenta: id, ok: true });
+          registrarUso(`Usou ${alvo.nomeOriginal} (servidor MCP ${alvo.servidor.nome})`, { ferramenta: id, ok: true, ...comPermissao });
           return texto;
         } catch (erro) {
-          registrarUso(`${alvo.nomeOriginal} (MCP ${alvo.servidor.nome}) falhou: ${erro instanceof Error ? erro.message : String(erro)}`, { ferramenta: id, ok: false });
+          registrarUso(`${alvo.nomeOriginal} (MCP ${alvo.servidor.nome}) falhou: ${erro instanceof Error ? erro.message : String(erro)}`, { ferramenta: id, ok: false, ...comPermissao });
           throw erro;
         }
       };
@@ -701,13 +752,14 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       /** As ferramentas de arquivo (as do cargo), com permissão e registro. */
       const arquivo = async (id: string, argumentos: Record<string, unknown>) => {
         usouFerramenta = true;
+        const registro: { permissao?: PermissaoRegistrada } = {};
         try {
           const feito = await executarFerramenta(id, argumentos, {
             permissoes: op.permissoes,
             anexos,
             emailsDoPedido: [...new Set([...pedidoDaPessoa, ...enviosAprovados])],
             enviosAprovados,
-            perguntar,
+            perguntar: perguntarRegistrando(registro),
             web: { chaveBusca: () => op.cofre.chave("tavily"), buscar, ...(op.resolver ? { resolver: op.resolver } : {}) },
             ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
             projeto: noProjeto && {
@@ -742,6 +794,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             // D53: o arquivo salvo abre no visualizador pelo caminho completo.
             ...(feito.arquivo ? { arquivo: feito.arquivo } : id === "salvar_arquivo" ? { arquivo: feito.caminho } : {}),
             ...(id === "atualizar_projeto" && noProjeto ? { projeto: noProjeto.projeto.id } : {}),
+            ...(registro.permissao ? { permissao: registro.permissao } : {}),
             ok: true,
             via: viaDoMotor(motor.provedor, motor.modelo),
           });
@@ -750,7 +803,12 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         } catch (erro) {
           if (!controle.signal.aborted) {
             const motivo = erro instanceof Error ? erro.message : String(erro);
-            registrarUso(motivo, { ferramenta: id, caminho: typeof argumentos.caminho === "string" ? argumentos.caminho : undefined, ok: false });
+            registrarUso(motivo, {
+              ferramenta: id,
+              caminho: typeof argumentos.caminho === "string" ? argumentos.caminho : undefined,
+              ok: false,
+              ...(registro.permissao ? { permissao: registro.permissao } : {}),
+            });
           }
           throw erro;
         }
@@ -799,6 +857,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               sinal,
               buscar,
               aoTexto,
+              voltas: politica.turnos_etapa,
               aoMudar: (fase) => {
                 if (fase.tipo === "pensando") trabalho.parcial = undefined;
                 trabalho.fase = fase.tipo === "pensando" ? "pensando" : "ferramenta";

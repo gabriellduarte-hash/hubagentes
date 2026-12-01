@@ -395,13 +395,14 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 - [x] O pacote de contexto em camadas, o mesmo para qualquer IA
 - [x] O orçamento por IA e o uso do contexto no Desempenho
 
-### Etapa 18. Contrato do agente, autonomia e políticas
+### Etapa 18. Contrato do agente, autonomia e políticas (D59)
 
-- [ ] Objetivos, critérios de qualidade e autonomia no HPS
-- [ ] As categorias de ferramenta (leitura, escrita, envio externo, destrutiva)
-- [ ] A política por agente e por operação, com aprovações prévias (o caso geral da D53): começa
-  assistido; a ação agendada que passou limpa na primeira vez segue sozinha (D55)
-- [ ] Os limites de custo, tempo e turnos
+- [x] Objetivos, critérios de qualidade e autonomia no HPS
+- [x] As categorias de ferramenta (leitura, escrita, envio externo, destrutiva)
+- [x] A política por agente e por operação, com aprovações prévias (o caso geral da D53): começa
+  assistido; a ação agendada que passou limpa na primeira vez segue sozinha (D55). A parte "por
+  operação" entra com as operações, na Etapa 19.
+- [x] Os limites de custo, tempo e turnos
 
 ### Etapa 19. Operações e gatilhos
 
