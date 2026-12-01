@@ -281,6 +281,8 @@ export const Tarefa = z.strictObject({
   envio_aprovado: z.strictObject({ para: z.array(texto).max(20), em: texto }).optional(),
   /** Etapa 15: o projeto a que a tarefa pertence (os agentes recebem a pasta de conhecimento dele). */
   projeto: identificador.optional(),
+  /** Etapa 16: quanto a tarefa pesa no progresso do projeto (sem nada: 1). Quem dá é a pessoa. */
+  peso: z.number().int().min(1).max(10).optional(),
 });
 export type Tarefa = z.infer<typeof Tarefa>;
 

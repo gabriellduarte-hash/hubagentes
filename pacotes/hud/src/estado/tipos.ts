@@ -39,6 +39,8 @@ export interface TarefaHud {
   envio_aprovado?: { para: string[]; em: string } | undefined;
   /** Etapa 15: o projeto da tarefa. */
   projeto?: string | undefined;
+  /** Etapa 16: o peso da tarefa no progresso do projeto (sem nada: 1). */
+  peso?: number | undefined;
   nos: NoCanvas[];
   ligacoes: LigacaoCanvas[];
 }

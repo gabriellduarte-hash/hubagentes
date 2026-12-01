@@ -112,3 +112,18 @@ describe("rotas dos projetos", async () => {
     expect(rotaDoEndereco("#/projeto")).toEqual({ pagina: "inicio" });
   });
 });
+
+describe("peso da tarefa no projeto (Etapa 16)", () => {
+  it("fica entre 1 e 10, e 1 é o mesmo que nada", async () => {
+    const { tarefaParaExportar } = await import("../src/estado/conversao");
+    const id = useLoja.getState().criarTarefa({ nome: "Fotos", descricao: "", modeloId: "em-branco", agendamento: { tipo: "manual" } });
+    const peso = () => useLoja.getState().tarefas.find((t) => t.id === id)?.peso;
+    useLoja.getState().pesarTarefa(id, 3);
+    expect(peso()).toBe(3);
+    expect(tarefaParaExportar(useLoja.getState().tarefas.find((t) => t.id === id)!).peso).toBe(3);
+    useLoja.getState().pesarTarefa(id, 40);
+    expect(peso()).toBe(10);
+    useLoja.getState().pesarTarefa(id, 1);
+    expect(peso()).toBeUndefined();
+  });
+});

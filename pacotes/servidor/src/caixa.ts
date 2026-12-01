@@ -60,7 +60,7 @@ export interface ContextoCaixa {
    * Etapa 15: a tarefa é de um projeto. O atualizar_projeto passa por aqui: o hub grava o estado
    * ou registra a proposta (ver projetos.ts).
    */
-  projeto?: { atualizar(args: ArgsDoProjeto): Feito } | undefined;
+  projeto?: { atualizar(args: ArgsDoProjeto): Feito; buscar?(consulta: string): Feito } | undefined;
   /** Pergunta à pessoa e espera a resposta (a etapa fica parada). true = pode. */
   perguntar(pedido: PedidoDePermissao): Promise<boolean>;
 }
@@ -446,6 +446,9 @@ export async function executarFerramenta(id: string, args: Record<string, unknow
     case "atualizar_projeto":
       if (!ctx.projeto) throw new Error("Esta tarefa não é de um projeto: não há pasta de conhecimento para atualizar.");
       return ctx.projeto.atualizar(args as unknown as ArgsDoProjeto);
+    case "buscar_no_projeto":
+      if (!ctx.projeto?.buscar) throw new Error("Esta tarefa não é de um projeto: não há histórico de projeto para buscar.");
+      return ctx.projeto.buscar(String(args.consulta ?? ""));
     case "ler_codigo":
     case "buscar_codigo":
     case "editar_codigo":

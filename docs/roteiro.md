@@ -384,11 +384,11 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 - [x] A página do projeto, com os documentos e as propostas
 - [x] Proposta de mudança nos documentos oficiais; edição de fora sem sobrescrever
 
-### Etapa 16. Estado do projeto, histórico e checkpoints
+### Etapa 16. Estado do projeto, histórico e checkpoints (D57)
 
-- [ ] O estado no SQLite e o progresso pela contagem de tarefas
-- [ ] A entrega estruturada e o checkpoint; "Retomar"
-- [ ] O histórico pesquisável (FTS5)
+- [x] O estado no SQLite e o progresso pela contagem de tarefas
+- [x] A entrega estruturada e o checkpoint; "Retomar"
+- [x] O histórico pesquisável (FTS5)
 
 ### Etapa 17. Contexto sob medida
 

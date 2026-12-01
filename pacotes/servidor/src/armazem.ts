@@ -43,6 +43,24 @@ export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: Data
         enviado INTEGER NOT NULL DEFAULT 0
       )`),
   },
+  {
+    para: 3,
+    o_que: "o histórico pesquisável (Etapa 16): FTS5, ou uma tabela comum se o SQLite não tiver",
+    fazer: (db) => {
+      db.exec("CREATE TABLE IF NOT EXISTS historico_fontes (chave TEXT PRIMARY KEY, assinatura TEXT NOT NULL)");
+      try {
+        db.exec(
+          `CREATE VIRTUAL TABLE IF NOT EXISTS historico USING fts5(
+            titulo, texto, chave UNINDEXED, tipo UNINDEXED, tarefa_id UNINDEXED, projeto UNINDEXED, ref UNINDEXED, em UNINDEXED,
+            tokenize = 'unicode61 remove_diacritics 2'
+          )`,
+        );
+      } catch {
+        // Um SQLite sem FTS5: a busca vira um LIKE (mais lenta, mesma resposta).
+        db.exec("CREATE TABLE IF NOT EXISTS historico (titulo TEXT, texto TEXT, chave TEXT, tipo TEXT, tarefa_id TEXT, projeto TEXT, ref TEXT, em TEXT)");
+      }
+    },
+  },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
 const BACKUPS_GUARDADOS = 5;
@@ -262,6 +280,11 @@ export class Armazem {
       this.definirRevisao(dados.revisao);
     });
     if (existsSync(antigo)) renameSync(antigo, `${antigo}.migrado`);
+  }
+
+  /** Etapa 16: escrever várias linhas numa transação só (o índice do histórico). */
+  emLote<T>(fazer: () => T): T {
+    return this.emTransacao(fazer);
   }
 
   /** Uma escrita por vez, entre processos (o SQLite espera a vez até 5 s). */

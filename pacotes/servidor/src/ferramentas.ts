@@ -6,6 +6,7 @@
  * Cada resposta diz à IA o que fazer a seguir, em português.
  */
 import {
+  separarRegistro,
   agentesDaTarefa,
   anotar,
   aprovacoesPendentes,
@@ -432,7 +433,14 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
         resultado: z.string().describe("A entrega completa do agente, pronta para uso."),
       },
     },
-    ({ tarefa: ref, resultado }) => tentar(() => mudar(ref, (vida, ctx) => entregarEtapa(vida, ctx, resultado))),
+    ({ tarefa: ref, resultado }) =>
+      tentar(() =>
+        mudar(ref, (vida, ctx) => {
+          // Etapa 16: o "Registro da etapa" sai do resultado e fica no evento, para o histórico.
+          const { entrega, registro } = separarRegistro(resultado);
+          return entregarEtapa(vida, ctx, entrega, registro ? { registro } : {});
+        }),
+      ),
   );
 
   servidor.registerTool(

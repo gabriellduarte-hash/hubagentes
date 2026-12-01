@@ -12,6 +12,7 @@
  * Cada arquivo começa com propriedades (frontmatter YAML: `tipo`, `projeto`, `situacao`...).
  * Aqui só o que é puro (textos e caminhos); ler e gravar o disco fica no servidor.
  */
+import { PEDIDO_DE_REGISTRO } from "./historico";
 
 export const PASTA_DE_CONHECIMENTO = ".hubagentes";
 export const PASTA_DE_DECISOES = "decisoes";
@@ -237,6 +238,9 @@ export function notaDoProjeto(p: {
           "- estado: atualiza o ESTADO_ATUAL.md na hora (o que está em andamento, os bloqueios, os próximos passos);",
           "- projeto, convencoes ou decisao (com titulo): vira uma proposta que a pessoa aceita ou descarta.",
           `Não salve nada dentro de ${PASTA_DE_CONHECIMENTO} com outras ferramentas.`,
+          "Para achar algo de antes (uma decisão, uma entrega, um pedido), use buscar_no_projeto.",
+          "",
+          PEDIDO_DE_REGISTRO,
         ].join("\n")
       : `Se o trabalho mudar algo do projeto (o estado, uma convenção, uma decisão), diga na entrega: a pessoa atualiza a pasta de conhecimento.`,
   );

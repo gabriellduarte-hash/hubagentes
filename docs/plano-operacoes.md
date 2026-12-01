@@ -126,23 +126,23 @@ A numeração continua a do [roteiro](roteiro.md), depois da Etapa 14 (o SDK). A
 
 ### Etapa 16. Estado do projeto, histórico e checkpoints
 
-*Do documento: Fase 1 (itens 3, 5 e 6).*
+*Do documento: Fase 1 (itens 3, 5 e 6). Feita: D57.*
 
 **Construir:**
 
-- [ ] **O estado no SQLite:**
+- [x] **O estado no SQLite:**
   - as tarefas do projeto (feitas, em andamento, na fila);
   - o que está bloqueado;
   - as decisões (com o link do arquivo);
   - os problemas em aberto e as próximas ações.
-- [ ] **O progresso:** tarefas feitas sobre o total, com peso opcional por tarefa. Nunca um número
+- [x] **O progresso:** tarefas feitas sobre o total, com peso opcional por tarefa. Nunca um número
   da IA.
-- [ ] **A entrega estruturada:** no fim da etapa, o hub pede um bloco curto (o que mudou,
+- [x] **A entrega estruturada:** no fim da etapa, o hub pede um bloco curto (o que mudou,
   arquivos, testes, evidências, limites) e junta ao que já registra (ferramentas usadas, arquivos
   salvos, comandos).
-- [ ] **O checkpoint:** um por etapa concluída ou interrompida, feito desse material. Não guarda
+- [x] **O checkpoint:** um por etapa concluída ou interrompida, feito desse material. Não guarda
   o raciocínio da IA. "Retomar" começa do último.
-- [ ] **O histórico pesquisável:** índice FTS5 (do SQLite) sobre as entregas, as notas e os
+- [x] **O histórico pesquisável:** índice FTS5 (do SQLite) sobre as entregas, as notas e os
   documentos do projeto.
 
 **Pronto quando:**

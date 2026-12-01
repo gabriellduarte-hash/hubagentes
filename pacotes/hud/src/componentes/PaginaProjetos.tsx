@@ -6,9 +6,9 @@
  *
  * Os documentos vêm sempre do disco, pelo hub: editados em outro programa, aparecem atualizados.
  */
-import { lerPropriedades, type Projeto, type PropostaDoProjeto } from "@hubagentes/nucleo";
-import { Check, FileText, FolderOpen, FolderPlus, Pencil, Plus, RefreshCw, Trash, TriangleAlert, X } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
+import { type AndamentoDoProjeto, andamentoDoProjeto, lerPropriedades, type Projeto, type PropostaDoProjeto, type SituacaoNoProjeto } from "@hubagentes/nucleo";
+import { Check, FileText, FolderOpen, FolderPlus, MessagesSquare, Pencil, Plus, RefreshCw, Search, Trash, TriangleAlert, X } from "lucide-react";
+import { type FormEvent, Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cargos } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
@@ -46,7 +46,7 @@ const quando = (iso: string) => {
 };
 
 /** Abre um documento no visualizador, sem as propriedades do topo (elas viram a linha de origem). */
-async function abrirDocumento(doc: DocumentoDoProjeto) {
+async function abrirDocumento(doc: Pick<DocumentoDoProjeto, "absoluto" | "titulo" | "caminho">) {
   const abrir = useVisualizador.getState().abrir;
   try {
     const r = await fetch(`/api/arquivo?caminho=${encodeURIComponent(doc.absoluto)}`);
@@ -289,10 +289,160 @@ function Documentos({ documentos, carregando, erro, aoAtualizar }: { documentos:
   );
 }
 
+// ───────────────────────────── andamento e busca (Etapa 16) ─────────────────────────────
+
+const SITUACAO: Record<SituacaoNoProjeto, { rotulo: string; classe?: string }> = {
+  feita: { rotulo: "feita", classe: "pilula-ok" },
+  em_andamento: { rotulo: "em andamento" },
+  esperando: { rotulo: "esperando você", classe: "pilula-aviso" },
+  na_fila: { rotulo: "na fila" },
+  rotina: { rotulo: "rotina" },
+};
+
+function Andamento({ andamento }: { andamento: AndamentoDoProjeto }) {
+  const acoes = useLoja.getState;
+  if (!andamento.tarefas.length) return null;
+  const { feitas, total, percentual, por_situacao: n, pendencias } = andamento;
+  const comPeso = andamento.tarefas.some((t) => t.situacao !== "rotina" && t.peso !== 1);
+  const contagem = (["em_andamento", "esperando", "na_fila", "rotina"] as const).filter((k) => n[k] > 0).map((k) => `${n[k]} ${SITUACAO[k].rotulo}`);
+  return (
+    <section className="secao-projeto" aria-label="Andamento do projeto">
+      <h2 className="secao-titulo">Andamento</h2>
+      <div className="cartao andamento-cartao" title="Calculado pelo que o hub registrou nas tarefas, nunca por uma IA.">
+        {percentual !== null ? (
+          <>
+            <div className="andamento-numeros">
+              <strong>{percentual}%</strong>
+              <span>{comPeso ? `${feitas} de ${total} pontos (pelo peso das tarefas)` : `${feitas} de ${total} ${total === 1 ? "tarefa feita" : "tarefas feitas"}`}</span>
+            </div>
+            <div className="andamento-barra" role="progressbar" aria-label="Progresso do projeto" aria-valuenow={percentual} aria-valuemin={0} aria-valuemax={100}>
+              <span style={{ width: `${percentual}%` }} />
+            </div>
+          </>
+        ) : (
+          <p className="dica">Só rotinas por enquanto: as tarefas que se repetem não contam no progresso.</p>
+        )}
+        {contagem.length > 0 && <p className="andamento-contagem">{contagem.join(" · ")}</p>}
+        {pendencias.length > 0 && (
+          <div className="andamento-pendencias">
+            <span className="rotulo-mono">Pendências dos últimos registros</span>
+            <ul>
+              {pendencias.slice(0, 8).map((p) => (
+                <li key={p.tarefa_id}>
+                  <button type="button" className="link" onClick={() => acoes().navegar({ pagina: "tarefa", id: p.tarefa_id, aba: "conversa" })}>
+                    {p.tarefa}
+                  </button>
+                  : {p.texto}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+interface Achado {
+  chave: string;
+  tipo: "entrega" | "pedido" | "nota" | "documento";
+  titulo: string;
+  trecho: string;
+  tarefa_id?: string;
+  ref?: string;
+  em: string;
+}
+
+/** «palavra» vira destaque. */
+function Trecho({ texto }: { texto: string }) {
+  const partes = texto.split(/«([^»]*)»/);
+  return (
+    <>
+      {partes.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : <Fragment key={i}>{p}</Fragment>))}
+    </>
+  );
+}
+
+function BuscaNoProjeto({ projeto }: { projeto: Projeto }) {
+  const [consulta, setConsulta] = useState("");
+  const [achados, setAchados] = useState<Achado[] | null>(null);
+  const [buscando, setBuscando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const acoes = useLoja.getState;
+  const idCampo = useId();
+
+  async function buscar(e: FormEvent) {
+    e.preventDefault();
+    if (!consulta.trim()) return;
+    setBuscando(true);
+    try {
+      const r = await fetch(`/api/historico?q=${encodeURIComponent(consulta)}&projeto=${encodeURIComponent(projeto.id)}`);
+      const d = (await r.json().catch(() => ({}))) as { achados?: Achado[]; erro?: string };
+      if (!r.ok) throw new Error(d.erro ?? "O hub não respondeu.");
+      setAchados(d.achados ?? []);
+      setErro(null);
+    } catch (falha) {
+      setErro(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  function abrir(a: Achado) {
+    if (a.tipo === "documento" && a.ref) {
+      const caminho = /\(([^)]+)\)$/.exec(a.titulo)?.[1] ?? a.titulo;
+      return void abrirDocumento({ absoluto: a.ref, titulo: a.titulo.replace(/\s*\([^)]+\)$/, ""), caminho });
+    }
+    if (a.tarefa_id) acoes().navegar({ pagina: "tarefa", id: a.tarefa_id, aba: "conversa" });
+  }
+
+  return (
+    <section className="secao-projeto" aria-label="Buscar no histórico do projeto">
+      <h2 className="secao-titulo">Buscar no histórico</h2>
+      <form className="busca-historico" onSubmit={buscar} role="search">
+        <label htmlFor={idCampo} className="visualmente-oculto">
+          O que procurar no histórico do projeto
+        </label>
+        <Search size={14} aria-hidden="true" />
+        <input id={idCampo} value={consulta} onChange={(e) => setConsulta(e.target.value)} placeholder="Uma decisão, uma entrega, um pedido…" />
+        <button type="submit" className="botao botao-p" disabled={buscando || !consulta.trim()}>
+          {buscando ? "Buscando…" : "Buscar"}
+        </button>
+      </form>
+      {erro && (
+        <p className="erro-linha" role="alert">
+          <TriangleAlert size={14} /> {erro}
+        </p>
+      )}
+      {achados && achados.length === 0 && <p className="dica">Nada com essas palavras nas entregas, pedidos, notas e documentos do projeto.</p>}
+      {achados && achados.length > 0 && (
+        <ul className="lista-linhas lista-achados" aria-label="Achados">
+          {achados.map((a) => (
+            <li key={a.chave}>
+              <button type="button" className="lista-linhas-nome linha-clicavel" onClick={() => abrir(a)}>
+                <strong>
+                  {a.tipo === "documento" ? <FileText size={13} /> : <MessagesSquare size={13} />} {a.titulo}
+                </strong>
+                <small className="achado-trecho">
+                  <Trecho texto={a.trecho} />
+                </small>
+              </button>
+              <span className="pilula">{a.tipo}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function PaginaProjeto({ id }: { id: string }) {
   const projeto = useLoja((s) => s.projetos.find((p) => p.id === id));
   const tarefas = useLoja(useShallow((s) => s.tarefas.filter((t) => t.projeto === id)));
+  const vidas = useLoja((s) => s.vidas);
   const conexao = useLoja((s) => s.conexao);
+  // Etapa 16: o andamento, só do que o hub registrou (nenhum número vem da IA).
+  const andamento = useMemo(() => andamentoDoProjeto(tarefas, vidas, id), [tarefas, vidas, id]);
   const acoes = useLoja.getState;
   const [documentos, setDocumentos] = useState<DocumentoDoProjeto[] | null>(null);
   const [existe, setExiste] = useState(true);
@@ -392,6 +542,8 @@ export function PaginaProjeto({ id }: { id: string }) {
           <PedidoRapido projeto={projeto.id} />
         </section>
 
+        <Andamento andamento={andamento} />
+
         <Propostas projeto={projeto} aoDecidir={() => void ler()} />
 
         <section className="secao-projeto" aria-label="Tarefas do projeto">
@@ -405,19 +557,37 @@ export function PaginaProjeto({ id }: { id: string }) {
           </h2>
           {tarefas.length ? (
             <ul className="lista-linhas">
-              {tarefas.map((t) => (
-                <li key={t.id}>
-                  <button type="button" className="lista-linhas-nome linha-clicavel" onClick={() => acoes().navegar({ pagina: "tarefa", id: t.id, aba: "conversa" })}>
-                    <strong>{t.nome || "Tarefa sem nome"}</strong>
-                    {t.descricao && <small>{t.descricao}</small>}
-                  </button>
-                </li>
-              ))}
+              {tarefas.map((t) => {
+                const situacao = andamento.tarefas.find((x) => x.id === t.id)?.situacao ?? "na_fila";
+                return (
+                  <li key={t.id}>
+                    <button type="button" className="lista-linhas-nome linha-clicavel" onClick={() => acoes().navegar({ pagina: "tarefa", id: t.id, aba: "conversa" })}>
+                      <strong>{t.nome || "Tarefa sem nome"}</strong>
+                      {t.descricao && <small>{t.descricao}</small>}
+                    </button>
+                    <span className={cx("pilula", SITUACAO[situacao].classe)}>{SITUACAO[situacao].rotulo}</span>
+                    {situacao !== "rotina" && (
+                      <label className="peso-tarefa" title="Quanto esta tarefa pesa no progresso do projeto">
+                        peso
+                        <select value={t.peso ?? 1} onChange={(e) => acoes().pesarTarefa(t.id, Number(e.target.value))} aria-label={`Peso de ${t.nome} no progresso`}>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <option key={n} value={n}>
+                              {n}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="dica">Nenhuma tarefa ainda. Peça acima, crie uma, ou mude o projeto de uma tarefa no cabeçalho dela.</p>
           )}
         </section>
+
+        <BuscaNoProjeto projeto={projeto} />
 
         <Documentos documentos={documentos} carregando={carregando} erro={erro} aoAtualizar={() => void ler()} />
       </div>

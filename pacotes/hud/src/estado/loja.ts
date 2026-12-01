@@ -132,6 +132,8 @@ interface Acoes {
   esquecerEnvioAprovado(id: string): void;
   /** Etapa 15: põe a tarefa num projeto (ou tira, sem projeto). */
   moverParaProjeto(id: string, projeto: string | undefined): void;
+  /** Etapa 16: o peso da tarefa no progresso do projeto (1 a 10; 1 é o padrão). */
+  pesarTarefa(id: string, peso: number): void;
 
   aoMudarNos(mudancas: NodeChangeset<NoCanvas>): void;
   aoMudarLigacoes(mudancas: EdgeChangeset<LigacaoCanvas>): void;
@@ -526,6 +528,11 @@ export const useLoja = create<Loja>()(
               destino ? `Tarefa no projeto ${destino.nome}: os agentes recebem a pasta de conhecimento dele.` : "Tarefa fora de projeto.",
             ),
           );
+        },
+
+        pesarTarefa(id, peso) {
+          const p = Math.min(10, Math.max(1, Math.round(peso)));
+          naTarefa(id, () => ({ peso: p === 1 ? undefined : p }));
         },
 
         esquecerEnvioAprovado(id) {

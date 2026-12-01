@@ -16,6 +16,16 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     conflito ao lado e avisa.
   - A página do projeto tem o campo para pedir, as propostas, as tarefas e os documentos, que
     abrem no visualizador. No cabeçalho de cada tarefa dá para escolher o projeto.
+- **O andamento do projeto (D57):** a página mostra quanto já foi feito, pela situação das
+  tarefas (feita, em andamento, esperando você, na fila), com um peso opcional por tarefa. As
+  tarefas que se repetem ficam fora da conta. O número vem do que o hub registrou, nunca de uma IA.
+- **O registro de cada etapa (D57):** nas tarefas de projeto, o agente termina com um registro
+  curto (o que mudou, arquivos, testes, pendências). Ele sai do resultado, aparece na conversa
+  e as pendências vão para o andamento do projeto.
+- **Retomar de onde parou (D57):** a etapa que parou no meio (o app fechou, a IA falhou)
+  recomeça sabendo o que já fez, e não manda de novo um e-mail que já saiu.
+- **Buscar no histórico (D57):** a página do projeto procura nas entregas, nos pedidos, nas
+  notas e nos documentos, sem ligar para acentos. Os agentes do projeto também buscam.
 
 ## 0.2.0-beta.3 (2026-12-01)
 

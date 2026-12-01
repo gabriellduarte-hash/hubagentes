@@ -220,6 +220,16 @@ export const ATUALIZAR_PROJETO: Ferramenta = {
   }),
 };
 
+/** Etapa 16: procurar no histórico do projeto (entregas, pedidos, notas e documentos). */
+export const BUSCAR_NO_PROJETO: Ferramenta = {
+  id: "buscar_no_projeto",
+  nome: "Buscar no projeto",
+  descricao:
+    "Procura no histórico do projeto: as entregas e os pedidos das tarefas dele, as notas e os documentos da pasta de conhecimento (decisões, convenções). Devolve os trechos que combinam, com de onde vieram. Use para achar o que já foi decidido ou feito antes.",
+  acesso: "ler",
+  entrada: z.object({ consulta: z.string().trim().min(2, "escreva o que procurar").describe("Palavras para procurar, como numa busca.") }),
+};
+
 /** Ferramentas que os cargos já pedem e que chegam nas próximas etapas do roteiro. */
 export const FERRAMENTAS_PREVISTAS: Readonly<Record<string, { nome: string; quando: string }>> = {
   python: { nome: "Python", quando: "depois (D29)" },

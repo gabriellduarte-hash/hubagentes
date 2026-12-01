@@ -140,6 +140,7 @@ export function tarefaParaExportar(t: TarefaHud): Tarefa {
     fluxo,
     ...(t.envio_aprovado?.para.length ? { envio_aprovado: t.envio_aprovado } : {}),
     ...(t.projeto ? { projeto: t.projeto } : {}),
+    ...(t.peso && t.peso !== 1 ? { peso: t.peso } : {}),
   };
 }
 

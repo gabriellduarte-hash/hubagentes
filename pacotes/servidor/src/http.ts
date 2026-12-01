@@ -12,6 +12,7 @@
  *   /api/permissoes as pastas que os agentes podem usar (etapa 3); POST /pastas e /remover
  *   /api/projetos  Etapa 15: POST {nome, pasta} cria; GET /<id>/documentos; POST /<id>/renomear,
  *                  /<id>/remover, /<id>/propostas/<proposta>/aceitar e /descartar
+ *   /api/historico Etapa 16: GET ?q=palavras[&projeto=id] procura nas entregas, pedidos, notas e documentos
  *   /api/consumo   o que a equipe gastou hoje e no mês, e os limites (etapa 4); POST /limites
  *   /api/desempenho  como a equipe está indo (D40): ?dias=7
  *   /api/busca     a busca na web (D41: funciona sem conta, pelo DuckDuckGo): a Tavily (opcional)
@@ -56,6 +57,7 @@ import { montarDiagnostico } from "./diagnostico";
 import { criarTelemetria } from "./telemetria";
 import { buscarNaTavily, buscarNaWeb } from "./web";
 import { pastaDeSaidasPadrao, salvarArquivosPendentes } from "./saidas";
+import { buscarNoHistorico } from "./historico";
 import { acharProjeto, criarProjeto, decidirProposta, listarDocumentos, removerProjeto, renomearProjeto } from "./projetos";
 
 export interface OpcoesHttp {
@@ -876,6 +878,12 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (pathname === "/api/ia" || pathname.startsWith("/api/ia/")) return await tratarIa(pathname, req, res);
       if (pathname === "/api/permissoes" || pathname.startsWith("/api/permissoes/")) return await tratarPermissoes(pathname, req, res);
       if (pathname === "/api/projetos" || pathname.startsWith("/api/projetos/")) return await tratarProjetos(pathname, req, res);
+      // Etapa 16: o histórico pesquisável (entregas, pedidos, notas e documentos dos projetos).
+      if (pathname === "/api/historico" && req.method === "GET") {
+        const busca = new URL(req.url ?? "/", "http://localhost").searchParams;
+        const projeto = busca.get("projeto") ?? undefined;
+        return enviarJson(res, 200, { achados: buscarNoHistorico(op.armazem, busca.get("q") ?? "", { projeto: projeto || undefined, limite: 30 }) });
+      }
       if (pathname === "/api/busca" || pathname.startsWith("/api/busca/")) {
         const cofreBusca = cofre;
         if (req.method === "POST" && pathname.endsWith("/conectar")) {

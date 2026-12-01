@@ -37,6 +37,22 @@ export {
   semModelo,
   type TipoDeDocumento,
 } from "./projeto";
+export {
+  type AcaoFeita,
+  type AndamentoDoProjeto,
+  andamentoDoProjeto,
+  campoVazio,
+  type Checkpoint,
+  checkpointDaEtapa,
+  notaDeRetomada,
+  PEDIDO_DE_REGISTRO,
+  type PendenciaDoProjeto,
+  type RegistroDaEtapa,
+  separarRegistro,
+  type SituacaoNoProjeto,
+  situacaoNoProjeto,
+  type TarefaNoProjeto,
+} from "./historico";
 export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";
 export { type Catalogo, criarCatalogo } from "./catalogo";
@@ -208,6 +224,7 @@ export {
   type IdFerramenta,
   type OpcoesAgente,
   ATUALIZAR_PROJETO,
+  BUSCAR_NO_PROJETO,
   PEDIR_AJUDA,
   paraOModelo,
   type ResultadoAgente,

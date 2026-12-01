@@ -6,7 +6,7 @@
  * (não a instrução que ele recebeu) e, enquanto trabalha, o rastro ao vivo: as ações, o que faz
  * agora ("Pesquisando na web…", "Escrevendo") e o texto chegando.
  */
-import { chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, markdownParaHtml, motorEfetivo, politicaDe, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
+import { campoVazio, chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, markdownParaHtml, motorEfetivo, politicaDe, type RegistroDaEtapa, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
 import {
   ArrowUpRight,
   Ban,
@@ -203,6 +203,35 @@ function AoVivo({ texto }: { texto: string }) {
 }
 
 type Uso = Atividade["eventos"][number];
+
+/** Etapa 16: a etapa fez algo (uma ferramenta deu certo) depois da última entrega dela. */
+function jaFezAlgo(a: Atividade): boolean {
+  const ultima = a.eventos.findLastIndex((e) => e.tipo === "entrega");
+  return a.eventos.slice(ultima + 1).some((e) => e.tipo === "ferramenta" && e.dados?.ok === true);
+}
+
+const ROTULOS_DO_REGISTRO: [keyof RegistroDaEtapa, string][] = [
+  ["mudou", "Mudou"],
+  ["arquivos", "Arquivos"],
+  ["testes", "Testes"],
+  ["pendencias", "Pendências"],
+];
+
+/** Etapa 16: o registro que o agente deixou no fim da entrega (o hub tirou do resultado). */
+function RegistroDaEntrega({ registro }: { registro: RegistroDaEtapa }) {
+  const linhas = ROTULOS_DO_REGISTRO.filter(([k]) => !campoVazio(registro[k]));
+  if (!linhas.length) return null;
+  return (
+    <dl className="registro-etapa" aria-label="Registro da etapa">
+      {linhas.map(([k, rotulo]) => (
+        <div key={k}>
+          <dt>{rotulo}</dt>
+          <dd>{registro[k]}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /** O ícone de cada ação, pela ferramenta. */
 function IconeDoUso({ uso }: { uso: Uso }) {
@@ -458,7 +487,8 @@ export function BlocoExecucao(props: {
           )}
           <div className="acoes-balao">
             <button type="button" className="botao botao-primario botao-p" onClick={() => useMotores.getState().tentarDeNovo(tarefa.id)}>
-              Tentar de novo
+              {/* Etapa 16: a etapa já fez algo antes de falhar? Ela recomeça com o checkpoint. */}
+              {jaFezAlgo(a) ? "Retomar de onde parou" : "Tentar de novo"}
             </button>
             <button type="button" className="botao botao-p" onClick={irParaIa}>
               Trocar a IA
@@ -577,6 +607,7 @@ export function BlocoExecucao(props: {
                   </button>
                 </span>
                 <TextoLongo texto={e.texto} linhas={5} markdown />
+                {e.dados?.registro ? <RegistroDaEntrega registro={e.dados.registro as RegistroDaEtapa} /> : null}
               </div>
             ))}
             {ativaAgente && avisoDoMotor(a)}

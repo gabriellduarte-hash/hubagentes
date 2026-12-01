@@ -52,6 +52,10 @@ import {
   motorEfetivo,
   novoAgenteDoCargo,
   ATUALIZAR_PROJETO,
+  BUSCAR_NO_PROJETO,
+  checkpointDaEtapa,
+  notaDeRetomada,
+  separarRegistro,
   PEDIR_AJUDA,
   type PlanoDaEquipe,
   planejar,
@@ -80,6 +84,7 @@ import { lerLimites, limiteAtingido } from "./limites";
 import type { ClientesMcp } from "./mcp-cliente";
 import type { Permissoes } from "./permissoes";
 import { atualizarProjeto, type ProjetoDaEtapa, projetoDaEtapa } from "./projetos";
+import { achadosParaOModelo, buscarNoHistorico } from "./historico";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { salvarConclusoes } from "./saidas";
@@ -460,7 +465,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // D38: sem profundidade de ajuda na política, ninguém pede ajuda.
       const ferramentas = [
         ...doCargo,
-        ...(noProjeto ? [ATUALIZAR_PROJETO] : []),
+        ...(noProjeto ? [ATUALIZAR_PROJETO, BUSCAR_NO_PROJETO] : []),
         ...(politica.profundidade > 0 && politica.ajudas > 0 ? [PEDIR_AJUDA] : []),
       ];
       // Os anexos do pedido (D35): o texto está no material; o original, guardado pelo hub.
@@ -479,9 +484,24 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const doAgendamento = (vida.eventos ?? []).some((e) => e.tipo === "disparo" && e.execucao_id === execucaoId);
       const enviosAprovados = doAgendamento ? (tarefa.envio_aprovado?.para ?? []).map((x) => x.toLowerCase()) : [];
       let enviouEmail = false;
+      // Etapa 16, o checkpoint: a etapa já tinha feito algo antes de parar (o app fechou, a IA
+      // falhou)? O agente recebe a lista e continua de onde parou, sem repetir um envio.
+      const retomada = checkpointDaEtapa(vida, execucaoId, etapa.no_id);
+      if (retomada) {
+        op.armazem.transacao((atual) => {
+          const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
+          const v = atual.vidas[tarefa.id];
+          if (!t || !v) return { resultado: undefined };
+          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          const n = retomada.acoes.length;
+          const texto = `Retomando a etapa de ${etapa.agente.nome} de onde parou (${n === 1 ? "1 ação já feita" : `${n} ações já feitas`}).`;
+          return { vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", texto, { execucao_id: execucaoId, no_id: etapa.no_id, dados: { retomada: n } }) }, resultado: undefined };
+        });
+      }
       const instrucoes = [
         etapa.instrucoes.texto,
         noProjeto?.nota,
+        retomada ? notaDeRetomada(retomada) : undefined,
         notaDeAnexos(anexosDaExecucao(vida, execucaoId).map((a) => a.nome), doCargo.map((f) => f.id)),
         notaDeFerramentas(doCargo.length > 0, agente?.arquetipo, ferramentas.includes(PEDIR_AJUDA)),
       ]
@@ -662,6 +682,14 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                 const feito = atualizarProjeto(op.armazem, { projeto: noProjeto.projeto, foto: noProjeto.foto, tarefaId: tarefa.id, autor: etapa.agente.id }, args);
                 // A proposta abre na página do projeto; o estado gravado (ou a cópia de conflito), no visualizador.
                 return { paraModelo: feito.paraModelo, resumo: feito.resumo, caminho: feito.caminho, ...(feito.proposta ? {} : { arquivo: feito.caminho }) };
+              },
+              buscar: (consulta) => {
+                const achados = buscarNoHistorico(op.armazem, consulta, { projeto: noProjeto.projeto.id, limite: 8 });
+                return {
+                  paraModelo: achadosParaOModelo(consulta, achados, noProjeto.projeto.nome),
+                  resumo: `Buscou "${consulta}" no projeto (${achados.length === 1 ? "1 achado" : `${achados.length} achados`})`,
+                  caminho: noProjeto.projeto.pasta,
+                };
               },
             },
             integracoes: {
@@ -913,6 +941,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                 : inventouEnvio
                   ? `${etapa.agente.nome} escreveu que enviou um e-mail, mas nenhum e-mail saiu pelo hub. Para enviar, use "Enviar por e-mail" no resultado.`
                   : undefined;
+              // Etapa 16: o "Registro da etapa" sai do resultado e fica no evento, para o histórico.
+              const { entrega, registro } = separarRegistro(resposta.texto);
               const nova = entregarEtapa(
                 v,
                 {
@@ -924,8 +954,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                   agentes: atual.espaco.agentes,
                   via: viaDoMotor(motor.provedor, resposta.modelo),
                 },
-                resposta.texto,
-                aviso ? { aviso } : {},
+                entrega,
+                { ...(aviso ? { aviso } : {}), ...(registro ? { registro } : {}) },
                 etapa.no_id,
               );
               return { vidas: { [t.id]: salvarConclusoes(nova, t, op.pastaSaidas) }, resultado: undefined };

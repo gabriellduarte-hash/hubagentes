@@ -108,7 +108,11 @@ createServer(async (req, res) => {
       const proxima = chamadas[resultados.length];
       mensagem = proxima
         ? { role: "assistant", content: null, tool_calls: [{ id: `p${resultados.length}`, type: "function", function: { name: "atualizar_projeto", arguments: JSON.stringify(proxima) } }] }
-        : { role: "assistant", content: "Revisei o catálogo, atualizei o estado do projeto e propus a decisão da planilha única." };
+        : {
+            role: "assistant",
+            content:
+              "Revisei o catálogo, atualizei o estado do projeto e propus a decisão da planilha única.\n\n## Registro da etapa\n- Mudou: catálogo revisado\n- Arquivos: ESTADO_ATUAL.md\n- Testes: conferi os preços\n- Pendências: fotografar os produtos novos",
+          };
       if (corpo.stream) {
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         for (const pedaco of (mensagem.content ?? "").match(/[\s\S]{1,12}/g) ?? [""]) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: pedaco } }] })}\n\n`);

@@ -2534,3 +2534,50 @@ operações das próximas etapas.
 - pedir no projeto;
 - a proposta chegar e ser aceita;
 - uma edição de fora aparecer.
+
+## D57. Etapa 16 feita: estado, registro da etapa, checkpoint e busca (2026-12-01)
+
+**Contexto.** A segunda etapa da ordem do D55. O documento pede o estado no SQLite, o progresso
+sem número da IA, a entrega estruturada, os checkpoints e o histórico pesquisável.
+
+**Decisão.**
+
+- **O andamento é calculado, não guardado.**
+  - As tarefas, as execuções e os eventos já estão no SQLite. O andamento é uma função pura
+    sobre eles (`andamentoDoProjeto`), que o painel roda na hora.
+  - A situação de cada tarefa:
+    - **feita:** a última execução terminou bem;
+    - **em andamento:** uma execução está rodando;
+    - **esperando você:** falta material, aprovação ou permissão;
+    - **na fila:** nenhuma execução terminou ainda;
+    - **rotina:** a tarefa se repete toda semana ou todo mês, e fica fora da conta.
+  - O progresso é a soma dos pesos das feitas sobre o total. O peso vai de 1 a 10 (a tela
+    oferece de 1 a 5) e só a pessoa muda.
+- **O registro da etapa.**
+  - Nas tarefas de projeto, as instruções pedem uma seção curta no fim da entrega: "## Registro
+    da etapa", com Mudou, Arquivos, Testes e Pendências.
+  - O hub tira essa seção do resultado (ela não vai para um e-mail nem para o arquivo) e guarda
+    no evento da entrega, também pela IA conectada por MCP.
+  - Sem a seção, nada muda. As pendências do registro mais recente de cada tarefa aparecem no
+    andamento.
+- **O checkpoint é o registro do próprio hub.**
+  - O que a etapa fez desde a última entrega do bloco: as ferramentas que deram certo.
+  - Quando a etapa recomeça (o app fechou e o hub retoma sozinho, ou a pessoa clica "Retomar de
+    onde parou" depois de uma falha), o agente recebe a lista. O e-mail que já saiu vem marcado
+    para não sair de novo.
+  - A conversa diz "Retomando a etapa de … de onde parou". O raciocínio da IA nunca é guardado.
+  - Um ajuste pedido pela pessoa não conta como retomada: a entrega anterior zera a lista.
+- **O histórico pesquisável.**
+  - É uma tabela FTS5 (migração 3 do banco), que acha sem acento e pelo começo da palavra.
+  - Entram as entregas (com o registro), os pedidos, as notas da pessoa e os documentos da
+    pasta de conhecimento.
+  - O índice se atualiza na hora da busca, só com o que mudou: os eventos não mudam, e os
+    documentos têm uma assinatura (data e tamanho).
+  - Num SQLite sem FTS5, a mesma tabela vira uma tabela comum e a busca vira um LIKE.
+  - A busca aparece na página do projeto (`/api/historico`). Nas tarefas de projeto, os agentes
+    têm a ferramenta `buscar_no_projeto`.
+
+**Testes.** 11 no núcleo, 6 no servidor e 1 no painel. No navegador:
+- o registro aparece na conversa e sai do resultado;
+- o andamento mostra 100% e a pendência;
+- a busca acha a decisão depois de aceita e a pendência.
