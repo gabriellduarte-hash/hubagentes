@@ -465,7 +465,8 @@ export type EstadoRodada = z.infer<typeof EstadoRodada>;
 export const Rodada = z.strictObject({
   id: texto,
   numero: z.number().int().min(1),
-  gatilho: z.enum(["manual", "agendamento"]),
+  /** Etapa 19: "operacao" = uma operação começou (um commit, um arquivo, outra tarefa). */
+  gatilho: z.enum(["manual", "agendamento", "operacao"]),
   /** Horário previsto, quando veio do agendamento. */
   horario: z.string().optional(),
   iniciada_em: texto,

@@ -109,7 +109,7 @@ export function AbaRegistro({ tarefa }: { tarefa: TarefaHud }) {
                     <span role="cell">{formatarQuando(new Date(r.iniciada_em), agora)}</span>
                     <span role="cell" className="gatilho">
                       {r.gatilho === "agendamento" ? <CalendarClock size={13} /> : <Play size={13} />}
-                      {r.gatilho === "agendamento" ? "Agendamento" : "Manual"}
+                      {r.gatilho === "agendamento" ? "Agendamento" : r.gatilho === "operacao" ? "Operação" : "Manual"}
                     </span>
                     <span role="cell">
                       <span className={cx("pilula", ESTADO[r.estado].classe)}>{ESTADO[r.estado].rotulo}</span>

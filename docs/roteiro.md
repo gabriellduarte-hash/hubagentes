@@ -404,12 +404,12 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
   operação" entra com as operações, na Etapa 19.
 - [x] Os limites de custo, tempo e turnos
 
-### Etapa 19. Operações e gatilhos
+### Etapa 19. Operações e gatilhos (D60)
 
-- [ ] Objetivo, Operação, Rotina e Evento
-- [ ] Gatilhos sem IA (arquivo, commit, execução, limite) e regras locais
-- [ ] A página "Operações"
-- [ ] O Patch acompanhando um repositório; a rotina de e-mail como operação
+- [x] Objetivo, Operação, Rotina e Evento
+- [x] Gatilhos sem IA (arquivo, commit, execução, limite) e regras locais
+- [x] A página "Operações"
+- [x] O Patch acompanhando um repositório; a rotina de e-mail como operação
 
 ### Etapa 20. Conexões (em paralelo)
 

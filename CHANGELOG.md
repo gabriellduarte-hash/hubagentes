@@ -45,6 +45,15 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   - A aba Agendamento mostra o que segue sem perguntar, e cada item se desfaz ali.
 - **Limites novos (D59):** tempo por execução e voltas com ferramentas por etapa, em IA da
   equipe › Avançado.
+- **Operações (D60):** uma página nova, onde uma operação reage ao que acontece sem gastar IA à
+  toa.
+  - **Os gatilhos:** um commit novo, um arquivo novo numa pasta, uma tarefa que terminou, ou
+    falhas demais. O hub confere sozinho.
+  - **Acompanhar um repositório:** a cada commit, os testes rodam sem IA. Se falharem, o Patch
+    diagnostica e propõe a correção; você aprova, ele aplica, e os testes rodam de novo.
+  - **Cada operação mostra** os últimos eventos e quanto gastou ("nenhuma chamada de IA" quando
+    os testes passam).
+  - **As tarefas agendadas aparecem como rotinas,** com o que já segue sem perguntar.
 
 ## 0.2.0-beta.3 (2026-12-01)
 

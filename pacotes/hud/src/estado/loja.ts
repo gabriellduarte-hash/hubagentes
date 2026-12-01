@@ -119,6 +119,8 @@ export interface NovaTarefa {
   modelo?: Modelo;
   /** Etapa 15: a tarefa já nasce num projeto. */
   projeto?: string | undefined;
+  /** Etapa 19: false = cria sem abrir a tarefa (a operação cria a tarefa de correção por trás). */
+  abrir?: boolean;
 }
 
 interface Acoes {
@@ -431,7 +433,7 @@ export const useLoja = create<Loja>()(
           set({ criacao: null });
         },
 
-        criarTarefa({ nome, descricao, modeloId, agendamento, modelo: montado, projeto }) {
+        criarTarefa({ nome, descricao, modeloId, agendamento, modelo: montado, projeto, abrir = true }) {
           const s = get();
           const modelo = montado ?? MODELOS.find((m) => m.id === modeloId) ?? modeloAvulsoPorId(modeloId) ?? MODELO_EM_BRANCO;
           const agentes = [...s.agentes];
@@ -467,7 +469,9 @@ export const useLoja = create<Loja>()(
               ? "Tarefa criada em branco."
               : montado && (modelo.id === "roteiro" || modelo.id === "roteiro-equipe")
                 ? "Tarefa criada a partir do seu pedido, com o roteiro que você confirmou."
-                : montado
+                : montado && modelo.id.startsWith("operacao")
+                  ? `Tarefa de uma operação: ${modelo.descricao}`
+                  : montado
                   ? `Plano do Dot: ${modelo.descricao || modelo.nome}`
                   : `Tarefa criada a partir do modelo "${modelo.nome}".`,
             equipe.length ? `Equipe: ${equipe.map(nomeComCargo).join(", ")}.` : "",
@@ -490,7 +494,7 @@ export const useLoja = create<Loja>()(
             criacao: null,
             carga: s.carga + 1,
           });
-          get().navegar({ pagina: "tarefa", id: tarefa.id, aba: "conversa" });
+          if (abrir) get().navegar({ pagina: "tarefa", id: tarefa.id, aba: "conversa" });
           return tarefa.id;
         },
 

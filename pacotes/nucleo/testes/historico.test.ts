@@ -163,3 +163,18 @@ describe("a nota do projeto pede o registro", () => {
     expect(notaDoProjeto({ nome: "Loja", pasta: "/p", documentos: [], comFerramenta: false })).not.toContain("Registro da etapa");
   });
 });
+
+describe("a tarefa de correção da operação (Etapa 19)", async () => {
+  const { fluxoDoModelo, modeloDeCorrecao, validarPlanta } = await import("../src/index");
+  const { catalogo, papelaria } = await import("./apoio");
+  it("diagnostica, espera a aprovação, e só então aplica", () => {
+    const fluxo = fluxoDoModelo(modeloDeCorrecao("loja", "npm test"), () => "patch");
+    const patch = { id: "patch", arquetipo: "desenvolvedor", nome: "Patch", tom: {}, respostas: {}, regras: [] };
+    const r = validarPlanta({ versao: 1, nome: "Correção", caderno: papelaria.caderno, agentes: [patch], fluxo }, catalogo);
+    expect(r.problemas.filter((p) => p.nivel === "erro")).toEqual([]);
+    expect(fluxo.ligacoes).toContainEqual({ de: "aprovar", para: "aplicar" });
+    expect(fluxo.ligacoes).not.toContainEqual({ de: "diagnostico", para: "aplicar" });
+    const ordem = r.plano!.ordem;
+    expect(ordem.indexOf("aprovar")).toBeLessThan(ordem.indexOf("aplicar"));
+  });
+});

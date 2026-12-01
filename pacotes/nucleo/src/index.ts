@@ -78,6 +78,21 @@ export {
   type PedidoParaAutonomia,
   type PermissaoRegistrada,
 } from "./autonomia";
+export {
+  AcaoDaOperacao,
+  combinaPadrao,
+  descreverAcao,
+  descreverGatilho,
+  type EventoDaOperacao,
+  GatilhoDaOperacao,
+  materialDaOperacao,
+  modeloDeCorrecao,
+  type NovaOperacao,
+  Operacao,
+  type Rotina,
+  rotinasDasTarefas,
+  type TipoDeEventoDaOperacao,
+} from "./operacoes";
 export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";
 export { type Catalogo, criarCatalogo } from "./catalogo";

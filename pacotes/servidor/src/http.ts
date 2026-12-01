@@ -13,6 +13,7 @@
  *   /api/projetos  Etapa 15: POST {nome, pasta} cria; GET /<id>/documentos; POST /<id>/renomear,
  *                  /<id>/remover, /<id>/propostas/<proposta>/aceitar e /descartar
  *   /api/historico Etapa 16: GET ?q=palavras[&projeto=id] procura nas entregas, pedidos, notas e documentos
+ *   /api/operacoes Etapa 19: GET (operações e rotinas), POST cria; /<id>/pausar, /ativar, /remover, /verificar
  *   /api/consumo   o que a equipe gastou hoje e no mês, e os limites (etapa 4); POST /limites
  *   /api/desempenho  como a equipe está indo (D40): ?dias=7
  *   /api/busca     a busca na web (D41: funciona sem conta, pelo DuckDuckGo): a Tavily (opcional)
@@ -34,7 +35,7 @@ import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, extname, isAbsolute, join, resolve, sep } from "node:path";
-import { assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, emailDaSaida, ErroMotor, htmlParaImprimir, lerArquivo, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, emailDaSaida, ErroMotor, htmlParaImprimir, lerArquivo, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, rotinasDasTarefas, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
@@ -59,6 +60,7 @@ import { buscarNaTavily, buscarNaWeb } from "./web";
 import { pastaDeSaidasPadrao, salvarArquivosPendentes } from "./saidas";
 import { buscarNoHistorico } from "./historico";
 import { criarAprendiz } from "./autonomia";
+import { criarOperador, tarefasDaOperacao } from "./operacoes";
 import { acharProjeto, criarProjeto, decidirProposta, listarDocumentos, removerProjeto, renomearProjeto } from "./projetos";
 
 export interface OpcoesHttp {
@@ -289,6 +291,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   contarExecucoes();
   // Etapa 18 (D55): no fim de cada execução de tarefa agendada, aprende ou desfaz as aprovações.
   const aprender = criarAprendiz(op.armazem, op.catalogo);
+  // Etapa 19: as operações (gatilhos sem IA). Conferem junto com o agendador.
+  const operador = criarOperador({ armazem: op.armazem, catalogo: op.catalogo, permissoes });
   const aprenderComCuidado = () => {
     try {
       aprender();
@@ -531,6 +535,58 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       const p = projeto(partes[0]);
       const decidida = tentar(() => decidirProposta(op.armazem, p.id, partes[2]!, partes[3] === "aceitar"));
       resposta = decidida.aceita ? { ...decidida, curto: curto(decidida.caminho, permissoes.casa) } : decidida;
+    } else {
+      throw new ErroHttp(404, "Não encontrado.");
+    }
+    avisarEmBreve();
+    return enviarJson(res, 200, resposta);
+  }
+
+  /**
+   * Etapa 19: as operações. GET lista (com os últimos eventos e quanto gastaram) e as rotinas (as
+   * tarefas agendadas); POST cria; /<id>/pausar, /ativar, /remover e /verificar (agora).
+   */
+  async function tratarOperacoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const partes = caminho.slice("/api/operacoes".length).split("/").filter(Boolean).map(decodeURIComponent);
+    if (req.method === "GET" && partes.length === 0) {
+      const r = op.armazem.retrato();
+      const nome = (id: string) => r.espaco.tarefas.find((t) => t.id === id)?.nome ?? id;
+      const desde30 = new Date(Date.now() - 30 * 24 * 3600_000).toISOString();
+      return enviarJson(res, 200, {
+        operacoes: r.espaco.operacoes.map((o) => ({
+          ...o,
+          gatilho_texto: descreverGatilho(o.gatilho, nome),
+          acao_texto: descreverAcao(o.acao, nome),
+          eventos: op.armazem.eventosDaOperacao(o.id, 12),
+          gasto: op.armazem.gastoDasTarefas(tarefasDaOperacao(o), o.criada_em),
+        })),
+        rotinas: rotinasDasTarefas(r.espaco.tarefas).map((x) => ({
+          ...x,
+          quando: descreverAgendamento(x.agendamento),
+          ultimas: (r.vidas[x.tarefa_id]?.rodadas ?? []).slice(-3).reverse(),
+          gasto: op.armazem.gastoDasTarefas([x.tarefa_id], desde30),
+          aprovadas: aprovacoesDaTarefa(r.espaco.tarefas.find((t) => t.id === x.tarefa_id)!, r.vidas[x.tarefa_id]).length,
+        })),
+      });
+    }
+    if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+    const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
+    const tentar = async <T>(fazer: () => T | Promise<T>): Promise<T> => {
+      try {
+        return await fazer();
+      } catch (erro) {
+        throw new ErroHttp(400, erro instanceof Error ? erro.message : String(erro));
+      }
+    };
+    let resposta: unknown = { ok: true };
+    if (partes.length === 0) {
+      resposta = { operacao: await tentar(() => operador.criar(corpo as never)) };
+    } else if (partes.length === 2 && (partes[1] === "pausar" || partes[1] === "ativar")) {
+      await tentar(() => operador.ativar(partes[0]!, partes[1] === "ativar"));
+    } else if (partes.length === 2 && partes[1] === "remover") {
+      await tentar(() => operador.remover(partes[0]!));
+    } else if (partes.length === 2 && partes[1] === "verificar") {
+      await tentar(() => operador.verificarAgora(partes[0]!));
     } else {
       throw new ErroHttp(404, "Não encontrado.");
     }
@@ -890,6 +946,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (pathname === "/api/ia" || pathname.startsWith("/api/ia/")) return await tratarIa(pathname, req, res);
       if (pathname === "/api/permissoes" || pathname.startsWith("/api/permissoes/")) return await tratarPermissoes(pathname, req, res);
       if (pathname === "/api/projetos" || pathname.startsWith("/api/projetos/")) return await tratarProjetos(pathname, req, res);
+      if (pathname === "/api/operacoes" || pathname.startsWith("/api/operacoes/")) return await tratarOperacoes(pathname, req, res);
       // Etapa 16: o histórico pesquisável (entregas, pedidos, notas e documentos dos projetos).
       if (pathname === "/api/historico" && req.method === "GET") {
         const busca = new URL(req.url ?? "/", "http://localhost").searchParams;
@@ -980,6 +1037,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
 
   // ── agendador ──
   let agenda: NodeJS.Timeout | undefined;
+  let operacoes: NodeJS.Timeout | undefined;
   if (op.agendar !== false) {
     const conferir = () => {
       try {
@@ -991,6 +1049,10 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     };
     conferir();
     agenda = setInterval(conferir, op.intervaloAgenda ?? 30_000);
+    // Etapa 19: as operações conferem no mesmo ritmo (cada uma espera a vez dela).
+    const operar = () => void operador.conferir().catch((erro) => console.error("Operações:", erro instanceof Error ? erro.message : erro));
+    operar();
+    operacoes = setInterval(operar, op.intervaloAgenda ?? 30_000);
   }
   // A IA confere de tempos em tempos também (uma etapa que parou por cota pode voltar).
   rodarIa();
@@ -1003,6 +1065,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       clearTimeout(primeiroEnvio);
       telemetria.parar();
       clearInterval(agenda);
+      clearInterval(operacoes);
       clearInterval(cicloIa);
       clearTimeout(esperaIa);
       ia.parar();

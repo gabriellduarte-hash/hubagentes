@@ -195,33 +195,33 @@ A numeração continua a do [roteiro](roteiro.md), depois da Etapa 14 (o SDK). A
 
 ### Etapa 19. Operações e gatilhos
 
-*Do documento: Fase 2. Do roteiro v0.2: a Fase C.*
+*Do documento: Fase 2. Do roteiro v0.2: a Fase C. Feita: D60.*
 
 **Construir:**
 
-- [ ] **As entidades:**
+- [x] **As entidades:**
   - **Objetivo;**
   - **Operação:** uma responsabilidade contínua, com dono, autonomia, gatilhos, estado e as
     tarefas que gerou;
   - **Rotina:** o agendamento de hoje, como um tipo de gatilho;
   - **Evento.**
-- [ ] **Gatilhos sem IA:**
+- [x] **Gatilhos sem IA:**
   - horário (já existe);
   - arquivo novo ou alterado numa pasta autorizada;
   - commit novo num repositório (Git local);
   - execução concluída ou com falha;
   - um limite (falhas no Desempenho, por exemplo).
-- [ ] **Regras locais antes da IA:** filtrar, não repetir o mesmo evento, juntar eventos numa
+- [x] **Regras locais antes da IA:** filtrar, não repetir o mesmo evento, juntar eventos numa
   janela de tempo.
-- [ ] **A página "Operações":** ativa ou pausada, os últimos eventos, as tarefas que gerou e quanto
+- [x] **A página "Operações":** ativa ou pausada, os últimos eventos, as tarefas que gerou e quanto
   gastou.
-- [ ] **O primeiro caso: o Patch acompanha um repositório.**
+- [x] **O primeiro caso: o Patch acompanha um repositório.**
   1. Um commit novo chega.
   2. Os testes rodam como um comando, sem IA.
   3. Se passaram, o hub só registra.
   4. Se falharam, o Patch diagnostica e propõe a correção, que pede aprovação.
   5. Os testes rodam de novo, e tudo fica registrado.
-- [ ] **O segundo caso:** a tarefa agendada de e-mail vira uma operação, com o envio aprovado.
+- [x] **O segundo caso:** a tarefa agendada de e-mail vira uma operação, com o envio aprovado.
 
 **Pronto quando:**
 

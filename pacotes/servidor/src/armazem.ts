@@ -23,7 +23,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type Agente, type Caderno, ErroHub, Espaco, type Projeto, type Tarefa, VERSAO, Vida } from "@hubagentes/nucleo";
+import { type Agente, type Caderno, ErroHub, Espaco, type EventoDaOperacao, type Operacao, type Projeto, type Tarefa, type TipoDeEventoDaOperacao, VERSAO, Vida } from "@hubagentes/nucleo";
 
 /**
  * As mudanças de formato do banco, em ordem (D46). A 1 é a base (meta, secoes, uso), que o
@@ -71,6 +71,20 @@ export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: Data
       }
     },
   },
+  {
+    para: 5,
+    o_que: "os eventos das operações (Etapa 19)",
+    fazer: (db) =>
+      db.exec(`CREATE TABLE IF NOT EXISTS eventos_operacao (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        operacao_id TEXT NOT NULL,
+        em TEXT NOT NULL,
+        tipo TEXT NOT NULL,
+        texto TEXT NOT NULL,
+        dados TEXT
+      );
+      CREATE INDEX IF NOT EXISTS eventos_operacao_op ON eventos_operacao (operacao_id, em);`),
+  },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
 const BACKUPS_GUARDADOS = 5;
@@ -88,6 +102,8 @@ interface ArquivoHub {
   tarefas: Secao<Tarefa[]>;
   /** Etapa 15: os projetos. Só o hub escreve (o painel lê): criar mexe no disco e nas permissões. */
   projetos: Secao<Projeto[]>;
+  /** Etapa 19: as operações. Só o hub escreve: o estado delas (o marcador) muda a cada conferida. */
+  operacoes: Secao<Operacao[]>;
   vidas: Record<string, Secao<Vida>>;
 }
 
@@ -95,7 +111,7 @@ interface ArquivoHub {
 export interface Retrato {
   revisao: number;
   revisoes: Record<string, number>;
-  espaco: { caderno: Caderno; agentes: Agente[]; tarefas: Tarefa[]; projetos: Projeto[] };
+  espaco: { caderno: Caderno; agentes: Agente[]; tarefas: Tarefa[]; projetos: Projeto[]; operacoes: Operacao[] };
   vidas: Record<string, Vida>;
 }
 
@@ -126,6 +142,7 @@ const arquivoVazio = (): ArquivoHub => ({
   agentes: { rev: 0, valor: [] },
   tarefas: { rev: 0, valor: [] },
   projetos: { rev: 0, valor: [] },
+  operacoes: { rev: 0, valor: [] },
   vidas: {},
 });
 
@@ -332,14 +349,14 @@ export class Armazem {
     dados.revisao = this.revisao();
     for (const l of this.db.prepare("SELECT nome, rev, valor FROM secoes").all() as Linha[]) {
       const valor = JSON.parse(l.valor) as never;
-      if (l.nome === "caderno" || l.nome === "agentes" || l.nome === "tarefas" || l.nome === "projetos") dados[l.nome] = { rev: l.rev, valor };
+      if (l.nome === "caderno" || l.nome === "agentes" || l.nome === "tarefas" || l.nome === "projetos" || l.nome === "operacoes") dados[l.nome] = { rev: l.rev, valor };
       else if (l.nome.startsWith("vidas/")) dados.vidas[l.nome.slice(6)] = { rev: l.rev, valor };
     }
     return dados;
   }
 
   private retratoDe(d: ArquivoHub): Retrato {
-    const revisoes: Record<string, number> = { caderno: d.caderno.rev, agentes: d.agentes.rev, tarefas: d.tarefas.rev, projetos: d.projetos.rev };
+    const revisoes: Record<string, number> = { caderno: d.caderno.rev, agentes: d.agentes.rev, tarefas: d.tarefas.rev, projetos: d.projetos.rev, operacoes: d.operacoes.rev };
     const vidas: Record<string, Vida> = {};
     for (const [id, s] of Object.entries(d.vidas)) {
       revisoes[`vidas/${id}`] = s.rev;
@@ -348,7 +365,7 @@ export class Armazem {
     return {
       revisao: d.revisao,
       revisoes,
-      espaco: { caderno: d.caderno.valor, agentes: d.agentes.valor, tarefas: d.tarefas.valor, projetos: d.projetos.valor },
+      espaco: { caderno: d.caderno.valor, agentes: d.agentes.valor, tarefas: d.tarefas.valor, projetos: d.projetos.valor, operacoes: d.operacoes.valor },
       vidas,
     };
   }
@@ -396,6 +413,49 @@ export class Armazem {
       }
       return resultado;
     });
+  }
+
+  /** Etapa 19: muda as operações (só o hub). Devolver `operacoes` grava; `silencioso` não sobe a revisão (o marcador). */
+  alterarOperacoes<T>(fazer: (atual: Retrato) => { operacoes?: Operacao[]; resultado: T; silencioso?: boolean }): T {
+    return this.emTransacao(() => {
+      const dados = this.lerArquivo();
+      const { operacoes, resultado, silencioso } = fazer(this.retratoDe(dados));
+      if (operacoes) {
+        const revisao = silencioso ? dados.operacoes.rev : dados.revisao + 1;
+        this.escrever("operacoes", { rev: revisao, valor: operacoes });
+        if (!silencioso) this.definirRevisao(revisao);
+      }
+      return resultado;
+    });
+  }
+
+  /** Etapa 19: um evento de operação. Guarda 90 dias (questão 12 do plano). */
+  registrarEventoDaOperacao(operacaoId: string, tipo: TipoDeEventoDaOperacao, texto: string, dados?: Record<string, unknown>, em = new Date()): void {
+    this.db.prepare("INSERT INTO eventos_operacao (operacao_id, em, tipo, texto, dados) VALUES (?, ?, ?, ?, ?)").run(operacaoId, em.toISOString(), tipo, texto, dados ? JSON.stringify(dados) : null);
+    const limite = new Date(em.getTime() - 90 * 24 * 3600_000).toISOString();
+    this.db.prepare("DELETE FROM eventos_operacao WHERE em < ?").run(limite);
+  }
+
+  eventosDaOperacao(operacaoId: string, limite = 20): EventoDaOperacao[] {
+    return (
+      this.db.prepare("SELECT id, operacao_id, em, tipo, texto, dados FROM eventos_operacao WHERE operacao_id = ? ORDER BY id DESC LIMIT ?").all(operacaoId, limite) as {
+        id: number;
+        operacao_id: string;
+        em: string;
+        tipo: TipoDeEventoDaOperacao;
+        texto: string;
+        dados: string | null;
+      }[]
+    ).map((l) => ({ ...l, dados: l.dados ? (JSON.parse(l.dados) as Record<string, unknown>) : undefined })) as EventoDaOperacao[];
+  }
+
+  /** Etapa 19: o que as tarefas gastaram desde uma data (chamadas de IA e tokens), para o "quanto gastou". */
+  gastoDasTarefas(tarefas: readonly string[], desde: string): { chamadas: number; tokens: number } {
+    if (!tarefas.length) return { chamadas: 0, tokens: 0 };
+    const l = this.db
+      .prepare(`SELECT COUNT(*) AS chamadas, SUM(tokens_entrada + tokens_saida) AS tokens FROM uso WHERE em >= ? AND tarefa_id IN (${tarefas.map(() => "?").join(",")})`)
+      .get(desde, ...tarefas) as { chamadas: number; tokens: number | null };
+    return { chamadas: l.chamadas, tokens: l.tokens ?? 0 };
   }
 
   /** Mudanças vindas do HUD, seção a seção. Seção com revisão desatualizada vira conflito. */
@@ -463,9 +523,9 @@ export class Armazem {
     const valido = Espaco.parse(espaco);
     return this.emTransacao(() => {
       const rev = this.revisao() + 1;
-      // Os projetos são deste computador (pastas daqui): o espaço importado não os troca.
-      const projetos = this.lerArquivo().projetos;
-      this.db.exec("DELETE FROM secoes WHERE nome != 'projetos'");
+      // Os projetos e as operações são deste computador (pastas daqui): o espaço importado não os troca.
+      const { projetos, operacoes } = this.lerArquivo();
+      this.db.exec("DELETE FROM secoes WHERE nome NOT IN ('projetos', 'operacoes')");
       const novo: ArquivoHub = {
         formato: 1,
         revisao: rev,
@@ -473,6 +533,7 @@ export class Armazem {
         agentes: { rev, valor: valido.agentes },
         tarefas: { rev, valor: valido.tarefas },
         projetos,
+        operacoes,
         vidas: {},
       };
       this.escrever("caderno", novo.caderno);

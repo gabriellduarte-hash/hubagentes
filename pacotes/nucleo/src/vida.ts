@@ -27,6 +27,11 @@ export interface ContextoVida {
   /** Quem está agindo, quando não é a pessoa no HUD (ex.: "Claude Code"). Vai para o registro. */
   via?: string | undefined;
   /**
+   * Etapa 19: o que começou a execução, quando não foi a pessoa nem uma IA ("a operação X"). Só
+   * para o texto: diferente de `via`, não diz que uma IA conectada está fazendo as etapas.
+   */
+  origem?: string | undefined;
+  /**
    * O executor do hub faz as etapas (D38): ramos independentes do fluxo podem rodar juntos, até o
    * limite da política. Sem isso (navegador sem hub, IA conectada por MCP), uma etapa de cada vez.
    */
@@ -308,12 +313,14 @@ export function comecarRodada(
     iniciada_em: ctx.agora.toISOString(),
     estado: "coletando",
   };
-  const quem = ctx.via ?? "você";
+  const quem = ctx.origem ?? ctx.via ?? "você";
   const nova = registrar(
     { ...vida, rodadas: [...vida.rodadas, rodada].slice(-LIMITE_RODADAS), coleta: { rodada_id: id, valores: {} } },
     gatilho === "agendamento"
       ? evento(ctx, "disparo", "sistema", `Execução #${numero}, pelo agendamento de ${quando}.`, { execucao_id: id })
-      : evento(ctx, "execucao_iniciada", "voce", `Execução #${numero}, iniciada por ${quem}.`, { execucao_id: id }),
+      : gatilho === "operacao"
+        ? evento(ctx, "execucao_iniciada", "sistema", `Execução #${numero}, iniciada pela ${quem}.`, { execucao_id: id, dados: { operacao: true } })
+        : evento(ctx, "execucao_iniciada", "voce", `Execução #${numero}, iniciada por ${quem}.`, { execucao_id: id }),
   );
   return pedirOuIniciar(nova, ctx);
 }

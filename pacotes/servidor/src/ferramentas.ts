@@ -525,7 +525,7 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
           ...(rodadas.length
             ? rodadas.map(
                 (r) =>
-                  `- #${r.numero} · ${formatarQuando(new Date(r.iniciada_em), momento)} · ${r.gatilho === "agendamento" ? "agendamento" : "manual"} · ${ESTADO[r.estado]}${r.resumo ? ` · ${r.resumo}` : ""}`,
+                  `- #${r.numero} · ${formatarQuando(new Date(r.iniciada_em), momento)} · ${r.gatilho === "agendamento" ? "agendamento" : r.gatilho === "operacao" ? "operação" : "manual"} · ${ESTADO[r.estado]}${r.resumo ? ` · ${r.resumo}` : ""}`,
               )
             : ["- nenhuma ainda"]),
           "",

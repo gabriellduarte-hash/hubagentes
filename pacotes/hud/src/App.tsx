@@ -7,6 +7,7 @@ import { Nav } from "./componentes/Nav";
 import { PaginaCaderno } from "./componentes/PaginaCaderno";
 import { PaginaDesempenho } from "./componentes/PaginaDesempenho";
 import { PaginaProjeto, PaginaProjetos } from "./componentes/PaginaProjetos";
+import { PaginaOperacoes } from "./componentes/PaginaOperacoes";
 import { PaginaEquipe } from "./componentes/PaginaEquipe";
 import { PaginaFerramentas } from "./componentes/PaginaFerramentas";
 import { PaginaMotores } from "./componentes/PaginaMotores";
@@ -166,6 +167,8 @@ export function App() {
       <PaginaProjetos />
     ) : rota.pagina === "projeto" ? (
       <PaginaProjeto id={rota.id} />
+    ) : rota.pagina === "operacoes" ? (
+      <PaginaOperacoes />
     ) : (
       <Inicio />
     );

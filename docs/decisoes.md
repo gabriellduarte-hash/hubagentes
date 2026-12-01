@@ -2701,3 +2701,82 @@ o que passa disso é cortado do começo: as instruções do agente somem sem avi
 - **Painel (1):** desfazer um item.
 - **No navegador:** a lista da aba Agendamento, desfazer, a autonomia do agente e os limites em
   Avançado.
+
+## D60. Etapa 19 feita: operações e gatilhos (2026-12-01)
+
+**Contexto.** A quinta etapa da ordem do D55. Até aqui, o trabalho começava por um pedido ou
+pelo horário. O documento pede operações: responsabilidades contínuas que reagem a eventos sem
+consumir IA o tempo todo.
+
+**Decisão.**
+
+- **As entidades** (`nucleo/src/operacoes.ts`):
+  - **Operação:** nome, objetivo, dono (um agente), gatilho, ação, janela, ativa ou pausada, e
+    o estado do hub (o marcador e os eventos esperando a janela).
+  - **Objetivo:** por enquanto é o texto da operação, mais os `objetivos` do agente no HPS. Uma
+    entidade própria, que junta várias operações, fica para quando houver mais de uma por
+    objetivo.
+  - **Rotina:** é a tarefa agendada de sempre. Ela aparece na página de operações (o gatilho é
+    o horário), sem duplicar dados: com as últimas execuções, o gasto e o que segue sem
+    perguntar. É assim que o "segundo caso" (o e-mail agendado) vira operação.
+  - **Evento:** uma tabela própria (`eventos_operacao`, migração 5), guardada por 90 dias, como
+    recomendado na questão 12.
+- **As operações ficam só no hub,** numa seção do banco como a dos projetos. O painel lê pela
+  API; importar um espaço não as apaga.
+- **Os gatilhos, conferidos sem IA** a cada 30 segundos, junto com o agendador:
+  - **arquivo:** pasta autorizada e filtro por nome (`*.csv`). Arquivo novo ou mudado, pelo
+    tamanho e pela data;
+  - **commit:** `git rev-parse` no repositório autorizado, com o ramo opcional;
+  - **execução:** outra tarefa terminou bem, com falha, ou de qualquer jeito;
+  - **limite:** as falhas de IA em 24 horas passaram do número, no máximo uma vez por dia.
+
+  A primeira olhada só anota o que já existe. Ao retomar uma operação pausada, o marcador
+  recomeça: o que aconteceu na pausa não dispara.
+- **As regras locais, antes de qualquer IA:** o filtro, o marcador (o mesmo evento não volta) e
+  a janela, que junta os eventos de alguns segundos numa ação só.
+- **As ações:**
+  - **tarefa:** começa uma execução com o que aconteceu como material. A execução é marcada
+    "operação" e a conversa diz qual. Se a tarefa já tiver uma execução aberta, a operação pula
+    e registra.
+  - **verificar:** roda o comando (os testes) com o shell da pessoa, até 10 minutos, na pasta do
+    gatilho, que precisa ser projeto de código. Passou: só registra "Nenhuma IA foi chamada".
+    Falhou: começa a tarefa de correção com a saída. Quando ela termina, verifica de novo. Se
+    ainda falhar, avisa e não tenta sozinha de novo.
+- **O primeiro caso: o Patch acompanha um repositório.**
+  - "Acompanhar um repositório" autoriza a pasta como projeto de código e cria a tarefa de
+    correção (`modeloDeCorrecao`). O fluxo dela:
+    1. o Patch diagnostica e propõe um diff, sem editar;
+    2. a pessoa aprova;
+    3. o Patch aplica só o aprovado e roda os testes;
+    4. o commit continua com a pessoa.
+  - Depois, a operação verifica de novo.
+- **"Quanto gastou":** as chamadas de IA e os tokens das tarefas da operação, pela tabela de uso.
+- **Na tela:** a página "Operações" (menu), com os cartões (gatilho, ação, dono, gasto, últimos
+  eventos; verificar agora, pausar, remover), o formulário com os quatro tipos e as rotinas.
+
+**Achados no teste no navegador.**
+
+- **O nome da operação estava no `via` da execução.** O `via` também diz que uma IA conectada
+  por MCP está fazendo as etapas, e a IA da equipe deixava a etapa do Patch "manual". Agora o
+  nome vai num campo próprio (`origem`).
+- **A etapa de aplicar estava ligada ao diagnóstico, não à aprovação,** e rodava junto. Agora
+  depende da aprovação, com um teste do fluxo.
+- **A lista de tarefas do formulário criava objetos novos a cada leitura da loja,** o que dava
+  um laço de renderização (React #185). Agora lê as tarefas como estão.
+
+**Testes.**
+- **Servidor (11):**
+  - commit com os testes passando, sem IA nem tarefa;
+  - testes falhando: a tarefa do Patch começa com a saída, e verifica de novo depois da
+    correção;
+  - pasta sem a marca de projeto de código;
+  - arquivo com filtro e janela;
+  - execução de outra tarefa, e pula quando a ação já tem execução aberta;
+  - pausar e retomar;
+  - limite;
+  - operação incompleta;
+  - as rotas;
+  - um repositório git de verdade.
+- **Núcleo (1):** o fluxo da correção espera a aprovação.
+- **No navegador, o ciclo inteiro:** criar pela tela; commit com os testes passando; commit que
+  quebra; o Patch diagnostica; aprovar; aplicar; os testes passam de novo.
