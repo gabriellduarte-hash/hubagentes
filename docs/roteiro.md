@@ -324,6 +324,17 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [x] "Enviar diagnóstico" sob demanda, com os registros limpos para anexar a um relato (D49)
 - [x] O ícone do app: o Loop (D49)
 
+### Antes da beta.3 (D53), feita em 2026-12-01
+
+- [x] A revisão automática vê todo o trabalho; resultado com "PRECISA DE AJUSTE" não sai por e-mail
+- [x] PDF pelo app desktop: `salvar_arquivo` .pdf, botão "PDF" e "Anexar em PDF" no envio
+- [x] Envio aprovado ao agendar (só nas execuções do agendamento, só os endereços do roteiro), com desfazer na agenda
+- [x] E-mail com anexo: mensagem com o que segue e um trecho
+- [x] A etapa como num chat de IA: o que ela faz, o rastro ao vivo e o texto formatado, sem as instruções internas
+- [x] Menu "⋯" em cada tarefa: editar, executar ou parar, pausar a agenda, excluir
+- [x] Visualizador de documentos: documento, tabela e cartões; arquivos salvos pela equipe
+- [ ] Testar no Windows: PDF, envio agendado e visualizador (o Gabriel)
+
 ### Roteiro v0.2: Connectors Hub e Agent Operations, a planejar
 
 As fases estão em [roteiro-conectores-v0.2.md](roteiro-conectores-v0.2.md) (§11 e §17). Partem

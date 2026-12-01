@@ -2306,3 +2306,95 @@ que responde 404: o site do hub fica em `/hubagentes/`. O domínio autorizado er
   grátis) e verificado no Search Console por um registro TXT no DNS. É a única peça paga, então a
   decisão é do Gabriel. Com o domínio, o workflow `paginas` ganha o arquivo `CNAME`, e os endereços
   do Google passam para ele.
+
+## D53. Antes da beta.3: o que a equipe faz à vista, PDF, envio agendado, menu e visualizador (2026-12-01)
+
+**Contexto.** O Gabriel testou um pedido de envio de e-mail agendado: corrigiu o horário, e no fim
+o Glitch salvou um .docx, disse que não conseguia gerar o PDF nem agendar o e-mail, e o Hex
+respondeu "PRECISA DE AJUSTE: … Glitch não entregou as 5 referências". Apareceu "Enviar agora", e
+o e-mail chegou com o texto do Hex, sem a comunicação certa. Junto, ele pediu:
+
+- no lugar das instruções que o agente recebeu, um resumo do que ele está fazendo, como num chat
+  de IA;
+- um menu "⋯" em cada tarefa: editar, pausar, executar, excluir;
+- um visualizador de documentos para os resultados: texto, planilhas, listas de itens com imagens
+  e links.
+
+**Causas.**
+
+- **A revisão via só a etapa logo antes do envio.** Ali, era a etapa do PDF, que falhou. O
+  resultado da tarefa ficou sendo o "PRECISA DE AJUSTE" do Hex, e o "Enviar agora" mandou isso.
+- **Não havia como gerar PDF.**
+- **No horário agendado, o envio pedia uma aprovação que ninguém estava olhando para dar.**
+- **O e-mail com anexo dizia só "Segue em anexo: x".**
+
+**Decisão.**
+
+- **Revisão e envio:**
+  - a revisão automática recebe todo o trabalho da equipe, não só a etapa anterior;
+  - um resultado que começa com "PRECISA DE AJUSTE" não sai do hub, nem pelo botão (o hub recusa
+    e a tela explica).
+- **PDF pelo app desktop.** O Electron imprime o HTML do resultado com o Chromium dele: janela
+  invisível, sem JavaScript, arquivo temporário, A4. Acentos, emojis e tabelas saem como na tela.
+  - O `salvar_arquivo` aceita `.pdf`. Fora do app, a ferramenta diz ao agente para salvar em
+    `.docx`.
+  - Os resultados ganham o botão "PDF", e o envio pelo hub ganha "Anexar em PDF". Ela já vem
+    marcada quando o pedido fala em PDF.
+- **Envio aprovado ao agendar.** Agendar um roteiro com envio é aprovar o envio para aqueles
+  endereços, e o roteiro diz isso antes do clique.
+  - No horário, o e-mail para eles sai sem perguntar, só nas execuções do agendamento. Outro
+    endereço, ou uma execução manual, pergunta como sempre.
+  - Fica na tarefa (`envio_aprovado`, opcional no esquema), com uma nota na conversa.
+  - A agenda da tarefa mostra a aprovação e deixa desfazer ("Pedir confirmação de novo").
+- **O e-mail com o resultado anexado:** diz o que segue (o documento ou a planilha, pelo título),
+  mostra um trecho do conteúdo e convida a responder. O texto é neutro, para servir a qualquer
+  empresa.
+- **A etapa como num chat de IA:**
+  - a linha da etapa diz o que ela é ("Pesquisar 5 referências…"), e a etapa na fila também; no
+    pedido avulso, diz o pedido;
+  - enquanto o agente trabalha, aparece o rastro ao vivo: as ações que já fez, o que faz agora
+    ("Pensando", "Pesquisando na web: …", "Salvando posts.pdf", "Escrevendo") com o modelo ao
+    lado, e o texto chegando já formatado;
+  - a instrução inteira, com as regras internas da revisão e do envio, não aparece mais. O modo
+    manual continua com "Copiar instruções": ali, a pessoa faz o papel da IA;
+  - o hub informa o alvo da ferramenta da vez: o arquivo, a busca, a página ou o destino do
+    e-mail.
+- **O "⋯" de cada tarefa,** no menu da esquerda:
+  - Editar (o fluxo);
+  - Executar agora (sem abrir; se precisar de material, a conversa abre), ou Parar a execução, ou
+    Mandar o material;
+  - Pausar ou Retomar a agenda;
+  - Excluir, com confirmação.
+
+  O menu fica em posição fixa, porque o menu da esquerda rola.
+- **O visualizador de documentos:** "Ver" no resultado, em cada entrega e nos arquivos que a
+  equipe salvou. São três vistas, e só aparecem as que servem ao conteúdo:
+  - **Documento:** como uma página;
+  - **Tabela:** como planilha, com abas, busca, ordem por coluna (entende "R$ 1.840,50") e
+    cabeçalho fixo;
+  - **Cartões:** a lista de itens com imagens e links vira vitrine. Ela é reconhecida em lista,
+    em seções ou em tabela.
+
+  Os arquivos salvos são lidos pelo hub (Word, Excel, CSV, texto), só na pasta dos resultados ou
+  numa pasta liberada para leitura: a mesma trava das ferramentas.
+
+  O Markdown do painel passa a mostrar imagens (só `http(s)`) e links soltos, que abrem em outra
+  aba. O do e-mail continua sem imagens.
+
+**Testado.**
+
+- **Testes automáticos:**
+  - a revisão com todo o trabalho;
+  - o PDF com um gerador de mentira, mais um teste real no Electron;
+  - o envio aprovado: sai no horário para o endereço aprovado, e pergunta para outro endereço e
+    na execução manual;
+  - a mensagem do e-mail e o anexo em PDF;
+  - o resumo da etapa e a frase do que ela faz agora;
+  - os cartões nos três formatos, e o texto comum, que não vira cartão;
+  - a trava de leitura dos arquivos.
+- **No navegador, com um hub de teste:**
+  - um pedido de posts de Natal mostrou a permissão, a ação, o "Escrevendo…" e o texto formatado;
+  - o resultado abriu em cartões (com as imagens), em documento e em tabela (ordem e busca), e o
+    arquivo salvo abriu no visualizador;
+  - o "⋯" mostrou as opções certas;
+  - no tema escuro e no celular, sem rolagem lateral nem erros no console.

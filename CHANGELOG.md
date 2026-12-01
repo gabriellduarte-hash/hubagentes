@@ -14,6 +14,23 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   O Google ainda mostra "app não verificado" no login (Avançado › Acessar hubagentes) até a
   verificação da marca, que pede um domínio próprio (D52).
 - **A página inicial do site** diz o que o hubagentes faz e como usa a conta Google (D52).
+- **Ver o que a equipe está fazendo, como num chat (D53):** cada etapa diz o que faz numa linha, e
+  enquanto o agente trabalha aparecem as ações, o que ele faz agora ("Pesquisando na web…",
+  "Salvando…", "Escrevendo") e o texto chegando, já formatado. As instruções internas saem da
+  tela.
+- **Visualizador de documentos (D53):** "Ver" abre o resultado em tela cheia, como documento,
+  como planilha (abas, busca e ordem) ou como cartões, para listas com imagens e links. Também
+  abre os arquivos que a equipe salvou.
+- **PDF (D53):** no app, a equipe salva em PDF, os resultados têm o botão "PDF" e o envio pode
+  anexar em PDF.
+- **Menu "⋯" em cada tarefa (D53):** editar, executar ou parar, pausar a agenda e excluir, sem
+  abrir a tarefa.
+- **Envio agendado sem ninguém olhando (D53):** ao agendar um pedido com envio, você aprova o
+  envio para aqueles endereços, e no horário ele sai sozinho. A agenda da tarefa deixa desfazer.
+- **Correções (D53):**
+  - a revisão do Hex vê todo o trabalho da equipe;
+  - um resultado que pede ajuste não sai por e-mail;
+  - o e-mail com anexo traz uma mensagem de verdade, com um trecho do conteúdo.
 
 ## 0.2.0-beta.2 (2026-11-30)
 
