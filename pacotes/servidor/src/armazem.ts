@@ -61,6 +61,16 @@ export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: Data
       }
     },
   },
+  {
+    para: 4,
+    o_que: "o uso do contexto em cada chamada (Etapa 17): tokens do pacote, janela da IA e cortes",
+    fazer: (db) => {
+      const colunas = new Set((db.prepare("PRAGMA table_info(uso)").all() as { name: string }[]).map((c) => c.name));
+      for (const coluna of ["contexto", "janela", "cortes"]) {
+        if (!colunas.has(coluna)) db.exec(`ALTER TABLE uso ADD COLUMN ${coluna} INTEGER NOT NULL DEFAULT 0`);
+      }
+    },
+  },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
 const BACKUPS_GUARDADOS = 5;
@@ -181,6 +191,10 @@ export interface RegistroUso {
   ms: number;
   ferramentas: number;
   ok: boolean;
+  /** Etapa 17: os tokens estimados do pacote de contexto, a janela da IA e quantos pedaços foram cortados. */
+  contexto?: number | undefined;
+  janela?: number | undefined;
+  cortes?: number | undefined;
 }
 
 type Linha = { nome: string; rev: number; valor: string };
@@ -475,8 +489,8 @@ export class Armazem {
   registrarUso(uso: RegistroUso) {
     this.db
       .prepare(
-        `INSERT INTO uso (em, tarefa_id, execucao_id, no_id, agente_id, provedor, modelo, tokens_entrada, tokens_saida, ms, ferramentas, ok)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO uso (em, tarefa_id, execucao_id, no_id, agente_id, provedor, modelo, tokens_entrada, tokens_saida, ms, ferramentas, ok, contexto, janela, cortes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         uso.em,
@@ -491,6 +505,9 @@ export class Armazem {
         uso.ms,
         uso.ferramentas,
         uso.ok ? 1 : 0,
+        uso.contexto ?? 0,
+        uso.janela ?? 0,
+        uso.cortes ?? 0,
       );
   }
 
@@ -528,9 +545,18 @@ export class Armazem {
     const por_agente = (
       this.db.prepare(`SELECT agente_id, ${campos} FROM uso WHERE ${onde} AND agente_id IS NOT NULL GROUP BY agente_id ORDER BY etapas DESC`).all(desde) as (Linha & { agente_id: string })[]
     ).map(limpar);
+    // Etapa 17: o uso do contexto (a média do pacote, a maior janela e as etapas que tiveram corte).
+    const contexto = `CAST(AVG(CASE WHEN contexto > 0 THEN contexto END) AS INTEGER) AS contexto_medio, MAX(janela) AS janela,
+      SUM(CASE WHEN cortes > 0 THEN 1 ELSE 0 END) AS com_corte`;
     const por_ia = (
-      this.db.prepare(`SELECT provedor, modelo, ${campos} FROM uso WHERE ${onde} GROUP BY provedor, modelo ORDER BY etapas DESC`).all(desde) as (Linha & { provedor: string; modelo: string })[]
-    ).map(limpar);
+      this.db.prepare(`SELECT provedor, modelo, ${campos}, ${contexto} FROM uso WHERE ${onde} GROUP BY provedor, modelo ORDER BY etapas DESC`).all(desde) as (Linha & {
+        provedor: string;
+        modelo: string;
+        contexto_medio: number | null;
+        janela: number | null;
+        com_corte: number | null;
+      })[]
+    ).map((l) => ({ ...limpar(l), contexto_medio: l.contexto_medio ?? 0, janela: l.janela ?? 0, com_corte: l.com_corte ?? 0 }));
     const por_dia = this.db
       .prepare(`SELECT substr(em, 1, 10) AS dia, COUNT(*) AS etapas, SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END) AS falhas FROM uso WHERE ${onde} GROUP BY dia ORDER BY dia`)
       .all(desde) as { dia: string; etapas: number; falhas: number }[];

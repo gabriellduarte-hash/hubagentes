@@ -13,6 +13,7 @@
  *   costuma passar (fora do ar, limite por minuto).
  * - revisao_externa: o que sai do hub (e-mail) passa antes pela revisão do Hex.
  * - orcamento_tokens: limite de tokens por execução (0 = sem limite).
+ * - contexto_ollama: o contexto do Ollama da pessoa (Etapa 17), para o hub cortar de propósito.
  * - agentes_por_tarefa (D44): no máximo quantas etapas de uma execução ao mesmo tempo, qualquer
  *   que seja a IA (o perfil inicial do roteiro de conectores: 4).
  */

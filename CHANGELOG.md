@@ -26,6 +26,14 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   recomeça sabendo o que já fez, e não manda de novo um e-mail que já saiu.
 - **Buscar no histórico (D57):** a página do projeto procura nas entregas, nos pedidos, nas
   notas e nos documentos, sem ligar para acentos. Os agentes do projeto também buscam.
+- **Contexto sob medida (D58):** o que cada agente recebe sai de um pacote em camadas, igual para
+  qualquer IA. Quando o material não cabe no tamanho de contexto da IA, o hub corta de propósito
+  (primeiro os trechos de ajuda, depois os documentos de referência, por último o material, os
+  maiores primeiro), em vez de deixar a IA cortar as instruções.
+  - No Ollama, informe em IA da equipe › Avançado o "Context length" que você usa no app dele
+    (o padrão é 4.096).
+  - O Desempenho mostra quanto da janela cada IA usou e quantas etapas tiveram corte.
+  - Nas tarefas de projeto, o pedido já chega com os trechos do histórico que combinam com ele.
 
 ## 0.2.0-beta.3 (2026-12-01)
 

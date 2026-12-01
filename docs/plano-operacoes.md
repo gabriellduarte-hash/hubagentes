@@ -152,19 +152,19 @@ A numeração continua a do [roteiro](roteiro.md), depois da Etapa 14 (o SDK). A
 
 ### Etapa 17. Contexto sob medida
 
-*Do documento: Fase 1 (item 4), §7.6 e §7.7. É o "Context Manager".*
+*Do documento: Fase 1 (item 4), §7.6 e §7.7. É o "Context Manager". Feita: D58.*
 
 **Construir:**
 
-- [ ] **O pacote de contexto de cada etapa, em camadas:**
+- [x] **O pacote de contexto de cada etapa, em camadas:**
   1. a visão geral do projeto, sempre curta;
   2. o caderno e as regras;
   3. o material e as entregas de que a etapa depende;
   4. os trechos achados pela busca;
   5. o checkpoint, quando retoma.
-- [ ] **O orçamento por IA:** o tamanho do contexto de cada modelo. O Desempenho registra o que
+- [x] **O orçamento por IA:** o tamanho do contexto de cada modelo. O Desempenho registra o que
   entrou, o "uso do contexto".
-- [ ] **O mesmo pacote para qualquer IA** (Claude Code, Codex, API, Ollama): trocar de IA não perde
+- [x] **O mesmo pacote para qualquer IA** (Claude Code, Codex, API, Ollama): trocar de IA não perde
   nada.
 
 **Pronto quando:**

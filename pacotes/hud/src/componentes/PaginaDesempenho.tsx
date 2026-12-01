@@ -41,6 +41,18 @@ function Falhas({ falhas, total }: { falhas: number; total: number }) {
   );
 }
 
+/** Etapa 17: o contexto médio que entrou, contra a janela da IA, e as etapas que precisaram de corte. */
+function UsoDoContexto({ ia }: { ia: { contexto_medio?: number; janela?: number; com_corte?: number } }) {
+  if (!ia.contexto_medio || !ia.janela) return <span className="desempenho-ok">—</span>;
+  const pct = Math.round((100 * ia.contexto_medio) / ia.janela);
+  return (
+    <span className={cx((ia.com_corte ?? 0) > 0 && "desempenho-alerta")} title={`Em média ${numero(ia.contexto_medio)} de ${numero(ia.janela)} tokens da janela`}>
+      {pct < 1 ? "<1" : pct}% da janela
+      {(ia.com_corte ?? 0) > 0 ? ` · ${numero(ia.com_corte ?? 0)} com corte` : ""}
+    </span>
+  );
+}
+
 export function PaginaDesempenho() {
   const modo = useMotores((s) => s.modo);
   const trabalhando = useMotores((s) => Object.keys(s.trabalhos).length);
@@ -214,6 +226,9 @@ export function PaginaDesempenho() {
                       <th scope="col">Falhas</th>
                       <th scope="col">Tempo médio</th>
                       <th scope="col">Tokens</th>
+                      <th scope="col" title="O pacote de contexto que entrou em cada etapa, em média, e quantas etapas o hub precisou cortar para caber.">
+                        Contexto
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -228,6 +243,9 @@ export function PaginaDesempenho() {
                         </td>
                         <td>{tempo(ia.ms_medio)}</td>
                         <td>{numero(ia.tokens)}</td>
+                        <td>
+                          <UsoDoContexto ia={ia} />
+                        </td>
                       </tr>
                     ))}
                   </tbody>

@@ -146,6 +146,22 @@ export function atualizarHistorico(armazem: Armazem): void {
 /** As palavras da consulta (letras e números), no máximo 8. */
 const palavrasDe = (consulta: string) => consulta.normalize("NFC").match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
 
+/** Palavras que não ajudam a achar nada (a busca automática da Etapa 17 tira). */
+const VAZIAS = new Set(
+  "para pela pelo pelos pelas com sem que uma umas uns como mais menos isso isto esse essa este esta aqui sobre entre quando onde quem qual quais muito pouco cada todo toda todos todas depois antes também ainda seja sejam fazer feito faça diga voce você sua seus suas meus minha nosso nossa trabalho tarefa pedido material recebido agora entrega etapa".split(" "),
+);
+
+/** As palavras que distinguem um texto longo (o pedido de uma etapa): as mais longas, sem repetir. */
+function palavrasChave(texto: string, maximo = 10): string[] {
+  const vistas = new Set<string>();
+  const todas = texto.normalize("NFC").match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+  for (const p of todas) {
+    const chave = p.toLowerCase();
+    if (!VAZIAS.has(semAcento(chave)) && !/^\d+$/.test(chave)) vistas.add(chave);
+  }
+  return [...vistas].sort((a, b) => b.length - a.length).slice(0, maximo);
+}
+
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** O trecho em volta da primeira palavra achada (para a busca sem FTS5). */
@@ -160,8 +176,19 @@ function trechoSimples(texto: string, palavras: readonly string[]): string {
  * Procura no histórico (as palavras, em qualquer ordem, também pelo começo: "decis" acha
  * "decisão"; acentos não importam). Com `projeto`, só o dele.
  */
-export function buscarNoHistorico(armazem: Armazem, consulta: string, op: { projeto?: string | undefined; limite?: number } = {}): AchadoNoHistorico[] {
-  const palavras = palavrasDe(consulta);
+export function buscarNoHistorico(
+  armazem: Armazem,
+  consulta: string,
+  op: {
+    projeto?: string | undefined;
+    limite?: number;
+    /** Etapa 17: qualquer uma das palavras-chave (a busca automática, sobre um texto longo). */
+    qualquer?: boolean;
+    /** Deixa de fora o que veio desta execução (o próprio pedido). */
+    excluirRef?: string | undefined;
+  } = {},
+): AchadoNoHistorico[] {
+  const palavras = op.qualquer ? palavrasChave(consulta) : palavrasDe(consulta);
   if (!palavras.length) return [];
   atualizarHistorico(armazem);
   const limite = Math.min(Math.max(op.limite ?? 20, 1), 50);
@@ -169,19 +196,21 @@ export function buscarNoHistorico(armazem: Armazem, consulta: string, op: { proj
   type Resultado = Omit<AchadoNoHistorico, "tarefa_id" | "projeto" | "ref"> & { tarefa_id: string | null; projeto: string | null; ref: string | null };
   let achados: Resultado[];
   if (usaFts(armazem)) {
-    const expressao = palavras.map((p) => `"${p.replace(/"/g, '""')}"*`).join(" ");
+    const expressao = palavras.map((p) => `"${p.replace(/"/g, '""')}"*`).join(op.qualquer ? " OR " : " ");
     achados = db
       .prepare(
         `SELECT chave, tipo, titulo, tarefa_id, projeto, ref, em, snippet(historico, 1, '«', '»', '…', 14) AS trecho
-         FROM historico WHERE historico MATCH ? ${op.projeto ? "AND projeto = ?" : ""}
+         FROM historico WHERE historico MATCH ? ${op.projeto ? "AND projeto = ?" : ""} ${op.excluirRef ? "AND (ref IS NULL OR ref != ?)" : ""}
          ORDER BY bm25(historico, 4.0, 1.0) LIMIT ?`,
       )
-      .all(...[expressao, ...(op.projeto ? [op.projeto] : []), limite]) as unknown as Resultado[];
+      .all(...[expressao, ...(op.projeto ? [op.projeto] : []), ...(op.excluirRef ? [op.excluirRef] : []), limite]) as unknown as Resultado[];
   } else {
     const condicoes = palavras.map(() => "(titulo || ' ' || texto) LIKE ?");
     const linhas = db
-      .prepare(`SELECT chave, tipo, titulo, tarefa_id, projeto, ref, em, texto FROM historico WHERE ${condicoes.join(" AND ")} ${op.projeto ? "AND projeto = ?" : ""} ORDER BY em DESC LIMIT ?`)
-      .all(...[...palavras.map((p) => `%${p}%`), ...(op.projeto ? [op.projeto] : []), limite]) as unknown as (Resultado & { texto: string })[];
+      .prepare(
+        `SELECT chave, tipo, titulo, tarefa_id, projeto, ref, em, texto FROM historico WHERE (${condicoes.join(op.qualquer ? " OR " : " AND ")}) ${op.projeto ? "AND projeto = ?" : ""} ${op.excluirRef ? "AND (ref IS NULL OR ref != ?)" : ""} ORDER BY em DESC LIMIT ?`,
+      )
+      .all(...[...palavras.map((p) => `%${p}%`), ...(op.projeto ? [op.projeto] : []), ...(op.excluirRef ? [op.excluirRef] : []), limite]) as unknown as (Resultado & { texto: string })[];
     achados = linhas.map(({ texto, ...l }) => ({ ...l, trecho: trechoSimples(texto, palavras) }));
   }
   return achados.map((a) => ({

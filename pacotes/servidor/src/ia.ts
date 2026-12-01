@@ -52,6 +52,11 @@ import {
   motorEfetivo,
   novoAgenteDoCargo,
   ATUALIZAR_PROJETO,
+  estimarTokens,
+  janelaDoModelo,
+  montarPacote,
+  orcamentoDe,
+  pecasDaEtapa,
   BUSCAR_NO_PROJETO,
   checkpointDaEtapa,
   notaDeRetomada,
@@ -378,6 +383,25 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   const rodandoNa = (provedor: Provedor) => [...trabalhos.values()].filter((t) => t.provedor === provedor && !t.controle.signal.aborted).length;
 
   /** Começa uma etapa, se der (IA conectada, vaga livre, sem falha esperando a pessoa). */
+  /**
+   * Etapa 17, a camada da busca: nas tarefas de projeto, os trechos do histórico que combinam com
+   * o pedido desta etapa (fora a própria execução). É só ajuda: some primeiro se não couber.
+   */
+  function buscaDaEtapa(projeto: { id: string; nome: string }, etapa: Etapa, execucaoId: string): string | undefined {
+    try {
+      const material = etapa.pedido.secoes.filter((s) => s.titulo === "Sua tarefa agora" || s.titulo === "Material recebido").flatMap((s) => s.linhas).join(" ");
+      const achados = buscarNoHistorico(op.armazem, material.slice(0, 1500), { projeto: projeto.id, limite: 5, qualquer: true, excluirRef: execucaoId });
+      if (!achados.length) return undefined;
+      return [
+        "## Do histórico do projeto (trechos que podem ajudar)",
+        ...achados.map((a) => `- [${a.tipo}] ${a.titulo}, ${a.em.slice(0, 10)}: ${a.trecho.replace(/[«»]/g, "").replace(/\s+/g, " ")}`),
+        "Para ver mais, use buscar_no_projeto.",
+      ].join("\n");
+    } catch {
+      return undefined;
+    }
+  }
+
   function comecarEtapa(
     r: ReturnType<Armazem["retrato"]>,
     tarefa: Tarefa,
@@ -498,15 +522,24 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           return { vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", texto, { execucao_id: execucaoId, no_id: etapa.no_id, dados: { retomada: n } }) }, resultado: undefined };
         });
       }
-      const instrucoes = [
-        etapa.instrucoes.texto,
-        noProjeto?.nota,
-        retomada ? notaDeRetomada(retomada) : undefined,
-        notaDeAnexos(anexosDaExecucao(vida, execucaoId).map((a) => a.nome), doCargo.map((f) => f.id)),
-        notaDeFerramentas(doCargo.length > 0, agente?.arquetipo, ferramentas.includes(PEDIR_AJUDA)),
-      ]
-        .filter(Boolean)
-        .join("\n\n");
+      // Etapa 17, o contexto sob medida: as mesmas camadas para qualquer IA (instruções, projeto,
+      // material, busca, checkpoint), cortadas de propósito quando não cabem na janela dela.
+      const janela = janelaDoModelo(motor.provedor, motor.modelo, politica.contexto_ollama);
+      const pacote = montarPacote(
+        pecasDaEtapa(etapa, {
+          projeto: noProjeto?.nota,
+          retomada: retomada ? notaDeRetomada(retomada) : undefined,
+          notas: [
+            notaDeAnexos(anexosDaExecucao(vida, execucaoId).map((a) => a.nome), doCargo.map((f) => f.id)),
+            notaDeFerramentas(doCargo.length > 0, agente?.arquetipo, ferramentas.includes(PEDIR_AJUDA)),
+          ],
+          busca: noProjeto ? buscaDaEtapa(noProjeto.projeto, etapa, execucaoId) : undefined,
+        }),
+        janela,
+        orcamentoDe(janela, estimarTokens(JSON.stringify(ferramentas.map(paraOModelo)))),
+      );
+      const instrucoes = pacote.sistema;
+      const pedidoDaEtapa = pacote.pedido;
       // Modelo local (Ollama) roda no processador da pessoa: mais lento, então mais tempo por etapa.
       const sinal = AbortSignal.any([controle.signal, AbortSignal.timeout(op.limite ?? (motor.provedor === "ollama" ? 15 : 5) * 60_000)]);
       let usouFerramenta = false;
@@ -760,7 +793,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               chave,
               modelo,
               instrucoes,
-              pedido: etapa.pedido.texto,
+              pedido: pedidoDaEtapa,
               ferramentas: oferecidas,
               executar,
               sinal,
@@ -830,7 +863,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         const usos: UsoNoLaco[] = [];
         const r = await op.codex.rodar({
           instrucoes,
-          pedido: etapa.pedido.texto,
+          pedido: pedidoDaEtapa,
           cwd: pastaDoCodex(),
           sinal,
           aoTexto,
@@ -867,7 +900,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         try {
           const r = await op.claudeCode.rodar({
             instrucoes,
-            pedido: etapa.pedido.texto,
+            pedido: pedidoDaEtapa,
             cwd: pastaDoCodex(),
             modelo: motor.modelo,
             sinal,
@@ -891,6 +924,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         agenteId: string = etapa.agente.id,
         provedor: Provedor = motor.provedor,
       ) => {
+        // Etapa 17: o uso do contexto vale para a chamada do próprio agente (não para a de quem ajudou).
+        const doAgente = agenteId === etapa.agente.id && provedor === motor.provedor;
         try {
           op.armazem.registrarUso({
             em: agora().toISOString(),
@@ -905,6 +940,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             ms,
             ferramentas: nFerramentas,
             ok,
+            ...(doAgente ? { contexto: pacote.uso.tokens, janela: pacote.uso.janela, cortes: pacote.uso.cortes } : {}),
           });
         } catch (e) {
           console.error("Consumo:", e instanceof Error ? e.message : e);

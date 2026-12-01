@@ -390,10 +390,10 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 - [x] A entrega estruturada e o checkpoint; "Retomar"
 - [x] O histórico pesquisável (FTS5)
 
-### Etapa 17. Contexto sob medida
+### Etapa 17. Contexto sob medida (D58)
 
-- [ ] O pacote de contexto em camadas, o mesmo para qualquer IA
-- [ ] O orçamento por IA e o uso do contexto no Desempenho
+- [x] O pacote de contexto em camadas, o mesmo para qualquer IA
+- [x] O orçamento por IA e o uso do contexto no Desempenho
 
 ### Etapa 18. Contrato do agente, autonomia e políticas
 

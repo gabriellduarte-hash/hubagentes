@@ -472,6 +472,23 @@ function Orquestracao() {
         </span>
         <small className="dica">Passou, as próximas etapas param com o motivo. Vazio: sem limite (valem os de consumo).</small>
       </label>
+      <label className="campo politica-campo">
+        <span className="rotulo">Contexto do Ollama</span>
+        <span className="politica-valor">
+          <select value={politica.contexto_ollama} onChange={(e) => mudar({ contexto_ollama: Number(e.target.value) })}>
+            {[4_096, 8_192, 16_384, 32_768, 65_536, 131_072].map((n) => (
+              <option key={n} value={n}>
+                {n.toLocaleString("pt-BR")}
+              </option>
+            ))}
+          </select>
+          <small>tokens</small>
+        </span>
+        <small className="dica">
+          Quanto texto o Ollama do seu computador aceita por vez. O padrão dele é 4.096; se você aumentou o "Context length" no app do Ollama, escolha o
+          mesmo número aqui. O hub corta o material que não couber, em vez de deixar o Ollama cortar as instruções.
+        </small>
+      </label>
       <label className="opcao-linha">
         <input type="checkbox" checked={politica.revisao_externa} onChange={(e) => mudar({ revisao_externa: e.target.checked })} />
         <span>

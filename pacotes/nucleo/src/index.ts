@@ -53,6 +53,17 @@ export {
   situacaoNoProjeto,
   type TarefaNoProjeto,
 } from "./historico";
+export {
+  type CamadaDeContexto,
+  estimarTokens,
+  janelaDoModelo,
+  montarPacote,
+  orcamentoDe,
+  type PacoteDeContexto,
+  type PecaDoContexto,
+  pecasDaEtapa,
+  type UsoDoContexto,
+} from "./contexto";
 export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";
 export { type Catalogo, criarCatalogo } from "./catalogo";

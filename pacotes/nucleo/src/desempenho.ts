@@ -29,7 +29,8 @@ export interface Desempenho {
   dias: number;
   total: NumerosDeUso;
   por_agente: (NumerosDeUso & { agente_id: string })[];
-  por_ia: (NumerosDeUso & { provedor: string; modelo: string })[];
+  /** Etapa 17: o contexto médio que entrou (tokens estimados), a janela da IA e as etapas que tiveram corte. */
+  por_ia: (NumerosDeUso & { provedor: string; modelo: string; contexto_medio?: number; janela?: number; com_corte?: number })[];
   por_dia: { dia: string; etapas: number; falhas: number }[];
   /** Da conversa: por agente, quantas etapas foram refeitas, e quantas entregas vieram com aviso do hub. */
   conversa: {
@@ -143,6 +144,20 @@ export function sugestoesDeDesempenho(
       texto: "Toda a equipe roda no Ollama, uma etapa por vez. Se o computador aguentar (memória sobrando), dá para subir para 2 em Avançado > Como a equipe divide o trabalho.",
       onde: "motores",
     });
+  }
+  // 8) Etapa 17: o contexto não coube na janela da IA e o hub precisou cortar.
+  for (const ia of d.por_ia) {
+    const cortadas = ia.com_corte ?? 0;
+    if (cortadas >= 2 && cortadas / Math.max(1, ia.etapas) >= 0.2) {
+      s.push({
+        nivel: "atencao",
+        texto:
+          ia.provedor === "ollama"
+            ? `No Ollama, o material não coube no contexto em ${cortadas} etapas e o hub precisou cortar (o contexto está em ${(ia.janela ?? 0).toLocaleString("pt-BR")} tokens). Aumente o "Context length" no app do Ollama e informe o mesmo número em IA da equipe > Avançado.`
+            : `Em ${ctx.ias(ia.provedor)} (${ia.modelo}), o material não coube no contexto em ${cortadas} etapas e o hub precisou cortar. Para pedidos grandes, use uma IA com contexto maior (Claude, Gemini).`,
+        onde: "motores",
+      });
+    }
   }
   // 7) Tudo certo (com dados suficientes), ou ainda pouco para dizer.
   if (!s.length && d.total.etapas >= 5) {

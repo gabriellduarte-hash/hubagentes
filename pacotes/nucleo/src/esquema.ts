@@ -66,6 +66,11 @@ export const Politica = z.strictObject({
   orcamento_tokens: inteiro(0, 10_000_000, 0),
   /** D40: quando a IA de um agente falha (limite, fora do ar), a IA da equipe assume a etapa. */
   reserva: z.boolean().catch(true).default(true),
+  /**
+   * Etapa 17: o contexto do Ollama da pessoa, em tokens (o hub não consegue mudar pelo endereço
+   * compatível com a OpenAI). Quem aumentou no app do Ollama informa aqui; o padrão é o dele.
+   */
+  contexto_ollama: inteiro(2_048, 262_144, 4_096),
 });
 export type Politica = z.infer<typeof Politica>;
 

@@ -2581,3 +2581,52 @@ sem número da IA, a entrega estruturada, os checkpoints e o histórico pesquis�
 - o registro aparece na conversa e sai do resultado;
 - o andamento mostra 100% e a pendência;
 - a busca acha a decisão depois de aceita e a pendência.
+
+## D58. Etapa 17 feita: o pacote de contexto e o orçamento por IA (2026-12-01)
+
+**Contexto.** A terceira etapa da ordem do D55. Antes, cada etapa recebia as instruções e o
+pedido inteiros, e cada IA lidava sozinha com o que não cabia.
+
+Havia um problema real no Ollama. O hub fala com ele pelo endereço compatível com a OpenAI, onde
+não dá para escolher o tamanho do contexto. Vale o do Ollama da pessoa (em geral 4.096 tokens), e
+o que passa disso é cortado do começo: as instruções do agente somem sem aviso.
+
+**Decisão.**
+
+- **Um pacote em camadas, o mesmo para qualquer IA** (`nucleo/src/contexto.ts`).
+  - As camadas: as instruções (cargo, empresa, regras, limites), o projeto, o material e as
+    entregas anteriores, a busca, e o checkpoint.
+  - As instruções e o pedido que o núcleo já monta são recompostos em peças. Sem corte, o texto
+    é exatamente o de antes.
+  - Claude Code, Codex, a API e o Ollama recebem o mesmo pacote.
+- **O orçamento:**
+  - a janela de cada IA (`janelaDoModelo`), com números conservadores: Claude 200 mil, Groq
+    128 mil (8 mil nos modelos pequenos), GitHub Models 8 mil, Ollama o que a pessoa informar;
+  - menos a resposta (um quarto da janela, até 8 mil);
+  - menos as definições das ferramentas;
+  - menos uma folga para a conversa com as ferramentas nas janelas grandes.
+- **O corte, de propósito e nesta ordem:**
+  1. os trechos da busca somem;
+  2. encolhem os documentos de referência do caderno e a nota do projeto;
+  3. encolhem o material e as entregas anteriores.
+
+  Dentro de cada nível, as peças maiores perdem mais (um teto comum), até um mínimo de 400
+  caracteres. Cada corte deixa uma marca no texto ("o hub cortou N caracteres"). Nunca são
+  cortados: as instruções do cargo, as regras e os limites, o pedido em si, a conferência final
+  e o checkpoint.
+- **O contexto do Ollama** é uma opção da política (`contexto_ollama`, padrão 4.096), em IA da
+  equipe › Avançado. A pessoa escolhe o mesmo número que usa no app do Ollama.
+- **A busca como camada:** nas tarefas de projeto, o hub procura no histórico do projeto as
+  palavras-chave do pedido (qualquer uma delas, sem a própria execução). Até 5 trechos entram no
+  fim do pedido. É a primeira coisa a sair se não couber.
+- **O uso do contexto fica registrado,** na migração 4 do banco (colunas `contexto`, `janela` e
+  `cortes` em `uso`).
+  - O Desempenho mostra, por IA, a média da janela usada e as etapas com corte.
+  - Uma regra nova sugere aumentar o contexto do Ollama, ou usar uma IA maior, quando o corte se
+    repete.
+
+**Testes.**
+- **Núcleo (6):** sem corte o texto é o mesmo de antes; duas IAs grandes recebem o mesmo pacote;
+  a ordem dos cortes; um corte pequeno só na peça maior; janela e orçamento.
+- **Servidor (3):** o corte numa IA de 8 mil tokens, com as instruções inteiras; nada cortado
+  numa IA grande; os trechos do histórico no pedido de uma tarefa de projeto.
