@@ -6,8 +6,12 @@
 //   HUBAGENTES_GOOGLE_CLIENTE_ID=… HUBAGENTES_GOOGLE_CLIENTE_SEGREDO=… node scripts/conferir-google.mjs
 import { createHash, randomBytes } from "node:crypto";
 
-const id = process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? "";
-const segredo = process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO ?? "";
+const id = (process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? "").trim();
+const bruto = process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO ?? "";
+const segredo = bruto.trim();
+/** Sobre o segredo, sem mostrá-lo: o tamanho, o começo esperado e se veio com espaço ou quebra de linha. */
+const sobreOSegredo = () =>
+  `tamanho ${segredo.length} (o do Google costuma ter 35), ${segredo.startsWith("GOCSPX-") ? "começa com GOCSPX-" : "NÃO começa com GOCSPX-"}${bruto !== segredo ? ", tinha espaço ou quebra de linha nas pontas (tirados)" : ""}${/\s/.test(segredo) ? ", TEM espaço no meio" : ""}`;
 const RETORNO = "http://127.0.0.1:4321/oauth/google";
 if (!id) {
   console.log("Sem cliente do Google: nada a conferir.");
@@ -53,8 +57,8 @@ const r2 = await fetch("https://oauth2.googleapis.com/token", {
 });
 const d = await r2.json().catch(() => ({}));
 if (d.error === "invalid_grant") {
-  console.log("Segredo do cliente: ok (o Google aceitou o cliente e só recusou o código de teste, como esperado).");
+  console.log(`Segredo do cliente: ok (o Google aceitou o cliente e só recusou o código de teste, como esperado; ${sobreOSegredo()}).`);
   process.exit(0);
 }
-console.error(`ERRO no segredo do cliente: o Google respondeu "${d.error ?? r2.status}${d.error_description ? `: ${d.error_description}` : ""}".`);
+console.error(`ERRO no segredo do cliente: o Google respondeu "${d.error ?? r2.status}${d.error_description ? `: ${d.error_description}` : ""}". O segredo guardado: ${sobreOSegredo()}.`);
 process.exit(1);

@@ -34,10 +34,10 @@ export const ESCOPOS_GOOGLE = ["openid", "email", "https://www.googleapis.com/au
 export const ID_DE_CLIENTE_GOOGLE = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
 
 export function clienteGoogleEmbutido(): ClienteGoogle | undefined {
-  const bruto = process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? "";
+  const bruto = (process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? "").trim();
   // Um ID fora do formato (como o "SEU-ID…" de exemplo) não vale: o app pede a configuração.
   const id = ID_DE_CLIENTE_GOOGLE.test(bruto) ? bruto : "";
-  const segredo = process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO ?? "";
+  const segredo = (process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO ?? "").trim();
   return id ? { id, ...(segredo ? { segredo } : {}) } : undefined;
 }
 

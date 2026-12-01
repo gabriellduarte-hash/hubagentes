@@ -8,7 +8,7 @@ import { build } from "esbuild";
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // D51: só um ID no formato do Google entra no app (um texto de exemplo deixaria o botão quebrado).
-const idBruto = process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? "";
+const idBruto = (process.env.HUBAGENTES_GOOGLE_CLIENTE_ID ?? "").trim();
 const idDoGoogle = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(idBruto) ? idBruto : "";
 if (idBruto && !idDoGoogle) console.warn(`Aviso: GOOGLE_CLIENTE_ID ("${idBruto}") não parece um ID do Google; o app sai sem o login do Google embutido.`);
 else if (idDoGoogle) console.log("Login do Google: o cliente OAuth vai dentro do app.");
@@ -30,7 +30,7 @@ await build({
   // D51: o cliente OAuth do Google vem dentro do app (no CI, da variável e do segredo do repositório).
   define: {
     "process.env.HUBAGENTES_GOOGLE_CLIENTE_ID": JSON.stringify(idDoGoogle),
-    "process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO": JSON.stringify(process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO ?? ""),
+    "process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO": JSON.stringify((process.env.HUBAGENTES_GOOGLE_CLIENTE_SEGREDO ?? "").trim()),
   },
   logLevel: "warning",
 });
