@@ -2268,3 +2268,41 @@ funcionar": entrar com o e-mail e ter as ferramentas, sem a configuração compl
 **Testado.** Com o cliente no ambiente, o hub o usa sem configuração manual (`embutido: true`), e
 a URL de login leva o ID certo. O bundle do app leva o ID quando a variável existe no build, e
 não leva nada sem ela.
+
+## D52. A marca no Google: a página inicial e o domínio próprio (2026-11-30)
+
+**Contexto.** Ao publicar o app no Google Cloud, a tela de Branding avisou: "Sua marca não está
+aparecendo para os usuários". A página inicial estava como `https://gabriellduarte-hash.github.io`,
+que responde 404: o site do hub fica em `/hubagentes/`. O domínio autorizado era o
+`gabriellduarte-hash.github.io`.
+
+**O que a pesquisa mostrou.**
+
+- O Google verifica o "domínio privado de topo", o registrável, pela lista de sufixos públicos, e
+  exige a propriedade dele no Search Console.
+- Relatos recentes (um tópico do fórum do Google de outubro de 2026, repositórios de exemplo)
+  dizem que um `usuario.github.io` costuma ser recusado na verificação da marca, mesmo validado no
+  Search Console: é um endereço dentro de um domínio compartilhado. Não há documento oficial
+  citando o GitHub Pages; a palavra final é da própria tela do Google.
+- A falta da marca **não impede o login**: o app publicado (Em produção) funciona, com a tela de
+  "app não verificado" e o limite de 100 pessoas.
+
+**Decisão.**
+
+- **A página inicial do site** (`scripts/paginas.ts`) passa a ter o que o Google pede para a tela
+  de permissão:
+  - o nome do app e o que ele faz;
+  - por que pede o `gmail.send` e o e-mail da conta, sem ler a caixa de entrada;
+  - o texto de Uso Limitado;
+  - os links da política e dos termos;
+  - o contato.
+- **No Google Cloud, para o beta** (o Gabriel faz):
+  - a página inicial passa a ser `https://gabriellduarte-hash.github.io/hubagentes/`, que existe;
+  - o logotipo fica vazio: enviar um logotipo obriga a passar pela verificação;
+  - publicar o app ("Em produção"). O login funciona para qualquer conta, com o aviso de app não
+    verificado.
+- **Para a marca aparecer e o aviso sumir:** um domínio próprio (por exemplo, um `.com.br` no
+  registro.br, de uns R$ 40 por ano), apontado para o mesmo GitHub Pages (a hospedagem continua
+  grátis) e verificado no Search Console por um registro TXT no DNS. É a única peça paga, então a
+  decisão é do Gabriel. Com o domínio, o workflow `paginas` ganha o arquivo `CNAME`, e os endereços
+  do Google passam para ele.
