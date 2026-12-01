@@ -21,6 +21,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # D51: um beta com o login do Google quebrado não sai (sem cliente configurado, passa).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Conferir o cliente do Google
+        env:
+          HUBAGENTES_GOOGLE_CLIENTE_ID: ${{ vars.GOOGLE_CLIENTE_ID }}
+          HUBAGENTES_GOOGLE_CLIENTE_SEGREDO: ${{ secrets.GOOGLE_CLIENTE_SEGREDO }}
+        run: node scripts/conferir-google.mjs
       - name: Release em rascunho
         env:
           GH_TOKEN: ${{ github.token }}

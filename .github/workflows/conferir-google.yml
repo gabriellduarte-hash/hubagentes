@@ -1,0 +1,23 @@
+# Confere o cliente OAuth do Google que vai dentro do app (D51): o ID e o segredo, sem mostrá-los.
+# À mão: Actions › conferir-google › Run workflow.
+name: conferir-google
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: O cliente do Google
+        env:
+          HUBAGENTES_GOOGLE_CLIENTE_ID: ${{ vars.GOOGLE_CLIENTE_ID }}
+          HUBAGENTES_GOOGLE_CLIENTE_SEGREDO: ${{ secrets.GOOGLE_CLIENTE_SEGREDO }}
+        run: node scripts/conferir-google.mjs
