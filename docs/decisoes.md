@@ -2255,7 +2255,8 @@ funcionar": entrar com o e-mail e ter as ferramentas, sem a configuração compl
     total do projeto;
   - **a verificação do Google:** tira o aviso e o limite. O `gmail.send` é sensível, não
     restrito: sem auditoria paga. Pede a página inicial e a política (já publicadas), o domínio
-    verificado no Search Console (o arquivo entra no site), o motivo do uso e um vídeo curto.
+    verificado no Search Console (o arquivo fica na raiz de `gabriellduarte-hash.github.io`, num
+    repositório próprio), o motivo do uso e um vídeo curto.
 - **"Ter as ferramentas como num uso normal":** hoje, o login com o Google dá o envio pelo Gmail
   (com a confirmação de sempre).
   - Ler a caixa de entrada (`gmail.readonly`) e criar rascunhos (`gmail.compose`) são permissões
