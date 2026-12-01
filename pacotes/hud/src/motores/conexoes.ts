@@ -440,6 +440,53 @@ export async function concluirConexaoPendente(): Promise<(ResultadoConexao & { v
  * O que está acontecendo agora numa execução aberta, com as IAs: quem está trabalhando em
  * qual IA, ou quem parou e por quê. `parada` = a etapa espera a pessoa decidir.
  */
+/** O nome do arquivo de um caminho (Windows ou não). */
+const nomeDoArquivo = (caminho: string) => caminho.split(/[\\/]/).filter(Boolean).at(-1) ?? caminho;
+
+/**
+ * D53: o que o agente está fazendo agora, numa frase de chat de IA ("Pensando", "Pesquisando na
+ * web: …", "Salvando posts.pdf", "Escrevendo"), no lugar da instrução que ele recebeu.
+ */
+export function fazendoAgora(t: Pick<Trabalho, "fase" | "ferramenta" | "alvo" | "parcial" | "vez">): string {
+  const alvo = t.alvo?.trim();
+  if (t.fase === "permissao") return "Esperando a sua permissão";
+  if (t.fase === "delegando" && alvo) return `Pedindo ajuda ao ${alvo}`;
+  if (t.fase === "ferramenta" && t.ferramenta) {
+    const arquivo = alvo ? ` ${nomeDoArquivo(alvo)}` : "";
+    switch (t.ferramenta) {
+      case "buscar_web":
+        return alvo ? `Pesquisando na web: "${alvo}"` : "Pesquisando na web";
+      case "ler_pagina":
+        return alvo ? `Lendo a página ${alvo.replace(/^https?:\/\//, "").slice(0, 60)}` : "Lendo uma página";
+      case "ler_arquivo":
+      case "ler_codigo":
+        return `Lendo${arquivo || " um arquivo"}`;
+      case "listar_pasta":
+        return "Olhando a pasta";
+      case "salvar_arquivo":
+        return `Salvando${arquivo || " o arquivo"}`;
+      case "editar_codigo":
+        return `Editando${arquivo || " o código"}`;
+      case "buscar_codigo":
+        return "Procurando no código";
+      case "consultar_dados":
+        return "Consultando os dados";
+      case "terminal":
+        return "Rodando um comando";
+      case "git":
+        return "Usando o git";
+      case "enviar_email":
+        return alvo ? `Preparando o e-mail para ${alvo}` : "Preparando o e-mail";
+      case "github":
+        return "Usando o GitHub";
+      default:
+        return `Usando ${t.ferramenta}`;
+    }
+  }
+  if (t.parcial?.trim()) return "Escrevendo";
+  return (t.vez ?? 1) > 1 ? "Tentando de novo" : "Pensando";
+}
+
 export function fraseViva(
   bloco: BlocoExecucao,
   trabalho: Trabalho | undefined,
@@ -465,9 +512,8 @@ export function fraseViva(
     return { texto: `${linha(trabalho.noId)!.nome} pediu ajuda ao ${trabalho.alvo}`, parada: false };
   }
   if (trabalho && linha(trabalho.noId)?.status === "trabalhando" && trabalho.fase === "ferramenta" && trabalho.ferramenta) {
-    const verbo = trabalho.ferramenta === "salvar_arquivo" ? "salvando" : trabalho.ferramenta === "listar_pasta" ? "olhando a pasta" : "lendo";
-    const alvo = trabalho.alvo ? ` ${trabalho.alvo.split("/").at(-1)}` : "";
-    return { texto: `${linha(trabalho.noId)!.nome} está ${verbo}${trabalho.ferramenta === "listar_pasta" ? "" : alvo}`, parada: false };
+    const f = fazendoAgora(trabalho);
+    return { texto: `${linha(trabalho.noId)!.nome}: ${f.charAt(0).toLowerCase()}${f.slice(1)}`, parada: false };
   }
   if (trabalho && linha(trabalho.noId)?.status === "trabalhando") {
     const nome = nomeCurto(trabalho.provedor);

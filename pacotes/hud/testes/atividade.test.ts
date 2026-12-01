@@ -94,3 +94,29 @@ describe("conversa como chat de IA: um bloco por execução", () => {
     expect(duracao(t, "2026-11-24T11:05:00.000Z")).toBe("1 h 05 min");
   });
 });
+
+describe("D53: a etapa como num chat de IA (o que faz, não a instrução)", () => {
+  it("resume a instrução numa linha, sem as regras internas da revisão e do envio", async () => {
+    const { resumoDaEtapa } = await import("../src/estado/atividade");
+    const { tarefaDaEtapa } = await import("@hubagentes/nucleo");
+    expect(resumoDaEtapa("Pesquisar 5 referências de posts de Natal")).toBe("Pesquisar 5 referências de posts de Natal");
+    const revisao = tarefaDaEtapa({ tipo: "revisar", descricao: "Revisar o resultado antes de ele sair do hub", para: [], anexar: [] });
+    expect(resumoDaEtapa(revisao)).toBe("Revisar o resultado antes de ele sair do hub");
+    const envio = tarefaDaEtapa({ tipo: "enviar_email", descricao: "Enviar os posts por e-mail", para: ["a@b.com"], anexar: [] });
+    expect(resumoDaEtapa(envio)).toBe("Enviar os posts por e-mail");
+    expect(resumoDaEtapa("Montar o relatório\n\nPedido: faça o relatório de vendas de março")).toBe("Montar o relatório");
+    expect(resumoDaEtapa("x".repeat(200))).toHaveLength(108);
+    expect(resumoDaEtapa("  ")).toBeUndefined();
+  });
+
+  it("diz o que o agente faz agora: pensando, pesquisando, salvando, escrevendo", async () => {
+    const { fazendoAgora } = await import("../src/motores/conexoes");
+    expect(fazendoAgora({ fase: "pensando" })).toBe("Pensando");
+    expect(fazendoAgora({ fase: "pensando", vez: 2 })).toBe("Tentando de novo");
+    expect(fazendoAgora({ fase: "ferramenta", ferramenta: "buscar_web", alvo: "posts de natal" })).toBe('Pesquisando na web: "posts de natal"');
+    expect(fazendoAgora({ fase: "ferramenta", ferramenta: "salvar_arquivo", alvo: "C:\\Users\\g\\Saídas\\posts.pdf" })).toBe("Salvando posts.pdf");
+    expect(fazendoAgora({ fase: "ferramenta", ferramenta: "enviar_email", alvo: "a@b.com" })).toBe("Preparando o e-mail para a@b.com");
+    expect(fazendoAgora({ fase: "pensando", parcial: "Aqui estão" })).toBe("Escrevendo");
+    expect(fazendoAgora({ fase: "permissao" })).toBe("Esperando a sua permissão");
+  });
+});

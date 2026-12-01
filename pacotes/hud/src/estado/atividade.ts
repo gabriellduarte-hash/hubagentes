@@ -114,7 +114,9 @@ function montarBloco(
     for (const s of situacao(ex)) {
       const no = ex.planta.fluxo.nos.find((n) => n.id === s.no_id);
       const agente = no?.tipo === "agente" ? ex.planta.agentes.find((a) => a.id === no.agente_id) : undefined;
-      nova(s.no_id, s.tipo, agente?.nome ?? s.nome, agente?.arquetipo);
+      const linha = nova(s.no_id, s.tipo, agente?.nome ?? s.nome, agente?.arquetipo);
+      // D53: a etapa que ainda não começou já diz o que vai fazer ("na fila · …").
+      if (no?.tipo === "agente" && no.tarefa.trim()) linha.tarefa ??= no.tarefa;
       plano.set(s.no_id, DO_PASSO[s.status]);
     }
   } else if (vida.coleta?.rodada_id === rodada.id) {
@@ -125,7 +127,8 @@ function montarBloco(
       const d = no.data;
       if (d.tipo === "agente") {
         const agente = agenteDe(d.agente_id);
-        nova(id, "agente", agente?.nome ?? "Agente", agente?.arquetipo);
+        const linha = nova(id, "agente", agente?.nome ?? "Agente", agente?.arquetipo);
+        if (d.tarefa.trim()) linha.tarefa ??= d.tarefa;
         plano.set(id, "pendente");
       } else {
         nova(id, d.tipo, d.rotulo || "Sem nome");
@@ -333,4 +336,17 @@ export function fraseDoMomento(bloco: BlocoExecucao): string {
     return `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)} estão trabalhando`;
   }
   return "Preparando a próxima etapa";
+}
+
+/**
+ * D53: a etapa numa linha, para a pessoa ver o que o agente está fazendo (como num chat de IA),
+ * e não a instrução inteira que ele recebeu (com as regras internas da revisão e do envio).
+ */
+export function resumoDaEtapa(tarefa: string | undefined): string | undefined {
+  const texto = tarefa?.split(/\n\s*\n/)[0]?.replace(/\s+/g, " ").trim();
+  if (!texto) return undefined;
+  // Até o fim da primeira frase ou dos dois-pontos que abrem a explicação.
+  const corte = texto.search(/[.:;!?](\s|$)/);
+  const frase = (corte > 12 ? texto.slice(0, corte) : texto).trim();
+  return frase.length > 110 ? `${frase.slice(0, 107).trimEnd()}…` : frase;
 }

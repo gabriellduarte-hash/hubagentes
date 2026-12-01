@@ -364,3 +364,14 @@ describe("inteligência operacional no hub (D40)", () => {
   });
 });
 
+
+describe("D53: o alvo da ferramenta da vez, para o rastro ao vivo", () => {
+  it("o arquivo, a busca, a página ou o destino do e-mail", async () => {
+    const { alvoDoUso } = await import("../src/ia");
+    expect(alvoDoUso({ caminho: "/a/posts.pdf", conteudo: "x" })).toBe("/a/posts.pdf");
+    expect(alvoDoUso({ consulta: " posts de natal " })).toBe("posts de natal");
+    expect(alvoDoUso({ url: "https://exemplo.com" })).toBe("https://exemplo.com");
+    expect(alvoDoUso({ para: "a@b.com", assunto: "Oi" })).toBe("a@b.com");
+    expect(alvoDoUso({ sql: "select 1" })).toBeUndefined();
+  });
+});

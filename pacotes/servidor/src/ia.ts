@@ -82,6 +82,18 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { salvarConclusoes } from "./saidas";
 
+/**
+ * D53: sobre o que a ferramenta da vez trabalha, para o HUD mostrar como num chat ("Pesquisando
+ * na web: …", "Lendo planilha.xlsx"): o arquivo, a busca, a página ou o destino do e-mail.
+ */
+export function alvoDoUso(argumentos: Record<string, unknown>): string | undefined {
+  for (const chave of ["caminho", "consulta", "url", "para", "repositorio"]) {
+    const v = argumentos[chave];
+    if (typeof v === "string" && v.trim()) return v.trim().slice(0, 200);
+  }
+  return undefined;
+}
+
 export interface TrabalhoIa {
   tarefaId: string;
   noId: string;
@@ -696,8 +708,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                 if (fase.tipo === "pensando") trabalho.parcial = undefined;
                 trabalho.fase = fase.tipo === "pensando" ? "pensando" : "ferramenta";
                 trabalho.ferramenta = fase.tipo === "ferramenta" ? fase.id : undefined;
-                trabalho.alvo =
-                  fase.tipo === "ferramenta" && typeof fase.argumentos.caminho === "string" ? fase.argumentos.caminho : undefined;
+                trabalho.alvo = fase.tipo === "ferramenta" ? alvoDoUso(fase.argumentos) : undefined;
                 avisar();
               },
             });
@@ -731,7 +742,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const ferramentaNoLaco = (usos: UsoNoLaco[]) => async (id: string, argumentos: Record<string, unknown>) => {
         trabalho.fase = "ferramenta";
         trabalho.ferramenta = id;
-        trabalho.alvo = typeof argumentos.caminho === "string" ? argumentos.caminho : undefined;
+        trabalho.alvo = alvoDoUso(argumentos);
         avisar();
         try {
           const resultado = await executar(id, argumentos);

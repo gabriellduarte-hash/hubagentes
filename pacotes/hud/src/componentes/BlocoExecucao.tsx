@@ -2,8 +2,9 @@
  * Uma execução na conversa, como um turno de chat de IA: em cima, o carregamento (estado,
  * "2 de 6 etapas", barra por etapa, cronômetro e a frase do que está acontecendo, com o
  * brilho de "pensando"); embaixo, a atividade, uma linha por etapa. Só a etapa da vez vem
- * aberta (v5, D33): o texto chega ao vivo, as ações das ferramentas e a instrução ficam em
- * toggles, e os avisos cabem numa linha.
+ * aberta (v5, D33). D53: como num chat de IA, cada etapa mostra o que o agente faz numa linha
+ * (não a instrução que ele recebeu) e, enquanto trabalha, o rastro ao vivo: as ações, o que faz
+ * agora ("Pesquisando na web…", "Escrevendo") e o texto chegando.
  */
 import { chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, FERRAMENTAS, type IdFerramenta, motorEfetivo, politicaDe, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
 import {
@@ -27,14 +28,17 @@ import {
   SquareTerminal,
   TriangleAlert,
   FilePen,
+  Database,
+  Globe,
+  Mail,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { catalogo } from "../dados/catalogo";
-import { type Atividade, type BlocoExecucao as Bloco, duracao, type StatusAtividade } from "../estado/atividade";
+import { type Atividade, type BlocoExecucao as Bloco, duracao, resumoDaEtapa, type StatusAtividade } from "../estado/atividade";
 import { useLoja } from "../estado/loja";
 import type { TarefaHud } from "../estado/tipos";
-import { fraseViva, useMotores } from "../motores/conexoes";
+import { fazendoAgora, fraseViva, type Trabalho, useMotores } from "../motores/conexoes";
 import { nomeCurto, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import { Personagem } from "./Personagem";
 import { PreviaInstrucoes } from "./PreviaInstrucoes";
@@ -94,9 +98,13 @@ function textos(a: Atividade): { titulo: ReactNode; apoio?: string | undefined }
       if (a.status === "feito") return { titulo: "Material recebido", apoio: a.nome };
       if (a.status === "esperando_voce") return { titulo: "Esperando o material", apoio: a.nome };
       return { titulo: a.nome, apoio: "material de entrada" };
-    case "agente":
-      // A instrução fica num toggle no corpo; aqui, só o cargo (v5: menos texto).
-      return { titulo: a.nome, apoio: a.status === "pendente" ? "na fila" : catalogo.get(a.cargoId ?? "")?.nome };
+    case "agente": {
+      // D53: o que a etapa é, numa linha (não a instrução inteira).
+      const cargo = catalogo.get(a.cargoId ?? "")?.nome;
+      const resumo = a.padrao ? undefined : resumoDaEtapa(a.tarefa);
+      if (a.status === "pendente") return { titulo: a.nome, apoio: resumo ? `na fila · ${resumo}` : "na fila" };
+      return { titulo: a.nome, apoio: resumo ?? cargo };
+    }
     case "aprovacao":
       if (a.status === "esperando_voce") return { titulo: "Sua aprovação", apoio: a.nome };
       if (a.status === "feito") return { titulo: "Aprovado por você", apoio: a.nome };
@@ -188,6 +196,88 @@ function AoVivo({ texto }: { texto: string }) {
         {texto}
         <span className="cursor-vivo" aria-hidden="true" />
       </p>
+    </div>
+  );
+}
+
+type Uso = Atividade["eventos"][number];
+
+/** O ícone de cada ação, pela ferramenta. */
+function IconeDoUso({ uso }: { uso: Uso }) {
+  const f = uso.dados?.ferramenta;
+  const Icone =
+    uso.dados?.ok === false
+      ? Ban
+      : f === "pedir_ajuda"
+        ? Users
+        : f === "terminal" || f === "git"
+          ? SquareTerminal
+          : f === "editar_codigo"
+            ? FilePen
+            : f === "salvar_arquivo"
+              ? Save
+              : f === "listar_pasta"
+                ? FolderOpen
+                : f === "buscar_web" || f === "ler_pagina"
+                  ? Globe
+                  : f === "enviar_email"
+                    ? Mail
+                    : f === "consultar_dados"
+                      ? Database
+                      : FileText;
+  return <Icone size={13} />;
+}
+
+function ListaDeUsos({ usos }: { usos: readonly Uso[] }) {
+  return (
+    <ul className="usos-ferramenta" aria-label="Ferramentas usadas">
+      {usos.map((e) => (
+        <li key={e.id} className={cx(e.dados?.ok === false && "uso-recusado")}>
+          <IconeDoUso uso={e} />
+          <span>
+            {e.texto.split("\n")[0]}
+            {e.texto.includes("\n") && (
+              <details className="uso-detalhe">
+                <summary>ver o diff</summary>
+                <pre>{e.texto.split("\n").slice(1).join("\n")}</pre>
+              </details>
+            )}
+          </span>
+          <time>{horaCurta(e.em)}</time>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * D53: o agente trabalhando, como num chat de IA: as ações que já fez (as últimas à vista), o que
+ * faz agora (pensando, pesquisando, salvando, escrevendo) e o texto chegando ao vivo.
+ */
+function RastroAoVivo({ usos, trabalho }: { usos: readonly Uso[]; trabalho: Trabalho }) {
+  const antes = usos.slice(0, -4);
+  const recentes = usos.slice(-4);
+  const parado = trabalho.fase === "permissao";
+  return (
+    <div className="rastro">
+      {antes.length > 0 && (
+        <details className="usos">
+          <summary>
+            {antes.length} {antes.length === 1 ? "ação antes" : "ações antes"}
+          </summary>
+          <ListaDeUsos usos={antes} />
+        </details>
+      )}
+      {recentes.length > 0 && <ListaDeUsos usos={recentes} />}
+      <p className="rastro-agora" role="status">
+        {parado ? <ShieldEllipsis size={13} /> : <LoaderCircle size={13} className="girando" />}
+        <span className={cx(!parado && "brilho-texto")}>
+          {fazendoAgora(trabalho)}
+          {parado ? "" : "…"}
+        </span>
+        <small>{rotuloDoMotor(trabalho.provedor, trabalho.modelo)}</small>
+      </p>
+      {trabalho.parcial?.trim() && <AoVivo texto={trabalho.parcial} />}
     </div>
   );
 }
@@ -362,22 +452,8 @@ export function BlocoExecucao(props: {
         </div>
       );
     }
-    if (trabalho) {
-      const fazendo =
-        trabalho.fase === "delegando" && trabalho.alvo
-          ? `pediu ajuda ao ${trabalho.alvo}`
-          : trabalho.fase === "ferramenta" && trabalho.ferramenta
-            ? `${FERRAMENTAS[trabalho.ferramenta as IdFerramenta]?.nome.toLowerCase() ?? trabalho.ferramenta}${trabalho.alvo ? ` · ${trabalho.alvo.split("/").at(-1)}` : ""}`
-            : (trabalho.vez ?? 1) > 1
-              ? "tentando de novo"
-              : undefined;
-      return (
-        <p className="motor-aviso">
-          {rotuloDoMotor(trabalho.provedor, trabalho.modelo)}
-          {fazendo ? ` · ${fazendo}` : ""}
-        </p>
-      );
-    }
+    // D53: o trabalho em andamento aparece no rastro ao vivo (RastroAoVivo).
+    if (trabalho) return null;
     if (bloco.iniciadaPor) {
       return (
         <p className="motor-aviso">Com {bloco.iniciadaPor} (MCP).</p>
@@ -448,49 +524,23 @@ export function BlocoExecucao(props: {
       case "agente": {
         const entregas = a.eventos.filter((e) => e.tipo === "entrega");
         const usos = a.eventos.filter((e) => e.tipo === "ferramenta");
-        if (!a.tarefa && !entregas.length && !usos.length && !ativaAgente && !(trabalho?.noId === a.noId && trabalho.parcial)) return null;
+        // D53: enquanto trabalha, o rastro ao vivo (como num chat de IA); depois, as ações recolhidas.
+        const aqui = trabalho?.noId === a.noId && a.status === "trabalhando" ? trabalho : undefined;
+        if (!entregas.length && !usos.length && !ativaAgente && !aqui) return null;
         return (
           <>
-            {usos.length > 0 && (
-              <details className="usos" open={ativaAgente && !!trabalho && trabalho.noId === a.noId && usos.length <= 3}>
-                <summary>
-                  {usos.length} {usos.length === 1 ? "ação" : "ações"}
-                  {usos.some((e) => e.dados?.ok === false) ? " · alguma recusada" : ""}
-                </summary>
-              <ul className="usos-ferramenta" aria-label="Ferramentas usadas">
-                {usos.map((e) => {
-                  const Icone =
-                    e.dados?.ok === false
-                      ? Ban
-                      : e.dados?.ferramenta === "pedir_ajuda"
-                        ? Users
-                        : e.dados?.ferramenta === "terminal" || e.dados?.ferramenta === "git"
-                          ? SquareTerminal
-                          : e.dados?.ferramenta === "editar_codigo"
-                            ? FilePen
-                            : e.dados?.ferramenta === "salvar_arquivo"
-                          ? Save
-                          : e.dados?.ferramenta === "listar_pasta"
-                            ? FolderOpen
-                            : FileText;
-                  return (
-                    <li key={e.id} className={cx(e.dados?.ok === false && "uso-recusado")}>
-                      <Icone size={13} />
-                      <span>
-                        {e.texto.split("\n")[0]}
-                        {e.texto.includes("\n") && (
-                          <details className="uso-detalhe">
-                            <summary>ver o diff</summary>
-                            <pre>{e.texto.split("\n").slice(1).join("\n")}</pre>
-                          </details>
-                        )}
-                      </span>
-                      <time>{horaCurta(e.em)}</time>
-                    </li>
-                  );
-                })}
-              </ul>
-              </details>
+            {aqui ? (
+              <RastroAoVivo usos={usos} trabalho={aqui} />
+            ) : (
+              usos.length > 0 && (
+                <details className="usos">
+                  <summary>
+                    {usos.length} {usos.length === 1 ? "ação" : "ações"}
+                    {usos.some((e) => e.dados?.ok === false) ? " · alguma recusada" : ""}
+                  </summary>
+                  <ListaDeUsos usos={usos} />
+                </details>
+              )
             )}
             {entregas.map((e) => (
               <div key={e.id} className="atividade-entrega">
@@ -505,14 +555,7 @@ export function BlocoExecucao(props: {
                 <TextoLongo texto={e.texto} linhas={5} markdown />
               </div>
             ))}
-            {trabalho?.noId === a.noId && trabalho.parcial && a.status === "trabalhando" && <AoVivo texto={trabalho.parcial} />}
             {ativaAgente && avisoDoMotor(a)}
-            {a.tarefa && (
-              <details className="atividade-pedido">
-                <summary>{a.padrao ? "Trabalho de sempre" : "Instrução da etapa"}</summary>
-                <p>{a.tarefa}</p>
-              </details>
-            )}
             {etapaAqui && !trabalho && (
               <div className="atividade-acoes">
                 <div className="acoes-balao">

@@ -6424,3 +6424,41 @@ select:focus {
   padding-top: 4px;
   animation: aparecer 0.2s ease-out;
 }
+
+/* D53: o agente trabalhando, como num chat de IA (as ações, o que faz agora e o texto ao vivo). */
+.rastro {
+  display: grid;
+  gap: 4px;
+}
+
+.rastro > .usos-ferramenta {
+  margin: 0;
+}
+
+.rastro-agora {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 2px 0;
+  font-size: 13px;
+}
+
+.rastro-agora > svg {
+  flex-shrink: 0;
+  color: var(--tom, var(--texto-2));
+}
+
+.rastro-agora > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rastro-agora > small {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--texto-3);
+  font: 400 11.5px var(--fonte-mono);
+}
