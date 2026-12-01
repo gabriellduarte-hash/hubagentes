@@ -36,7 +36,8 @@ function pastasConhecidas(ambiente: NodeJS.ProcessEnv): string[] {
       join(local, "Microsoft", "WinGet", "Links"),
     ];
   }
-  return [join(casa, ".local", "bin"), join(casa, ".npm-global", "bin"), join(casa, "bin"), "/usr/local/bin", "/opt/homebrew/bin"];
+  // D50: o app ChatGPT para Linux (o pacote oficial) traz o Codex dentro, fora do PATH.
+  return [join(casa, ".local", "bin"), join(casa, ".npm-global", "bin"), join(casa, "bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/lib/chatgpt/resources"];
 }
 
 /** O caminho completo de um programa, ou undefined se não achar. */

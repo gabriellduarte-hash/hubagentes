@@ -260,7 +260,8 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 - [x] Claude pela API com o SDK oficial (`@anthropic-ai/sdk` 1.8.0): streaming, ferramentas do hub, erros com o que fazer, teste completo
 - [x] Claude Code da pessoa: detectar, conferir o login, "Verificar", rodar sem tela e sem as ferramentas próprias
 - [x] Tool Gateway: um endereço MCP por etapa com as ferramentas do agente, pela mesma caixa de permissão
-- [ ] Ligar as ferramentas do hub no Codex: o `thread/start` não liga MCP por conversa; o caminho provável é o `dynamicTools` (experimental). Testar com o Codex instalado (D49)
+- [x] As ferramentas do hub no Codex, pelo `dynamicTools` (D50): conferido no esquema do próprio Codex e no `thread/start` do Codex de verdade
+- [ ] O turno completo no Codex de verdade, com a IA chamando uma ferramenta do hub (depois do login do Gabriel)
 - [ ] Teste de verdade com o Claude Code e com uma chave da API (o Gabriel)
 
 ### Etapa C. Inteligência operacional (D40), feita em 2026-11-29

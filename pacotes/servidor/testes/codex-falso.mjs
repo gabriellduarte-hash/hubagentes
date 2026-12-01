@@ -11,6 +11,9 @@ let threads = 0;
 const desiste = process.argv.includes("--desiste");
 const enviar = (m) => process.stdout.write(`${JSON.stringify(m)}\n`);
 const esperando = new Map();
+/** D50: as ferramentas do hub de cada thread (dynamicTools) e se o initialize pediu a API experimental. */
+const ferramentasDe = new Map();
+let experimental = false;
 
 createInterface({ input: process.stdin }).on("line", (linha) => {
   const m = JSON.parse(linha);
@@ -20,6 +23,7 @@ createInterface({ input: process.stdin }).on("line", (linha) => {
   }
   switch (m.method) {
     case "initialize":
+      experimental = m.params?.capabilities?.experimentalApi === true;
       return enviar({ id: m.id, result: { userAgent: "codex-falso", codexHome: "/tmp", platformFamily: "unix", platformOs: "linux" } });
     case "account/read":
       return enviar({ id: m.id, result: { account: logado ? { type: "chatgpt", email: "eu@exemplo.com", planType: "plus" } : null, requiresOpenaiAuth: true } });
@@ -30,11 +34,32 @@ createInterface({ input: process.stdin }).on("line", (linha) => {
         enviar({ method: "account/login/completed", params: { loginId: "L1", success: true, error: null } });
       }, 30);
       return;
-    case "thread/start":
-      return enviar({ id: m.id, result: { thread: { id: `thr_${++threads}` } } });
+    case "thread/start": {
+      const id = `thr_${++threads}`;
+      // Como o Codex de verdade: dynamicTools só com a API experimental ligada.
+      if (m.params?.dynamicTools && !experimental) return enviar({ id: m.id, error: { message: "dynamicTools requires experimentalApi" } });
+      ferramentasDe.set(id, m.params?.dynamicTools ?? []);
+      return enviar({ id: m.id, result: { thread: { id } } });
+    }
     case "turn/start": {
       enviar({ id: m.id, result: { turn: { id: "turn_1", status: "inProgress", items: [] } } });
       const base = { threadId: m.params.threadId, turnId: "turn_1" };
+      // D50: com CODEX_FALSO_LER e a ferramenta ler_arquivo do hub, o "Codex" a chama e responde com o que leu.
+      const doHub = ferramentasDe.get(m.params.threadId) ?? [];
+      if (process.env.CODEX_FALSO_LER && doHub.some((f) => f.name === "ler_arquivo")) {
+        const chamada = `call_${m.params.threadId}`;
+        esperando.set(chamada, (r) => {
+          const lido = (r.contentItems ?? []).map((c) => c.text).join(" ").replace(/\s+/g, " ").slice(0, 400);
+          enviar({ method: "item/completed", params: { ...base, item: { type: "dynamicToolCall", id: "t1", tool: "ler_arquivo", status: "completed" } } });
+          enviar({
+            method: "item/completed",
+            params: { ...base, item: { type: "agentMessage", id: "a1", text: `Feito pelo Codex.\nferramentas: ${doHub.map((f) => f.name).join(", ")}\nsucesso: ${r.success}\nleu: ${lido}`, phase: "final_answer" } },
+          });
+          enviar({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: "turn_1", status: "completed", error: null, items: [] } } });
+        });
+        enviar({ id: chamada, method: "item/tool/call", params: { ...base, callId: "c1", tool: "ler_arquivo", arguments: { caminho: process.env.CODEX_FALSO_LER } } });
+        return;
+      }
       enviar({ method: "item/agentMessage/delta", params: { ...base, itemId: "a1", delta: "Olá" } });
       enviar({ method: "item/agentMessage/delta", params: { ...base, itemId: "a1", delta: " mundo" } });
       const pedido = `srv_${m.params.threadId}`;

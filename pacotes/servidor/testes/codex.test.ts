@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { comecarRodada, type ContextoVida, receberEntrada, vidaNova } from "@hubagentes/nucleo";
@@ -86,4 +87,38 @@ describe("Codex como motor (rodada v5)", () => {
       ia.parar();
     }
   });
+
+  it("D50: o Codex usa as ferramentas do hub (dynamicTools), com a permissão e o registro de sempre", async () => {
+    const pasta = pastaTemporaria();
+    writeFileSync(join(pasta, "pedido.txt"), "Pedido do cliente: 3 caixas de papel A4.");
+    const permissoes = criarPermissoes(pastaTemporaria(), pastaTemporaria());
+    permissoes.autorizar(pasta, false);
+    process.env.CODEX_FALSO_LER = join(pasta, "pedido.txt");
+    const armazem = armazemDeTeste();
+    const cofre = criarCofre(pastaTemporaria(), "arquivo");
+    const ia = criarIa({ armazem, catalogo, cofre, permissoes, pastaSaidas: pastaTemporaria(), codex: criarCodex(falso), esperas: [0, 0] });
+    try {
+      cofre.guardar("codex", "");
+      const r = armazem.retrato();
+      armazem.aplicar([{ secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, motor_padrao: { provedor: "codex", modelo: "padrão" } } }]);
+      let n = 0;
+      armazem.transacao((atual) => {
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `d-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "3 e-mails") }, resultado: undefined };
+      });
+      await Promise.all(ia.rodar());
+      const eventos = armazem.retrato().vidas[TAREFA.id]!.eventos;
+      const entrega = eventos.find((e) => e.tipo === "entrega");
+      expect(entrega?.texto).toContain("Feito pelo Codex.");
+      expect(entrega?.texto).toMatch(/ferramentas: .*ler_arquivo/);
+      expect(entrega?.texto).toContain("sucesso: true");
+      expect(entrega?.texto).toMatch(/leu: .*Pedido do cliente: 3 caixas/);
+      // O uso entrou na conversa como o das outras IAs.
+      expect(eventos.find((e) => e.tipo === "ferramenta")?.texto).toMatch(/pedido\.txt/);
+    } finally {
+      delete process.env.CODEX_FALSO_LER;
+      ia.parar();
+    }
+  });
 });
+

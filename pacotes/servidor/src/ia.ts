@@ -34,6 +34,7 @@ import {
   nomeCurto,
   registrarNaTarefa,
   entregarEtapa,
+  paraOModelo,
   partesDoNo,
   PORTA_DE_ENTRADA,
   type Etapa,
@@ -719,15 +720,49 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         }
       };
 
-      /** O Codex faz a etapa com as ferramentas dele; aprovações vêm para a mesma caixa do hub. */
+      type UsoNoLaco = { ferramenta: string; argumentos: Record<string, unknown>; resultado: string; ok: boolean };
+      /**
+       * Uma ferramenta do hub pedida por um motor com laço próprio (o Claude Code pelo Tool
+       * Gateway, D39; o Codex pelo dynamicTools, D50): a mesma permissão e o mesmo registro.
+       */
+      const ferramentaNoLaco = (usos: UsoNoLaco[]) => async (id: string, argumentos: Record<string, unknown>) => {
+        trabalho.fase = "ferramenta";
+        trabalho.ferramenta = id;
+        trabalho.alvo = typeof argumentos.caminho === "string" ? argumentos.caminho : undefined;
+        avisar();
+        try {
+          const resultado = await executar(id, argumentos);
+          usos.push({ ferramenta: id, argumentos, resultado, ok: true });
+          return resultado;
+        } catch (erro) {
+          usos.push({ ferramenta: id, argumentos, resultado: erro instanceof Error ? erro.message : String(erro), ok: false });
+          throw erro;
+        } finally {
+          trabalho.fase = "pensando";
+          trabalho.ferramenta = undefined;
+          trabalho.alvo = undefined;
+          avisar();
+        }
+      };
+
+      /**
+       * O Codex faz a etapa. As ferramentas do hub vão pelo dynamicTools (D50) e passam pela mesma
+       * caixa de permissão; as aprovações dos comandos e arquivos do próprio Codex também.
+       */
       const fazerNoCodex = async () => {
         if (!op.codex) throw new ErroMotor("config", "O Codex não está disponível neste hub.");
+        const usos: UsoNoLaco[] = [];
         const r = await op.codex.rodar({
           instrucoes,
           pedido: etapa.pedido.texto,
           cwd: pastaDoCodex(),
           sinal,
           aoTexto,
+          ferramentas: ferramentas.map((f) => {
+            const m = paraOModelo(f);
+            return { nome: m.function.name, descricao: m.function.description, esquema: m.function.parameters };
+          }),
+          executar: ferramentaNoLaco(usos),
           perguntar: (p, desistiu) =>
             perguntar(
               {
@@ -741,7 +776,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             ),
         });
         if (!r.texto) throw new ErroMotor("resposta", "O Codex terminou sem resposta.");
-        return { texto: r.texto, modelo: "Codex", ms: r.ms, usos: [], tokens: { entrada: 0, saida: 0, chamadas: 1 } };
+        return { texto: r.texto, modelo: "Codex", ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 } };
       };
 
       /**
@@ -751,26 +786,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
        */
       const fazerNoClaudeCode = async () => {
         if (!op.claudeCode) throw new ErroMotor("config", "O Claude Code não está disponível neste hub.");
-        const usos: { ferramenta: string; argumentos: Record<string, unknown>; resultado: string; ok: boolean }[] = [];
-        const aberto = op.gateway?.abrir(ferramentas, async (id, argumentos) => {
-          trabalho.fase = "ferramenta";
-          trabalho.ferramenta = id;
-          trabalho.alvo = typeof argumentos.caminho === "string" ? argumentos.caminho : undefined;
-          avisar();
-          try {
-            const resultado = await executar(id, argumentos);
-            usos.push({ ferramenta: id, argumentos, resultado, ok: true });
-            return resultado;
-          } catch (erro) {
-            usos.push({ ferramenta: id, argumentos, resultado: erro instanceof Error ? erro.message : String(erro), ok: false });
-            throw erro;
-          } finally {
-            trabalho.fase = "pensando";
-            trabalho.ferramenta = undefined;
-            trabalho.alvo = undefined;
-            avisar();
-          }
-        });
+        const usos: UsoNoLaco[] = [];
+        const aberto = op.gateway?.abrir(ferramentas, ferramentaNoLaco(usos));
         try {
           const r = await op.claudeCode.rodar({
             instrucoes,
@@ -834,9 +851,10 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               // D38: no fluxo da equipe, só as etapas deste bloco.
               const roteiro = v.execucao?.roteiro;
               const partes = roteiro ? partesDoNo(roteiro, etapa.no_id) : undefined;
-              // D44: quem não envia sozinho (sem a ferramenta, ou no Codex) deixa o envio com o hub: o
+              // D44: quem não envia sozinho (sem a ferramenta) deixa o envio com o hub (desde a D50, o
+              // Codex também usa as ferramentas do hub): o
               // resultado pede a confirmação da pessoa, então não é "etapa não feita".
-              const envia = (op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []).includes("enviar_email") && motor.provedor !== "codex";
+              const envia = (op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []).includes("enviar_email");
               const faltando = roteiro && envia ? etapasNaoFeitas(roteiro, resposta.usos, partes) : [];
               // D36: o agente diz que mandou um e-mail, mas nenhum saiu pelo hub? A conversa avisa
               // (no fluxo da equipe, só no bloco que tem envio: os outros nem deveriam enviar).

@@ -2177,3 +2177,56 @@ beta para testar a atualização. Estes eram os que dependiam só do código.
   parâmetros de endereço.
 - **O diagnóstico pelo hub:** sem a chave guardada, sem o texto do pedido, e com o erro limpo.
 - **O ícone,** conferido sobre fundo escuro e claro, grande e pequeno.
+
+## D50. O Codex com as ferramentas do hub, pelo dynamicTools (2026-11-30)
+
+**Contexto.** A D49 deixou pendente: sem o Codex instalado, não dava para confirmar como passar
+as ferramentas do hub. O Gabriel baixou o app ChatGPT para Linux (`chatgpt.x86_64.rpm`,
+26.1120.50957, compilado pela OpenAI, assinado com a chave `4A3B4A566C4660E4`), que traz o Codex
+dentro (`codex-cli 0.171.0-alpha.13.2`).
+
+- **Instalar o pacote no sistema** pede `sudo`, e o pacote ainda cadastra o repositório da OpenAI
+  no dnf. Fica com ele: `sudo dnf install ~/Downloads/chatgpt.x86_64.rpm`.
+- **Para os testes,** só o binário `codex` foi extraído (`rpm2cpio`) para
+  `~/.local/opt/codex-chatgpt-26.1120.50957`, sem mexer no sistema.
+
+**O que o próprio Codex disse.** Pelo `codex app-server generate-json-schema --experimental`:
+
+- **`thread/start`** aceita `dynamicTools`: uma lista de
+  `{type: "function", name, description, inputSchema}`. Também aceita `config`,
+  `baseInstructions` e `developerInstructions`. Exige `capabilities.experimentalApi: true` no
+  `initialize`.
+- **A chamada:** quando a IA usa uma ferramenta, o Codex pede ao cliente `item/tool/call`, com
+  `{threadId, turnId, callId, tool, arguments}`.
+- **A resposta:** `{contentItems: [{type: "inputText", text}], success}`.
+- **Também existe** o `codex app-server -c chave=valor`, para configurar um servidor MCP sem
+  mexer no `config.toml` da pessoa. Mas esse valor vale para o processo todo, e o endereço do
+  Tool Gateway muda a cada etapa: o `dynamicTools`, que vale por conversa, encaixa melhor.
+
+**Decisão.**
+
+- **No `codex.ts`:**
+  - o `initialize` declara `experimentalApi`;
+  - cada etapa manda as ferramentas do agente (as mesmas que as outras IAs recebem, no mesmo
+    esquema) em `dynamicTools`;
+  - o `item/tool/call` é atendido como os pedidos de aprovação, inclusive quando o Codex desiste
+    no meio.
+- **No hub,** o executor das ferramentas é o mesmo do Claude Code (`ferramentaNoLaco`): a mesma
+  caixa de permissão, o mesmo registro na conversa e o mesmo consumo. Os comandos e arquivos do
+  próprio Codex continuam pedindo aprovação como antes.
+- **O envio:** o agente com `enviar_email` envia sozinho também no Codex. A exceção da D44 para o
+  Codex saiu; os outros agentes continuam com "Confirme o envio".
+- **O hub acha o Codex do app ChatGPT para Linux** (`/usr/lib/chatgpt/resources/codex`), que fica
+  fora do PATH.
+
+**Testado.**
+
+- **No Codex de mentira,** agora igual ao de verdade (recusa `dynamicTools` sem a API
+  experimental): a etapa do Dot no Codex chama o `ler_arquivo` do hub, com a pasta autorizada; o
+  texto do arquivo volta para o Codex, a entrega o mostra e o uso entra na conversa.
+- **No Codex de verdade, sem login:**
+  - o `initialize` com a API experimental;
+  - o `thread/start` com uma ferramenta do hub em `dynamicTools`, aceito;
+  - um `dynamicTools` inválido, recusado pelo próprio Codex ("expected a sequence").
+- **Falta:** o turno completo, com a IA chamando a ferramenta de verdade, depois do login do
+  Gabriel no Codex.

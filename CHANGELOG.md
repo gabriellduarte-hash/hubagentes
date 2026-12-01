@@ -4,6 +4,12 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## A publicar (0.2.0-beta.3)
+
+- **O Codex com as ferramentas do hub (D50):** os agentes no Codex leem arquivos, consultam
+  planilhas, buscam na web e enviam e-mails pelo hub, com a mesma permissão de sempre.
+- **O Codex do app ChatGPT para Linux** é encontrado sozinho.
+
 ## 0.2.0-beta.2 (2026-11-30)
 
 - **O ícone do hubagentes:** o Loop, no instalador, na barra de tarefas e no menu Iniciar (D49).

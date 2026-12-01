@@ -134,7 +134,7 @@ describe("o roteiro vai para o agente e é conferido no fim (D37)", () => {
     expect(pedido).toContain("não finja: diga qual etapa ficou faltando");
   });
 
-  it("D44: com um motor que não usa as ferramentas do hub (Codex), o agente não é mandado enviar: o hub envia", () => {
+  it("D50: no Codex (que agora recebe as ferramentas do hub), o agente com a ferramenta de e-mail envia sozinho", () => {
     let n = 0;
     const c: ContextoVida = {
       agora: SEXTA,
@@ -147,8 +147,8 @@ describe("o roteiro vai para o agente e é conferido no fim (D37)", () => {
     const roteiro = roteiroSimples(PEDIDO, ANEXOS, SEXTA);
     const vida = receberEntrada(comecarRodada(vidaNova(), c), c, "e-mails do dia", [], roteiro);
     const pedido = etapaAtual(vida, catalogo)!.pedido.texto;
-    expect(pedido).not.toContain("Use a ferramenta enviar_email");
-    expect(pedido).toContain("Quem envia é o hub: quando você entregar, a pessoa confirma");
+    expect(pedido).toContain("Use a ferramenta enviar_email");
+    expect(pedido).not.toContain("Quem envia é o hub");
   });
 
   it("sem roteiro, o pedido fica como antes", () => {

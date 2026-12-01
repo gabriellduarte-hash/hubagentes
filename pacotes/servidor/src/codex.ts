@@ -12,11 +12,16 @@
  *   turn/completed                   fim (completed, interrupted ou failed)
  *   item/commandExecution/requestApproval, item/fileChange/requestApproval
  *                                    pedidos de aprovação → a mesma caixa de permissão do hub
+ *   D50: as ferramentas do hub vão em thread/start {dynamicTools} (API experimental: o
+ *   initialize declara capabilities.experimentalApi); o Codex as chama com item/tool/call
+ *   {threadId, turnId, callId, tool, arguments}, e o hub responde {contentItems, success}.
+ *   Conferido no esquema gerado pelo próprio Codex (codex app-server generate-json-schema).
  *
  * O login é do próprio Codex (fica em ~/.codex); o hub nunca vê a senha nem o token.
  */
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { VERSAO } from "@hubagentes/nucleo";
 import { comandoParaRodar, encerrarProcesso } from "./programas";
 
 export interface PedidoDoCodex {
@@ -47,8 +52,18 @@ export interface CodexDoHub {
     aoTexto?: (pedaco: string) => void;
     /** `sinal` aborta quando o Codex desiste do pedido (resolvido por ele, ou o turno acabou). */
     perguntar: (p: PedidoDoCodex, sinal: AbortSignal) => Promise<boolean>;
+    /** D50: as ferramentas do hub para esta etapa (o Codex as chama; o hub executa e responde). */
+    ferramentas?: readonly FerramentaDoCodex[];
+    executar?: (nome: string, argumentos: Record<string, unknown>) => Promise<string>;
   }): Promise<{ texto: string; ms: number }>;
   fechar(): void;
+}
+
+/** Uma ferramenta do hub, no formato do dynamicTools do Codex. */
+export interface FerramentaDoCodex {
+  nome: string;
+  descricao: string;
+  esquema: Record<string, unknown>;
 }
 
 type Mensagem = { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message?: string } };
@@ -67,6 +82,8 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
   const ouvintes = new Set<(m: Mensagem) => void>();
   /** Pedidos do Codex ao hub (aprovações), por thread. */
   const aprovadores = new Map<string, (m: Mensagem, sinal: AbortSignal) => Promise<unknown>>();
+  /** D50: as ferramentas do hub que o Codex chama (item/tool/call), por thread. */
+  const ferramentasDe = new Map<string, (m: Mensagem, sinal: AbortSignal) => Promise<unknown>>();
   /** Aprovações ainda sem resposta: o Codex pode desistir delas (serverRequest/resolved, fim do turno). */
   const abertas = new Map<string, { threadId: string; controle: AbortController }>();
 
@@ -106,11 +123,15 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
           return;
         }
         if (m.id !== undefined && m.method) {
-          // Pedido do Codex para o hub (aprovação).
+          // Pedido do Codex para o hub: uma aprovação ou, desde a D50, uma ferramenta do hub.
           const threadId = String(m.params?.threadId ?? "");
-          const aprovador = aprovadores.get(threadId);
+          const ferramenta = m.method === "item/tool/call";
+          const aprovador = ferramenta ? ferramentasDe.get(threadId) : aprovadores.get(threadId);
           if (!aprovador) {
-            escrever({ id: m.id, result: { decision: "decline" } });
+            escrever({
+              id: m.id,
+              result: ferramenta ? { contentItems: [{ type: "inputText", text: "Esta ferramenta não está disponível nesta conversa." }], success: false } : { decision: "decline" },
+            });
             return;
           }
           const controle = new AbortController();
@@ -135,7 +156,7 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
         }
         for (const o of ouvintes) o(m);
       });
-      pedir("initialize", { clientInfo: { name: "hubagentes", title: "hubagentes", version: "0.1.0" } })
+      pedir("initialize", { clientInfo: { name: "hubagentes", title: "hubagentes", version: VERSAO }, capabilities: { experimentalApi: true } })
         .then(() => {
           escrever({ method: "initialized", params: {} });
           ok();
@@ -194,7 +215,23 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
         sandbox: "workspace-write",
         ephemeral: true,
         developerInstructions: op.instrucoes,
+        ...(op.ferramentas?.length
+          ? { dynamicTools: op.ferramentas.map((f) => ({ type: "function", name: f.nome, description: f.descricao, inputSchema: f.esquema })) }
+          : {}),
       });
+      if (op.ferramentas?.length && op.executar) {
+        const executar = op.executar;
+        ferramentasDe.set(thread.id, async (m) => {
+          const p = m.params ?? {};
+          const argumentos = p.arguments && typeof p.arguments === "object" ? (p.arguments as Record<string, unknown>) : {};
+          try {
+            const texto = await executar(String(p.tool ?? ""), argumentos);
+            return { contentItems: [{ type: "inputText", text: texto }], success: true };
+          } catch (erro) {
+            return { contentItems: [{ type: "inputText", text: erro instanceof Error ? erro.message : String(erro) }], success: false };
+          }
+        });
+      }
       aprovadores.set(thread.id, async (m, sinal) => {
         const p = m.params ?? {};
         const comandoTexto = Array.isArray(p.command) ? (p.command as string[]).join(" ") : String(p.command ?? "");
@@ -239,6 +276,7 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
         });
       } finally {
         aprovadores.delete(thread.id);
+        ferramentasDe.delete(thread.id);
         // Turno acabou com aprovação sem resposta: some da caixa do hub.
         for (const [id, a] of abertas) {
           if (a.threadId !== thread.id) continue;
