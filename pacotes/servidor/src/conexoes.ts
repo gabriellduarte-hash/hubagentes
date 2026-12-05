@@ -19,6 +19,7 @@ import type { ContaEmail } from "./integracoes";
 import { lerConfig } from "./integracoes";
 import type { ClientesMcp } from "./mcp-cliente";
 import type { Permissoes } from "./permissoes";
+import { type GoogleMcp, servicosDoCargo } from "./google-mcp";
 
 export type CategoriaDeFerramenta = "leitura" | "escrita" | "envio" | "destrutiva";
 
@@ -35,7 +36,7 @@ export interface Diagnostico {
 export interface Conexao {
   id: string;
   nome: string;
-  tipo: "email" | "busca" | "github" | "mcp" | "pastas";
+  tipo: "email" | "busca" | "github" | "mcp" | "pastas" | "google";
   conectada: boolean;
   /** A conta ou o servidor ("ana@gmail.com", "DuckDuckGo, sem conta"). */
   conta?: string | undefined;
@@ -50,6 +51,7 @@ export interface Conexao {
 /** A categoria de cada ferramenta, pelo acesso dela (e o terminal, que pode apagar, é destrutiva). */
 export function categoriaDaFerramenta(id: string, acesso?: string): CategoriaDeFerramenta {
   if (id === "terminal") return "destrutiva";
+  if (id.startsWith("google__")) return /__(send_message|reply|forward)$/.test(id) ? "envio" : /__(search|get|list|read|suggest)/.test(id) ? "leitura" : "escrita";
   if (id.startsWith("mcp__")) return "envio";
   // Buscar e ler na web saem do hub, mas só leem: nada é enviado em nome da pessoa.
   if (id === "buscar_web" || id === "ler_pagina") return "leitura";
@@ -77,6 +79,8 @@ export interface OpcoesConexoes {
   esperando: () => Record<string, number>;
   /** As permissões do Google, quando o teste de saúde já rodou. */
   escoposGoogle?: () => string[] | undefined;
+  /** D64: o Google pelos servidores MCP. */
+  google?: Pick<GoogleMcp, "conta" | "ferramentas" | "clienteConfigurado">;
 }
 
 const precisaAprovar = (n: number, nome: string): Diagnostico => ({
@@ -91,6 +95,36 @@ export async function montarConexoes(op: OpcoesConexoes): Promise<Conexao[]> {
   const agentes = r.espaco.agentes;
   const esperando = op.esperando();
   const lista: Conexao[] = [];
+
+  // D64: o Google da pessoa (Gmail, Agenda, Drive) pelos servidores MCP oficiais.
+  if (op.google) {
+    const conta = op.google.conta();
+    const ferramentas = op.google.ferramentas();
+    const pedidos = ferramentas.reduce((n, f) => n + (esperando[f.id] ?? 0), 0);
+    const nomes = (servico: string) => [...op.catalogo.values()].filter((c) => servicosDoCargo(c).includes(servico as never)).map((c) => agentes.find((a) => a.arquetipo === c.id)?.nome ?? c.personagem.nome);
+    lista.push({
+      id: "google",
+      nome: "Google (Gmail, Agenda, Drive)",
+      tipo: "google",
+      conectada: !!conta,
+      conta: conta?.email,
+      permissoes: conta ? conta.escopos.filter((e) => e.startsWith("https://")).map((e) => e.replace("https://www.googleapis.com/auth/", "")) : [],
+      ferramentas: ferramentas.map((f) => f.nome),
+      agentes: [...new Set([...nomes("gmail"), ...nomes("drive")])],
+      diagnostico: !conta
+        ? {
+            estado: "desconectada",
+            motivo: op.google.clienteConfigurado() ? "O cliente do Google está salvo, mas falta entrar." : "O Google não está ligado: os agentes não leem o seu Gmail, a Agenda nem o Drive.",
+            fazer: op.google.clienteConfigurado() ? "Clique em Entrar com o Google, acima." : "Siga os três passos de Conectar o Google, acima.",
+            onde: "conexoes",
+          }
+        : !ferramentas.length
+          ? { estado: "desconectada", motivo: "O Google não respondeu com as ferramentas.", fazer: "Use Testar; se continuar, entre com o Google de novo." }
+          : pedidos
+            ? precisaAprovar(pedidos, "Google")
+            : { estado: "conectada", motivo: "Ler e criar rascunho seguem a autonomia de cada agente; enviar pede a sua aprovação.", fazer: "" },
+    });
+  }
 
   // E-mail (SMTP ou Google).
   const email = lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email;
@@ -109,7 +143,7 @@ export async function montarConexoes(op: OpcoesConexoes): Promise<Conexao[]> {
     ferramentas: ["enviar_email"],
     agentes: agentesEmail,
     diagnostico: !emailLigado
-      ? { estado: "desconectada", motivo: `A conta de e-mail não está conectada${agentesEmail.length ? `: ${agentesEmail.join(", ")} entregam o texto como rascunho` : ""}.`, fazer: "Conecte em Ferramentas › E-mail (Google ou SMTP).", onde: "ferramentas" }
+      ? { estado: "desconectada", motivo: `A conta de e-mail não está conectada${agentesEmail.length ? `: ${agentesEmail.join(", ")} ${agentesEmail.length === 1 ? "entrega" : "entregam"} o texto como rascunho` : ""}.`, fazer: "Conecte em Ferramentas › E-mail (Google ou SMTP).", onde: "ferramentas" }
       : faltaEnvio
         ? { estado: "falta_permissao_servico", motivo: "O Google não deu a permissão de enviar e-mail (gmail.send).", fazer: "Entre com o Google de novo e marque a permissão de enviar.", onde: "ferramentas" }
         : esperando.enviar_email
@@ -210,7 +244,7 @@ export interface FerramentaNoRegistro {
 }
 
 /** Todas as ferramentas: as do hub (pelo cargo) e as dos servidores MCP (para todos). */
-export async function registroDeFerramentas(op: Pick<OpcoesConexoes, "armazem" | "catalogo" | "mcp">): Promise<FerramentaNoRegistro[]> {
+export async function registroDeFerramentas(op: Pick<OpcoesConexoes, "armazem" | "catalogo" | "mcp" | "google">): Promise<FerramentaNoRegistro[]> {
   const agentes = op.armazem.retrato().espaco.agentes;
   const doHub = (Object.values(FERRAMENTAS) as { id: string; nome: string; acesso: string }[]).map((f) => ({
     id: f.id,
@@ -230,7 +264,14 @@ export async function registroDeFerramentas(op: Pick<OpcoesConexoes, "armazem" |
   } catch {
     mcp = [];
   }
-  return [...doHub, ...extras, ...mcp];
+  const google: FerramentaNoRegistro[] = (op.google?.ferramentas() ?? []).map((f) => ({
+    id: f.id,
+    nome: f.nome,
+    categoria: f.categoria,
+    agentes: [...op.catalogo.values()].filter((c) => servicosDoCargo(c).includes(f.servico)).map((c) => agentes.find((a) => a.arquetipo === c.id)?.nome ?? c.personagem.nome),
+    origem: "Google",
+  }));
+  return [...doHub, ...extras, ...google, ...mcp];
 }
 
 export interface LinhaDaAuditoria {

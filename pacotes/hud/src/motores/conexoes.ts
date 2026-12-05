@@ -83,6 +83,10 @@ export interface PedidoPermissao {
   detalhe?: string;
   /** O que merece atenção antes de permitir (D36): um destinatário que não está no pedido. */
   alerta?: string;
+  /** D64: o que o agente quer, em palavras ("enviar pelo Gmail para"). */
+  verbo?: string;
+  /** D64: o rótulo do "sempre"; null = sem o botão; sem nada = "Sempre nesta pasta". */
+  sempre?: string | null;
   desde: string;
 }
 

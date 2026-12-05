@@ -22,8 +22,9 @@ export type OndeGuarda = "sistema" | "arquivo";
 
 /** O que o cofre guarda: as IAs e os serviços das ferramentas (a busca na web, etapa 6). */
 /** D45: "google_cliente" é o segredo (opcional) do cliente OAuth do Google. */
-export type IdCofre = Provedor | "tavily" | "email" | "github_api" | "google_cliente";
-const SERVICOS = new Set(["tavily", "email", "github_api", "google_cliente"]);
+/** D64: "google_mcp" é o refresh token do Google da pessoa; "google_mcp_segredo", o segredo do cliente dela. */
+export type IdCofre = Provedor | "tavily" | "email" | "github_api" | "google_cliente" | "google_mcp" | "google_mcp_segredo";
+const SERVICOS = new Set(["tavily", "email", "github_api", "google_cliente", "google_mcp", "google_mcp_segredo"]);
 const eIdCofre = (x: string): x is IdCofre => SERVICOS.has(x) || ProvedorMotor.safeParse(x).success;
 
 export interface ConexaoIa {

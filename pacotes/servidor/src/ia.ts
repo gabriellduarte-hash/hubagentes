@@ -52,6 +52,7 @@ import {
   motorEfetivo,
   novoAgenteDoCargo,
   ATUALIZAR_PROJETO,
+  emailsNoTexto,
   ORDEM_PROVEDORES,
   REVISOR,
   necessidadesDaEtapa,
@@ -96,6 +97,7 @@ import type { Gateway } from "./gateway";
 import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorClaude, motorDeChat } from "./motores";
 import { lerLimites, limiteAtingido } from "./limites";
 import type { ClientesMcp } from "./mcp-cliente";
+import { type GoogleMcp, type ResponderAoGoogle, SERVICOS_GOOGLE, servicosDoCargo } from "./google-mcp";
 import type { Permissoes } from "./permissoes";
 import { atualizarProjeto, type ProjetoDaEtapa, projetoDaEtapa } from "./projetos";
 import { achadosParaOModelo, buscarNoHistorico } from "./historico";
@@ -193,6 +195,8 @@ export interface OpcoesIa {
   resolver?: (host: string) => Promise<{ address: string }[]>;
   /** Servidores MCP de fora, cujas ferramentas os agentes podem usar (etapa 8). */
   mcp?: ClientesMcp;
+  /** D64: o Google da pessoa pelos servidores MCP oficiais (Gmail, Agenda, Drive). */
+  google?: GoogleMcp;
   /** Envio de e-mail simulado nos testes. */
   criarTransporte?: Parameters<typeof enviarEmail>[3];
   /** D53: imprimir HTML em PDF (o app desktop dá; fora dele, salvar .pdf avisa). */
@@ -566,8 +570,17 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // D38: sem profundidade de ajuda na política, ninguém pede ajuda.
       // Etapa 18: a autonomia do agente (a dele, ou a do cargo: assistido). O reativo não chama colegas.
       const autonomia = autonomiaDe(agente, op.catalogo.get(agente?.arquetipo ?? ""));
+      // D64: as ferramentas do Google da pessoa, pelo que o cargo faz (Gmail e Agenda para quem cuida
+      // de e-mail, Drive para quem lê arquivos). Já lidas: a etapa não espera o Google.
+      const servicosGoogle = servicosDoCargo(op.catalogo.get(agente?.arquetipo ?? ""));
+      const doGoogle = op.google?.ferramentas().filter((f) => servicosGoogle.includes(f.servico)) ?? [];
+      // Com o Gmail pelo MCP e sem a conta de e-mail de antes (SMTP ou o login da D45), o enviar_email
+      // falharia: some, e o agente envia pelo Gmail (send_message), com a mesma aprovação.
+      const semContaDeEmail = !lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email || op.cofre.chave("email") === undefined;
+      const usaGmailMcp = doGoogle.some((f) => f.nomeOriginal === "send_message") && semContaDeEmail;
       const ferramentas = [
-        ...doCargo,
+        ...(usaGmailMcp ? doCargo.filter((f) => f.id !== "enviar_email") : doCargo),
+        ...doGoogle,
         ...(noProjeto ? [ATUALIZAR_PROJETO, BUSCAR_NO_PROJETO] : []),
         ...(politica.profundidade > 0 && politica.ajudas > 0 && autonomia !== "reativo" ? [PEDIR_AJUDA] : []),
       ];
@@ -822,9 +835,87 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         }
       };
 
+      /**
+       * D64: uma ferramenta do Google. Enviar pergunta antes no hub (como o enviar_email); o que o
+       * Google pedir de aprovação (input_required) aparece na mesma caixa. Se a pessoa já aprovou o
+       * envio no hub, o hub responde "permitir uma vez" ao Google por ela.
+       */
+      const usarGoogle = async (id: string, argumentos: Record<string, unknown>) => {
+        const f = op.google?.ferramenta(id);
+        if (!f || !op.google) throw new Error(`A ferramenta ${id} do Google não está disponível agora: confira em Conexões.`);
+        const registro: { permissao?: PermissaoRegistrada } = {};
+        const pergunta = perguntarRegistrando(registro);
+        const servico = SERVICOS_GOOGLE[f.servico].nome;
+        const lista = (x: unknown) => (Array.isArray(x) ? x : typeof x === "string" ? [x] : []).filter((v): v is string => typeof v === "string");
+        const para = [...lista(argumentos.to), ...lista(argumentos.cc), ...lista(argumentos.bcc)].join(", ");
+        let aprovadoNoHub = false;
+        if (f.categoria === "envio" || f.categoria === "destrutiva") {
+          const estranhos = emailsNoTexto(para).filter((d) => !pedidoDaPessoa.includes(d) && !enviosAprovados.includes(d));
+          const ok = await pergunta({
+            ferramenta: id,
+            acao: f.categoria === "envio" ? "enviar" : "editar",
+            caminho: para || servico,
+            motivo: f.categoria === "envio" ? `uma mensagem sai em seu nome pelo ${servico}` : `muda algo no seu ${servico}`,
+            verbo: f.categoria === "envio" ? `enviar pelo ${servico} para` : `mudar no ${servico}`,
+            sempre: null,
+            detalhe: [typeof argumentos.subject === "string" ? `Assunto: ${argumentos.subject}` : "", typeof argumentos.body === "string" ? argumentos.body : JSON.stringify(argumentos, null, 2)]
+              .filter(Boolean)
+              .join("\n\n")
+              .slice(0, 4000),
+            ...(estranhos.length ? { alerta: `${estranhos.join(", ")} não aparece no pedido. Confira o destinatário antes de permitir.` } : {}),
+          });
+          if (!ok) {
+            registrarUso(`A pessoa não aprovou: ${f.nome}${para ? ` para ${para}` : ""}`, { ferramenta: id, ok: false, ...(registro.permissao ? { permissao: registro.permissao } : {}) });
+            throw new Error("A pessoa não aprovou. Entregue o texto no resultado (ou como rascunho, com create_draft).");
+          }
+          aprovadoNoHub = true;
+        }
+        const responder: ResponderAoGoogle = async (pedido) => {
+          const umaVez = pedido.opcoes.find((o) => o.valor === "ALLOW_ONCE");
+          const sempre = pedido.opcoes.find((o) => o.valor.startsWith("ALLOW_") && o.valor !== "ALLOW_ONCE");
+          if (aprovadoNoHub) return (umaVez ?? sempre)?.valor;
+          let lembrou = false;
+          const ok = await pergunta({
+            ferramenta: id,
+            acao: f.categoria === "leitura" ? "ler" : f.categoria === "envio" ? "enviar" : "escrever",
+            caminho: servico,
+            motivo: `o Google pede a sua aprovação: ${pedido.mensagem}`,
+            verbo: `usar o ${servico}:`,
+            sempre: sempre ? "Permitir sempre (o Google lembra)" : null,
+            aoLembrar: () => {
+              lembrou = true;
+            },
+          });
+          if (!ok) return pedido.opcoes.find((o) => o.valor === "DENY_ONCE")?.valor;
+          return (lembrou && sempre ? sempre : (umaVez ?? sempre))?.valor;
+        };
+        try {
+          const r = await op.google.chamar(id, argumentos, responder);
+          if (r.erro) throw new Error(r.texto.slice(0, 600) || "O Google recusou.");
+          registrarUso(f.categoria === "envio" ? `Enviou pelo ${servico} para ${para || "?"}` : `Usou o ${servico}: ${f.nomeOriginal}`, {
+            ferramenta: id,
+            ok: true,
+            via: viaDoMotor(motor.provedor, motor.modelo),
+            ...(registro.permissao ? { permissao: registro.permissao } : {}),
+          });
+          if (f.categoria === "envio") enviouEmail = true;
+          return r.texto;
+        } catch (erro) {
+          if (!controle.signal.aborted) {
+            registrarUso(`${servico} (${f.nomeOriginal}) falhou: ${erro instanceof Error ? erro.message : String(erro)}`.slice(0, 400), {
+              ferramenta: id,
+              ok: false,
+              ...(registro.permissao ? { permissao: registro.permissao } : {}),
+            });
+          }
+          throw erro;
+        }
+      };
+
       const executar = async (id: string, argumentos: Record<string, unknown>) => {
         usouFerramenta = true;
         if (id === "pedir_ajuda") return delegar(argumentos as { capacidade: string; pedido: string });
+        if (id.startsWith("google__")) return usarGoogle(id, argumentos);
         if (id.startsWith("mcp__")) return usarMcp(id, argumentos);
         return arquivo(id, argumentos);
       };
@@ -1272,7 +1363,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         conexoes: op.cofre.conexoes(),
         trabalhos: Object.fromEntries([...trabalhos].map(([id, t]) => [id, sem(t)])),
         falhas: Object.fromEntries(falhas),
-        pedidos: Object.fromEntries([...pedidos].map(([id, { resolver: _r, ...p }]) => [id, p])),
+        pedidos: Object.fromEntries([...pedidos].map(([id, { resolver: _r, aoLembrar: _l, ...p }]) => [id, p])),
       };
     },
 
@@ -1388,7 +1479,10 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     responder(tarefaId, pedidoId, permitir, lembrar) {
       const pedido = [...pedidos.values()].find((p) => p.tarefaId === tarefaId && p.id === pedidoId);
       if (!pedido) return;
-      if (permitir && lembrar) {
+      if (permitir && lembrar && pedido.aoLembrar) {
+        // D64: o "sempre" de quem pediu (o Google lembra a escolha do lado dele).
+        pedido.aoLembrar();
+      } else if (permitir && lembrar) {
         // "Sempre nesta pasta": autoriza a pasta do arquivo (ou a própria pasta, ao listar).
         const pasta = pedido.acao === "listar" ? pedido.caminhoCompleto : dirname(pedido.caminhoCompleto);
         try {

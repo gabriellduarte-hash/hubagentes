@@ -2925,3 +2925,42 @@ mesma tarefa, sempre pelo hub. O "pronto quando":
 - **O Zapier pode entrar depois** como atalho opcional, para quem não quer abrir o Google Cloud.
 - **O push dos commits locais** sai junto com esta etapa, quando ela estiver implementada (pedido
   do Gabriel).
+
+## D64. O Google pelos servidores MCP, implementado (2026-12-05)
+
+**Contexto.** O teste da D63 com a conta do Gabriel (@gmail.com) confirmou:
+- o login com o cliente Desktop do modo pessoal, com o refresh token;
+- as permissões restritas do Gmail e do Drive, sem verificação do app;
+- a leitura nos três serviços e a criação de rascunho.
+
+Também mostrou que o endereço sem formulário (`/mcp/v1self`) deixa de fora o que pede aprovação.
+
+**Decisão.** O plano completo está em [google-mcp.md](google-mcp.md).
+
+- **O hub usa o endereço completo (`/mcp/v1`)** e trata o formulário de aprovação do Google
+  ("input_required"). Se a pessoa já aprovou o envio na caixa do hub, o hub responde "permitir
+  uma vez" ao Google. Se não, o pedido do Google aparece na mesma caixa, com "permitir sempre"
+  quando o Google oferece.
+- **Uma seleção de 16 ferramentas** (Gmail, Agenda, Drive), dadas pelo cargo. A categoria vem das
+  anotações do Google, e enviar passa pela autonomia e pela aprovação prévia da Etapa 18.
+- **Conectar fica em Conexões:**
+  - os três passos, com o link da configuração rápida do tipo Desktop;
+  - o Client ID na configuração, e o segredo e o refresh token no cofre;
+  - testar, e desconectar com a revogação no Google.
+- **O `enviar_email` sai das ferramentas** quando só o Gmail pelo MCP está ligado.
+- **O que a proteção de dados do Google omitiu** vira um aviso para o agente contar à pessoa.
+- **O script de teste mostra só contagens:** o resumo não leva conteúdo da conta.
+
+**Pendente.**
+- O teste do Gabriel no hub, com a conta dele (ler, rascunho, enviar).
+- O "Enviar por e-mail" do resultado pelo Gmail MCP, se valer a pena.
+- O atalho opcional pelo Zapier.
+
+**Testes (servidor, 6).** Todos com um servidor MCP do Google e um OAuth de mentira:
+- o login com as permissões certas;
+- a seleção e as categorias;
+- a aprovação do Google com a escolha, e recusar;
+- o aviso do conteúdo omitido;
+- desconectar;
+- o agente lendo sem perguntar e enviando com a aprovação;
+- as rotas de ponta a ponta, com o cartão em Conexões.

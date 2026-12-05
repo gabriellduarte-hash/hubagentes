@@ -64,7 +64,7 @@ export interface CredencialGoogle {
 const base64url = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 
 /** A URL de login do Google e o que guardar até a volta (PKCE e state). */
-export function comecarLogin(cliente: ClienteGoogle, retorno: string): { url: string; pendente: LoginPendente } {
+export function comecarLogin(cliente: ClienteGoogle, retorno: string, escopos: readonly string[] = ESCOPOS_GOOGLE): { url: string; pendente: LoginPendente } {
   const verificador = base64url(randomBytes(48)); // 64 caracteres (o Google pede de 43 a 128)
   const desafio = base64url(createHash("sha256").update(verificador).digest());
   const estado = base64url(randomBytes(24));
@@ -73,7 +73,7 @@ export function comecarLogin(cliente: ClienteGoogle, retorno: string): { url: st
     client_id: cliente.id,
     redirect_uri: retorno,
     response_type: "code",
-    scope: ESCOPOS_GOOGLE.join(" "),
+    scope: escopos.join(" "),
     code_challenge: desafio,
     code_challenge_method: "S256",
     state: estado,
@@ -134,7 +134,7 @@ export function emailDoIdToken(idToken: string | undefined): string | undefined 
 const acessos = new Map<string, { token: string; expira: number }>();
 
 /** A volta do login: troca o código pelo refresh token e descobre o e-mail da conta. */
-export async function terminarLogin(cliente: ClienteGoogle, pendente: LoginPendente, codigo: string, buscar: Buscar = fetch): Promise<{ email: string; refresh: string }> {
+export async function terminarLogin(cliente: ClienteGoogle, pendente: LoginPendente, codigo: string, buscar: Buscar = fetch): Promise<{ email: string; refresh: string; escopos: string[] }> {
   const d = await pedirToken(
     {
       client_id: cliente.id,
@@ -150,10 +150,10 @@ export async function terminarLogin(cliente: ClienteGoogle, pendente: LoginPende
   if (!d.refresh_token) throw new Error("O Google não mandou o acesso duradouro (refresh token). Tente entrar de novo.");
   if (!email) throw new Error("O Google não informou o e-mail da conta. Tente entrar de novo.");
   if (d.access_token) acessos.set(d.refresh_token, { token: d.access_token, expira: Date.now() + (d.expires_in ?? 3600) * 1000 });
-  return { email, refresh: d.refresh_token };
+  return { email, refresh: d.refresh_token, escopos: (d.scope ?? "").split(/\s+/).filter(Boolean) };
 }
 
-async function tokenDeAcesso(cliente: ClienteGoogle, credencial: CredencialGoogle, buscar: Buscar): Promise<string> {
+export async function tokenDeAcesso(cliente: ClienteGoogle, credencial: CredencialGoogle, buscar: Buscar): Promise<string> {
   const guardado = acessos.get(credencial.refresh);
   if (guardado && guardado.expira > Date.now() + 60_000) return guardado.token;
   const segredo = credencial.segredo ?? cliente.segredo;

@@ -423,7 +423,8 @@ export function BlocoExecucao(props: {
     const irParaIa = () => acoes().navegar({ pagina: "motores" });
     if (pedido) {
       const verbo =
-        pedido.ferramenta === "git" && pedido.acao === "escrever"
+        pedido.verbo ??
+        (pedido.ferramenta === "git" && pedido.acao === "escrever"
           ? "fazer um commit em"
           : pedido.ferramenta === "enviar_email"
             ? "enviar um e-mail para"
@@ -437,7 +438,7 @@ export function BlocoExecucao(props: {
                 ? "salvar"
                 : pedido.acao === "listar"
                   ? "ver a pasta"
-                  : "abrir";
+                  : "abrir");
       const responder = (permitir: boolean, lembrar = false) =>
         void useMotores.getState().responderPermissao(tarefa.id, pedido.id, permitir, lembrar);
       return (
@@ -456,11 +457,18 @@ export function BlocoExecucao(props: {
             <button type="button" className="botao botao-primario botao-p" onClick={() => responder(true)}>
               Permitir
             </button>
-            {pedido.ferramenta !== "git" && pedido.acao !== "executar" && (
-              <button type="button" className="botao botao-p" onClick={() => responder(true, true)}>
-                Sempre nesta pasta
-              </button>
-            )}
+            {pedido.sempre !== undefined
+              ? pedido.sempre && (
+                  <button type="button" className="botao botao-p" onClick={() => responder(true, true)}>
+                    {pedido.sempre}
+                  </button>
+                )
+              : pedido.ferramenta !== "git" &&
+                pedido.acao !== "executar" && (
+                  <button type="button" className="botao botao-p" onClick={() => responder(true, true)}>
+                    Sempre nesta pasta
+                  </button>
+                )}
             <button type="button" className="botao botao-perigo botao-p" onClick={() => responder(false)}>
               Negar
             </button>

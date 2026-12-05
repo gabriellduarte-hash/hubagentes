@@ -7515,3 +7515,17 @@ select:focus {
 .auditoria-tabela tr.falhou td {
   color: var(--erro);
 }
+
+/* ── D64: conectar o Google ── */
+.passos-google {
+  display: grid;
+  gap: 14px;
+  padding-left: 20px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  list-style: decimal;
+}
+
+.passos-google li > div {
+  margin-top: 8px;
+}

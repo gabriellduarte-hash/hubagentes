@@ -25,6 +25,12 @@ export interface PedidoDePermissao {
   detalhe?: string;
   /** Algo que merece atenção antes de permitir (D36): um destinatário que não está no pedido. */
   alerta?: string;
+  /** D64: o que o agente quer, em palavras ("enviar pelo Gmail para"). Sem nada, a tela monta pela ação. */
+  verbo?: string;
+  /** D64: o rótulo do botão "sempre". null: sem o botão. Sem nada: "Sempre nesta pasta" (as pastas). */
+  sempre?: string | null;
+  /** D64: chamado quando a pessoa escolhe o "sempre" (no lugar de autorizar a pasta). */
+  aoLembrar?: () => void;
 }
 
 export interface ContextoCaixa {

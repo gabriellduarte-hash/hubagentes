@@ -60,6 +60,11 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   - A passagem entre as IAs é sempre pelo hub, e a conversa registra cada uma.
   - **Revisão com outra IA** (IA da equipe › Avançado): o Hex revisa com uma IA diferente das que
     fizeram o trabalho.
+- **Google com Gmail, Agenda e Drive (D63, D64):** em Conexões › Conectar o Google, três passos
+  (criar o seu cliente no Google, colar no hub, entrar). Pelos servidores oficiais do Google e
+  com um cliente só seu: o Google não pede verificação e nenhum intermediário vê os seus dados.
+  - Os agentes leem e buscam e-mails, criam rascunhos, veem a agenda e leem o Drive.
+  - Enviar pede a sua aprovação, e o pedido de aprovação do Google aparece na mesma caixa.
 - **Conexões (D62):** uma página com cada conta e servidor (e-mail, busca, GitHub, servidores
   MCP, pastas do computador).
   - **Cada um mostra:** o estado, as permissões, quem usa, o diagnóstico (o motivo e o que fazer),

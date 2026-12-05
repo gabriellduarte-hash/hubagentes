@@ -16,6 +16,8 @@
  *   /api/operacoes Etapa 19: GET (operações e rotinas), POST cria; /<id>/pausar, /ativar, /remover, /verificar
  *   /api/conexoes  Etapa 20: GET (conexões, diagnóstico e o registro das ferramentas); POST /<id>/testar
  *   /api/auditoria Etapa 20: GET as chamadas de ferramenta, com filtro
+ *   /api/google    D64: o Google pelos servidores MCP (o cliente da pessoa): GET; POST /cliente,
+ *                  /entrar, /desconectar. A volta do login é /oauth/google-mcp
  *   /api/consumo   o que a equipe gastou hoje e no mês, e os limites (etapa 4); POST /limites
  *   /api/desempenho  como a equipe está indo (D40): ?dias=7
  *   /api/busca     a busca na web (D41: funciona sem conta, pelo DuckDuckGo): a Tavily (opcional)
@@ -64,6 +66,7 @@ import { buscarNoHistorico } from "./historico";
 import { criarAprendiz } from "./autonomia";
 import { criarOperador, tarefasDaOperacao } from "./operacoes";
 import { auditoria, montarConexoes, registroDeFerramentas } from "./conexoes";
+import { criarGoogleMcp } from "./google-mcp";
 import { acharProjeto, criarProjeto, decidirProposta, listarDocumentos, removerProjeto, renomearProjeto } from "./projetos";
 
 export interface OpcoesHttp {
@@ -93,6 +96,8 @@ export interface OpcoesHttp {
   gerarPdf?: (html: string) => Promise<Uint8Array>;
   /** D48: o destino dos dados de uso (nos testes; no app, vem de DESTINO_TELEMETRIA). */
   destinoTelemetria?: { url: string; chave: string };
+  /** D64: os endereços dos servidores MCP do Google (nos testes, um servidor de mentira). */
+  enderecosGoogle?: Partial<Record<"gmail" | "agenda" | "drive", string>>;
 }
 
 /** O estado da atualização do app (D46), para o painel mostrar. */
@@ -235,8 +240,13 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     return id ? { id, segredo: cofre.chave("google_cliente") } : clienteGoogleEmbutido();
   };
   const googleEmbutido = () => !lerConfig<{ google?: { cliente_id?: string } }>(op.armazem.pasta).google?.cliente_id && !!clienteGoogleEmbutido();
+  // D64: o Google da pessoa pelos servidores MCP oficiais (o cliente dela, sem verificação do app).
+  const google = criarGoogleMcp({ pasta: op.armazem.pasta, cofre, ...(op.buscar ? { buscar: op.buscar } : {}), ...(op.enderecosGoogle ? { enderecos: op.enderecosGoogle } : {}) });
+  const loginsGoogleMcp = new Map<string, LoginPendente>();
+  if (google.conta()) void google.atualizarFerramentas().catch((erro) => console.error("Google:", erro instanceof Error ? erro.message : erro));
   const ia = criarIa({
     mcp,
+    google,
     codex: criarCodex(),
     claudeCode: criarClaudeCode(),
     gateway,
@@ -546,6 +556,68 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   }
 
   /**
+   * D64: o Google pelos servidores MCP. GET: o estado; POST /cliente {id, segredo}, /entrar (a URL
+   * do login), /desconectar (revoga). A volta do login é /oauth/google-mcp.
+   */
+  async function tratarGoogle(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const acao = caminho.slice("/api/google".length);
+    const estado = () => ({
+      conectado: !!google.conta(),
+      conta: google.conta(),
+      cliente_configurado: google.clienteConfigurado(),
+      configuracao_rapida: google.CONFIGURACAO_RAPIDA,
+      ferramentas: google.ferramentas().map((f) => ({ id: f.id, nome: f.nome, servico: f.servico, categoria: f.categoria })),
+    });
+    if (req.method === "GET" && acao === "") return enviarJson(res, 200, estado());
+    if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+    const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
+    try {
+      if (acao === "/cliente") {
+        google.configurarCliente(typeof corpo.id === "string" ? corpo.id : "", typeof corpo.segredo === "string" ? corpo.segredo : "");
+      } else if (acao === "/entrar") {
+        const agora = Date.now();
+        for (const [chave, p] of loginsGoogleMcp) if (agora - p.criado > 10 * 60_000) loginsGoogleMcp.delete(chave);
+        const { url, pendente } = google.comecarLogin(`http://127.0.0.1:${porta}/oauth/google-mcp`);
+        loginsGoogleMcp.set(pendente.estado, pendente);
+        return enviarJson(res, 200, { url });
+      } else if (acao === "/desconectar") {
+        await google.desconectar();
+      } else {
+        throw new ErroHttp(404, "Não encontrado.");
+      }
+    } catch (erro) {
+      if (erro instanceof ErroHttp) throw erro;
+      throw new ErroHttp(400, erro instanceof Error ? erro.message : String(erro));
+    }
+    avisarEmBreve();
+    return enviarJson(res, 200, estado());
+  }
+
+  /** D64: a volta do login do Google (o cliente da pessoa). */
+  async function voltaDoGoogleMcp(url: URL, res: ServerResponse) {
+    const pagina = (titulo: string, texto: string, ok: boolean) => {
+      res.writeHead(ok ? 200 : 400, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+      res.end(
+        `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hubagentes</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;line-height:1.5"><h1 style="font-size:1.3rem">${esc(titulo)}</h1><p>${esc(texto)}</p></body></html>`,
+      );
+    };
+    const chave = url.searchParams.get("state") ?? "";
+    const pendente = loginsGoogleMcp.get(chave);
+    loginsGoogleMcp.delete(chave);
+    if (url.searchParams.get("error")) return pagina("Login cancelado", "O Google não liberou o acesso. Volte ao hubagentes e tente de novo quando quiser.", false);
+    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", "Volte ao hubagentes e clique em Entrar com o Google de novo.", false);
+    try {
+      const conta = await google.terminarLogin(pendente, url.searchParams.get("code") ?? "");
+      await google.atualizarFerramentas().catch(() => undefined);
+      avisarEmBreve();
+      return pagina("Pronto", `O Gmail, a Agenda e o Drive de ${conta.email} estão ligados ao hubagentes. Pode fechar esta aba e voltar.`, true);
+    } catch (erro) {
+      return pagina("Não deu certo", erro instanceof Error ? erro.message : String(erro), false);
+    }
+  }
+
+  /**
    * Etapa 20: as conexões. GET: cada conexão (estado, permissões, agentes, diagnóstico) e o
    * registro das ferramentas; POST /<id>/testar: o teste de saúde. Desconectar usa as rotas de
    * sempre (/api/email/desconectar, /api/github/desconectar, /api/busca/desconectar, /api/mcp/remover).
@@ -558,7 +630,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       for (const p of Object.values(ia.estado().pedidos)) contagem[p.ferramenta] = (contagem[p.ferramenta] ?? 0) + 1;
       return contagem;
     };
-    const opcoes = { armazem: op.armazem, catalogo: op.catalogo, cofre, permissoes, mcp, esperando, escoposGoogle: () => escoposGoogle };
+    const opcoes = { armazem: op.armazem, catalogo: op.catalogo, cofre, permissoes, mcp, esperando, escoposGoogle: () => escoposGoogle, google };
     if (req.method === "GET" && partes.length === 0) {
       return enviarJson(res, 200, { conexoes: await montarConexoes(opcoes), ferramentas: await registroDeFerramentas(opcoes) });
     }
@@ -566,7 +638,9 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     const id = partes[0]!;
     try {
       let detalhe: string;
-      if (id === "email") {
+      if (id === "google") {
+        detalhe = await google.testar();
+      } else if (id === "email") {
         const conta = lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email;
         const senha = cofre.chave("email");
         if (!conta || !senha) throw new Error("A conta de e-mail não está conectada.");
@@ -994,6 +1068,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         );
       }
       if (pathname === "/oauth/google" && req.method === "GET") return await voltaDoGoogle(new URL(req.url ?? "/", "http://localhost"), res);
+      if (pathname === "/oauth/google-mcp" && req.method === "GET") return await voltaDoGoogleMcp(new URL(req.url ?? "/", "http://localhost"), res);
       if (pathname === "/api/anexos") {
         // O original de um arquivo anexado ao pedido (D35). O nome vem no cabeçalho X-Nome.
         if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
@@ -1013,6 +1088,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (pathname === "/api/projetos" || pathname.startsWith("/api/projetos/")) return await tratarProjetos(pathname, req, res);
       if (pathname === "/api/operacoes" || pathname.startsWith("/api/operacoes/")) return await tratarOperacoes(pathname, req, res);
       if (pathname === "/api/conexoes" || pathname.startsWith("/api/conexoes/")) return await tratarConexoes(pathname, req, res);
+      if (pathname === "/api/google" || pathname.startsWith("/api/google/")) return await tratarGoogle(pathname, req, res);
       // Etapa 20: a auditoria das chamadas de ferramenta (?dias=7&ferramenta=&agente=&resultado=ok|falhou).
       if (pathname === "/api/auditoria" && req.method === "GET") {
         const q = new URL(req.url ?? "/", "http://localhost").searchParams;
@@ -1149,6 +1225,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       clearTimeout(esperaIa);
       ia.parar();
       await mcp.fechar();
+      await google.fechar();
       clearInterval(batimento);
       clearTimeout(espera);
       vigia?.close();

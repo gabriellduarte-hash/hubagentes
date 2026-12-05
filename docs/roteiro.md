@@ -415,9 +415,10 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 
 - [x] A página "Conexões": estado, permissões, agentes, saúde, desconectar
 - [x] O registro de ferramentas, a auditoria e o diagnóstico
-- [ ] Drive (`drive.file`), Agenda, leitura de e-mail (decisão pendente), Notion, Slack: dependem
-  de decisões e de passos no Google Cloud do Gabriel (D62); Notion e Slack já entram como
-  servidor MCP
+- [x] Gmail (ler, rascunho, enviar), Agenda e Drive pelos servidores MCP oficiais do Google, com o
+  cliente da própria pessoa (D63, D64). Isso resolve a leitura de e-mail sem verificação
+- [ ] Notion e Slack: já entram como servidor MCP; falta o login OAuth do MCP para os servidores
+  oficiais deles
 
 ### Etapa 21. Colaboração entre IAs (D61)
 

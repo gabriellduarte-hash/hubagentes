@@ -28,7 +28,7 @@ describe("as conexões (Etapa 20)", () => {
     expect(c.map((x) => x.id)).toEqual(["email", "busca", "github", "pastas"]);
     expect(por(c, "email")).toMatchObject({ conectada: false, diagnostico: { estado: "desconectada", onde: "ferramentas" } });
     expect(por(c, "email").agentes).toContain("Dot");
-    expect(por(c, "email").diagnostico.motivo).toMatch(/entregam o texto como rascunho/);
+    expect(por(c, "email").diagnostico.motivo).toMatch(/entregam? o texto como rascunho/);
     expect(por(c, "busca")).toMatchObject({ conectada: true, diagnostico: { estado: "conectada" } });
     expect(por(c, "github").diagnostico.estado).toBe("desconectada");
     expect(por(c, "pastas")).toMatchObject({ conectada: false, diagnostico: { estado: "sem_permissao_hub" } });

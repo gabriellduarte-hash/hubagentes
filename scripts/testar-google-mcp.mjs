@@ -15,7 +15,7 @@
  *    inclusive as restritas do Gmail (ler e rascunho);
  * 2. as ferramentas de cada servidor (Gmail, Agenda, Drive), nas duas variantes;
  * 3. uma leitura em cada um (os 3 e-mails mais novos, os próximos eventos, os arquivos recentes),
- *    mostrando só o começo da resposta.
+ *    mostrando só quantos itens vieram (nada do conteúdo).
  */
 import { createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -120,6 +120,21 @@ async function login(clienteId, segredo) {
   }
 }
 
+/**
+ * Só a contagem do que veio (nunca o conteúdo: o resumo pode ser mandado para alguém sem mostrar
+ * e-mails, eventos ou nomes de arquivos).
+ */
+function contagem(texto) {
+  try {
+    const d = JSON.parse(texto);
+    const lista = ["threads", "messages", "items", "events", "files"].find((k) => Array.isArray(d[k]));
+    const omitidos = (d.omittedContent?.omittedReasonCounts ?? []).map((o) => `${o.omittedCount} omitidos (${o.reason})`);
+    return [lista ? `${d[lista].length} ${lista}` : "resposta recebida", ...omitidos].join(", ");
+  } catch {
+    return "resposta recebida";
+  }
+}
+
 /** O texto de um resultado de ferramenta MCP (o que veio como texto). */
 const textoDe = (r) => (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n") || JSON.stringify(r.structuredContent ?? r).slice(0, 500);
 
@@ -171,7 +186,7 @@ async function main() {
       const [nome, args] = s.leitura;
       try {
         const r = await simples.callTool({ name: nome, arguments: args });
-        linhas.push(r.isError ? `leitura (${nome}): ERRO ${curto(textoDe(r), 200)}` : `leitura (${nome}): OK, ${curto(textoDe(r))}`);
+        linhas.push(r.isError ? `leitura (${nome}): ERRO ${curto(textoDe(r), 200)}` : `leitura (${nome}): OK, ${contagem(textoDe(r))}`);
       } catch (erro) {
         linhas.push(`leitura (${nome}): ERRO ${curto(erro.message, 200)}${/invalid token|401|403/i.test(erro.message) ? " (confira se o cliente tem marcado \"Use this client for an AI-powered agent\")" : ""}`);
       }

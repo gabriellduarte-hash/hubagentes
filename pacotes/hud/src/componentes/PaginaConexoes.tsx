@@ -6,7 +6,7 @@
  *
  * Configurar (colar uma chave, entrar com o Google, autorizar uma pasta) continua em Ferramentas.
  */
-import { Activity, CircleCheck, Plug, RefreshCw, TriangleAlert, Unplug } from "lucide-react";
+import { Activity, ArrowUpRight, CircleCheck, Plug, RefreshCw, TriangleAlert, Unplug } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useLoja } from "../estado/loja";
 import { cx } from "./util";
@@ -16,7 +16,7 @@ type Estado = "conectada" | "desconectada" | "falta_permissao_servico" | "sem_pe
 interface Conexao {
   id: string;
   nome: string;
-  tipo: "email" | "busca" | "github" | "mcp" | "pastas";
+  tipo: "email" | "busca" | "github" | "mcp" | "pastas" | "google";
   conectada: boolean;
   conta?: string;
   permissoes: string[];
@@ -58,7 +58,7 @@ const CATEGORIA: Record<Ferramenta["categoria"], string> = { leitura: "leitura",
 /** Desconectar pela rota de sempre de cada uma: a chave sai do cofre e todos os agentes perdem o acesso. */
 async function desconectar(c: Conexao): Promise<void> {
   const rota =
-    c.tipo === "email" ? ["/api/email/desconectar", {}] : c.tipo === "github" ? ["/api/github/desconectar", {}] : c.tipo === "busca" ? ["/api/busca/desconectar", {}] : c.tipo === "mcp" ? ["/api/mcp/remover", { nome: c.nome }] : undefined;
+    c.tipo === "google" ? ["/api/google/desconectar", {}] : c.tipo === "email" ? ["/api/email/desconectar", {}] : c.tipo === "github" ? ["/api/github/desconectar", {}] : c.tipo === "busca" ? ["/api/busca/desconectar", {}] : c.tipo === "mcp" ? ["/api/mcp/remover", { nome: c.nome }] : undefined;
   if (!rota) return;
   const r = await fetch(rota[0] as string, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rota[1]) });
   if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { erro?: string }).erro ?? "Não deu para desconectar.");
@@ -152,6 +152,129 @@ function CartaoConexao({ c, aoMudar }: { c: Conexao; aoMudar: () => void }) {
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * D64: conectar o Google pelos servidores MCP oficiais, com o cliente da própria pessoa. Três
+ * passos: criar o cliente na configuração rápida do Google, colar no hub e entrar.
+ */
+function ConectarGoogle({ aoConectar }: { aoConectar: () => void }) {
+  const [estado, setEstado] = useState<{ cliente_configurado: boolean; configuracao_rapida: string } | null>(null);
+  const [id, setId] = useState("");
+  const [segredo, setSegredo] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [esperando, setEsperando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const campo = useId();
+  const acoes = useLoja.getState;
+
+  useEffect(() => {
+    fetch("/api/google")
+      .then((r) => r.json())
+      .then((d: { cliente_configurado: boolean; configuracao_rapida: string }) => setEstado(d))
+      .catch(() => setErro("O hub não respondeu."));
+  }, []);
+
+  async function pedir<T>(caminho: string, corpo: unknown = {}): Promise<T> {
+    const r = await fetch(`/api/google${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    const d = (await r.json().catch(() => ({}))) as T & { erro?: string };
+    if (!r.ok) throw new Error(d.erro ?? "O hub não respondeu.");
+    return d;
+  }
+
+  async function salvar() {
+    setOcupado(true);
+    setErro(null);
+    try {
+      setEstado(await pedir<{ cliente_configurado: boolean; configuracao_rapida: string }>("/cliente", { id, segredo }));
+      setSegredo("");
+    } catch (falha) {
+      setErro(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function entrar() {
+    setErro(null);
+    try {
+      const { url } = await pedir<{ url: string }>("/entrar");
+      setEsperando(true);
+      window.open(url, "_blank", "noopener");
+      // Espera a volta do login: confere a cada 2 s, por até 5 minutos.
+      for (let i = 0; i < 150; i++) {
+        await new Promise((pronto) => setTimeout(pronto, 2000));
+        const d = (await (await fetch("/api/google")).json()) as { conectado: boolean; conta?: { email: string } };
+        if (d.conectado) {
+          setEsperando(false);
+          acoes().avisar(`Google conectado: ${d.conta?.email ?? ""}.`);
+          aoConectar();
+          return;
+        }
+      }
+      setEsperando(false);
+      setErro("O login não voltou. Tente Entrar com o Google de novo.");
+    } catch (falha) {
+      setEsperando(false);
+      setErro(falha instanceof Error ? falha.message : String(falha));
+    }
+  }
+
+  if (!estado) return null;
+  return (
+    <section className="cartao conectar-google" aria-label="Conectar o Google">
+      <h2 className="cartao-titulo">
+        <Plug size={15} /> Conectar o Google (Gmail, Agenda, Drive)
+      </h2>
+      <p className="dica">
+        Pelos servidores oficiais do Google, com um cliente só seu: o Google não pede verificação, não cobra dentro das cotas e nenhum serviço intermediário vê os seus
+        dados. Uns 5 minutos, uma vez.
+      </p>
+      <ol className="passos-google">
+        <li>
+          <strong>Crie o seu cliente no Google.</strong> Na página, escolha ou crie um projeto (por exemplo, hubagentes), dê um nome ao cliente, deixe marcado{" "}
+          <em>Use this client for an AI-powered agent</em>, aceite a política e clique em <em>Continue</em>. Copie o <em>Client ID</em> e o <em>Client Secret</em>.
+          <div>
+            <button type="button" className="botao botao-p" onClick={() => window.open(estado.configuracao_rapida, "_blank", "noopener")}>
+              Abrir a configuração do Google <ArrowUpRight size={13} />
+            </button>
+          </div>
+        </li>
+        <li>
+          <strong>Cole os dois aqui.</strong> O segredo vai para o cofre do sistema.
+          <div className="novo-projeto-campos">
+            <div className="campo">
+              <label htmlFor={`${campo}-id`}>Client ID</label>
+              <input id={`${campo}-id`} value={id} onChange={(e) => setId(e.target.value)} placeholder="…apps.googleusercontent.com" spellCheck={false} />
+            </div>
+            <div className="campo">
+              <label htmlFor={`${campo}-segredo`}>Client Secret</label>
+              <input id={`${campo}-segredo`} type="password" value={segredo} onChange={(e) => setSegredo(e.target.value)} spellCheck={false} autoComplete="off" />
+            </div>
+          </div>
+          <div>
+            <button type="button" className="botao botao-p" disabled={ocupado || !id.trim() || !segredo.trim()} onClick={() => void salvar()}>
+              {estado.cliente_configurado ? "Trocar o cliente" : "Salvar"}
+            </button>
+            {estado.cliente_configurado && <small className="dica"> O cliente já está salvo.</small>}
+          </div>
+        </li>
+        <li>
+          <strong>Entre com a sua conta.</strong> Na tela do Google, permita o Gmail, a Agenda e o Drive.
+          <div>
+            <button type="button" className="botao botao-primario botao-p" disabled={!estado.cliente_configurado || esperando} onClick={() => void entrar()}>
+              {esperando ? "Esperando o login…" : "Entrar com o Google"}
+            </button>
+          </div>
+        </li>
+      </ol>
+      {erro && (
+        <p className="erro-linha" role="alert">
+          <TriangleAlert size={14} /> {erro}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -284,6 +407,7 @@ export function PaginaConexoes() {
               <TriangleAlert size={14} /> {erro}
             </p>
           )}
+          {dados && !dados.conexoes.find((c) => c.id === "google")?.conectada && <ConectarGoogle aoConectar={() => void ler()} />}
           {dados && (
             <ul className="lista-operacoes" aria-label="Conexões">
               {dados.conexoes.map((c) => (
