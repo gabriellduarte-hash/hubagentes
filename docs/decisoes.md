@@ -2898,3 +2898,30 @@ mesma tarefa, sempre pelo hub. O "pronto quando":
   - as rotas (lista, testar o GitHub e as pastas, a auditoria filtrada).
 - **No navegador:** os cartões, testar as pastas, o registro e a auditoria, sem rolagem lateral
   no celular.
+
+## D63. Google pelos servidores MCP oficiais, com o cliente da própria pessoa (2026-12-05, em teste)
+
+**Contexto.** O Gabriel perguntou se algum intermediário reduz o atrito das permissões do Google.
+
+**O que a pesquisa achou.**
+
+- **Composio e Zapier** tiram a configuração no Google, mas os e-mails passam por eles:
+  - no Composio, os tokens ficam com eles e a tela de permissão mostra "Composio";
+  - no Zapier, o plano grátis tem 100 tarefas por mês.
+- **Pipedream, Arcade e Nango** pedem o cliente próprio para ler o Gmail.
+- **Os servidores MCP do Google Workspace** (oficiais, liberados em 24/11/2026) têm uma
+  configuração rápida para uso pessoal. Cada pessoa cria o próprio cliente OAuth, que funciona
+  para a própria conta sem verificação do app, e cobre as permissões restritas do Gmail e do
+  Drive. O uso é grátis dentro das cotas.
+- **A regra nova do Google:** a partir de 1/02/2027, agentes de IA devem acessar o Workspace
+  pelos servidores MCP ou pelo CLI, e não pela API REST.
+
+**Decisão.**
+
+- **Seguir com os servidores MCP do Google** e o cliente "Desktop app" de cada pessoa, depois do
+  teste do Gabriel com a conta dele.
+- **O teste fica em `scripts/testar-google-mcp.mjs`.** O plano e o passo a passo do usuário
+  final estão em [google-mcp.md](google-mcp.md).
+- **O Zapier pode entrar depois** como atalho opcional, para quem não quer abrir o Google Cloud.
+- **O push dos commits locais** sai junto com esta etapa, quando ela estiver implementada (pedido
+  do Gabriel).
