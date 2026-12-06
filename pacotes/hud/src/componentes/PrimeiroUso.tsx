@@ -217,8 +217,8 @@ function PassosDeFerramentas() {
           ) : (
             <>
               <p className="dica">
-                Quando um pedido disser "envie para…", o hub mostra a mensagem e o anexo e só envia depois do seu clique. Entre com o Google, ou
-                use uma senha de app do Gmail (ou o SMTP do seu provedor).
+                Quando um pedido disser "envie para…", o hub mostra a mensagem e o anexo e só envia depois do seu clique. Use uma senha de app do
+                Gmail (ou o SMTP do seu provedor).
               </p>
               <FormularioEmail aoConectar={() => setAberto(null)} />
             </>

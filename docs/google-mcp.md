@@ -133,7 +133,10 @@ cliente.
 - A partir de 1/02/2027, os agentes de IA devem usar os servidores MCP ou o CLI, e não a API REST.
   A data é dita pelo Google e repetida em blogs; o envio pela API REST da D45 precisa mudar até lá.
 
-**Proposta: dois caminhos no mesmo botão "Conectar o Google".**
+**Pausado (D67):** a verificação do app do hub fica parada até haver um domínio próprio. O envio
+sai pela senha de app (SMTP), e o "Entrar com o Google" saiu das telas.
+
+**Proposta para quando houver domínio: dois caminhos no mesmo botão "Conectar o Google".**
 - **Agenda e os arquivos do Drive que o hub cria ou que a pessoa escolhe:** pelo cliente do hub,
   sem configuração, depois da verificação gratuita.
 - **Ler e-mail, rascunhos e o Drive inteiro:** pelo cliente da própria pessoa (D64), que dispensa

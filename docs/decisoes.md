@@ -3049,3 +3049,21 @@ SDK exige.
 - **A base continua Electron e Node** (o documento v0.4 veio de uma versão antiga da conversa).
 
 **Quando:** na Etapa 24.
+
+## D67. A senha de app é o envio principal; o "Entrar com o Google" sai por enquanto (2026-12-06)
+
+**Contexto.** Ao entrar com o Google (D45, D51), o Gabriel viu o aviso de "app não verificado".
+- O aviso vem da situação do app no Google, não do fluxo de login.
+- Para tirá-lo, o Google pede a verificação, que exige um domínio próprio. O endereço do GitHub
+  Pages tende a ser recusado (D52).
+
+**Decisão do Gabriel.**
+- **A senha de app do Gmail (SMTP) é a opção principal de envio.**
+  - O e-mail sai da conta da pessoa, sem a tela do Google e sem verificação.
+  - Ela pede a verificação em duas etapas na conta e envia até uns 500 e-mails por dia.
+- **O "Entrar com o Google" sai das telas por enquanto:** Ferramentas › E-mail, o primeiro uso e o
+  "Conectar o e-mail" do resultado.
+  - O código fica (`ENTRAR_COM_GOOGLE` em `Integracoes.tsx`) e volta quando houver a verificação.
+  - Quem já entrou com o Google continua enviando.
+- **A verificação do app no Google fica parada.** Volta quando houver um domínio próprio.
+- **A conexão do Google pelo projeto da própria pessoa (D64), em Conexões, continua.**

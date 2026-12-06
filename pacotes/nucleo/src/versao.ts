@@ -3,7 +3,7 @@
  * Muda com `npm run versao -- 0.2.0-beta.2`, que atualiza também os package.json; um teste
  * confere que todos batem. Pré-lançamento ("-beta.N") = canal beta.
  */
-export const VERSAO = "0.2.0-beta.4";
+export const VERSAO = "0.2.0-beta.5";
 
 /** O canal da versão: "beta" (pré-lançamento) ou "estavel". */
 export const canalDaVersao = (versao: string = VERSAO): "beta" | "estavel" => (/-beta\b/.test(versao) ? "beta" : "estavel");

@@ -143,7 +143,7 @@ export async function montarConexoes(op: OpcoesConexoes): Promise<Conexao[]> {
     ferramentas: ["enviar_email"],
     agentes: agentesEmail,
     diagnostico: !emailLigado
-      ? { estado: "desconectada", motivo: `A conta de e-mail não está conectada${agentesEmail.length ? `: ${agentesEmail.join(", ")} ${agentesEmail.length === 1 ? "entrega" : "entregam"} o texto como rascunho` : ""}.`, fazer: "Conecte em Ferramentas › E-mail (Google ou SMTP).", onde: "ferramentas" }
+      ? { estado: "desconectada", motivo: `A conta de e-mail não está conectada${agentesEmail.length ? `: ${agentesEmail.join(", ")} ${agentesEmail.length === 1 ? "entrega" : "entregam"} o texto como rascunho` : ""}.`, fazer: "Conecte em Ferramentas › E-mail (no Gmail, com uma senha de app).", onde: "ferramentas" }
       : faltaEnvio
         ? { estado: "falta_permissao_servico", motivo: "O Google não deu a permissão de enviar e-mail (gmail.send).", fazer: "Entre com o Google de novo e marque a permissão de enviar.", onde: "ferramentas" }
         : esperando.enviar_email

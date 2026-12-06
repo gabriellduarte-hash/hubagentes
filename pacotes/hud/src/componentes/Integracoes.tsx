@@ -42,6 +42,13 @@ function useChamada<T>(inicial: string) {
   return { dados, erro, ocupado, chamar };
 }
 
+/**
+ * D67: o "Entrar com o Google" para enviar fica fora por enquanto. Sem a verificação do Google, a
+ * tela de login mostra o aviso de "app não verificado". A senha de app (SMTP) é o caminho principal.
+ * Volta a true quando o app for verificado. Quem já entrou com o Google continua enviando.
+ */
+const ENTRAR_COM_GOOGLE = false;
+
 /** O guia de como criar o cliente OAuth no Google Cloud (uma vez, por quem cuida do hub). */
 const GUIA_GOOGLE = "https://github.com/gabriellduarte-hash/hubagentes/blob/main/docs/google-oauth.md";
 
@@ -221,6 +228,7 @@ export function FormularioEmail({ aoConectar }: { aoConectar?: () => void }) {
       {erro && <p className="dica dica-aviso">{erro}</p>}
     </>
   );
+  if (!ENTRAR_COM_GOOGLE) return <div className="form-email">{smtp}</div>;
   return (
     <div className="form-email">
       <EntrarComGoogle aoConectar={aoConectar} />
@@ -266,7 +274,10 @@ function Email() {
         </>
       ) : (
         <>
-          <p className="dica">Para enviar pela sua conta: entrando com o Google ou por SMTP. Sem isso, os resultados viram rascunho .eml para você enviar.</p>
+          <p className="dica">
+            Para enviar pela sua conta: no Gmail, com uma senha de app; em outro provedor, pelo SMTP dele. Sem isso, os resultados viram rascunho
+            .eml para você enviar.
+          </p>
           <FormularioEmail aoConectar={() => void chamar("/api/email")} />
         </>
       )}

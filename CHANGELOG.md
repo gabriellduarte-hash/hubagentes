@@ -4,7 +4,12 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
-## Próxima versão
+## 0.2.0-beta.5 (2026-12-06)
+
+- **O e-mail sai pela senha de app (D67):** para enviar pelo Gmail, o caminho é uma senha de app,
+  que leva dois minutos para criar na sua conta Google. Assim não aparece mais o aviso de "app
+  não verificado" do Google. O "Entrar com o Google" saiu das telas até o app ser verificado;
+  quem já entrou com ele continua enviando.
 
 - **A revisão que se resolve sozinha (D65):** quando o Hex não libera o que vai sair, você não
   precisa mais levar o recado de um agente para o outro.
