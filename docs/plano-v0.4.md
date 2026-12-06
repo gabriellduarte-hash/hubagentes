@@ -134,8 +134,8 @@ Nada muda para quem usa. É a base das etapas seguintes.
 ### Etapa 24. Antigravity, experimental
 
 - Um worker em Python, aberto pelo servidor, que conversa por linhas JSON.
-- O Python é do hub (dentro do instalador ou baixado na hora de ligar, §3): a pessoa não instala
-  nada à mão.
+- O Python vai dentro do instalador (D66). O Antigravity é instalado à parte, com um clique na
+  página IA, pelo Python do hub.
 - A chave do Gemini sai do cofre para o worker. As ferramentas embutidas ficam desligadas, e o
   Tool Gateway entra como servidor MCP.
 - Na página IA, aparece como "experimental", com o passo a passo de instalação.
@@ -157,8 +157,7 @@ Nada muda para quem usa. É a base das etapas seguintes.
 
 1. **A base do app:** decidido, fica Electron e Node (§1.1).
 2. **Claude:** manter a API e o Claude Code (recomendado), ou acrescentar o Agent SDK com uma chave.
-3. **O Python do Antigravity:** o hub traz o Python dele. Falta escolher como (§3):
-   - baixado na hora de ligar (recomendado);
-   - ou dentro do instalador.
+3. **O Python do Antigravity:** decidido (D66). O Python vai dentro do instalador, e o
+   Antigravity é instalado à parte, como o Claude Code e o Codex.
 4. **A ordem:** 23 → 24 → 25 → 26 (recomendado), ou adiantar a comparação.
 5. **As voltas da revisão:** 2 por padrão, ajustável de 0 a 3 em IA > Avançado.

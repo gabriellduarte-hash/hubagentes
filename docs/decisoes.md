@@ -3032,3 +3032,20 @@ passagem entre agentes é do hub.
 
 Também passou um teste de ponta a ponta no painel, num hub de teste: a volta, o cartão, responder
 e enviar a versão possível.
+
+## D66. O Python vai no instalador; o Antigravity é instalado à parte (2026-12-06)
+
+**Contexto.** O plano da v0.4 (D65) deixou em aberto como o hub teria o Python que o Antigravity
+SDK exige.
+
+**Decisão do Gabriel.**
+- **O Python vai dentro do instalador do hub**, instalado junto como pacote necessário.
+  - É um Python sem instalador (`python-build-standalone`), que só o hub usa.
+  - Soma uns 22 MB no Windows e 36 MB no Linux, compactado. O build baixa a versão fixa e confere o
+    SHA-256.
+- **O Antigravity é instalado à parte**, como o Claude Code e o Codex. O hub detecta se ele está
+  instalado e, na página IA, oferece instalar com um clique pelo Python do hub, numa versão fixa.
+  O pacote do Antigravity tem uns 43 MB e não entra no instalador.
+- **A base continua Electron e Node** (o documento v0.4 veio de uma versão antiga da conversa).
+
+**Quando:** na Etapa 24.
