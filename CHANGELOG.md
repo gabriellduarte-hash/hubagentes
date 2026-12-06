@@ -4,7 +4,7 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
-## Próxima versão (em andamento)
+## 0.2.0-beta.4 (2026-12-06)
 
 - **Projetos (D56):** um projeto é uma pasta do computador. O hub cria nela a `.hubagentes/`,
   com o PROJETO.md, o ESTADO_ATUAL.md, o CONVENCOES.md e uma pasta de decisões, em arquivos
