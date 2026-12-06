@@ -242,7 +242,7 @@ export function montarPedido(dados: DadosDoPedido): TextoMontado {
     },
     {
       camada: "tarefa",
-      titulo: "Ajustes pedidos pelo usuário",
+      titulo: "Ajustes pedidos",
       linhas: dados.ajustes.length
         ? [
             ...(dados.anterior ? ["Sua versão anterior:", dados.anterior, ""] : []),

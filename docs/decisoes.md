@@ -2964,3 +2964,71 @@ Também mostrou que o endereço sem formulário (`/mcp/v1self`) deixa de fora o 
 - desconectar;
 - o agente lendo sem perguntar e enviando com a aprovação;
 - as rotas de ponta a ponta, com o cartão em Conexões.
+
+## D65. A revisão que se resolve sozinha, e o plano da v0.4 (2026-12-06)
+
+**Contexto.** O Gabriel pediu "5 copys de e-mail marketing de relógios Peanuts x Timex, com uma
+seleção de modelos para cada copy", com envio por e-mail. O e-mail não saiu.
+
+- O roteiro pôs tudo com o Glitch, que não pesquisa na web, e ele inventou os modelos.
+- O Hex (que também não pesquisa) barrou com "PRECISA DE AJUSTE", e o envio virou um texto
+  pedindo à pessoa para "avisar" e levar a decisão de um agente para o outro.
+
+No mesmo dia ele mandou a arquitetura v0.4 (várias IAs, o Antigravity), cujo §11.3 diz que toda
+passagem entre agentes é do hub.
+
+**Decisão: Etapa 22.**
+- **O roteiro sabe quem pesquisa.**
+  - Os cargos com `buscar_web` aparecem como "Pesquisa na web".
+  - Se o pedido precisa de fatos de fora que não vieram no pedido nem nos anexos, o roteiro começa
+    com uma etapa de pesquisa.
+- **O Hex devolve sozinho.** Quando a revisão começa com "PRECISA DE AJUSTE", o hub devolve o
+  trabalho, com as notas dela, a quem fez por último: os agentes antes da revisão que nenhum outro
+  usou.
+  - Quem não pesquisa é lembrado de pedir a quem pesquisa (`pedir_ajuda`, `pesquisa.web`) e de
+    tirar o que não confirmar, sem inventar.
+  - A revisão confere de novo, até `politica.voltas_revisao` vezes (padrão 2, de 0 a 3, em IA >
+    Avançado).
+  - Essas voltas ficam dentro do hub, então valem também no nível "assistido" (D55).
+- **O Hex deixa a versão que pode sair.** Quando pede ajuste, ele escreve a lista curta do que
+  falta e depois "VERSÃO QUE PODE SAIR:" com o que já dá para enviar.
+- **No fim das voltas, a pessoa decide com um clique.** A revisão fica esperando, como uma
+  aprovação, e o cartão mostra o que falta e três botões:
+  - **Enviar a versão possível:** o envio recebe a versão do Hex ou, sem ela, o trabalho como
+    está.
+  - **Responder o que falta:** a resposta vai direto para quem fez, com as notas, e a revisão
+    confere de novo. A resposta não conta como volta.
+  - **Não enviar:** a execução termina, o resultado fica com o material e o envio registra que
+    não saiu.
+- **Na conversa:** "Devolvi para Glitch ajustar (volta 1 de 2)" e as notas ficam na linha do
+  Hex, na ordem em que aconteceram.
+- **Mais um ajuste:** o título dos ajustes no pedido do agente virou "Ajustes pedidos", porque
+  agora eles podem vir da revisão e não só da pessoa.
+
+**Decisão: o plano da v0.4** está em [plano-v0.4.md](plano-v0.4.md), com a fonte em
+[arquitetura-v0.4-multimodelo.md](arquitetura-v0.4-multimodelo.md).
+- O documento fala em Tauri, Rust e Python; o hub é Electron e Node. A proposta é manter a base
+  e ler o "worker" como um processo filho do servidor.
+- O Agent SDK da Claude, num app de terceiros, só funciona com uma chave da API. O hub mantém a
+  API e o Claude Code da pessoa.
+- O Antigravity SDK (Alpha, Python) cabe no modelo do Claude Code: ferramentas embutidas
+  desligadas e o Tool Gateway do hub.
+- Etapas propostas: 23 (o contrato), 24 (Antigravity experimental), 25 (comparar as IAs) e 26
+  (escolha automática e paralelo com avaliador).
+
+**Pendente: as decisões do Gabriel** (§5 do plano):
+- a base do app;
+- o Agent SDK;
+- o Python do Antigravity;
+- a ordem das etapas.
+
+**Testes (núcleo, 9).**
+- Separar as notas da versão possível.
+- A volta automática: Glitch de novo, com as notas e a dica de pesquisa.
+- O fim das voltas: a revisão espera e o envio não roda.
+- As três decisões.
+- A revisão que libera não muda nada.
+- O roteiro com "Pesquisa na web".
+
+Também passou um teste de ponta a ponta no painel, num hub de teste: a volta, o cartão, responder
+e enviar a versão possível.

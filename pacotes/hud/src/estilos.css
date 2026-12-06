@@ -3809,6 +3809,40 @@ code {
   gap: 8px;
 }
 
+/* Etapa 22: a revisão devolveu o trabalho (ou a pessoa respondeu), e a decisão depois dela. */
+.revisao-volta {
+  display: grid;
+  gap: 4px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.revisao-volta p,
+p.revisao-volta {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+}
+
+.revisao-volta svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.revisao-decisao {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda-forte);
+  border-left: 3px solid var(--aviso);
+}
+
+.revisao-decisao > p {
+  margin: 0;
+  font-size: 13px;
+}
+
 .exec-problema {
   display: grid;
   gap: 6px;

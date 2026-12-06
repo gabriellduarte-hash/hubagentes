@@ -4,6 +4,18 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## Próxima versão
+
+- **A revisão que se resolve sozinha (D65):** quando o Hex não libera o que vai sair, você não
+  precisa mais levar o recado de um agente para o outro.
+  - O hub devolve o trabalho, com as notas do Hex, a quem fez, e a revisão confere de novo. São
+    até 2 voltas, ajustável em IA > Avançado.
+  - Se ainda faltar algo, a conversa mostra o que falta e três botões: enviar a versão possível,
+    responder o que falta (vai direto para quem fez) ou não enviar.
+  - Quem escreve e não pesquisa na web é lembrado de pedir a quem pesquisa, em vez de inventar.
+- **O roteiro põe a pesquisa antes (D65):** quando o pedido precisa de fatos de fora (produtos,
+  modelos, preços, links) que não vieram com ele, a equipe começa pesquisando.
+
 ## 0.2.0-beta.4 (2026-12-06)
 
 - **Projetos (D56):** um projeto é uma pasta do computador. O hub cria nela a `.hubagentes/`,

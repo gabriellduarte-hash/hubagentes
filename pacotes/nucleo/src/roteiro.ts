@@ -170,9 +170,12 @@ export function instrucoesDoRoteiro(anexos: readonly string[], agora = new Date(
         "",
         "A equipe (id: quem é, o que faz):",
         ...[...equipe.values()].map(
-          (c) => `- ${c.id} (${c.personagem.nome}, ${c.nome}): ${c.descricao}${c.ferramentas.includes("enviar_email") ? " Envia e-mails." : ""}`,
+          (c) =>
+            `- ${c.id} (${c.personagem.nome}, ${c.nome}): ${c.descricao}${c.ferramentas.includes("buscar_web") ? " Pesquisa na web." : ""}${c.ferramentas.includes("enviar_email") ? " Envia e-mails." : ""}`,
         ),
         "- cargo: quem faz cada etapa (o id da lista). Prefira UM cargo para o pedido todo; divida só quando o pedido junta trabalhos de áreas diferentes. Quem envia e-mail é quem \"Envia e-mails\".",
+        // Etapa 22: sem isso, quem escreve inventava os fatos (modelos, preços) e a revisão barrava o envio.
+        "- Se o pedido precisa de fatos de fora (produtos, modelos, preços, links, dados atuais) que não vieram no pedido nem nos anexos, e quem faz o trabalho não \"Pesquisa na web\", comece com uma etapa de pesquisa de quem \"Pesquisa na web\"; a etapa seguinte usa só o que a pesquisa confirmou.",
         "- depende_de: os números das etapas cujo resultado esta etapa usa (a primeira: []). Etapas que não dependem uma da outra rodam ao mesmo tempo.",
       ]
     : [];

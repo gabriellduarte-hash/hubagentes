@@ -15,7 +15,7 @@ import { ErroHub } from "./erros";
 import { tarefaDoBloco } from "./equipe";
 import type { Formato } from "./formatos";
 import { type EntradaRecebida, montarInstrucoes, montarPedido, type TextoMontado } from "./montador";
-import { partesDoNo } from "./orquestracao";
+import { partesDoNo, versaoPossivel } from "./orquestracao";
 
 /** Uma etapa: o que um agente precisa fazer agora, com as instruções montadas. */
 export interface Etapa {
@@ -167,6 +167,10 @@ function contexto(ex: Execucao, catalogo?: Catalogo) {
   };
 
   const pedidoAprovacao = (id: string): PedidoAprovacao => {
+    // Etapa 22: a revisão segurada espera a pessoa com o texto dela mesma (as notas).
+    if (no(id).tipo === "agente") {
+      return { no_id: id, rotulo: nomeDoNo(no(id), planta), de: origemDe(id), conteudo: passo(id).resultado ?? "" };
+    }
     const [origem] = antes(id);
     return {
       no_id: id,
@@ -176,7 +180,16 @@ function contexto(ex: Execucao, catalogo?: Catalogo) {
     };
   };
 
-  return { planta, no, passo, antes, sucessores, entradasPara, etapa, pedidoAprovacao };
+  /**
+   * Etapa 22: quem fez o trabalho que a revisão `id` confere: os agentes antes dela que nenhum
+   * outro agente antes dela usou (os últimos a mexer no material).
+   */
+  const produtores = (id: string): string[] => {
+    const agentes = antes(id).filter((a) => no(a).tipo === "agente");
+    return agentes.filter((a) => !agentes.some((b) => b !== a && antes(b).includes(a)));
+  };
+
+  return { planta, no, passo, antes, sucessores, entradasPara, etapa, pedidoAprovacao, produtores, origemDe };
 }
 
 /** Junta o que chega numa saída. Com uma origem só, o conteúdo vai puro. */
@@ -334,16 +347,79 @@ export function entregar(execucao: Execucao, noId: string, resultado: string): E
   return ex;
 }
 
+/** Etapa 22: quem fez o trabalho que a revisão confere (para o hub devolver e para o texto). */
+export function produtoresDaRevisao(execucao: Execucao, noId: string): string[] {
+  return contexto(execucao).produtores(noId);
+}
+
+/**
+ * Etapa 22: a revisão pediu ajuste e o hub devolve o trabalho a quem fez, sem a pessoa copiar
+ * nada. Cada um refaz com o ajuste (e a versão anterior); tudo o que dependia volta a pendente,
+ * inclusive a própria revisão, que confere de novo. Sem ninguém antes dela, a revisão refaz.
+ * `contar`: conta como volta automática (a resposta da pessoa não conta).
+ */
+export function devolverPelaRevisao(
+  execucao: Execucao,
+  noId: string,
+  ajuste: string | ((produtor: string) => string),
+  contar = true,
+): Execucao {
+  exigirEmAndamento(execucao);
+  const ex = structuredClone(execucao);
+  const ctx = contexto(ex);
+  const revisao = ctx.passo(noId);
+  if (ctx.no(noId).tipo !== "agente" || (revisao.status !== "concluido" && revisao.status !== "aguardando_aprovacao")) {
+    throw new ErroHub(`"${nomeDoNo(ctx.no(noId), ex.planta)}" não tem revisão para devolver.`);
+  }
+  const voltas = (revisao.voltas ?? 0) + (contar ? 1 : 0);
+  const produtores = ctx.produtores(noId);
+  for (const origem of produtores.length ? produtores : [noId]) {
+    for (const id of descendentes(origem, ctx.sucessores)) {
+      const d = ctx.passo(id);
+      d.status = "pendente";
+      delete d.resultado;
+    }
+    const p = ctx.passo(origem);
+    if (p.resultado !== undefined) p.anterior = p.resultado;
+    delete p.resultado;
+    p.status = "pendente";
+    p.ajustes.push(typeof ajuste === "string" ? ajuste : ajuste(origem));
+  }
+  ctx.passo(noId).voltas = voltas;
+  return ex;
+}
+
+/** Etapa 22: a revisão não liberou e as voltas acabaram: ela espera a decisão da pessoa. */
+export function segurarRevisao(execucao: Execucao, noId: string): Execucao {
+  exigirEmAndamento(execucao);
+  const ex = structuredClone(execucao);
+  const ctx = contexto(ex);
+  const p = ctx.passo(noId);
+  if (ctx.no(noId).tipo !== "agente" || p.status !== "concluido") {
+    throw new ErroHub(`"${nomeDoNo(ctx.no(noId), ex.planta)}" não tem revisão entregue para segurar.`);
+  }
+  p.status = "aguardando_aprovacao";
+  return ex;
+}
+
+/** O que fica no lugar do que vinha depois da revisão, quando a pessoa decide não seguir. */
+export const NAO_SEGUIU = "Não enviado: você decidiu parar depois da revisão. O material está no resultado.";
+
 /**
  * Decisão do usuário numa aprovação.
  * - "aprovar": o conteúdo segue adiante.
  * - "ajustar": o agente refaz com o comentário; tudo que dependia dele volta a pendente,
  *   inclusive ramos que já tinham usado a versão antiga.
+ *
+ * Etapa 22, na revisão segurada (um agente esperando a pessoa):
+ * - "aprovar": segue com a versão que a revisão disse que pode sair (ou, sem ela, o trabalho como está);
+ * - "ajustar": a resposta da pessoa volta para quem fez o trabalho (como `devolverPelaRevisao`);
+ * - "encerrar": não segue: o que vinha depois (o envio) fica como não enviado.
  */
 export function decidir(
   execucao: Execucao,
   noId: string,
-  decisao: "aprovar" | "ajustar",
+  decisao: "aprovar" | "ajustar" | "encerrar",
   comentario = "",
 ): Execucao {
   exigirEmAndamento(execucao);
@@ -351,6 +427,33 @@ export function decidir(
   const ctx = contexto(ex);
   const n = ctx.no(noId);
   const p = ctx.passo(noId);
+  if (n.tipo === "agente" && p.status === "aguardando_aprovacao") {
+    if (decisao === "ajustar") {
+      if (!comentario.trim()) throw new ErroHub("Diga o que falta para a equipe refazer.");
+      return devolverPelaRevisao(ex, noId, comentario.trim(), false);
+    }
+    // O melhor material que há: a versão que a revisão disse que pode sair, ou o trabalho como está.
+    const versao =
+      versaoPossivel(p.resultado ?? "") ??
+      juntar(ctx.produtores(noId).map((id) => ({ origem: ctx.origemDe(id), conteudo: ctx.passo(id).resultado ?? "" }))).trim();
+    if (decisao === "encerrar") {
+      // O resultado da tarefa (que vem da revisão) fica com o material; o que vinha depois não acontece.
+      p.status = "concluido";
+      if (versao) p.resultado = versao;
+      for (const id of descendentes(noId, ctx.sucessores)) {
+        if (ctx.no(id).tipo === "saida") continue;
+        const d = ctx.passo(id);
+        d.status = "concluido";
+        d.resultado = NAO_SEGUIU;
+      }
+      return ex;
+    }
+    if (!versao) throw new ErroHub("A revisão não deixou uma versão que possa sair. Responda o que falta ou pare sem enviar.");
+    p.status = "concluido";
+    p.resultado = versao;
+    return ex;
+  }
+  if (decisao === "encerrar") throw new ErroHub("Parar sem enviar só vale para a revisão que está esperando você.");
   if (n.tipo !== "aprovacao" || p.status !== "aguardando_aprovacao") {
     throw new ErroHub(`"${nomeDoNo(n, ex.planta)}" não está esperando aprovação.`);
   }

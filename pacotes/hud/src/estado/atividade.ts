@@ -329,6 +329,8 @@ export function fraseDoMomento(bloco: BlocoExecucao): string {
   const esperando = bloco.atividades.find((a) => a.status === "esperando_voce");
   if (esperando?.tipo === "entrada") return `Esperando o material: ${esperando.nome}`;
   if (esperando?.tipo === "aprovacao") return `Esperando sua aprovação: ${esperando.nome}`;
+  // Etapa 22: a revisão não liberou e espera a pessoa decidir.
+  if (esperando?.tipo === "agente") return `${esperando.nome} não liberou: decida como seguir`;
   const trabalhando = bloco.atividades.filter((a) => a.status === "trabalhando");
   if (trabalhando.length === 1) return `${trabalhando[0]!.nome} está trabalhando`;
   if (trabalhando.length > 1) {

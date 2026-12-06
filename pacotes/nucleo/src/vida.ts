@@ -14,8 +14,19 @@ import { tarefaDoBloco } from "./equipe";
 import { plantaDaTarefa } from "./espaco";
 import type { Agente, Caderno, Evento, Execucao, No, Rodada, Tarefa, TipoEvento, Vida } from "./esquema";
 import { AnexoDoPedido, Planta as EsquemaPlanta, Roteiro as EsquemaRoteiro, type Planta, type Roteiro } from "./esquema";
-import { decidir, entregar, type Etapa, etapasEmAndamento, iniciarExecucao, proximaEtapa } from "./execucao";
-import { paralelasDaPlanta } from "./politica";
+import {
+  decidir,
+  devolverPelaRevisao,
+  entregar,
+  type Etapa,
+  etapasEmAndamento,
+  iniciarExecucao,
+  produtoresDaRevisao,
+  proximaEtapa,
+  segurarRevisao,
+} from "./execucao";
+import { ajusteDaRevisao, notasDaRevisao, pedeAjuste, REVISOR, versaoPossivel } from "./orquestracao";
+import { paralelasDaPlanta, politicaDe } from "./politica";
 
 export interface ContextoVida {
   agora: Date;
@@ -387,17 +398,118 @@ export function entregarEtapa(
       dados: { ...extras, tentativa: etapa.tentativa },
     }),
   );
-  return avancar(nova, ctx);
+  return avancar(depoisDaRevisao(nova, ctx, etapa.no_id, conteudo), ctx);
+}
+
+/** O agente de um bloco, quando o bloco é de agente. */
+function agenteDoNo(ex: Execucao, noId: string): Agente | undefined {
+  const no = ex.planta.fluxo.nos.find((n) => n.id === noId);
+  return no?.tipo === "agente" ? ex.planta.agentes.find((a) => a.id === no.agente_id) : undefined;
+}
+
+/** "A", "A e B", "A, B e C". */
+const emLista = (nomes: readonly string[]) =>
+  nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : (nomes[0] ?? "");
+
+/**
+ * Etapa 22: o ajuste que vai para quem fez o trabalho. Quem não pesquisa na web é lembrado de
+ * pedir a quem pesquisa (se alguém na equipe pesquisa).
+ */
+function ajusteParaQuemFez(ex: Execucao, ctx: ContextoVida, revisao: string, notas: string, resposta?: string) {
+  const revisor = nomeDoAutor(ex, revisao, ctx.catalogo);
+  const alguemPesquisa = [...ctx.catalogo.values()].some((c) => c.capacidades.some((x) => x.startsWith("pesquisa.")));
+  return (produtor: string) => {
+    const cargo = ctx.catalogo.get(agenteDoNo(ex, produtor)?.arquetipo ?? "");
+    const pesquisa = alguemPesquisa && !cargo?.ferramentas.includes("buscar_web");
+    return ajusteDaRevisao(notas, { revisor, pesquisa, ...(resposta ? { resposta } : {}) });
+  };
+}
+
+/**
+ * Etapa 22: a revisão do Hex pediu ajuste. Em vez de parar e deixar a pessoa levar o recado de
+ * um agente para o outro, o hub devolve o trabalho com as notas a quem fez (até as voltas da
+ * política). Acabaram as voltas: a revisão espera a pessoa decidir (seguir com a versão
+ * possível, responder o que falta ou não enviar), com um clique.
+ */
+function depoisDaRevisao(vida: Vida, ctx: ContextoVida, noId: string, conteudo: string): Vida {
+  const ex = vida.execucao;
+  if (!ex || !pedeAjuste(conteudo) || agenteDoNo(ex, noId)?.arquetipo !== REVISOR) return vida;
+  const revisor = agenteDoNo(ex, noId)!;
+  const notas = notasDaRevisao(conteudo) || conteudo;
+  const voltas = ex.passos[noId]?.voltas ?? 0;
+  const limite = politicaDe(ctx.caderno).voltas_revisao;
+  const produtores = produtoresDaRevisao(ex, noId);
+  const extra = { execucao_id: ex.id, no_id: noId };
+
+  if (produtores.length && voltas < limite) {
+    const execucao = devolverPelaRevisao(ex, noId, ajusteParaQuemFez(ex, ctx, noId, notas));
+    const nomes = produtores.map((id) => nomeDoAutor(ex, id, ctx.catalogo));
+    return registrar(
+      { ...vida, execucao },
+      evento(ctx, "ajuste", revisor.id, `Devolvi para ${emLista(nomes)} ajustar (volta ${voltas + 1} de ${limite}).`, {
+        ...extra,
+        dados: { devolvido_para: nomes, volta: voltas + 1, limite, notas },
+      }),
+    );
+  }
+
+  const execucao = segurarRevisao(ex, noId);
+  const depois = descendentesDe(ex, noId);
+  const envia = depois.some((id) => ctx.catalogo.get(agenteDoNo(ex, id)?.arquetipo ?? "")?.ferramentas.includes("enviar_email"));
+  const versao = versaoPossivel(conteudo);
+  return registrar(
+    { ...vida, execucao },
+    evento(ctx, "aprovacao_pedida", "sistema", `${nomeDoAutor(ex, noId, ctx.catalogo)} não liberou: decida como seguir.`, {
+      ...extra,
+      dados: { de: nomeDoAutor(ex, noId, ctx.catalogo), conteudo: notas, revisao: true, voltas, envia, ...(versao ? { versao } : {}) },
+    }),
+  );
+}
+
+/** Os blocos que vêm depois de `noId` no fluxo. */
+function descendentesDe(ex: Execucao, noId: string): string[] {
+  const vistos = new Set<string>();
+  const fila = [noId];
+  while (fila.length) {
+    const atual = fila.shift()!;
+    for (const l of ex.planta.fluxo.ligacoes) {
+      if (l.de === atual && !vistos.has(l.para)) {
+        vistos.add(l.para);
+        fila.push(l.para);
+      }
+    }
+  }
+  return [...vistos];
 }
 
 export function decidirAprovacao(
   vida: Vida,
   ctx: ContextoVida,
   noId: string,
-  decisao: "aprovar" | "ajustar",
+  decisao: "aprovar" | "ajustar" | "encerrar",
   comentario = "",
 ): Vida {
   if (!vida.execucao) throw new ErroHub("Não há execução aberta.");
+  const ex = vida.execucao;
+  // Etapa 22: a revisão segurada (um agente esperando a pessoa).
+  if (agenteDoNo(ex, noId) && ex.passos[noId]?.status === "aguardando_aprovacao") {
+    const extra = { execucao_id: ex.id, no_id: noId };
+    if (decisao === "ajustar") {
+      const resposta = comentario.trim();
+      if (!resposta) throw new ErroHub("Diga o que falta para a equipe refazer.");
+      const notas = notasDaRevisao(ex.passos[noId]?.resultado ?? "");
+      const execucao = devolverPelaRevisao(ex, noId, ajusteParaQuemFez(ex, ctx, noId, notas, resposta), false);
+      const nomes = produtoresDaRevisao(ex, noId).map((id) => nomeDoAutor(ex, id, ctx.catalogo));
+      return avancar(
+        registrar({ ...vida, execucao }, evento(ctx, "ajuste", "voce", resposta, { ...extra, dados: { devolvido_para: nomes } })),
+        ctx,
+      );
+    }
+    const execucao = decidir(ex, noId, decisao);
+    const texto = decisao === "aprovar" ? "Seguir com a versão que pode sair." : "Não seguir: o material fica no resultado.";
+    return avancar(registrar({ ...vida, execucao }, evento(ctx, "aprovado", "voce", texto, { ...extra, dados: { decisao } })), ctx);
+  }
+  if (decisao === "encerrar") throw new ErroHub("Parar sem enviar só vale para a revisão que está esperando você.");
   const execucao = decidir(vida.execucao, noId, decisao, comentario);
   const nova = registrar(
     { ...vida, execucao },

@@ -426,6 +426,32 @@ O plano completo, com o que já existe e quando cada etapa fica pronta, está em
 - [x] A passagem entre IAs pelo hub e a revisão com outra IA
 - [x] O contrato comum dos adaptadores, escrito
 
+## Arquitetura v0.4: várias IAs e o Antigravity (D65)
+
+O plano está em [plano-v0.4.md](plano-v0.4.md). As etapas 23 a 26 esperam as decisões do §5.
+
+### Etapa 22. A revisão que se resolve sem a pessoa levar recado (D65)
+
+- [x] O roteiro põe a pesquisa antes quando faltam fatos de fora
+- [x] O Hex devolve o trabalho com as notas, sozinho, até as voltas da política
+- [x] No fim das voltas, a pessoa decide com um clique: versão possível, responder ou não enviar
+
+### Etapa 23. O contrato da v0.4 nos quatro adaptadores
+
+- [ ] Os eventos numa lista única, as capacidades declaradas e a sessão com id
+
+### Etapa 24. Antigravity, experimental
+
+- [ ] O worker Python, a detecção, a chave do cofre e o Tool Gateway
+
+### Etapa 25. Comparar as IAs
+
+- [ ] A mesma tarefa do Patch em cada IA conectada, com o relatório
+
+### Etapa 26. Escolha automática e a mesma etapa em várias IAs
+
+- [ ] A escolha pelas capacidades e pelo Desempenho; o paralelo com o Hex avaliando
+
 ## Pausado: nuvem (D21)
 
 - **Supabase (D12).** Login, tabelas do espaço e das vidas com RLS por usuário, sincronia

@@ -190,6 +190,8 @@ interface Acoes {
     opcoes?: { via?: string; anexos?: readonly AnexoDoPedido[]; roteiro?: Roteiro },
   ): boolean;
   aprovar(tarefaId: string, noId: string): void;
+  /** Etapa 22: a revisão não liberou e a pessoa decide não seguir (o envio não acontece). */
+  pararNaRevisao(tarefaId: string, noId: string): void;
   cancelarExecucao(tarefaId: string): void;
   conferirAgendas(): void;
 
@@ -807,6 +809,10 @@ export const useLoja = create<Loja>()(
 
         aprovar(tarefaId, noId) {
           comVida(tarefaId, (vida, ctx) => decidirAprovacao(vida, ctx, noId, "aprovar"));
+        },
+
+        pararNaRevisao(tarefaId, noId) {
+          comVida(tarefaId, (vida, ctx) => decidirAprovacao(vida, ctx, noId, "encerrar"));
         },
 
         cancelarExecucao(tarefaId) {

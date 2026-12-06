@@ -77,6 +77,11 @@ export const Politica = z.strictObject({
   tempo_execucao: inteiro(0, 1_440, 0),
   /** Etapa 18: voltas com ferramentas por etapa (nas IAs pela API e no Ollama). */
   turnos_etapa: inteiro(2, 30, 8),
+  /**
+   * Etapa 22: quantas vezes a revisão do Hex devolve o trabalho sozinha, com as notas dela, antes
+   * de perguntar à pessoa. 0 = pergunta já na primeira vez.
+   */
+  voltas_revisao: inteiro(0, 3, 2),
 });
 export type Politica = z.infer<typeof Politica>;
 
@@ -368,6 +373,8 @@ export const Passo = z.strictObject({
   ajustes: z.array(z.string()).default([]),
   /** Quantas vezes esse bloco já entregou. */
   entregas: z.number().int().min(0).default(0),
+  /** Etapa 22: na revisão, quantas vezes ela já devolveu o trabalho sozinha. */
+  voltas: z.number().int().min(0).optional(),
 });
 export type Passo = z.infer<typeof Passo>;
 

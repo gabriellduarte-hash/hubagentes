@@ -26,6 +26,50 @@ import { POLITICA_PADRAO } from "./politica";
 /** A revisão pediu ajuste: o resultado não está pronto para sair (D53). */
 export const pedeAjuste = (texto: string) => /^\s*\**\s*PRECISA DE AJUSTE/i.test(texto);
 
+/** A linha que separa as notas da revisão da versão que já pode sair (Etapa 22). */
+const MARCA_VERSAO = /^[\s>#*_]*VERS[ÃA]O QUE PODE SAIR[\s*_]*:?[\s*_]*/im;
+
+/**
+ * Etapa 22: quando pede ajuste, o Hex escreve as notas e, depois de "VERSÃO QUE PODE SAIR:", a
+ * melhor versão que dá para enviar já (sem o que não foi confirmado). Devolve essa versão, ou
+ * undefined se ele não deixou nenhuma.
+ */
+export function versaoPossivel(texto: string): string | undefined {
+  const m = MARCA_VERSAO.exec(texto);
+  if (!m) return undefined;
+  const resto = texto.slice(m.index + m[0].length).trim();
+  return resto || undefined;
+}
+
+/** As notas da revisão: o que falta, sem o "PRECISA DE AJUSTE:" do começo e sem a versão possível. */
+export function notasDaRevisao(texto: string): string {
+  const m = MARCA_VERSAO.exec(texto);
+  const notas = m ? texto.slice(0, m.index) : texto;
+  return notas
+    .replace(/^\s*\**\s*PRECISA DE AJUSTE\s*\**\s*:?\s*\**/i, "")
+    .trim();
+}
+
+/**
+ * Etapa 22: o ajuste que a revisão manda a quem fez o trabalho. Sem pesquisa própria, o agente é
+ * lembrado de pedir a quem pesquisa na web, para não inventar de novo.
+ */
+export function ajusteDaRevisao(notas: string, op: { revisor: string; pesquisa?: boolean; resposta?: string }): string {
+  return [
+    `${op.revisor}, na revisão, não liberou o trabalho e devolveu para você ajustar. O que apontou:`,
+    notas.trim(),
+    op.resposta?.trim() ? `\nA pessoa respondeu: ${op.resposta.trim()}` : "",
+    "",
+    "Corrija o que der e entregue a versão completa de novo.",
+    op.pesquisa
+      ? "Para confirmar fatos de fora (nomes, modelos, preços, links), peça a quem pesquisa na web com a ferramenta pedir_ajuda, capacidade pesquisa.web."
+      : "",
+    "O que não conseguir confirmar, tire do material e diga numa linha no fim o que ficou de fora. Não invente.",
+  ]
+    .filter((l) => l !== "")
+    .join("\n");
+}
+
 /** Quem revisa o que sai do hub (o Hex). */
 export const REVISOR = "revisor-qualidade";
 /** A porta de entrada da equipe (o Dot): faz o que ninguém foi escolhido para fazer. */
@@ -157,7 +201,8 @@ export function tarefaDaEtapa(e: EtapaDoRoteiro): string {
     return [
       `${e.descricao}: ele vai sair por e-mail. Confira com o material original (números, nomes, datas, endereços) e corrija o que precisar.`,
       "Entregue SÓ a versão final, pronta para enviar, sem a lista de correções e sem comentários seus.",
-      'Se houver um problema que você não pode corrigir sozinho (um dado que não confere, uma informação que falta), comece a resposta com "PRECISA DE AJUSTE:" e explique.',
+      'Se houver um problema que você não pode corrigir sozinho (um dado que não confere, um fato sem fonte, uma informação que falta), comece a resposta com "PRECISA DE AJUSTE:" e liste, curto: o que a equipe deve corrigir ou confirmar, e o que só a pessoa pode informar (ex.: links de compra, preços).',
+      'Nesse caso, depois da lista, escreva uma linha "VERSÃO QUE PODE SAIR:" e, abaixo dela, a melhor versão que já pode ser enviada, sem o que não foi confirmado. Se nada puder sair, não escreva essa parte.',
     ].join(" ");
   }
   if (e.tipo === "enviar_email") {

@@ -227,6 +227,8 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
     const no = tarefa.nos.find((n) => n.id === noId);
     return no && no.data.tipo !== "agente" ? no.data.rotulo : "aprovação";
   };
+  // Etapa 22: a revisão que não liberou espera uma resposta (o que falta), não um "ajuste".
+  const respondendoRevisao = !!ajusteValido && vida.execucao?.planta.fluxo.nos.find((n) => n.id === ajusteValido)?.tipo === "agente";
   // Material deixado por "mandar para outra tarefa": entra no campo ao abrir a conversa.
   const temRascunho = useLoja((s) => !!s.rascunhos[tarefa.id]);
   useEffect(() => {
@@ -248,13 +250,21 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
         botao: "Enviar material",
       }
     : ajusteValido
-      ? {
-          modo: "ajuste",
-          rotulo: `Pedir ajuste em: ${rotuloAprovacao(ajusteValido)}`,
-          marcador: "O que precisa mudar?",
-          botao: "Pedir ajuste",
-          noId: ajusteValido,
-        }
+      ? respondendoRevisao
+        ? {
+            modo: "ajuste",
+            rotulo: "Responder à revisão: vai direto para quem fez o trabalho",
+            marcador: "O que falta? Ex.: os links de compra, os modelos certos, ou \"tire a seleção de modelos\"",
+            botao: "Responder",
+            noId: ajusteValido,
+          }
+        : {
+            modo: "ajuste",
+            rotulo: `Pedir ajuste em: ${rotuloAprovacao(ajusteValido)}`,
+            marcador: "O que precisa mudar?",
+            botao: "Pedir ajuste",
+            noId: ajusteValido,
+          }
       : etapa
         ? {
             modo: "entrega",

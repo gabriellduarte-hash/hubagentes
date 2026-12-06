@@ -523,6 +523,15 @@ function Orquestracao() {
           <small className="dica">O Hex revisa com uma IA diferente das que fizeram o trabalho (quando há outra conectada), para um olhar independente.</small>
         </span>
       </label>
+      <CampoPolitica
+        rotulo="Voltas da revisão"
+        ajuda="Quando o Hex não libera, o hub devolve o trabalho com as notas dele a quem fez, sozinho, até este número de vezes. Depois, pergunta a você."
+        sufixo="vez(es)"
+        valor={politica.voltas_revisao}
+        min={0}
+        max={3}
+        aoMudar={(n) => mudar({ voltas_revisao: n })}
+      />
       <label className="opcao-linha">
         <input type="checkbox" checked={politica.reserva} onChange={(e) => mudar({ reserva: e.target.checked })} />
         <span>

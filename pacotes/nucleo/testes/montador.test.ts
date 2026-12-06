@@ -138,6 +138,6 @@ describe("montarPedido", () => {
       anterior: "Resposta antiga",
       checklist: ["ok?"],
     });
-    expect(texto).toContain("## Ajustes pedidos pelo usuário\nSua versão anterior:\nResposta antiga\n\nO que mudar:\n- Assine como Beto.");
+    expect(texto).toContain("## Ajustes pedidos\nSua versão anterior:\nResposta antiga\n\nO que mudar:\n- Assine como Beto.");
   });
 });

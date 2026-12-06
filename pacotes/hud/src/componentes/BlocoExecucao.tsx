@@ -32,6 +32,8 @@ import {
   Database,
   Globe,
   Mail,
+  Reply,
+  Send,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -105,6 +107,8 @@ function textos(a: Atividade, pedido?: string): { titulo: ReactNode; apoio?: str
       const cargo = catalogo.get(a.cargoId ?? "")?.nome;
       const resumo = a.padrao ? undefined : resumoDaEtapa(a.tarefa, pedido);
       if (a.status === "pendente") return { titulo: a.nome, apoio: resumo ? `na fila · ${resumo}` : "na fila" };
+      // Etapa 22: a revisão não liberou e espera a pessoa.
+      if (a.status === "esperando_voce") return { titulo: a.nome, apoio: "não liberou · decida como seguir" };
       return { titulo: a.nome, apoio: resumo ?? cargo };
     }
     case "aprovacao":
@@ -161,6 +165,47 @@ function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; pedi
       </button>
       {aberta && temCorpo && <div className="atividade-corpo">{props.children}</div>}
     </li>
+  );
+}
+
+/**
+ * Etapa 22: a revisão não liberou nem depois das voltas automáticas. Em vez de a pessoa levar o
+ * recado de um agente para o outro, ela decide aqui, com um clique.
+ */
+function DecisaoDaRevisao(props: { pedido: Atividade["eventos"][number]; aoAprovar: () => void; aoResponder: () => void; aoParar: () => void }) {
+  const d = props.pedido.dados ?? {};
+  const de = typeof d.de === "string" ? d.de : "A revisão";
+  const voltas = Number(d.voltas ?? 0);
+  const envia = d.envia === true;
+  const versao = typeof d.versao === "string" ? d.versao : undefined;
+  return (
+    <div className="revisao-decisao" role="group" aria-label="Decidir depois da revisão">
+      <p>
+        <strong>
+          {de} não liberou {envia ? "o envio" : "o resultado"}
+        </strong>
+        {voltas > 0 ? `, mesmo depois de ${voltas} ${voltas === 1 ? "volta" : "voltas"} de ajuste da equipe` : ""}. O que falta:
+      </p>
+      {typeof d.conteudo === "string" && <TextoLongo texto={d.conteudo} linhas={6} markdown />}
+      {versao && (
+        <details>
+          <summary>Ver a versão que pode sair agora</summary>
+          <TextoLongo texto={versao} linhas={8} markdown />
+        </details>
+      )}
+      <div className="acoes-balao">
+        <button type="button" className="botao botao-primario" onClick={props.aoAprovar}>
+          <Send size={14} /> {versao ? (envia ? "Enviar a versão possível" : "Seguir com a versão possível") : envia ? "Enviar como está" : "Seguir como está"}
+        </button>
+        <button type="button" className="botao" onClick={props.aoResponder}>
+          <Reply size={14} /> Responder o que falta
+        </button>
+        <button type="button" className="botao botao-fantasma" onClick={props.aoParar}>
+          {envia ? "Não enviar" : "Parar aqui"}
+        </button>
+      </div>
+      <p className="dica">Responder: a sua resposta vai direto para quem fez o trabalho, e a revisão confere de novo.</p>
+    </div>
   );
 }
 
@@ -577,6 +622,9 @@ export function BlocoExecucao(props: {
       case "agente": {
         const entregas = a.eventos.filter((e) => e.tipo === "entrega");
         const usos = a.eventos.filter((e) => e.tipo === "ferramenta");
+        // Etapa 22: entregas, devoluções da revisão e decisões da pessoa, na ordem em que aconteceram.
+        const historia = a.eventos.filter((e) => e.tipo === "entrega" || e.tipo === "ajuste" || e.tipo === "aprovado");
+        const segurada = bloco.aberta && props.aprovacoes.includes(a.noId) ? a.eventos.findLast((e) => e.tipo === "aprovacao_pedida") : undefined;
         // D53: enquanto trabalha, o rastro ao vivo (como num chat de IA); depois, as ações recolhidas.
         const aqui = trabalho?.noId === a.noId && a.status === "trabalhando" ? trabalho : undefined;
         if (!entregas.length && !usos.length && !ativaAgente && !aqui) return null;
@@ -595,7 +643,27 @@ export function BlocoExecucao(props: {
                 </details>
               )
             )}
-            {entregas.map((e) => (
+            {historia.map((e) =>
+              e.tipo === "ajuste" ? (
+                <div key={e.id} className="revisao-volta">
+                  <p>
+                    <Reply size={13} /> {e.autor === "voce" ? `Você respondeu: ${e.texto}` : e.texto}
+                    {e.autor === "voce" && Array.isArray(e.dados?.devolvido_para) && e.dados.devolvido_para.length
+                      ? ` (foi para ${(e.dados.devolvido_para as string[]).join(", ")})`
+                      : ""}
+                  </p>
+                  {typeof e.dados?.notas === "string" && (
+                    <details>
+                      <summary>O que a revisão apontou</summary>
+                      <TextoLongo texto={e.dados.notas} linhas={6} markdown />
+                    </details>
+                  )}
+                </div>
+              ) : e.tipo === "aprovado" ? (
+                <p key={e.id} className="revisao-volta">
+                  <Check size={13} /> Você decidiu: {e.texto}
+                </p>
+              ) : (
               <div key={e.id} className="atividade-entrega">
                 {typeof e.dados?.aviso === "string" && (
                   <p className="entrega-aviso" role="note">
@@ -617,7 +685,9 @@ export function BlocoExecucao(props: {
                 <TextoLongo texto={e.texto} linhas={5} markdown />
                 {e.dados?.registro ? <RegistroDaEntrega registro={e.dados.registro as RegistroDaEtapa} /> : null}
               </div>
-            ))}
+              ),
+            )}
+            {segurada && <DecisaoDaRevisao pedido={segurada} aoAprovar={() => acoes().aprovar(tarefa.id, a.noId)} aoResponder={() => props.aoPedirAjuste(a.noId)} aoParar={() => acoes().pararNaRevisao(tarefa.id, a.noId)} />}
             {ativaAgente && avisoDoMotor(a)}
             {etapaAqui && !trabalho && (
               <div className="atividade-acoes">
