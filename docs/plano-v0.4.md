@@ -12,7 +12,8 @@ O documento (§8) descreve Tauri 2, um núcleo em Rust e "workers" em Python. O 
 com Node 24 e TypeScript (D32, D43). Trocar a base seria reescrever o app inteiro sem ganho para
 quem usa.
 
-**Proposta:** manter Electron e Node, e ler o documento assim:
+**Decidido (2026-12-06):** o Gabriel confirmou que o documento veio de uma versão antiga da
+conversa; fica Electron e Node. O documento se lê assim:
 - o "Rust Core" é o servidor do hub (`pacotes/servidor`);
 - um "worker Python" é um processo filho que o servidor abre e com o qual conversa por
   JSON-RPC. O hub já faz isso com o `codex app-server` e com o `claude` da pessoa.
@@ -85,9 +86,16 @@ o mesmo `codex` por baixo, com menos controle. **Proposta:** ficar com o app-ser
   inteiro.
 
 **Os obstáculos:**
-- **Python.** O computador da pessoa precisa de Python 3.10 ou mais novo, e a maioria no Windows não
-  tem. Há duas saídas: pedir que a pessoa instale (opcional, como o Codex e o Claude Code), ou levar
-  um Python dentro do instalador, que fica maior.
+- **Python.** O SDK precisa de Python 3.10 ou mais novo, e a maioria no Windows não tem. A pessoa
+  não precisa instalar: o hub leva ou baixa um Python próprio, que só ele usa. As licenças (PSF e
+  Apache-2.0) permitem.
+
+  | | Dentro do instalador | Baixado na hora de ligar (como o modelo do Ollama, D35) |
+  |---|---|---|
+  | O que vai | Python sem instalador (`python-build-standalone`, 22 MB no Windows), o pacote do Antigravity (43 MB, que já traz o motor) e as dependências | O mesmo, numa pasta do hub, com o SHA-256 conferido e as versões fixas |
+  | Instalador | De 140 MB para uns 220 MB, para todo mundo | Não muda |
+  | Atualizar o SDK (Alpha, muda muito) | Só com versão nova do hub | O hub atualiza sozinho |
+  | Para a pessoa | Nada a fazer | Um clique em "Instalar o Antigravity" na página IA |
 - **Alpha.** A interface ainda muda entre versões. O hub precisa fixar a versão e tratar o
   Antigravity como experimental.
 - **Pouco ganho em tarefas de escritório.** O hub já roda o Gemini pela API, com o laço dele. O
@@ -126,7 +134,8 @@ Nada muda para quem usa. É a base das etapas seguintes.
 ### Etapa 24. Antigravity, experimental
 
 - Um worker em Python, aberto pelo servidor, que conversa por linhas JSON.
-- A detecção funciona como a do Codex: o Python e o pacote instalados.
+- O Python é do hub (dentro do instalador ou baixado na hora de ligar, §3): a pessoa não instala
+  nada à mão.
 - A chave do Gemini sai do cofre para o worker. As ferramentas embutidas ficam desligadas, e o
   Tool Gateway entra como servidor MCP.
 - Na página IA, aparece como "experimental", com o passo a passo de instalação.
@@ -146,11 +155,10 @@ Nada muda para quem usa. É a base das etapas seguintes.
 
 ## 5. Decisões do Gabriel
 
-1. **A base do app:** manter Electron e Node (recomendado) e corrigir o §8 do documento.
+1. **A base do app:** decidido, fica Electron e Node (§1.1).
 2. **Claude:** manter a API e o Claude Code (recomendado), ou acrescentar o Agent SDK com uma chave.
-3. **Antigravity:**
-   - experimental e opcional, pedindo o Python instalado (recomendado);
-   - levar o Python dentro do app;
-   - ou esperar o SDK sair do Alpha.
+3. **O Python do Antigravity:** o hub traz o Python dele. Falta escolher como (§3):
+   - baixado na hora de ligar (recomendado);
+   - ou dentro do instalador.
 4. **A ordem:** 23 → 24 → 25 → 26 (recomendado), ou adiantar a comparação.
 5. **As voltas da revisão:** 2 por padrão, ajustável de 0 a 3 em IA > Avançado.

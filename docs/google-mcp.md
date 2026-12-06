@@ -102,3 +102,47 @@ agente para ele dizer isso à pessoa.
   estiver ligado.
 - **O atalho pelo Zapier,** para quem não quer abrir o Google Cloud. É opcional e ainda não foi
   feito.
+
+## O login sem configurar, pelo cliente do hub: viabilidade (2026-12-06)
+
+O Gabriel trouxe o fluxo oficial do Google para apps de computador:
+- o navegador do sistema abre o login;
+- o retorno vem num endereço local (`127.0.0.1`);
+- o PKCE protege a troca, sem segredo confidencial.
+
+**É o que o hub já faz.** A D51 ("Entrar com o Google", com o cliente que vem no app) e a D64 (o
+cliente da própria pessoa) usam esse mesmo fluxo. A diferença entre as duas é só de quem é o
+cliente.
+
+**O que trava o cliente do hub é a verificação, não o fluxo.**
+- Os servidores MCP pedem estas permissões:
+  - **Gmail:** `gmail.readonly`, `gmail.compose` e `gmail.modify`, todas restritas;
+  - **Drive:** `drive.readonly` (restrita) e `drive.file`;
+  - **Agenda:** `calendar.events` e mais três, sensíveis.
+- Num cliente usado por outras pessoas, as permissões restritas exigem a verificação e a avaliação
+  de segurança anual, feita por um avaliador aprovado pelo Google e paga.
+  - O guia do Google pede essa avaliação quando os dados passam por servidores de terceiros.
+  - No hub, o conteúdo dos e-mails vai para a IA na nuvem que a pessoa escolheu, então ela muito
+    provavelmente vale. A resposta final vem do Google, na verificação.
+- As sensíveis (a Agenda) pedem a verificação sem a avaliação paga. Ela exige a página inicial, a
+  política, o domínio verificado e um vídeo (D51, D52).
+- Até a verificação, valem o aviso de "app não verificado" e o limite de 100 pessoas no projeto.
+- O cliente precisa da opção "Use this client for an AI-powered agent".
+  - Num cliente que já existe, dá para marcar em Google Auth Platform › Clients.
+  - Quando não dá, o Google manda criar um cliente novo.
+- A partir de 1/02/2027, os agentes de IA devem usar os servidores MCP ou o CLI, e não a API REST.
+  A data é dita pelo Google e repetida em blogs; o envio pela API REST da D45 precisa mudar até lá.
+
+**Proposta: dois caminhos no mesmo botão "Conectar o Google".**
+- **Agenda e os arquivos do Drive que o hub cria ou que a pessoa escolhe:** pelo cliente do hub,
+  sem configuração, depois da verificação gratuita.
+- **Ler e-mail, rascunhos e o Drive inteiro:** pelo cliente da própria pessoa (D64), que dispensa
+  a verificação.
+- **Se o hub crescer,** a avaliação paga libera o Gmail também pelo cliente do hub.
+
+Fontes:
+- [OAuth para apps de computador](https://developers.google.com/identity/protocols/oauth2/native-app)
+- [Verificação das permissões restritas](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification)
+- [Avaliação de segurança](https://support.google.com/cloud/answer/13465431)
+- [Configurar os servidores MCP do Workspace](https://developers.google.com/workspace/guides/configure-mcp-servers)
+- [Configurar o servidor MCP do Gmail](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server)
