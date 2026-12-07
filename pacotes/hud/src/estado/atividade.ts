@@ -28,6 +28,8 @@ export interface Atividade {
   fim?: string | undefined;
   /** IA conectada que fez a ação (Claude Code...), quando veio por MCP. */
   via?: string | undefined;
+  /** Etapa 27: por que esta IA, quando foi o hub que escolheu ("escolhida para esta etapa: código"). */
+  escolha?: string | undefined;
   /** Último pedido de ajuste feito nesta aprovação. */
   ajuste?: string | undefined;
   eventos: Evento[];
@@ -192,11 +194,18 @@ function montarBloco(
           a.fim = ev.em;
           a.status = "feito";
           a.via = via(ev);
+          a.escolha = typeof ev.dados?.escolha === "string" ? ev.dados.escolha : undefined;
         }
         break;
       }
       case "ferramenta": {
         // O uso de uma ferramenta fica na linha do agente que usou (etapa 3).
+        const a = id ? linhas.get(id) : undefined;
+        if (a) a.eventos.push(ev);
+        break;
+      }
+      case "nota": {
+        // Etapa 27: a nota de uma etapa (a troca de IA, a retomada) fica na linha dela.
         const a = id ? linhas.get(id) : undefined;
         if (a) a.eventos.push(ev);
         break;

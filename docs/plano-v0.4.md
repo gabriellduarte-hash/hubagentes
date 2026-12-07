@@ -149,6 +149,7 @@ Nada muda para quem usa. É a base das etapas seguintes.
 ### Etapa 26. Escolha automática e a mesma etapa em várias IAs
 
 - **Escolha automática:** a sugestão de IA vira escolha, pelas capacidades da etapa e pelo
+  histórico do Desempenho. A escolha pelas capacidades saiu antes, na Etapa 27 (D68); falta o
   histórico do Desempenho.
 - **Opção "fazer em paralelo e escolher a melhor":** duas ou três IAs fazem a mesma etapa, e o Hex
   avalia.

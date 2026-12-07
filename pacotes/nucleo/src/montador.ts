@@ -192,7 +192,13 @@ export interface DadosDoPedido {
    * envio do roteiro é do hub, com a confirmação da pessoa, e o agente só entrega o resultado.
    */
   envia?: boolean | undefined;
+  /** Etapa 27: os pedidos e resultados das execuções anteriores da tarefa (a conversa continua). */
+  conversa?: string | undefined;
 }
+
+/** Etapa 27: como o agente lê a conversa anterior (ele decide se o pedido de agora continua ela). */
+export const SOBRE_A_CONVERSA =
+  "O pedido de agora pode continuar esta conversa. Se ele se referir a algo daqui (\"deixe mais curto\", \"agora em inglês\", \"mande para a Ana\"), use o resultado anterior como base. Se for um assunto novo, ignore esta parte.";
 
 /** O que o agente lê numa etapa de envio que ele mesmo faz, ou que fica com o hub (D44). */
 export const COMO_ENVIAR = {
@@ -233,6 +239,7 @@ export function montarPedido(dados: DadosDoPedido): TextoMontado {
   return renderizar([
     { camada: "tarefa", titulo: "Sua tarefa agora", linhas: [dados.tarefa] },
     { camada: "tarefa", titulo: "Roteiro do pedido", linhas: dados.roteiro ? linhasDoRoteiro(dados.roteiro, dados.partes, dados.quem, dados.envia ?? true) : [] },
+    { camada: "tarefa", titulo: "Conversa até aqui", linhas: dados.conversa?.trim() ? [SOBRE_A_CONVERSA, "", dados.conversa.trim()] : [] },
     {
       camada: "tarefa",
       titulo: "Material recebido",

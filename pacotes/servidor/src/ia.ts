@@ -83,6 +83,10 @@ import {
   type Vida,
   viaDoMotor,
   vidaNova,
+  type EscolhaDeIa,
+  escolherIa,
+  type Motor,
+  type PermissaoDeTroca,
 } from "@hubagentes/nucleo";
 import { z } from "zod";
 import { caminhoDoAnexo } from "./anexos";
@@ -133,6 +137,8 @@ export interface TrabalhoIa {
   alvo?: string | undefined;
   /** O texto que o modelo está escrevendo agora (streaming), o final dele. */
   parcial?: string | undefined;
+  /** Etapa 27: por que esta IA, quando foi o hub que escolheu ("escolhida para esta etapa: código"). */
+  escolha?: string | undefined;
 }
 
 /** Uma ferramenta esperando a pessoa permitir (a etapa está parada nisso). */
@@ -147,6 +153,17 @@ export interface PedidoIa extends Omit<PedidoDePermissao, "caminho"> {
   desde: string;
 }
 
+/**
+ * Etapa 27: a IA que pode fazer a etapa, mas muda os dados de lugar ou o custo: espera a pessoa
+ * permitir (o botão "Fazer com ..." na falha).
+ */
+export interface AlternativaIa {
+  provedor: Provedor;
+  permissao: PermissaoDeTroca;
+  /** No que ela combina com a etapa ("código e usa ferramentas"). */
+  motivo: string;
+}
+
 export interface FalhaIa {
   tarefaId: string;
   noId: string;
@@ -156,7 +173,11 @@ export interface FalhaIa {
   tipo: TipoErroMotor;
   mensagem: string;
   ajuda?: Ajuda | undefined;
+  alternativa?: AlternativaIa | undefined;
 }
+
+/** Etapa 27: até quantas vezes uma etapa troca de IA sozinha quando a dela falha. */
+export const MAXIMO_DE_TROCAS = 2;
 
 /** Por etapa (D38): a chave é `chaveDaEtapa(tarefa, bloco)`, porque uma tarefa pode ter várias rodando. */
 export interface EstadoIa {
@@ -228,6 +249,11 @@ export interface IaDoHub {
   testar(provedor: Provedor, modelo?: string): Promise<ResultadoTeste>;
   modelos(provedor: Provedor): Promise<ModeloIa[]>;
   tentarDeNovo(tarefaId: string): void;
+  /**
+   * Etapa 27: a pessoa permite que a etapa vá com esta IA (a que muda os dados de lugar ou o
+   * custo), ou escolhe outra. Lança ErroMotor se a etapa não espera mais ou a IA não está conectada.
+   */
+  trocarIa(tarefaId: string, noId: string, provedor: Provedor): void;
   /** A pessoa respondeu a um pedido de permissão. `lembrar` autoriza a pasta de vez. */
   responder(tarefaId: string, pedidoId: string, permitir: boolean, lembrar?: boolean): void;
   /** Os limites mudaram: etapas paradas por limite tentam de novo. */
@@ -270,8 +296,19 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   const esperas = op.esperas ?? [5_000, 20_000];
   /** Por etapa: `chaveDaEtapa(tarefa, bloco)` (D38). */
   const trabalhos = new Map<string, TrabalhoIa & { controle: AbortController }>();
-  /** D40: etapas em que a IA do agente falhou e a da equipe assumiu (a reserva da política). */
-  const desvios = new Map<string, { de: Provedor; tentativa: number }>();
+  /**
+   * Etapa 27 (antes D40, a reserva): por etapa, a IA que assumiu nesta tentativa, porque a de antes
+   * falhou ou porque a pessoa permitiu a troca. `tentadas`: as que já falharam (não voltam).
+   */
+  const trocas = new Map<string, { tentativa: number; para: Motor; tentadas: Provedor[]; motivo: string }>();
+  /** As notas de troca já escritas (uma por etapa, tentativa e IA), para não repetir a cada volta. */
+  const avisadas = new Set<string>();
+  /**
+   * Etapa 27: as IAs que a pessoa permitiu numa execução (a que muda dados ou custo). As outras
+   * etapas da mesma execução usam sem perguntar de novo.
+   */
+  const permitidas = new Map<string, Set<Provedor>>();
+  const permitida = (execucaoId: string | undefined, p: Provedor) => !!execucaoId && !!permitidas.get(execucaoId)?.has(p);
   let parado = false;
   const falhas = new Map<string, FalhaIa>();
   const pedidos = new Map<string, PedidoIa & { resolver: (ok: boolean) => void }>();
@@ -356,6 +393,57 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   function modeloPadraoDe(p: Provedor): string {
     if (p === "claude") return MODELOS_CLAUDE[0]!.id;
     return PROVEDORES[p].modeloExtra?.id ?? "";
+  }
+
+  /** Etapa 27: o motor de uma IA que o hub escolheu (a da equipe vai com o modelo dela). */
+  function motorDaIa(p: Provedor, daEquipe: Motor | undefined): Motor {
+    return daEquipe?.provedor === p ? daEquipe : { provedor: p, modelo: modeloPadraoDe(p) };
+  }
+
+  const alternativaDe = (e: EscolhaDeIa): AlternativaIa => ({ provedor: e.provedor, permissao: e.permissao ?? "custo", motivo: e.motivo });
+
+  /**
+   * Etapa 27: uma nota na conversa quando a etapa troca de IA. `marca`: o que não se repete (por
+   * padrão, a etapa, a tentativa e a IA).
+   */
+  function avisarUmaVez(tarefaId: string, etapa: Etapa, provedor: Provedor, texto: string, marca = `${chaveDaEtapa(tarefaId, etapa.no_id)}#${etapa.tentativa}#${provedor}`) {
+    if (avisadas.has(marca)) return;
+    avisadas.add(marca);
+    op.armazem.transacao((atual) => {
+      const t = atual.espaco.tarefas.find((x) => x.id === tarefaId);
+      const v = atual.vidas[tarefaId];
+      if (!t || !v?.execucao) return { resultado: undefined };
+      const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+      return {
+        vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", texto, { execucao_id: v.execucao.id, no_id: etapa.no_id, dados: { troca_de_ia: provedor } }) },
+        resultado: undefined,
+      };
+    });
+  }
+
+  /**
+   * Etapa 27: a única IA que pode fazer a etapa muda os dados de lugar ou o custo. A etapa para
+   * com o botão para a pessoa permitir (a permissão de vez em quando).
+   */
+  function pedirTroca(tarefaId: string, etapa: Etapa, motor: Motor | undefined, outra: EscolhaDeIa) {
+    const chaveEtapa = chaveDaEtapa(tarefaId, etapa.no_id);
+    if (falhas.get(chaveEtapa)?.tentativa === etapa.tentativa) return;
+    const nome = nomeCurto(outra.provedor);
+    const antes = motor ? `${nomeCurto(motor.provedor)} não está conectada.` : "A equipe não tem uma IA conectada para esta etapa.";
+    falhas.set(chaveEtapa, {
+      tarefaId,
+      noId: etapa.no_id,
+      tentativa: etapa.tentativa,
+      provedor: motor?.provedor ?? outra.provedor,
+      modelo: motor?.modelo ?? "",
+      tipo: "config",
+      mensagem:
+        outra.permissao === "dados"
+          ? `${antes} ${nome} pode fazer a etapa, mas roda na nuvem: o material sai do computador.`
+          : `${antes} ${nome} pode fazer a etapa, mas cobra por uso, na sua conta.`,
+      alternativa: alternativaDe(outra),
+    });
+    avisar();
   }
 
   /** Etapa 18: a execução passou do tempo da política (0 = sem limite). */
@@ -471,16 +559,39 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const doAgente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
       // Etapa 21: a IA do bloco (escolhida no roteiro ou no fluxo) vale antes da do agente.
       const doNo = vida.execucao?.planta.fluxo.nos.find((n) => n.id === etapa.no_id);
-      let motor = (doNo?.tipo === "agente" ? doNo.motor : undefined) ?? motorEfetivo(doAgente, r.espaco.caderno);
-      // D40, a reserva: a IA do agente já falhou nesta tentativa; a IA da equipe (outra, conectada) assume.
-      const desvio = desvios.get(chaveEtapa);
+      const proprio = (doNo?.tipo === "agente" ? doNo.motor : undefined) ?? (doAgente?.motor === "manual" ? undefined : doAgente?.motor);
+      let motor = proprio ?? motorEfetivo(doAgente, r.espaco.caderno);
       const daEquipe = r.espaco.caderno.motor_padrao;
+      // Etapa 27: o que a etapa precisa, para o hub escolher a IA quando é ele quem escolhe.
+      const cargoDaEtapa = op.catalogo.get(doAgente?.arquetipo ?? "");
+      const necessidades = necessidadesDaEtapa(cargoDaEtapa, { tokens: estimarTokens(etapa.pedido.texto) });
+      const conectadas = ORDEM_PROVEDORES.filter((p) => chaveDe(p) !== undefined);
+      /** Por que a etapa vai com esta IA, quando foi o hub que escolheu (aparece na conversa). */
+      let escolha: string | undefined;
+      /** A nota da troca, escrita quando a etapa começa de fato (não a cada volta da fila). */
+      let notaDaTroca: { texto: string; marca: string } | undefined;
+      // A troca desta tentativa (Etapa 27): a IA de antes falhou e outra assumiu, ou a pessoa
+      // permitiu. Vale antes de tudo (se a IA da troca ainda estiver conectada).
+      const troca = trocas.get(chaveEtapa);
+      const trocada = troca?.tentativa === etapa.tentativa && chaveDe(troca.para.provedor) !== undefined ? troca : undefined;
+      if (trocada) {
+        motor = trocada.para;
+        escolha = trocada.motivo;
+      }
+      // Etapa 27, a escolha automática: sem IA própria, a etapa vai para outra IA conectada quando
+      // ela combina claramente mais (a da equipe sai na frente). Só entre as que não pedem permissão.
+      if (!trocada && !proprio && motor && politica.escolha_ia === "automatica" && chaveDe(motor.provedor) !== undefined) {
+        const melhor = escolherIa(necessidades, conectadas, { preferida: motor.provedor, de: motor.provedor });
+        if (melhor && !melhor.permissao && melhor.provedor !== motor.provedor) {
+          motor = motorDaIa(melhor.provedor, daEquipe);
+          escolha = `escolhida para esta etapa: ${melhor.motivo}`;
+        }
+      }
       // Etapa 21, a revisão independente: o Hex revisa com uma IA diferente das que fizeram o trabalho.
       let revisaoIndependente: string | undefined;
-      if (politica.revisao_independente && motor && doAgente?.arquetipo === REVISOR && vida.execucao) {
+      if (!trocada && politica.revisao_independente && motor && doAgente?.arquetipo === REVISOR && vida.execucao) {
         const feitoPor = provedoresDaExecucao(vida.execucao.id, etapa.no_id);
         if (feitoPor.includes(motor.provedor)) {
-          const conectadas = ORDEM_PROVEDORES.filter((p) => chaveDe(p) !== undefined);
           const outra =
             daEquipe && !feitoPor.includes(daEquipe.provedor) && chaveDe(daEquipe.provedor) !== undefined
               ? daEquipe
@@ -494,8 +605,25 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           }
         }
       }
-      if (motor && desvio?.tentativa === etapa.tentativa && desvio.de === motor.provedor && daEquipe && chaveDe(daEquipe.provedor) !== undefined) {
-        motor = daEquipe;
+      // Etapa 27: nenhuma etapa espera colar. Sem IA, ou com a IA da etapa desconectada, vai a
+      // conectada que mais combina; se ela muda os dados de lugar ou o custo, a pessoa decide antes.
+      // (O agente em "modo manual" foi escolha da pessoa: espera.)
+      if (!trocada && doAgente?.motor !== "manual" && (!motor || chaveDe(motor.provedor) === undefined)) {
+        const ligada = daEquipe && chaveDe(daEquipe.provedor) !== undefined ? daEquipe.provedor : undefined;
+        const outra = escolherIa(necessidades, conectadas, { preferida: ligada, de: motor?.provedor });
+        if (!outra) return undefined; // nenhuma IA conectada: a tela mostra "Conectar uma IA"
+        if (outra.permissao && !permitida(vida.execucao?.id, outra.provedor)) {
+          pedirTroca(tarefa.id, etapa, motor, outra);
+          return undefined;
+        }
+        const antes = motor;
+        motor = motorDaIa(outra.provedor, daEquipe);
+        escolha = antes ? `${nomeCurto(antes.provedor)} não está conectada` : "a equipe não tem IA";
+        // Uma vez por execução para cada troca: as outras etapas na mesma situação seguem sem repetir.
+        notaDaTroca = {
+          texto: `${antes ? `${nomeCurto(antes.provedor)} não está conectada` : "A equipe não tem uma IA escolhida"}: ${etapa.agente.nome} trabalha com ${nomeCurto(motor.provedor)} (${outra.motivo}).`,
+          marca: `${vida.execucao?.id}#sem-ia#${antes?.provedor ?? "-"}#${motor.provedor}`,
+        };
       }
       if (!motor) return undefined;
       const chave = chaveDe(motor.provedor);
@@ -534,7 +662,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       }
       const execucaoId = vida.execucao!.id;
       // Perfil (etapa 4): na IA da equipe com "pelo trabalho de cada um", o modelo vem do perfil do cargo.
-      const perfil = !doAgente?.motor && r.espaco.caderno.motor_padrao?.por_perfil
+      const perfil = !doAgente?.motor && (r.espaco.caderno.motor_padrao?.por_perfil || (escolha && motor.provedor !== daEquipe?.provedor))
         ? (op.catalogo.get(doAgente?.arquetipo ?? "")?.perfil_modelo ?? "equilibrado")
         : undefined;
 
@@ -551,10 +679,12 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         ferramenta: undefined as string | undefined,
         alvo: undefined as string | undefined,
         parcial: undefined as string | undefined,
+        escolha,
         controle,
       };
       trabalhos.set(chaveEtapa, trabalho);
       avisar();
+      if (notaDaTroca) avisarUmaVez(tarefa.id, etapa, motor.provedor, notaDaTroca.texto, notaDaTroca.marca);
 
       const agente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
       const doCargo = ferramentasDoCargo(op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []);
@@ -1226,7 +1356,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                   via: viaDoMotor(motor.provedor, resposta.modelo),
                 },
                 entrega,
-                { ...(aviso ? { aviso } : {}), ...(registro ? { registro } : {}) },
+                { ...(aviso ? { aviso } : {}), ...(registro ? { registro } : {}), ...(escolha ? { escolha } : {}) },
                 etapa.no_id,
               );
               return { vidas: { [t.id]: salvarConclusoes(nova, t, op.pastaSaidas) }, resultado: undefined };
@@ -1243,28 +1373,30 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                       texto: "Tente de novo, ou escolha um modelo mais rápido.",
                     })
                   : new ErroMotor("resposta", erro instanceof Error ? erro.message : String(erro));
-            // D40, a reserva: falhou a IA própria do agente por algo que não é da conta (limite,
-            // fora do ar, modelo) e a IA da equipe é outra, conectada? Ela assume, e a conversa diz.
+            // Etapa 27, a troca em cadeia (antes D40, só para a IA da equipe): a IA da etapa falhou antes
+            // de usar uma ferramenta? A próxima conectada assume, até duas trocas, e a conversa diz.
+            // Se a próxima muda os dados de lugar ou o custo, a pessoa decide (o botão na falha).
+            const anterior = trocas.get(chaveEtapa);
+            const tentadas = [...(anterior?.tentativa === etapa.tentativa ? anterior.tentadas : []), motor.provedor];
             const equipe = op.armazem.retrato().espaco.caderno.motor_padrao;
-            const podeDesviar =
-              politica.reserva &&
-              !usouFerramenta &&
-              (e.tipo === "cota" || e.tipo === "rede" || e.tipo === "modelo" || e.tipo === "resposta") &&
-              !!doAgente?.motor &&
-              !!equipe &&
-              equipe.provedor !== motor.provedor &&
-              chaveDe(equipe.provedor) !== undefined &&
-              !desvios.has(chaveEtapa);
-            if (podeDesviar && equipe) {
-              desvios.set(chaveEtapa, { de: motor.provedor, tentativa: etapa.tentativa });
-              const nota = `${nomeCurto(motor.provedor)} não conseguiu fazer a etapa de ${etapa.agente.nome} (${e.message.replace(/\.$/, "")}). A IA da equipe, ${nomeCurto(equipe.provedor)}, assumiu esta etapa (reserva da política).`;
-              op.armazem.transacao((atual) => {
-                const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
-                const v = atual.vidas[tarefa.id];
-                if (!t || !v) return { resultado: undefined };
-                const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
-                return { vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", nota) }, resultado: undefined };
-              });
+            const proxima =
+              politica.reserva && !usouFerramenta && tentadas.length <= MAXIMO_DE_TROCAS
+                ? escolherIa(necessidades, ORDEM_PROVEDORES.filter((p) => chaveDe(p) !== undefined), {
+                    preferida: equipe?.provedor,
+                    de: motor.provedor,
+                    evitar: tentadas,
+                  })
+                : undefined;
+            if (proxima && (!proxima.permissao || permitida(execucaoId, proxima.provedor))) {
+              const para = motorDaIa(proxima.provedor, equipe);
+              const quem = proxima.provedor === equipe?.provedor ? `A IA da equipe, ${nomeCurto(para.provedor)},` : nomeCurto(para.provedor);
+              trocas.set(chaveEtapa, { tentativa: etapa.tentativa, para, tentadas, motivo: `${nomeCurto(motor.provedor)} falhou` });
+              avisarUmaVez(
+                tarefa.id,
+                etapa,
+                para.provedor,
+                `${nomeCurto(motor.provedor)} não conseguiu fazer a etapa de ${etapa.agente.nome} (${e.message.replace(/\.$/, "")}). ${quem} assumiu esta etapa.`,
+              );
               return;
             }
             falhas.set(chaveEtapa, {
@@ -1276,6 +1408,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               tipo: e.tipo,
               mensagem: e.message,
               ajuda: e.ajuda,
+              ...(proxima?.permissao && !permitida(execucaoId, proxima.provedor) ? { alternativa: alternativaDe(proxima) } : {}),
             });
           })
           .finally(() => {
@@ -1472,6 +1605,24 @@ export function criarIa(op: OpcoesIa): IaDoHub {
 
     tentarDeNovo(tarefaId) {
       for (const [id, f] of falhas) if (f.tarefaId === tarefaId) falhas.delete(id);
+      avisar();
+      rodar();
+    },
+
+    trocarIa(tarefaId, noId, provedor) {
+      const r = op.armazem.retrato();
+      const vida = r.vidas[tarefaId];
+      const etapa = vida ? etapasAtuais(vida, op.catalogo).find((e) => e.no_id === noId) : undefined;
+      if (!etapa) throw new ErroMotor("config", "Esta etapa não está mais esperando.");
+      if (chaveDe(provedor) === undefined) throw new ErroMotor("chave", `${nomeCurto(provedor)} não está conectada.`);
+      const chaveEtapa = chaveDaEtapa(tarefaId, noId);
+      const anterior = trocas.get(chaveEtapa);
+      const tentadas = anterior?.tentativa === etapa.tentativa ? anterior.tentadas : [];
+      const para = motorDaIa(provedor, r.espaco.caderno.motor_padrao);
+      trocas.set(chaveEtapa, { tentativa: etapa.tentativa, para, tentadas, motivo: "você escolheu" });
+      if (vida?.execucao) permitidas.set(vida.execucao.id, new Set([...(permitidas.get(vida.execucao.id) ?? []), provedor]));
+      falhas.delete(chaveEtapa);
+      avisarUmaVez(tarefaId, etapa, provedor, `Você permitiu: a etapa de ${etapa.agente.nome} vai com ${nomeCurto(provedor)}.`);
       avisar();
       rodar();
     },

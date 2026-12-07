@@ -4,6 +4,25 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## Próxima versão
+
+- **A conversa trabalha sozinha (D68):**
+  - **Nenhuma etapa espera você colar a resposta de uma IA.** Se a IA de um agente não está
+    conectada, ou a equipe não tem uma IA escolhida, o hub usa a IA conectada que mais combina com
+    a etapa e diz qual foi.
+  - **Quando a IA de uma etapa falha** (limite, fora do ar), outra conectada assume, até duas
+    vezes, e a conversa mostra a troca.
+  - **O hub pede permissão antes de trocar** para uma IA paga por uso (Claude ou OpenAI pela API),
+    ou antes de tirar os dados do computador (do Ollama para a nuvem). É um clique: "Fazer com
+    OpenAI".
+- **Várias IAs na mesma tarefa (D68):** com a escolha automática (IA › Avançado), cada etapa pode
+  ir para a IA conectada que combina mais com ela, por exemplo código com o Codex. No topo da
+  conversa, uma linha mostra quem faz cada parte e com qual IA.
+- **A conversa continua (D68):** depois de uma execução, o campo vira "Continuar a conversa". "Agora
+  deixe mais curto" chega à equipe com o pedido e o resultado anteriores.
+- **O modo manual sai da frente (D68):** copiar as instruções e colar a resposta fica num "Fazer à
+  mão" recolhido. Enquanto a IA trabalha, o campo não pede mais para colar.
+
 ## 0.2.0-beta.5 (2026-12-06)
 
 - **O e-mail sai pela senha de app (D67):** para enviar pelo Gmail, o caminho é uma senha de app,

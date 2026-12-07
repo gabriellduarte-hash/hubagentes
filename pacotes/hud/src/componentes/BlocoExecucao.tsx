@@ -8,6 +8,7 @@
  */
 import { campoVazio, chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, markdownParaHtml, motorEfetivo, politicaDe, type RegistroDaEtapa, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
 import {
+  ArrowLeftRight,
   ArrowUpRight,
   Ban,
   Check,
@@ -41,7 +42,7 @@ import { catalogo } from "../dados/catalogo";
 import { type Atividade, type BlocoExecucao as Bloco, duracao, resumoDaEtapa, type StatusAtividade } from "../estado/atividade";
 import { useLoja } from "../estado/loja";
 import type { TarefaHud } from "../estado/tipos";
-import { fazendoAgora, fraseViva, type Trabalho, useMotores } from "../motores/conexoes";
+import { fazendoAgora, fraseViva, iaFazSozinha, type Trabalho, useMotores } from "../motores/conexoes";
 import { nomeCurto, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import { Personagem } from "./Personagem";
 import { PreviaInstrucoes } from "./PreviaInstrucoes";
@@ -154,7 +155,12 @@ function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; pedi
           {apoio && <small>{apoio}</small>}
         </span>
         <span className="atividade-meta">
-          {a.via && <span className="via">via {a.via}</span>}
+          {a.via && (
+            <span className="via" title={a.escolha ? `A IA desta etapa: ${a.escolha}` : undefined}>
+              via {a.via}
+              {a.escolha ? " · escolha do hub" : ""}
+            </span>
+          )}
           {a.tentativa > 1 && <span className="via">tentativa {a.tentativa}</span>}
           {tempo && <time>{tempo}</time>}
           <span className="atividade-status" title={ROTULO_STATUS[a.status]}>
@@ -351,7 +357,10 @@ function RastroAoVivo({ usos, trabalho }: { usos: readonly Uso[]; trabalho: Trab
           {fazendoAgora(trabalho)}
           {parado ? "" : "…"}
         </span>
-        <small>{rotuloDoMotor(trabalho.provedor, trabalho.modelo)}</small>
+        <small title={trabalho.escolha ? `A IA desta etapa: ${trabalho.escolha}` : undefined}>
+          {rotuloDoMotor(trabalho.provedor, trabalho.modelo)}
+          {trabalho.escolha ? ` · ${trabalho.escolha}` : ""}
+        </small>
       </p>
       {trabalho.parcial?.trim() && <AoVivo texto={trabalho.parcial} />}
     </div>
@@ -400,6 +409,8 @@ export function BlocoExecucao(props: {
   etapas: readonly Etapa[];
   aprovacoes: readonly string[];
   aoPedirAjuste: (noId: string) => void;
+  /** Etapa 27: a pessoa quer responder esta etapa à mão (o campo de baixo vira a entrega dela). */
+  aoFazerAMao: (noId: string) => void;
 }) {
   const { bloco, tarefa } = props;
   const acoes = useLoja.getState;
@@ -412,6 +423,8 @@ export function BlocoExecucao(props: {
   const trabalho = daTarefa(trabalhos, tarefa.id)[0];
   const falha = daTarefa(falhas, tarefa.id)[0];
   const conexoes = useMotores((s) => s.conexoes);
+  const modo = useMotores((s) => s.modo);
+  const algumaIa = Object.keys(conexoes).length > 0;
   const agentes = useLoja((s) => s.agentes);
   const caderno = useLoja((s) => s.caderno);
   const agenteDe = (a: Atividade) => (a.tipo === "agente" ? agentes.find((x) => x.arquetipo === a.cargoId) : undefined);
@@ -521,6 +534,35 @@ export function BlocoExecucao(props: {
         </div>
       );
     }
+    if (falha?.alternativa) {
+      // Etapa 27: a única IA que pode fazer a etapa muda os dados de lugar ou o custo. Um clique.
+      const outra = falha.alternativa;
+      const nomeOutra = nomeCurto(outra.provedor);
+      const fazer = () =>
+        void useMotores
+          .getState()
+          .trocarIa(tarefa.id, a.noId, outra.provedor)
+          .catch((e: unknown) => acoes().avisar(e instanceof Error ? e.message : String(e), "erro"));
+      return (
+        <div className="permissao" role="alert">
+          <strong>
+            <ShieldEllipsis size={15} /> Posso fazer esta etapa com {nomeOutra}?
+          </strong>
+          <p>{falha.mensagem}</p>
+          <small className="dica">
+            {nomeOutra} combina com esta etapa: {outra.motivo}. Vale para esta execução; as próximas perguntam de novo.
+          </small>
+          <div className="acoes-balao">
+            <button type="button" className="botao botao-primario botao-p" onClick={fazer}>
+              Fazer com {nomeOutra}
+            </button>
+            <button type="button" className="botao botao-p" onClick={irParaIa}>
+              Conectar outra IA
+            </button>
+          </div>
+        </div>
+      );
+    }
     if (falha) {
       const nome = nomeCurto(falha.provedor);
       return (
@@ -567,6 +609,9 @@ export function BlocoExecucao(props: {
         </p>
       );
     }
+    // Etapa 27: com o hub e alguma IA conectada, a etapa começa sozinha (se a do agente não
+    // estiver conectada, o hub escolhe outra e a conversa diz).
+    if (iaFazSozinha({ modo, conexoes }, agente, motor)) return null;
     if (motor && !conexoes[motor.provedor]) {
       return (
         <p className="motor-aviso motor-aviso-desligado">
@@ -580,7 +625,7 @@ export function BlocoExecucao(props: {
     if (!motor) {
       return (
         <p className="motor-aviso motor-aviso-desligado">
-          Sem IA na equipe: esta etapa espera você.{" "}
+          Nenhuma IA conectada: conecte uma e a equipe faz esta etapa sozinha.{" "}
           <button type="button" className="link" onClick={irParaIa}>
             Conectar uma IA
           </button>
@@ -588,6 +633,41 @@ export function BlocoExecucao(props: {
       );
     }
     return null;
+  }
+
+  /**
+   * Etapa 27: quando a pessoa vê o "fazer à mão". Sem IA que faça a etapa, sempre; com IA, só se
+   * a etapa parou (uma falha), e recolhido. Etapa de execução começada por MCP é da IA de fora.
+   */
+  function fazAMao(a: Atividade): boolean {
+    if (bloco.iniciadaPor) return false;
+    if (!iaFazSozinha({ modo, conexoes }, agenteDe(a), motorEfetivo(agenteDe(a), caderno))) return true;
+    return !!falhas[chaveDaEtapa(tarefa.id, a.noId)];
+  }
+
+  function manual(etapaAqui: Etapa): ReactNode {
+    return (
+      <>
+        <div className="acoes-balao">
+          <BotaoCopiar texto={`${etapaAqui.instrucoes.texto}\n\n---\n\n${etapaAqui.pedido.texto}`} rotulo="Copiar instruções" />
+          <button type="button" className="botao botao-fantasma botao-p" onClick={() => setVerInstrucoes(!verInstrucoes)}>
+            {verInstrucoes ? "Esconder" : "Ver instruções"}
+          </button>
+          <button type="button" className="botao botao-fantasma botao-p" onClick={() => props.aoFazerAMao(etapaAqui.no_id)}>
+            Responder à mão
+          </button>
+        </div>
+        <p className="dica">Cole as instruções numa IA de chat e traga a resposta no campo de baixo.</p>
+        {verInstrucoes && (
+          <PreviaInstrucoes
+            partes={[
+              { titulo: `Quem ${etapaAqui.agente.nome} é`, texto: etapaAqui.instrucoes },
+              { titulo: "Pedido desta etapa", texto: etapaAqui.pedido },
+            ]}
+          />
+        )}
+      </>
+    );
   }
 
   function corpo(a: Atividade): ReactNode {
@@ -622,14 +702,21 @@ export function BlocoExecucao(props: {
       case "agente": {
         const entregas = a.eventos.filter((e) => e.tipo === "entrega");
         const usos = a.eventos.filter((e) => e.tipo === "ferramenta");
+        // Etapa 27: o que o hub decidiu na etapa (a troca de IA, a retomada), na ordem.
+        const notasDaEtapa = a.eventos.filter((e) => e.tipo === "nota");
         // Etapa 22: entregas, devoluções da revisão e decisões da pessoa, na ordem em que aconteceram.
         const historia = a.eventos.filter((e) => e.tipo === "entrega" || e.tipo === "ajuste" || e.tipo === "aprovado");
         const segurada = bloco.aberta && props.aprovacoes.includes(a.noId) ? a.eventos.findLast((e) => e.tipo === "aprovacao_pedida") : undefined;
         // D53: enquanto trabalha, o rastro ao vivo (como num chat de IA); depois, as ações recolhidas.
         const aqui = trabalho?.noId === a.noId && a.status === "trabalhando" ? trabalho : undefined;
-        if (!entregas.length && !usos.length && !ativaAgente && !aqui) return null;
+        if (!entregas.length && !usos.length && !ativaAgente && !aqui && !notasDaEtapa.length) return null;
         return (
           <>
+            {notasDaEtapa.map((e) => (
+              <p key={e.id} className="revisao-volta nota-da-etapa">
+                <ArrowLeftRight size={13} /> {e.texto}
+              </p>
+            ))}
             {aqui ? (
               <RastroAoVivo usos={usos} trabalho={aqui} />
             ) : (
@@ -689,22 +776,17 @@ export function BlocoExecucao(props: {
             )}
             {segurada && <DecisaoDaRevisao pedido={segurada} aoAprovar={() => acoes().aprovar(tarefa.id, a.noId)} aoResponder={() => props.aoPedirAjuste(a.noId)} aoParar={() => acoes().pararNaRevisao(tarefa.id, a.noId)} />}
             {ativaAgente && avisoDoMotor(a)}
-            {etapaAqui && !trabalho && (
+            {etapaAqui && !trabalho && fazAMao(a) && (
+              // Etapa 27: o modo manual só aparece de cara quando nenhuma IA pode fazer a etapa
+              // (sem IA conectada, ou o agente no modo manual). Com IA, fica recolhido no "Fazer à mão".
               <div className="atividade-acoes">
-                <div className="acoes-balao">
-                  <BotaoCopiar texto={`${etapaAqui.instrucoes.texto}\n\n---\n\n${etapaAqui.pedido.texto}`} rotulo="Copiar instruções" />
-                  <button type="button" className="botao botao-fantasma botao-p" onClick={() => setVerInstrucoes(!verInstrucoes)}>
-                    {verInstrucoes ? "Esconder" : "Ver instruções"}
-                  </button>
-                </div>
-                <p className="dica">Modo manual: cole numa IA e traga a resposta no campo de baixo.</p>
-                {verInstrucoes && (
-                  <PreviaInstrucoes
-                    partes={[
-                      { titulo: `Quem ${etapaAqui.agente.nome} é`, texto: etapaAqui.instrucoes },
-                      { titulo: "Pedido desta etapa", texto: etapaAqui.pedido },
-                    ]}
-                  />
+                {iaFazSozinha({ modo, conexoes }, agenteDe(a), motorEfetivo(agenteDe(a), caderno)) ? (
+                  <details className="a-mao">
+                    <summary>Fazer à mão</summary>
+                    {manual(etapaAqui)}
+                  </details>
+                ) : (
+                  manual(etapaAqui)
                 )}
               </div>
             )}
@@ -780,7 +862,7 @@ export function BlocoExecucao(props: {
           <div className="exec-agora" role="status">
             <span className={cx("brilho-texto", frase.parada && "frase-parada")}>
             {frase.texto}
-            {frase.parada ? "." : "…"}
+            {/[?!.]$/.test(frase.texto) ? "" : frase.parada ? "." : "…"}
           </span>
             <button type="button" className="botao botao-p" onClick={() => acoes().cancelarExecucao(tarefa.id)}>
               <Square size={11} /> Parar

@@ -2957,6 +2957,51 @@ input.nome-tarefa {
   z-index: 4;
 }
 
+/* Etapa 27: a linha "quem faz o quê, com qual IA" no topo da conversa (§5.8 do wireframe). */
+.resumo-equipe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 8px max(56px, calc((100% - 760px) / 2)) 8px max(20px, calc((100% - 760px) / 2));
+  border: 0;
+  border-bottom: 1px solid var(--borda);
+  background: transparent;
+  color: var(--texto-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resumo-equipe:hover {
+  background: var(--superficie-2);
+}
+
+.resumo-equipe strong {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.resumo-equipe small {
+  color: var(--texto-3);
+}
+
+.resumo-equipe-modo {
+  margin-left: auto;
+}
+
+.a-mao > summary {
+  cursor: pointer;
+  color: var(--texto-3);
+  font-size: 12.5px;
+}
+
+.a-mao[open] > summary {
+  margin-bottom: 8px;
+}
+
 .mensagens {
   display: flex;
   flex: 1;

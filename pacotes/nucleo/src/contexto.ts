@@ -146,7 +146,12 @@ export function pecasDaEtapa(
     s.camada === "empresa" ? pecasDaSecao(s, "sistema", "instrucoes", /^### Material de referência: /, 2) : pecasDaSecao(s, "sistema", "instrucoes", undefined, 0),
   );
   const pedido = etapa.pedido.secoes.map((s) =>
-    s.titulo === "Material recebido" ? pecasDaSecao(s, "pedido", "material", /^### De: /, 3) : pecasDaSecao(s, "pedido", "material", undefined, 0),
+    s.titulo === "Material recebido"
+      ? pecasDaSecao(s, "pedido", "material", /^### De: /, 3)
+      : // Etapa 27: a conversa anterior encolhe antes do material de agora.
+        s.titulo === "Conversa até aqui"
+        ? pecasDaSecao(s, "pedido", "material", /^$/, 2)
+        : pecasDaSecao(s, "pedido", "material", undefined, 0),
   );
   const notas: PecaDoContexto[][] = [
     ...(extras.projeto ? [[{ camada: "projeto" as const, onde: "sistema" as const, texto: extras.projeto, corte: 2 as const }]] : []),

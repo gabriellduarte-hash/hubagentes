@@ -152,6 +152,7 @@ function contexto(ex: Execucao, catalogo?: Catalogo) {
         checklist: arquetipo.checklist,
         formato: formatoDaEntrega(planta, id),
         roteiro: ex.roteiro,
+        conversa: ex.conversa,
         // D38: no fluxo da equipe, cada bloco faz só a etapa dele do roteiro.
         partes: ex.roteiro ? partesDoNo(ex.roteiro, id) : undefined,
         // D44: quem envia o e-mail sozinho é quem tem a ferramenta (desde a D50, também no Codex,
@@ -229,7 +230,7 @@ export function iniciarExecucao(
   planta: Planta,
   entradas: Readonly<Record<string, string>>,
   catalogo: Catalogo,
-  opcoes: { id?: string; agora?: string; roteiro?: Roteiro | undefined; paralelas?: number | undefined } = {},
+  opcoes: { id?: string; agora?: string; roteiro?: Roteiro | undefined; paralelas?: number | undefined; conversa?: string | undefined } = {},
 ): Execucao {
   const validacao = validarPlanta(planta, catalogo);
   if (!validacao.plano) {
@@ -264,6 +265,7 @@ export function iniciarExecucao(
     passos,
     ...(opcoes.roteiro ? { roteiro: opcoes.roteiro } : {}),
     ...(opcoes.paralelas && opcoes.paralelas > 1 ? { paralelas: Math.min(8, Math.floor(opcoes.paralelas)) } : {}),
+    ...(opcoes.conversa?.trim() ? { conversa: opcoes.conversa.trim() } : {}),
   };
 }
 

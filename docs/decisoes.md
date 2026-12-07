@@ -3067,3 +3067,41 @@ SDK exige.
   - Quem já entrou com o Google continua enviando.
 - **A verificação do app no Google fica parada.** Volta quando houver um domínio próprio.
 - **A conexão do Google pelo projeto da própria pessoa (D64), em Conexões, continua.**
+
+## D68. O wireframe v0.2 e a Etapa 27: a conversa que trabalha sozinha (2026-12-07)
+
+**Contexto.** O Gabriel trouxe o wireframe funcional v0.2 ([wireframe-interface-v0.2.md](wireframe-interface-v0.2.md)).
+O pedido dele: acabar com o copiar e colar entre uma IA e outra, a tarefa andar como um chat de
+IA que pede permissão só de vez em quando, e várias IAs trabalhando juntas. O plano está em
+[plano-wireframe-v0.2.md](plano-wireframe-v0.2.md). O diagnóstico achou quatro pontos de colar:
+- a etapa sem IA, ou com a IA do agente desconectada, esperava a resposta colada;
+- a reserva (D40) só passava para a IA da equipe, e só quando o agente tinha IA própria;
+- a mensagem depois de uma execução chegava à IA sem o resultado anterior;
+- com a IA trabalhando, o campo da conversa pedia "cole aqui o que a IA respondeu".
+
+**Decisão (Etapa 27, feita).**
+- **Nenhuma etapa espera colar.** Sem IA, ou com a IA da etapa desconectada, o hub escolhe a
+  conectada que mais combina com a etapa (`escolherIa`). A conversa diz qual foi, uma vez por
+  execução.
+- **Troca em cadeia** no lugar da reserva da D40. A IA da etapa falhou antes de usar uma
+  ferramenta? A próxima conectada assume, até duas trocas, com a nota na etapa.
+- **Permissão de vez em quando.** A troca que tira os dados do computador (do Ollama para a
+  nuvem) ou que passa a cobrar por uso (API do Claude ou da OpenAI) espera um clique: "Fazer com
+  OpenAI". A permissão vale para a execução inteira.
+- **Escolha automática** (`politica.escolha_ia`, padrão "automatica"). A IA da equipe sai na
+  frente (2 pontos a mais). Outra IA conectada só fica com a etapa quando combina claramente
+  mais, e nunca uma que pediria permissão. Desligada, todas as etapas vão com a IA da equipe. A
+  IA do bloco e a do agente continuam valendo antes.
+- **A conversa continua.** A execução começada pela pessoa leva o pedido e o resultado das duas
+  últimas concluídas, na seção "Conversa até aqui", que encolhe antes do material. A do
+  agendamento começa limpa.
+- **Na tela:**
+  - a linha "quem faz o quê, com qual IA" no topo da conversa;
+  - "via Gemini · escolha do hub" em cada etapa;
+  - o campo vira "Continuar a conversa";
+  - o modo manual fica num "Fazer à mão" recolhido;
+  - as notas da etapa aparecem dentro dela. Antes, as notas com execução eram descartadas, até a
+    da retomada da Etapa 16.
+
+**A decidir (§4 do plano):** o padrão da escolha automática, quando pedir permissão, quantas
+execuções a conversa leva, e a ordem das etapas 28 a 31.

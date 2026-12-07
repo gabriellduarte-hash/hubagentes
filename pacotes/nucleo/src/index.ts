@@ -93,7 +93,17 @@ export {
   rotinasDasTarefas,
   type TipoDeEventoDaOperacao,
 } from "./operacoes";
-export { type NecessidadesDaEtapa, necessidadesDaEtapa, nomeDaIa, type SugestaoDeIa, sugerirIa } from "./colaboracao";
+export {
+  type EscolhaDeIa,
+  escolherIa,
+  type NecessidadesDaEtapa,
+  necessidadesDaEtapa,
+  nomeDaIa,
+  type PermissaoDeTroca,
+  permissaoParaTrocar,
+  type SugestaoDeIa,
+  sugerirIa,
+} from "./colaboracao";
 export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";
 export { type Catalogo, criarCatalogo } from "./catalogo";
@@ -178,6 +188,8 @@ export {
   aprovacoesPendentes,
   cancelarRodada,
   comecarRodada,
+  CONVERSA,
+  conversaAnterior,
   type ContextoVida,
   conferirAgenda,
   decidirAprovacao,

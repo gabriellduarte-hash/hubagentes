@@ -533,10 +533,23 @@ function Orquestracao() {
         aoMudar={(n) => mudar({ voltas_revisao: n })}
       />
       <label className="opcao-linha">
+        <input type="checkbox" checked={politica.escolha_ia === "automatica"} onChange={(e) => mudar({ escolha_ia: e.target.checked ? "automatica" : "equipe" })} />
+        <span>
+          <strong>Escolha automática da IA de cada etapa</strong>
+          <small className="dica">
+            Quem não tem IA própria trabalha com a IA da equipe, a não ser que outra IA conectada combine claramente mais com a etapa (código, imagens,
+            material longo). Desligado: todas com a IA da equipe.
+          </small>
+        </span>
+      </label>
+      <label className="opcao-linha">
         <input type="checkbox" checked={politica.reserva} onChange={(e) => mudar({ reserva: e.target.checked })} />
         <span>
-          <strong>Reserva quando a IA do agente falhar</strong>
-          <small className="dica">Se a IA própria de um agente estiver no limite ou fora do ar, a IA da equipe faz a etapa. A conversa avisa.</small>
+          <strong>Trocar de IA quando a da etapa falhar</strong>
+          <small className="dica">
+            Se a IA da etapa estiver no limite ou fora do ar, outra conectada assume (até duas trocas), e a conversa avisa. Para sair do computador (do
+            Ollama para a nuvem) ou para uma IA paga por uso, o hub pergunta antes.
+          </small>
         </span>
       </label>
     </section>

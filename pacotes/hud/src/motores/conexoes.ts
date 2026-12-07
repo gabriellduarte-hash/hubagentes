@@ -66,6 +66,8 @@ export interface Trabalho {
   alvo?: string;
   /** O texto chegando ao vivo (streaming), com o hub: os últimos 4000 caracteres. */
   parcial?: string;
+  /** Etapa 27: por que esta IA, quando foi o hub que escolheu ("escolhida para esta etapa: código"). */
+  escolha?: string;
 }
 
 /** Uma ferramenta esperando você permitir (a etapa está parada nisso). */
@@ -99,6 +101,26 @@ export interface Falha {
   tipo: TipoErroMotor;
   mensagem: string;
   ajuda?: Ajuda | undefined;
+  /**
+   * Etapa 27: a IA que pode fazer a etapa, mas muda os dados de lugar (sai do computador) ou o
+   * custo (cobra por uso). Espera a pessoa permitir.
+   */
+  alternativa?: { provedor: Provedor; permissao: "dados" | "custo"; motivo: string };
+}
+
+/**
+ * Etapa 27: o hub faz esta etapa sozinho? Com o hub, sim, desde que haja uma IA conectada (se a do
+ * agente não estiver, ele escolhe outra) e o agente não esteja no modo manual. Só no navegador,
+ * quando a IA da etapa está conectada aqui.
+ */
+export function iaFazSozinha(
+  estado: { modo: "navegador" | "hub"; conexoes: Partial<Record<Provedor, unknown>> },
+  agente: { motor?: unknown } | undefined,
+  motorDaEtapa: { provedor: Provedor } | undefined,
+): boolean {
+  if (agente?.motor === "manual") return false;
+  if (estado.modo === "hub") return Object.keys(estado.conexoes).length > 0;
+  return !!motorDaEtapa && !!estado.conexoes[motorDaEtapa.provedor];
 }
 
 export interface ResultadoConexao {
@@ -132,6 +154,8 @@ interface EstadoMotores {
   testar(provedor: Provedor, modelo?: string): Promise<ResultadoTeste>;
   modelos(provedor: Provedor): Promise<ModeloIa[]>;
   tentarDeNovo(tarefaId: string): void;
+  /** Etapa 27: "Fazer com <IA> nesta etapa" (só com o hub). */
+  trocarIa(tarefaId: string, noId: string, provedor: Provedor): Promise<void>;
   // Usadas pelo executor do navegador. `chave`: chaveDaEtapa(tarefa, bloco).
   iniciar(chave: string, trabalho: Trabalho): void;
   terminar(chave: string, controle: AbortController): void;
@@ -272,6 +296,11 @@ export const useMotores = create<EstadoMotores>()((set, get) => ({
     const prefixo = chaveDaEtapa(tarefaId, "");
     set({ falhas: Object.fromEntries(Object.entries(get().falhas).filter(([chave]) => !chave.startsWith(prefixo))) });
     if (get().modo === "hub") void hub("/tentar", { tarefa: tarefaId }).then(atualizarIaDoHub, () => undefined);
+  },
+
+  async trocarIa(tarefaId, noId, provedor) {
+    await hub("/trocar", { tarefa: tarefaId, no: noId, provedor });
+    await atualizarIaDoHub();
   },
 
   iniciar(chave, trabalho) {
@@ -505,6 +534,9 @@ export function fraseViva(
     const lista = `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
     const ias = [...new Set(juntos.map((t) => nomeCurto(t.provedor)))].join(" e ");
     return { texto: `${lista} estão trabalhando ao mesmo tempo, com ${ias}`, parada: false };
+  }
+  if (falha?.alternativa && linha(falha.noId)?.status === "trabalhando") {
+    return { texto: `${linha(falha.noId)!.nome} espera você: posso fazer com ${nomeCurto(falha.alternativa.provedor)}?`, parada: true };
   }
   if (falha && linha(falha.noId)?.status === "trabalhando") {
     return { texto: `${linha(falha.noId)!.nome} parou: ${falha.mensagem.replace(/\.$/, "")}`, parada: true };

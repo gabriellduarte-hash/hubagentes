@@ -90,5 +90,61 @@ export function sugerirIa(nec: NecessidadesDaEtapa, conectadas: readonly Provedo
   return melhor;
 }
 
+/**
+ * Etapa 27: o que muda quando uma etapa passa de uma IA para outra e precisa da pessoa antes.
+ * - dados: sai do computador (do Ollama para a nuvem);
+ * - custo: passa a cobrar por uso (a API do Claude ou da OpenAI).
+ * Trocar entre as grátis e as de assinatura não pede nada: a conversa só registra.
+ */
+export type PermissaoDeTroca = "dados" | "custo";
+
+export function permissaoParaTrocar(de: Provedor | undefined, para: Provedor): PermissaoDeTroca | undefined {
+  const plano = (p: Provedor) => PROVEDORES[p].plano;
+  if (de && plano(de) === "local" && plano(para) !== "local") return "dados";
+  if (plano(para) === "pago" && (!de || plano(de) !== "pago")) return "custo";
+  return undefined;
+}
+
+export interface EscolhaDeIa extends SugestaoDeIa {
+  /** Esta precisa da permissão da pessoa antes de começar (Etapa 27). */
+  permissao?: PermissaoDeTroca;
+}
+
+/** Quanto a IA preferida (a da equipe) vale a mais: outra só ganha quando combina claramente mais. */
+const BONUS_DA_PREFERIDA = 2;
+
+/**
+ * Etapa 27: a IA de uma etapa quando quem escolhe é o hub. Entre as conectadas (fora `evitar`), a
+ * que mais combina com a etapa; a `preferida` sai na frente. `de`: a IA que a etapa teria (para
+ * saber se a troca muda dados ou custo). Prefere as que não pedem permissão; se só sobram as
+ * outras, devolve a melhor delas com `permissao`.
+ */
+export function escolherIa(
+  nec: NecessidadesDaEtapa,
+  conectadas: readonly Provedor[],
+  opcoes: { preferida?: Provedor | undefined; de?: Provedor | undefined; evitar?: readonly Provedor[] } = {},
+): EscolhaDeIa | undefined {
+  const { preferida, de, evitar = [] } = opcoes;
+  // A preferida primeiro: no empate, fica ela.
+  const candidatas = [...conectadas]
+    .filter((p) => !evitar.includes(p))
+    .sort((a, b) => Number(b === preferida) - Number(a === preferida));
+  const melhor = (lista: readonly Provedor[]): SugestaoDeIa | undefined => {
+    let achada: SugestaoDeIa | undefined;
+    for (const p of lista) {
+      const s = sugerirIa(nec, [p]);
+      if (!s) continue;
+      const pontos = s.pontos + (p === preferida ? BONUS_DA_PREFERIDA : 0);
+      if (!achada || pontos > achada.pontos) achada = { ...s, pontos, motivo: p === preferida && s.motivo === "a que está conectada" ? "a IA da equipe" : s.motivo };
+    }
+    return achada;
+  };
+  const livre = melhor(candidatas.filter((p) => !permissaoParaTrocar(de, p)));
+  if (livre) return livre;
+  const outra = melhor(candidatas);
+  const permissao = outra ? permissaoParaTrocar(de, outra.provedor) : undefined;
+  return outra ? { ...outra, ...(permissao ? { permissao } : {}) } : undefined;
+}
+
 /** "Codex", "Claude Code": o nome curto da IA para a conversa. */
 export const nomeDaIa = (p: string) => (p in PROVEDORES ? PROVEDORES[p as Provedor].nome.replace(/\s*\(.*\)$/, "") : p);

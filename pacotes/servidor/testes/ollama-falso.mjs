@@ -75,6 +75,18 @@ createServer(async (req, res) => {
       };
       return json(res, { model: corpo.model, choices: [{ message: { role: "assistant", content: JSON.stringify(roteiro) } }] });
     }
+    // Etapa 27: a mensagem que continua a conversa chega com o resultado anterior no pedido.
+    if (etapa && pedido.includes("## Conversa até aqui") && !sistema.includes("Você monta o ROTEIRO")) {
+      const anterior = /Resultado:\n([^\n]+)/.exec(pedido)?.[1] ?? "";
+      const curta = anterior.replace(/\*\*/g, "").split(/[.:]/)[0]?.trim() || "o resultado anterior";
+      mensagem = { role: "assistant", content: `**Versão curta:** ${curta}. (Continuei a conversa: usei o resultado da execução anterior.)` };
+      if (corpo.stream) {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        for (const pedaco of mensagem.content.match(/[\s\S]{1,12}/g) ?? [""]) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: pedaco } }] })}\n\n`);
+        return res.end("data: [DONE]\n\n");
+      }
+      return json(res, { model: corpo.model, choices: [{ message: mensagem }], usage: { prompt_tokens: 100, completion_tokens: 20 } });
+    }
     // As etapas do pedido do papel demoram um pouco: dá para ver duas rodando ao mesmo tempo.
     if (/papel A4/i.test(pedido) && sistema.includes("## Ferramentas")) await new Promise((r) => setTimeout(r, 4000));
     // D53: os posts de Natal: salva o arquivo (pede permissão), depois escreve devagar (o rastro ao vivo).

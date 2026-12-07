@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogo } from "../src/dados/catalogo";
 import { useLoja } from "../src/estado/loja";
 import { blocoAberto } from "../src/estado/atividade";
-import { fraseViva, useMotores } from "../src/motores/conexoes";
+import { fraseViva, iaFazSozinha, useMotores } from "../src/motores/conexoes";
 import { rodarMotores } from "../src/motores/executor";
 
 /** fetch falso: guarda o pedido e devolve a resposta combinada. */
@@ -268,5 +268,19 @@ describe("executor: o painel faz sozinho as etapas com motor", () => {
     conectarAqui("gemini", "segredo-123");
     expect(JSON.stringify(loja().agentes)).not.toContain("segredo-123");
     expect(JSON.stringify(loja().vidas)).not.toContain("segredo-123");
+  });
+});
+
+describe("Etapa 27: quando a IA faz a etapa sozinha (sem o campo de colar)", () => {
+  const groq = { provedor: "groq" as const, modelo: "m" };
+  it("com o hub, basta uma IA conectada; o agente no modo manual espera a pessoa", () => {
+    expect(iaFazSozinha({ modo: "hub", conexoes: { gemini: {} } }, {}, groq)).toBe(true);
+    expect(iaFazSozinha({ modo: "hub", conexoes: { gemini: {} } }, { motor: "manual" }, undefined)).toBe(false);
+    expect(iaFazSozinha({ modo: "hub", conexoes: {} }, {}, groq)).toBe(false);
+  });
+
+  it("só no navegador, a IA da etapa tem que estar conectada aqui", () => {
+    expect(iaFazSozinha({ modo: "navegador", conexoes: { groq: {} } }, {}, groq)).toBe(true);
+    expect(iaFazSozinha({ modo: "navegador", conexoes: { gemini: {} } }, {}, groq)).toBe(false);
   });
 });

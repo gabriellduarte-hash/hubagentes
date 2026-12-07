@@ -82,6 +82,12 @@ export const Politica = z.strictObject({
    * de perguntar à pessoa. 0 = pergunta já na primeira vez.
    */
   voltas_revisao: inteiro(0, 3, 2),
+  /**
+   * Etapa 27: quem escolhe a IA das etapas sem IA própria. "automatica": a IA da equipe, ou outra
+   * conectada que combine claramente mais com a etapa (código, imagens, material longo).
+   * "equipe": sempre a IA da equipe, como antes.
+   */
+  escolha_ia: z.enum(["automatica", "equipe"]).catch("automatica").default("automatica"),
 });
 export type Politica = z.infer<typeof Politica>;
 
@@ -395,6 +401,11 @@ export const Execucao = z.strictObject({
   roteiro: Roteiro.optional(),
   /** Quantas etapas podem estar em andamento ao mesmo tempo (D38). Sem nada: uma de cada vez. */
   paralelas: z.number().int().min(1).max(8).optional(),
+  /**
+   * Etapa 27: a conversa até aqui (os pedidos e os resultados das execuções anteriores da tarefa),
+   * para a mensagem nova continuar de onde parou, como num chat.
+   */
+  conversa: z.string().optional(),
 });
 export type Execucao = z.infer<typeof Execucao>;
 

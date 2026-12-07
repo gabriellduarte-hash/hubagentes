@@ -452,6 +452,36 @@ O plano está em [plano-v0.4.md](plano-v0.4.md). As etapas 23 a 26 esperam as de
 
 - [ ] A escolha pelas capacidades e pelo Desempenho; o paralelo com o Hex avaliando
 
+## Wireframe v0.2: a conversa que trabalha sozinha (D68)
+
+O plano está em [plano-wireframe-v0.2.md](plano-wireframe-v0.2.md). A Etapa 27 adianta a escolha
+automática da Etapa 26.
+
+### Etapa 27. A conversa que trabalha sozinha (D68)
+
+- [x] Nenhuma etapa espera colar: sem IA, ou com a IA desconectada, vai a conectada que mais combina
+- [x] Troca em cadeia quando a IA falha (até duas), com a nota na etapa
+- [x] Permissão de um clique quando a troca muda os dados de lugar ou o custo
+- [x] Escolha automática da IA de cada etapa (ou só a IA da equipe)
+- [x] A conversa continua com o pedido e o resultado das duas últimas execuções
+- [x] Resumo "quem faz o quê, com qual IA" no topo; "Fazer à mão" recolhido
+
+### Etapa 28. O novo layout (AppShell)
+
+- [ ] Topbar com o resumo, painel contextual com abas, barra de status, menu do §12
+
+### Etapa 29. "Equipe e IAs" por tarefa
+
+- [ ] Os modos Automático, Assistido e Manual; o editor por etapa; "@agente" e "mude o plano" no campo
+
+### Etapa 30. Ferramentas e autonomia por tarefa
+
+- [ ] O conjunto de ferramentas da tarefa e da etapa; automático, manual ou bloqueado por serviço
+
+### Etapa 31. Cards de operação
+
+- [ ] Um card por operação, com os estados do §7, atualizado no lugar
+
 ## Pausado: nuvem (D21)
 
 - **Supabase (D12).** Login, tabelas do espaço e das vidas com RLS por usuário, sincronia

@@ -268,13 +268,54 @@ function iniciar(vida: Vida, ctx: ContextoVida): Vida {
       }),
     );
   }
+  // Etapa 27: a execução que a pessoa começou continua a conversa (a do agendamento começa limpa).
+  const gatilho = vida.rodadas.find((r) => r.id === coleta.rodada_id)?.gatilho;
   const execucao = iniciarExecucao(preparo.planta, coleta.valores, ctx.catalogo, {
     id: coleta.rodada_id,
     agora: ctx.agora.toISOString(),
     roteiro: coleta.roteiro,
     paralelas: ctx.paralelo && !ctx.via ? paralelasDaPlanta(preparo.planta, ctx) : 1,
+    conversa: gatilho === "manual" ? conversaAnterior(vida) : undefined,
   });
   return avancar(mudarRodada({ ...semColeta, execucao }, coleta.rodada_id, { estado: "em_andamento" }), ctx);
+}
+
+/** Etapa 27: quantas execuções anteriores a conversa leva, e até quantos caracteres de cada parte. */
+export const CONVERSA = { execucoes: 2, pedido: 1_500, resultado: 4_000 };
+
+const encurtar = (texto: string, limite: number) =>
+  texto.length <= limite ? texto : `${texto.slice(0, limite).replace(/\s+\S*$/, "")} […]`;
+
+/**
+ * Etapa 27: a conversa até aqui, para a mensagem nova continuar como num chat: o pedido e o
+ * resultado das últimas execuções concluídas da tarefa. Sem nenhuma, undefined.
+ */
+export function conversaAnterior(vida: Vida, quantas = CONVERSA.execucoes): string | undefined {
+  const partes = vida.rodadas
+    .filter((r) => r.estado === "concluida")
+    .slice(-quantas)
+    .flatMap((r) => {
+      const pedido = vida.eventos
+        .filter((e) => e.tipo === "entrada" && e.execucao_id === r.id)
+        .map((e) => e.texto.trim())
+        .join("\n\n");
+      const fim = vida.eventos.findLast((e) => e.tipo === "concluida" && e.execucao_id === r.id);
+      const saidas = Array.isArray(fim?.dados?.saidas) ? (fim.dados.saidas as { conteudo?: unknown }[]) : [];
+      const resultado = saidas
+        .map((x) => (typeof x.conteudo === "string" ? x.conteudo.trim() : ""))
+        .filter(Boolean)
+        .join("\n\n");
+      if (!pedido && !resultado) return [];
+      return [
+        [
+          `### Execução #${r.numero}`,
+          `Pedido: ${pedido ? encurtar(pedido, CONVERSA.pedido) : "(sem texto)"}`,
+          "Resultado:",
+          resultado ? encurtar(resultado, CONVERSA.resultado) : "(sem resultado)",
+        ].join("\n"),
+      ];
+    });
+  return partes.length ? partes.join("\n\n") : undefined;
 }
 
 /** Pede o material da próxima entrada; se não falta nenhum, começa a execução. */
