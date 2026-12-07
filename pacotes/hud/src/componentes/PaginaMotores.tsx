@@ -532,6 +532,15 @@ function Orquestracao() {
         max={3}
         aoMudar={(n) => mudar({ voltas_revisao: n })}
       />
+      <CampoPolitica
+        rotulo="Memória da conversa"
+        ajuda="Quantas execuções anteriores a equipe recebe quando você continua a conversa. As duas últimas vão inteiras; as outras, resumidas. 0: cada mensagem começa do zero."
+        sufixo="execuções"
+        valor={politica.conversa_execucoes}
+        min={0}
+        max={10}
+        aoMudar={(n) => mudar({ conversa_execucoes: n })}
+      />
       <label className="opcao-linha">
         <input type="checkbox" checked={politica.escolha_ia === "automatica"} onChange={(e) => mudar({ escolha_ia: e.target.checked ? "automatica" : "equipe" })} />
         <span>

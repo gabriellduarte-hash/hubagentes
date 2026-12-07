@@ -60,8 +60,9 @@ O núcleo do pedido. Muda o comportamento e quase nada do visual.
     material longo fora de janela pequena.
   - "Só a IA da equipe": tudo com a IA da equipe, como antes.
   - A IA própria do agente e a do bloco continuam valendo antes de tudo.
-- **A conversa continua.** A mensagem depois de uma execução leva o pedido e o resultado das duas
-  últimas, e o campo vira "Continuar a conversa". As execuções do agendamento começam limpas.
+- **A conversa continua.** A mensagem depois de uma execução leva o pedido e o resultado das
+  últimas (até 10, as antigas resumidas), e o campo vira "Continuar a conversa". As execuções do
+  agendamento começam limpas.
 - **Resumo no topo da conversa:** quem está na equipe e com que IA cada um vai trabalhar.
 - **O modo manual sai da frente.** Sem nenhuma IA conectada, a etapa mostra "Conectar uma IA". O
   copiar instruções fica num "Fazer à mão" recolhido.
@@ -104,11 +105,12 @@ A Etapa 27 adianta a primeira metade da Etapa 26 do [plano v0.4](plano-v0.4.md),
 automática. A 26 fica com "a mesma etapa em várias IAs, e o Hex escolhe a melhor". As etapas 23
 (contrato único dos adaptadores), 24 (Antigravity) e 25 (comparar as IAs) continuam como estão.
 
-## 4. Decisões do Gabriel
+## 4. Decisões do Gabriel (2026-12-07, D68)
 
-1. **Escolha das IAs:** "Automática" como padrão (recomendado), ou "Só a IA da equipe" como antes.
-2. **Permissão para trocar:** pedir um clique só quando muda dados (sair do computador) ou custo
-   (IA paga por uso) (recomendado), ou pedir em toda troca de IA.
-3. **Memória da conversa:** as duas últimas execuções (recomendado), ou mais.
-4. **A ordem:** 27 → 28 → 29 → 30 → 31, e depois 23–26 do v0.4 (recomendado), ou o layout (28)
-   antes.
+1. **Escolha das IAs:** "Automática" como padrão. Decidido.
+2. **Permissão para trocar:** só quando muda dados (sair do computador) ou custo (IA paga por
+   uso). Decidido.
+3. **Memória da conversa:** 10 execuções. As duas últimas vão inteiras e as outras resumidas, com
+   um teto de uns 20 mil caracteres (uns 5,5 mil tokens) por etapa. Ajustável de 0 a 10 em
+   IA › Avançado. Decidido.
+4. **A ordem:** 27 → 28 → 29 → 30 → 31, e depois 23–26 do v0.4. Decidido.

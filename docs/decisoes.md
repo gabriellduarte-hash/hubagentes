@@ -3103,5 +3103,14 @@ IA que pede permissão só de vez em quando, e várias IAs trabalhando juntas. O
   - as notas da etapa aparecem dentro dela. Antes, as notas com execução eram descartadas, até a
     da retomada da Etapa 16.
 
-**A decidir (§4 do plano):** o padrão da escolha automática, quando pedir permissão, quantas
-execuções a conversa leva, e a ordem das etapas 28 a 31.
+**Decisões do Gabriel (2026-12-07):**
+- a escolha automática fica como padrão;
+- a permissão é pedida só quando a troca muda dados ou custo;
+- a ordem é 28 → 31, depois as etapas 23–26 do v0.4;
+- **a conversa lembra até 10 execuções** (`politica.conversa_execucoes`, de 0 a 10).
+
+Sobre o gasto com as 10 execuções:
+- inteiras, seriam até uns 55 mil caracteres (uns 15 mil tokens) em cada etapa de cada execução;
+- por isso só as duas últimas vão inteiras e as outras oito resumidas (300 caracteres do pedido e
+  600 do resultado), com um teto de 20 mil caracteres, uns 5,5 mil tokens;
+- numa janela pequena (Ollama), essa parte encolhe antes do material de agora.

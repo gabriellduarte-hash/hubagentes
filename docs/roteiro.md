@@ -463,7 +463,7 @@ automática da Etapa 26.
 - [x] Troca em cadeia quando a IA falha (até duas), com a nota na etapa
 - [x] Permissão de um clique quando a troca muda os dados de lugar ou o custo
 - [x] Escolha automática da IA de cada etapa (ou só a IA da equipe)
-- [x] A conversa continua com o pedido e o resultado das duas últimas execuções
+- [x] A conversa continua com o pedido e o resultado das últimas execuções (até 10; as antigas resumidas)
 - [x] Resumo "quem faz o quê, com qual IA" no topo; "Fazer à mão" recolhido
 
 ### Etapa 28. O novo layout (AppShell)

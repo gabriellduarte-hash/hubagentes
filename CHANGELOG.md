@@ -19,7 +19,9 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   ir para a IA conectada que combina mais com ela, por exemplo código com o Codex. No topo da
   conversa, uma linha mostra quem faz cada parte e com qual IA.
 - **A conversa continua (D68):** depois de uma execução, o campo vira "Continuar a conversa". "Agora
-  deixe mais curto" chega à equipe com o pedido e o resultado anteriores.
+  deixe mais curto" chega à equipe com o pedido e o resultado anteriores. A equipe lembra até 10
+  execuções: as duas últimas inteiras e as outras resumidas. O número muda em IA › Avançado, de 0
+  a 10.
 - **O modo manual sai da frente (D68):** copiar as instruções e colar a resposta fica num "Fazer à
   mão" recolhido. Enquanto a IA trabalha, o campo não pede mais para colar.
 

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   comecarRodada,
   type ContextoVida,
+  CONVERSA,
   conversaAnterior,
   entregarEtapa,
   escolherIa,
@@ -113,24 +114,37 @@ describe("Etapa 27: a conversa continua", () => {
     expect(etapa?.pedido.texto).toMatch(/## Material recebido[\s\S]*Agora deixe mais curto\./);
   });
 
-  it("leva só as duas últimas, corta o que é longo, e o agendamento começa limpo", () => {
+  it("lembra até 10: as duas últimas inteiras, as antigas resumidas, com teto; o agendamento começa limpo", () => {
     const ctx = contexto();
     let vida = vidaNova();
-    for (const [pedido, resultado] of [
-      ["Primeiro", "R1"],
-      ["Segundo", "R2"],
-      ["Terceiro", `R3 ${"palavra ".repeat(1_000)}`],
-    ] as const) {
-      vida = entregarEtapa(receberEntrada(comecarRodada(vida, ctx), ctx, pedido), ctx, resultado);
+    for (let n = 1; n <= 12; n++) {
+      const resultado = `R${n} ${"palavra ".repeat(800)}`;
+      vida = entregarEtapa(receberEntrada(comecarRodada(vida, ctx), ctx, `Pedido ${n}`), ctx, resultado);
     }
     const conversa = conversaAnterior(vida)!;
-    expect(conversa).not.toContain("Primeiro");
-    expect(conversa).toContain("Pedido: Segundo");
-    expect(conversa).toContain("Pedido: Terceiro");
-    expect(conversa).toContain("[…]");
-    expect(conversa.length).toBeLessThan(4_500);
+    expect(conversa).not.toContain("Pedido: Pedido 2\n");
+    expect(conversa).toContain("### Execução #3 (resumida)");
+    expect(conversa).toContain("### Execução #11\n");
+    expect(conversa).toContain("### Execução #12\n");
+    // A resumida corta em 600 caracteres; a inteira, em 4.000.
+    const blocos = conversa.split("\n\n### ");
+    expect(blocos.find((b) => b.includes("#3 (resumida)"))!.length).toBeLessThan(800);
+    expect(blocos.find((b) => b.startsWith("Execução #12"))!.length).toBeGreaterThan(3_500);
+    expect(conversa.length).toBeLessThanOrEqual(CONVERSA.total);
+    // Menos memória: só as que a política pede; 0, nenhuma.
+    expect(conversaAnterior(vida, 2)).not.toContain("resumida");
+    expect(conversaAnterior(vida, 0)).toBeUndefined();
 
     const agendada = comecarRodada(vida, ctx, "agendamento", AGORA);
-    expect(receberEntrada(agendada, ctx, "Quarto").execucao?.conversa).toBeUndefined();
+    expect(receberEntrada(agendada, ctx, "Treze").execucao?.conversa).toBeUndefined();
+  });
+
+  it("a política escolhe quantas a conversa lembra", () => {
+    const ctx = { ...contexto(), caderno: { ...contexto().caderno, politica: { conversa_execucoes: 1 } } } as ContextoVida;
+    let vida = vidaNova();
+    for (const n of [1, 2]) vida = entregarEtapa(receberEntrada(comecarRodada(vida, ctx), ctx, `Pedido ${n}`), ctx, `R${n}`);
+    const nova = receberEntrada(comecarRodada(vida, ctx), ctx, "Pedido 3");
+    expect(nova.execucao?.conversa).toContain("Pedido: Pedido 2");
+    expect(nova.execucao?.conversa).not.toContain("Pedido: Pedido 1");
   });
 });

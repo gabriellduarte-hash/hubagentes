@@ -275,46 +275,63 @@ function iniciar(vida: Vida, ctx: ContextoVida): Vida {
     agora: ctx.agora.toISOString(),
     roteiro: coleta.roteiro,
     paralelas: ctx.paralelo && !ctx.via ? paralelasDaPlanta(preparo.planta, ctx) : 1,
-    conversa: gatilho === "manual" ? conversaAnterior(vida) : undefined,
+    conversa: gatilho === "manual" ? conversaAnterior(vida, politicaDe(ctx.caderno).conversa_execucoes) : undefined,
   });
   return avancar(mudarRodada({ ...semColeta, execucao }, coleta.rodada_id, { estado: "em_andamento" }), ctx);
 }
 
 /** Etapa 27: quantas execuções anteriores a conversa leva, e até quantos caracteres de cada parte. */
-export const CONVERSA = { execucoes: 2, pedido: 1_500, resultado: 4_000 };
+/**
+ * Etapa 27 (D68): a memória da conversa. Quantas execuções ela lembra vem da política
+ * (`conversa_execucoes`, padrão 10). As `inteiras` mais recentes vão com o pedido e o resultado
+ * longos; as mais antigas, resumidas. O total tem um teto, para o gasto de contexto não crescer
+ * com o número de execuções.
+ */
+export const CONVERSA = {
+  inteiras: 2,
+  pedido: 1_500,
+  resultado: 4_000,
+  pedidoAntigo: 300,
+  resultadoAntigo: 600,
+  /** Em caracteres (uns 5,5 mil tokens): passou, as mais antigas saem primeiro. */
+  total: 20_000,
+};
 
 const encurtar = (texto: string, limite: number) =>
   texto.length <= limite ? texto : `${texto.slice(0, limite).replace(/\s+\S*$/, "")} […]`;
 
 /**
  * Etapa 27: a conversa até aqui, para a mensagem nova continuar como num chat: o pedido e o
- * resultado das últimas execuções concluídas da tarefa. Sem nenhuma, undefined.
+ * resultado das últimas execuções concluídas da tarefa (as mais antigas resumidas). Sem nenhuma,
+ * undefined.
  */
-export function conversaAnterior(vida: Vida, quantas = CONVERSA.execucoes): string | undefined {
-  const partes = vida.rodadas
-    .filter((r) => r.estado === "concluida")
-    .slice(-quantas)
-    .flatMap((r) => {
-      const pedido = vida.eventos
-        .filter((e) => e.tipo === "entrada" && e.execucao_id === r.id)
-        .map((e) => e.texto.trim())
-        .join("\n\n");
-      const fim = vida.eventos.findLast((e) => e.tipo === "concluida" && e.execucao_id === r.id);
-      const saidas = Array.isArray(fim?.dados?.saidas) ? (fim.dados.saidas as { conteudo?: unknown }[]) : [];
-      const resultado = saidas
-        .map((x) => (typeof x.conteudo === "string" ? x.conteudo.trim() : ""))
-        .filter(Boolean)
-        .join("\n\n");
-      if (!pedido && !resultado) return [];
-      return [
-        [
-          `### Execução #${r.numero}`,
-          `Pedido: ${pedido ? encurtar(pedido, CONVERSA.pedido) : "(sem texto)"}`,
-          "Resultado:",
-          resultado ? encurtar(resultado, CONVERSA.resultado) : "(sem resultado)",
-        ].join("\n"),
-      ];
-    });
+export function conversaAnterior(vida: Vida, quantas = 10): string | undefined {
+  if (quantas <= 0) return undefined;
+  const escolhidas = vida.rodadas.filter((r) => r.estado === "concluida").slice(-quantas);
+  const partes = escolhidas.flatMap((r, i) => {
+    const inteira = i >= escolhidas.length - CONVERSA.inteiras;
+    const pedido = vida.eventos
+      .filter((e) => e.tipo === "entrada" && e.execucao_id === r.id)
+      .map((e) => e.texto.trim())
+      .join("\n\n");
+    const fim = vida.eventos.findLast((e) => e.tipo === "concluida" && e.execucao_id === r.id);
+    const saidas = Array.isArray(fim?.dados?.saidas) ? (fim.dados.saidas as { conteudo?: unknown }[]) : [];
+    const resultado = saidas
+      .map((x) => (typeof x.conteudo === "string" ? x.conteudo.trim() : ""))
+      .filter(Boolean)
+      .join("\n\n");
+    if (!pedido && !resultado) return [];
+    return [
+      [
+        `### Execução #${r.numero}${inteira ? "" : " (resumida)"}`,
+        `Pedido: ${pedido ? encurtar(pedido, inteira ? CONVERSA.pedido : CONVERSA.pedidoAntigo) : "(sem texto)"}`,
+        "Resultado:",
+        resultado ? encurtar(resultado, inteira ? CONVERSA.resultado : CONVERSA.resultadoAntigo) : "(sem resultado)",
+      ].join("\n"),
+    ];
+  });
+  // O teto: as mais antigas saem até caber (as duas inteiras cabem sempre: 11 mil caracteres).
+  while (partes.length > 1 && partes.join("\n\n").length > CONVERSA.total) partes.shift();
   return partes.length ? partes.join("\n\n") : undefined;
 }
 

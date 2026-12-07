@@ -88,6 +88,11 @@ export const Politica = z.strictObject({
    * "equipe": sempre a IA da equipe, como antes.
    */
   escolha_ia: z.enum(["automatica", "equipe"]).catch("automatica").default("automatica"),
+  /**
+   * Etapa 27 (D68): quantas execuções anteriores a conversa lembra (0 = nenhuma). As duas mais
+   * recentes vão inteiras; as outras, resumidas, com um teto de uns 5,5 mil tokens no total.
+   */
+  conversa_execucoes: inteiro(0, 10, 10),
 });
 export type Politica = z.infer<typeof Politica>;
 
