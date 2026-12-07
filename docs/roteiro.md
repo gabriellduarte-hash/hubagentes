@@ -466,9 +466,12 @@ automática da Etapa 26.
 - [x] A conversa continua com o pedido e o resultado das últimas execuções (até 10; as antigas resumidas)
 - [x] Resumo "quem faz o quê, com qual IA" no topo; "Fazer à mão" recolhido
 
-### Etapa 28. O novo layout (AppShell)
+### Etapa 28. O novo layout (AppShell) (D69)
 
-- [ ] Topbar com o resumo, painel contextual com abas, barra de status, menu do §12
+- [x] Cabeçalho da tarefa com a equipe, as IAs, o modo da escolha e o que espera você
+- [x] Painel da direita com abas: Detalhes, Plano, Agentes e IAs, Ferramentas, Arquivos, Atividade, Permissões
+- [x] Barra de status: executando, esperando você, etapas paradas, IAs conectadas
+- [x] Menu do §12: Início, Projetos, Equipe, Agenda (página nova), Operações; Gestão embaixo
 
 ### Etapa 29. "Equipe e IAs" por tarefa
 

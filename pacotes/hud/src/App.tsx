@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { CriarTarefa } from "./componentes/CriarTarefa";
 import { Inicio } from "./componentes/Inicio";
 import { Nav } from "./componentes/Nav";
+import { BarraDeStatus } from "./componentes/BarraDeStatus";
+import { PaginaAgenda } from "./componentes/PaginaAgenda";
 import { PaginaCaderno } from "./componentes/PaginaCaderno";
 import { PaginaDesempenho } from "./componentes/PaginaDesempenho";
 import { PaginaProjeto, PaginaProjetos } from "./componentes/PaginaProjetos";
@@ -172,6 +174,8 @@ export function App() {
       <PaginaOperacoes />
     ) : rota.pagina === "conexoes" ? (
       <PaginaConexoes />
+    ) : rota.pagina === "agenda" ? (
+      <PaginaAgenda />
     ) : (
       <Inicio />
     );
@@ -192,6 +196,7 @@ export function App() {
             </span>
           </div>
           {pagina}
+          <BarraDeStatus />
         </main>
         <CriarTarefa />
         <Visualizador />

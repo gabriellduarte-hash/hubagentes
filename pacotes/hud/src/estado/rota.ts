@@ -20,6 +20,7 @@ export function rotaDoEndereco(hash: string): Rota {
   if (pagina === "projetos") return { pagina: "projetos" };
   if (pagina === "operacoes") return { pagina: "operacoes" };
   if (pagina === "conexoes") return { pagina: "conexoes" };
+  if (pagina === "agenda") return { pagina: "agenda" };
   if (pagina === "projeto" && id) return { pagina: "projeto", id };
   return { pagina: "inicio" };
 }

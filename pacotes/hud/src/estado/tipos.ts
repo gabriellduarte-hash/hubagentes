@@ -61,6 +61,7 @@ export type Rota =
   | { pagina: "projetos" }
   | { pagina: "operacoes" }
   | { pagina: "conexoes" }
+  | { pagina: "agenda" }
   | { pagina: "projeto"; id: string };
 
 /** O que o painel da direita (inspetor) está mostrando. "nada" = fechado. */

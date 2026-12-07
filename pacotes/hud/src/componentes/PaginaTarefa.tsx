@@ -1,7 +1,24 @@
-import { daTarefa, descreverAgendamento } from "@hubagentes/nucleo";
-import { CircleX, LoaderCircle, MessagesSquare, Pause, Play, ScrollText, CalendarClock, Trash, TriangleExclamationPoint, Workflow } from "lucide-react";
+import { daTarefa, descreverAgendamento, politicaDe } from "@hubagentes/nucleo";
+import {
+  CalendarClock,
+  CircleX,
+  LoaderCircle,
+  MessagesSquare,
+  PanelRight,
+  Pause,
+  Play,
+  ScrollText,
+  ShieldEllipsis,
+  Trash,
+  TriangleExclamationPoint,
+  Users,
+  Workflow,
+} from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { ProvedorDiagnostico, useDiagnostico } from "../estado/contexto";
 import { blocoAberto } from "../estado/atividade";
+import { membrosDaTarefa, pendenciasDaTarefa } from "../estado/equipeDaTarefa";
+import { usePainel } from "../estado/painel";
 import { fraseViva, useMotores } from "../motores/conexoes";
 import { useLoja } from "../estado/loja";
 import { rodadaAberta } from "../estado/rodar";
@@ -12,6 +29,7 @@ import { AbaRegistro } from "./AbaRegistro";
 import { proximasFormatadas } from "./AgendaCampos";
 import { Canvas } from "./Canvas";
 import { Inspetor } from "./Inspetor";
+import { PainelDaTarefa } from "./PainelDaTarefa";
 import { Pecas } from "./Pecas";
 import { ProjetoDaTarefa } from "./PaginaProjetos";
 import { cx, plural } from "./util";
@@ -23,7 +41,51 @@ const ABAS: { aba: Aba; rotulo: string; icone: typeof Workflow }[] = [
   { aba: "registro", rotulo: "Registro", icone: ScrollText },
 ];
 
+/**
+ * Etapa 28 (§2 e §5.8 do wireframe): a equipe e as IAs numa linha, no topo. É a previsão (o hub
+ * decide ao começar cada etapa); o detalhe fica na aba "Agentes e IAs" do painel.
+ */
+function ResumoDaEquipe({ tarefa }: { tarefa: TarefaHud }) {
+  const agentes = useLoja((s) => s.agentes);
+  const caderno = useLoja((s) => s.caderno);
+  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes })));
+  const membros = membrosDaTarefa(tarefa, agentes, caderno, ia);
+  if (!membros.length) return null;
+  const ias = [...new Set(membros.map((m) => m.ia))];
+  const automatica = politicaDe(caderno).escolha_ia === "automatica";
+  return (
+    <button
+      type="button"
+      className="meta meta-botao resumo-equipe"
+      title={`${membros.map((m) => `${m.agente.nome}: ${m.ia}`).join(" · ")}\n${automatica ? "Escolha automática da IA de cada etapa" : "Só a IA da equipe"}`}
+      onClick={() => usePainel.getState().mostrar("agentes")}
+    >
+      <Users size={13} />
+      <span className="resumo-equipe-nomes">{membros.map((m) => m.agente.nome).join(" → ")}</span>
+      <span className="resumo-equipe-ias">
+        {ias.length === 1 && membros.length > 1 ? `todos com ${ias[0]}` : ias.join(", ")}
+        {automatica ? " · automática" : " · só a da equipe"}
+      </span>
+    </button>
+  );
+}
+
+/** O que espera você nesta tarefa (material, aprovações, permissões): abre o painel em Permissões. */
+function Pendentes({ tarefa }: { tarefa: TarefaHud }) {
+  const vida = useLoja((s) => s.vidas[tarefa.id]);
+  const { pedidos, falhas } = useMotores(useShallow((s) => ({ pedidos: s.pedidos, falhas: s.falhas })));
+  const total = pendenciasDaTarefa(tarefa, vida, pedidos, falhas).total;
+  if (!total) return null;
+  return (
+    <button type="button" className="pilula pilula-aviso" title="Ver o que espera você" onClick={() => usePainel.getState().mostrar("permissoes")}>
+      <ShieldEllipsis size={11} />
+      {total === 1 ? "1 esperando você" : `${total} esperando você`}
+    </button>
+  );
+}
+
 function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
+  const painelAberto = usePainel((s) => s.aberto);
   const vida = useLoja((s) => s.vidas[tarefa.id]);
   const acoes = useLoja.getState;
   const { erros, avisos } = useDiagnostico();
@@ -89,6 +151,8 @@ function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
           {agendada && (tarefa.ativa ? (proxima ? ` · próxima: ${proxima}` : "") : " · pausada")}
         </span>
         <ProjetoDaTarefa tarefaId={tarefa.id} projetoId={tarefa.projeto} />
+        <ResumoDaEquipe tarefa={tarefa} />
+        <Pendentes tarefa={tarefa} />
         {bloco && (
           <button
             type="button"
@@ -133,6 +197,18 @@ function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
             {a === "registro" && vida?.rodadas.length ? <span className="contador">{vida.rodadas.length}</span> : null}
           </button>
         ))}
+        {aba !== "fluxo" && (
+          <button
+            type="button"
+            className={cx("aba-pagina-botao painel-alternar", painelAberto && "ligado")}
+            aria-pressed={painelAberto}
+            title={painelAberto ? "Esconder o painel" : "Painel: detalhes, plano, agentes e IAs, arquivos, permissões"}
+            onClick={() => usePainel.getState().alternar()}
+          >
+            <PanelRight size={14} />
+            Painel
+          </button>
+        )}
       </nav>
     </header>
   );
@@ -141,6 +217,8 @@ function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
 export function PaginaTarefa({ id, aba }: { id: string; aba: Aba }) {
   const tarefa = useLoja((s) => s.tarefas.find((t) => t.id === id));
   const navegar = useLoja((s) => s.navegar);
+  // No fluxo, a direita é do inspetor do bloco: o painel fica para as outras abas.
+  const comPainel = usePainel((s) => s.aberto) && aba !== "fluxo";
 
   if (!tarefa) {
     return (
@@ -158,17 +236,20 @@ export function PaginaTarefa({ id, aba }: { id: string; aba: Aba }) {
     <ProvedorDiagnostico tarefaId={id}>
       <div className="pagina-tarefa">
         <Cabecalho tarefa={tarefa} aba={aba} />
-        <div className="aba-conteudo" key={`${id}:${aba}`}>
-          {aba === "conversa" && <AbaConversa tarefa={tarefa} />}
-          {aba === "fluxo" && (
-            <div className="fluxo area-canvas">
-              <Canvas />
-              <Pecas />
-              <Inspetor />
-            </div>
-          )}
-          {aba === "agenda" && <AbaAgenda tarefa={tarefa} />}
-          {aba === "registro" && <AbaRegistro tarefa={tarefa} />}
+        <div className={cx("tarefa-corpo", comPainel && "com-painel")}>
+          <div className="aba-conteudo" key={`${id}:${aba}`}>
+            {aba === "conversa" && <AbaConversa tarefa={tarefa} />}
+            {aba === "fluxo" && (
+              <div className="fluxo area-canvas">
+                <Canvas />
+                <Pecas />
+                <Inspetor />
+              </div>
+            )}
+            {aba === "agenda" && <AbaAgenda tarefa={tarefa} />}
+            {aba === "registro" && <AbaRegistro tarefa={tarefa} />}
+          </div>
+          {comPainel && <PainelDaTarefa tarefa={tarefa} aba={aba} />}
         </div>
       </div>
     </ProvedorDiagnostico>

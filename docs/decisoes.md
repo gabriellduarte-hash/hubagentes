@@ -3114,3 +3114,45 @@ Sobre o gasto com as 10 execuções:
 - por isso só as duas últimas vão inteiras e as outras oito resumidas (300 caracteres do pedido e
   600 do resultado), com um teto de 20 mil caracteres, uns 5,5 mil tokens;
 - numa janela pequena (Ollama), essa parte encolhe antes do material de agora.
+
+## D69. Etapa 28: o novo layout, com cabeçalho, painel com abas e barra de status (2026-12-07)
+
+**Contexto.** O wireframe v0.2 (§2 e §12) pede um AppShell de IDE: um topo com o resumo da tarefa,
+um painel contextual com abas, uma barra de status e um menu organizado. Antes, o resumo da equipe
+ficava numa linha dentro da conversa e os detalhes num painel só da conversa, com o agora e o
+histórico.
+
+**Decisão.**
+- **Cabeçalho da tarefa.** Além do agendamento, do projeto e do andamento, mostra a equipe e as
+  IAs ("Dot → Byte · todos com Ollama · automática") e uma pílula "N esperando você" (material,
+  aprovações, permissões de ferramenta e de troca de IA). A equipe abre a aba "Agentes e IAs" do
+  painel; a pílula abre "Permissões".
+- **Painel da direita, com abas de ícone.** O botão "Painel" fica na linha das abas da tarefa e vale
+  para Conversa, Agendamento e Registro. No Fluxo, a direita continua do inspetor do bloco. As abas:
+  - Detalhes: a descrição, o agora, a próxima execução e as execuções; clicar leva até a execução
+    na conversa;
+  - Plano: os blocos na ordem em que rodam, com "depois de" quando um bloco espera outros, e a
+    situação de cada etapa na execução aberta (ou na última);
+  - Agentes e IAs: quem faz, com qual IA (a previsão da Etapa 27), o motivo e a autonomia;
+  - Ferramentas: as ferramentas de cada agente, vindas do cargo;
+  - Arquivos: os resultados, os arquivos salvos pela equipe e os anexos, com Ver e Baixar;
+  - Atividade: os últimos 40 eventos, em uma linha cada;
+  - Permissões: o que espera você e o que já foi aprovado na tarefa.
+- **Decidir continua na conversa.** O cartão de permissão tem o alerta (D36) e o detalhe (o diff, o
+  comando); o painel mostra o resumo e "Ver e decidir" leva até ele. Só a troca de IA tem o botão no
+  painel, porque o motivo cabe numa linha.
+- **Barra de status**, embaixo de todas as páginas: tarefas executando, quantas coisas esperam
+  você, etapas paradas por erro de IA e as IAs conectadas. O hub só aparece nela quando falta. Em
+  tela estreita, ela some.
+- **Menu (§12).** Em cima: Início, Projetos, Equipe, Agenda e Operações. No meio, as tarefas.
+  Embaixo, "Gestão": IA, Ferramentas, Conexões e Caderno, e o Desempenho. A **Agenda** é uma
+  página nova: as execuções dos próximos 7 dias e as tarefas agendadas, com pausar e mudar o
+  horário. Funciona com ou sem o hub.
+
+**Correções no caminho.**
+- "Adicionar o exemplo" num espaço sem empresa trocava o caderno inteiro pelo do exemplo, e a
+  equipe perdia a IA e a política. Agora o caderno do exemplo entra, mas a IA da equipe e a
+  política ficam.
+- O selo "via" mostrava "Ollama · · escolha do hub" quando o hub escolhia uma IA sem modelo
+  definido. Agora mostra "via Ollama · escolha do hub".
+

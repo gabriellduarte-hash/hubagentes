@@ -7,40 +7,25 @@
  * outra), ou a IA conectada por MCP. O modo manual (copiar as instruções, colar a resposta no
  * campo de baixo) fica para quando não há IA, ou quando a pessoa pede "Fazer à mão".
  */
-import {
-  chaveDaEtapa,
-  daTarefa,
-  escolherIa,
-  emailsDoPedido,
-  type Evento,
-  formatarQuando,
-  motorEfetivo,
-  necessidadesDaEtapa,
-  politicaDe,
-  type Provedor,
-  type Roteiro,
-  roteiroSimples,
-} from "@hubagentes/nucleo";
-import { ArrowUp, CalendarClock, Check, CircleX, Info, LoaderCircle, PanelRight, Play, StickyNote, Users } from "lucide-react";
+import { chaveDaEtapa, emailsDoPedido, type Evento, formatarQuando, motorEfetivo, type Roteiro, roteiroSimples } from "@hubagentes/nucleo";
+import { ArrowUp, CalendarClock, CircleX, Info, Play, StickyNote } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { catalogo } from "../dados/catalogo";
-import { type BlocoExecucao as Bloco, duracao, montarConversa } from "../estado/atividade";
+import { type BlocoExecucao as Bloco, montarConversa } from "../estado/atividade";
 import { type ModoEnvio, useLoja } from "../estado/loja";
 import { aprovacoesPendentes, entradaPendente, etapasAtuais } from "../estado/rodar";
 import type { TarefaHud, VidaTarefa } from "../estado/tipos";
-import { proximasFormatadas } from "./AgendaCampos";
-import { fraseViva, iaFazSozinha, useMotores } from "../motores/conexoes";
-import { nomeCurto, conversaPorChat } from "../motores/provedores";
+import { usePainel } from "../estado/painel";
+import { iaFazSozinha, useMotores } from "../motores/conexoes";
+import { conversaPorChat } from "../motores/provedores";
 import { materialCom, referenciasDosAnexos } from "../arquivos/ler";
 import { BotaoAnexar, ListaAnexos, useAnexos } from "./Anexos";
 import { BlocoExecucao } from "./BlocoExecucao";
 import { RoteiroProposto, useRoteiro } from "./RoteiroProposto";
 import { EnvioProposto } from "./SaidaFinal";
-import { armazenamento } from "../estado/armazenamento";
 import { cx } from "./util";
 
 const VIDA_VAZIA: VidaTarefa = { eventos: [], rodadas: [] };
-const DETALHES = "hubagentes:conversa-detalhes";
 const doisDigitos = (n: number) => String(n).padStart(2, "0");
 const horaCurta = (iso: string) => {
   const d = new Date(iso);
@@ -86,177 +71,6 @@ function Balao(props: {
   );
 }
 
-const ESTADO_CURTO: Record<Bloco["estado"], ReactNode> = {
-  coletando: <span className="sinal sinal-esperando" />,
-  aguardando_voce: <span className="sinal sinal-esperando" />,
-  em_andamento: <LoaderCircle size={13} className="girando" />,
-  concluida: <Check size={13} />,
-  cancelada: <CircleX size={13} />,
-  erro: <CircleX size={13} />,
-};
-
-function Andamento(props: { tarefa: TarefaHud; blocos: readonly Bloco[]; aoFocar: (id: string) => void }) {
-  const motorEquipe = useLoja((s) => s.caderno.motor_padrao);
-  const iaDaEquipe = useMotores((s) => (motorEquipe && s.conexoes[motorEquipe.provedor] ? motorEquipe : undefined));
-  const { tarefa, blocos } = props;
-  const conectado = useLoja((s) => s.conexao !== "local");
-  // Etapa 27: com o hub, qualquer IA conectada faz as etapas (o hub escolhe por etapa).
-  const outrasIas = useMotores((s) => (s.modo === "hub" ? (Object.keys(s.conexoes) as Provedor[]) : []));
-  const automatica = useLoja((s) => politicaDe(s.caderno).escolha_ia === "automatica");
-  const aberto = blocos.find((b) => b.aberta);
-  const trabalho = useMotores((s) => daTarefa(s.trabalhos, tarefa.id)[0]);
-  const falha = useMotores((s) => daTarefa(s.falhas, tarefa.id)[0]);
-  const frase = aberto ? fraseViva(aberto, trabalho, falha) : undefined;
-  const proximas = tarefa.ativa ? proximasFormatadas(tarefa.agendamento, 1) : [];
-  const recentes = [...blocos].reverse().slice(0, 8);
-  return (
-    <aside className="andamento">
-      <h3 className="secao-titulo">Agora</h3>
-      {aberto ? (
-        <button type="button" className="agora-cartao" onClick={() => props.aoFocar(aberto.id)}>
-          <span className="agora-linha">
-            {ESTADO_CURTO[aberto.estado]}
-            <strong>Execução #{aberto.numero}</strong>
-            <span>
-              {aberto.feitas}/{aberto.total}
-            </span>
-          </span>
-          <span className="exec-barra" aria-hidden="true">
-            {aberto.atividades.map((a) => (
-              <span key={a.noId} className={`seg seg-${a.status}`} />
-            ))}
-          </span>
-          <small className={cx(frase?.parada && "frase-parada")}>{frase?.texto}</small>
-        </button>
-      ) : (
-        <p className="dica">Nenhuma execução aberta.</p>
-      )}
-
-      <h3 className="secao-titulo">Próxima execução</h3>
-      <p className="dica">
-        {tarefa.agendamento.tipo === "manual"
-          ? "Só quando você mandar."
-          : !tarefa.ativa
-            ? "Agendamento pausado."
-            : (proximas[0] ?? "Nenhum horário pela frente.")}
-      </p>
-
-      {recentes.length > 0 && (
-        <>
-          <h3 className="secao-titulo">Execuções</h3>
-          <ul className="historico-exec">
-            {recentes.map((b) => (
-              <li key={b.id}>
-                <button type="button" className={cx("historico-item", `exec-estado-${b.estado}`)} onClick={() => props.aoFocar(b.id)}>
-                  {ESTADO_CURTO[b.estado]}
-                  <strong>#{b.numero}</strong>
-                  <span>{formatarQuando(new Date(b.inicio), new Date())}</span>
-                  {b.fim && <small>{duracao(b.inicio, b.fim)}</small>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      <div className="modo-manual">
-        <Info size={14} />
-        {iaDaEquipe ? (
-          <p>
-            <strong>A equipe trabalha com {nomeCurto(iaDaEquipe.provedor)}.</strong> As etapas dos agentes saem sozinhas
-            {conectado ? ", mesmo com o painel fechado" : " enquanto o painel estiver aberto"}. Material e aprovações ficam
-            com você.
-            {automatica && outrasIas.length > 1 && " Quando outra IA conectada combina mais com uma etapa (código, imagens, material longo), ela faz essa etapa."}
-          </p>
-        ) : outrasIas.length ? (
-          <p>
-            <strong>A equipe ainda não tem uma IA escolhida.</strong> O hub faz cada etapa com a IA conectada que mais combina
-            com ela ({outrasIas.map(nomeCurto).join(", ")}), e a conversa diz qual foi.{" "}
-            <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "motores" })}>
-              Escolher a IA da equipe
-            </button>
-          </p>
-        ) : (
-          <p>
-            <strong>Nenhuma IA conectada.</strong> Conecte uma e a equipe faz as etapas sozinha.{" "}
-            <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "motores" })}>
-              Conectar uma IA grátis
-            </button>
-            {conectado ? (
-              <>
-                {" "}
-                ou peça para a sua IA conectada por MCP: {`"rode a tarefa ${tarefa.nome} do hubagentes"`}.
-              </>
-            ) : (
-              "."
-            )}
-          </p>
-        )}
-      </div>
-    </aside>
-  );
-}
-
-/**
- * Etapa 27 (§5.8 do wireframe): quem está na tarefa e com que IA cada um vai trabalhar, numa
- * linha. É a previsão: a IA própria do bloco ou do agente; senão a da equipe, ou outra conectada
- * que combine claramente mais (no automático). O hub decide de verdade ao começar cada etapa.
- */
-function ResumoDaEquipe({ tarefa }: { tarefa: TarefaHud }) {
-  const agentes = useLoja((s) => s.agentes);
-  const caderno = useLoja((s) => s.caderno);
-  const modo = useMotores((s) => s.modo);
-  const conexoes = useMotores((s) => s.conexoes);
-  const conectadas = (Object.keys(conexoes) as Provedor[]).filter((p) => conexoes[p]);
-  const automatica = politicaDe(caderno).escolha_ia === "automatica";
-  const equipe = caderno.motor_padrao && conexoes[caderno.motor_padrao.provedor] ? caderno.motor_padrao.provedor : undefined;
-  const vistos = new Set<string>();
-  const membros = tarefa.nos.flatMap((n) => {
-    if (n.data.tipo !== "agente" || vistos.has(n.data.agente_id)) return [];
-    vistos.add(n.data.agente_id);
-    const agente = agentes.find((a) => a.id === (n.data.tipo === "agente" ? n.data.agente_id : ""));
-    if (!agente) return [];
-    const proprio = n.data.motor ?? (agente.motor === "manual" ? undefined : agente.motor);
-    let ia: string;
-    if (agente.motor === "manual") ia = "à mão";
-    else if (proprio && conexoes[proprio.provedor]) ia = nomeCurto(proprio.provedor);
-    else if (modo !== "hub") ia = proprio ? `${nomeCurto(proprio.provedor)} (desconectada)` : equipe ? nomeCurto(equipe) : "à mão";
-    else {
-      const nec = necessidadesDaEtapa(catalogo.get(agente.arquetipo));
-      const escolhida =
-        equipe && !proprio
-          ? automatica
-            ? escolherIa(nec, conectadas, { preferida: equipe, de: equipe })
-            : { provedor: equipe }
-          : escolherIa(nec, conectadas, { preferida: equipe, de: proprio?.provedor });
-      ia = escolhida ? `${nomeCurto(escolhida.provedor)}${"permissao" in escolhida && escolhida.permissao ? " (pede permissão)" : ""}` : "sem IA";
-    }
-    return [{ id: agente.id, nome: agente.nome, ia }];
-  });
-  if (!membros.length) return null;
-  const ias = [...new Set(membros.map((m) => m.ia))];
-  return (
-    <button
-      type="button"
-      className="resumo-equipe"
-      title="Quem faz cada parte e com qual IA. Para mudar, abra a página IA."
-      onClick={() => useLoja.getState().navegar({ pagina: "motores" })}
-    >
-      <Users size={13} />
-      <span>
-        {membros.map((m, i) => (
-          <span key={m.id}>
-            {i > 0 && " → "}
-            <strong>{m.nome}</strong> {ias.length > 1 || membros.length === 1 ? <small>{m.ia}</small> : null}
-          </span>
-        ))}
-      </span>
-      {ias.length === 1 && membros.length > 1 && <small>todos com {ias[0]}</small>}
-      <small className="resumo-equipe-modo">{automatica ? "escolha automática" : "só a IA da equipe"}</small>
-    </button>
-  );
-}
-
 export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   const vida = useLoja((s) => s.vidas[tarefa.id]) ?? VIDA_VAZIA;
   const agentes = useLoja((s) => s.agentes);
@@ -271,12 +85,8 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   /** Blocos abertos ou fechados à mão; sem escolha, ficam abertos a execução em curso, a última e a última concluída. */
   const [alternados, setAlternados] = useState<Record<string, boolean>>({});
   const fim = useRef<HTMLDivElement>(null);
-  /** O painel da direita (agora, próximas, histórico) fica escondido; um botão abre (v5). */
-  const [detalhes, setDetalhes] = useState(() => armazenamento.ler(DETALHES) === "sim");
-  const alternarDetalhes = () => {
-    armazenamento.gravar(DETALHES, detalhes ? "nao" : "sim");
-    setDetalhes(!detalhes);
-  };
+  /** Etapa 28: o painel da direita (na página da tarefa) pede para mostrar uma execução. */
+  const foco = usePainel((s) => s.foco);
 
   // D38: com ramos em paralelo, várias etapas andam juntas. O campo de baixo serve à primeira
   // que a IA do hub não está fazendo (a do modo manual); o bloco mostra todas.
@@ -323,6 +133,13 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   useEffect(() => {
     fim.current?.scrollIntoView({ block: "end" });
   }, [vida.eventos.length]);
+
+  useEffect(() => {
+    if (!foco) return;
+    focar(foco);
+    usePainel.getState().focar(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foco]);
 
   // O campo de baixo muda de função conforme o momento da execução.
   const ajusteValido = ajusteEm && aprovacoes.includes(ajusteEm) ? ajusteEm : null;
@@ -513,19 +330,8 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   const chaveDe = (i: (typeof itens)[number]) => (i.tipo === "evento" ? i.evento.id : `exec-${i.bloco.id}`);
 
   return (
-    <div className={cx("conversa-layout", detalhes && "com-detalhes")}>
+    <div className="conversa-layout">
       <div className="conversa">
-        <button
-          type="button"
-          className={cx("botao botao-icone botao-fantasma conversa-detalhes-botao", detalhes && "ligado")}
-          aria-pressed={detalhes}
-          aria-label="Detalhes da tarefa"
-          title={detalhes ? "Esconder os detalhes" : "Detalhes: agora, próxima execução e histórico"}
-          onClick={alternarDetalhes}
-        >
-          <PanelRight size={15} />
-        </button>
-        <ResumoDaEquipe tarefa={tarefa} />
         <div className="mensagens">
           {vida.eventos.length === 0 && (
             <div className="conversa-vazia">
@@ -631,7 +437,6 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
           </div>
         </div>
       </div>
-      {detalhes && <Andamento tarefa={tarefa} blocos={blocos} aoFocar={focar} />}
     </div>
   );
 }

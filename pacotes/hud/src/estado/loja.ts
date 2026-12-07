@@ -319,7 +319,15 @@ function adicionarPlanta(s: Dados, planta: Planta, agendamento: Agendamento) {
     criada_em: agora,
     ...fluxoParaCanvas(fluxo),
   };
-  const caderno = s.caderno.empresa.trim() ? s.caderno : structuredClone(planta.caderno);
+  // Sem empresa preenchida, o caderno da planta entra; a IA da equipe e as regras de uso de IA
+  // (política) continuam as da pessoa: o exemplo não desconecta a equipe.
+  const caderno = s.caderno.empresa.trim()
+    ? s.caderno
+    : {
+        ...structuredClone(planta.caderno),
+        ...(s.caderno.motor_padrao ? { motor_padrao: s.caderno.motor_padrao } : {}),
+        ...(s.caderno.politica ? { politica: s.caderno.politica } : {}),
+      };
   return { agentes, tarefa, caderno };
 }
 

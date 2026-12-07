@@ -371,6 +371,10 @@ h2,
   padding: 0 10px;
 }
 
+.nav .nav-rodape .nav-secao {
+  margin-top: 0;
+}
+
 .nav-tarefas {
   display: grid;
   /* minmax(0, 1fr): nome comprido de tarefa ganha reticências em vez de alargar o menu */
@@ -2938,10 +2942,6 @@ input.nome-tarefa {
   min-height: 0;
 }
 
-.conversa-layout.com-detalhes {
-  grid-template-columns: minmax(0, 1fr) 280px;
-}
-
 .conversa {
   position: relative;
   display: flex;
@@ -2949,47 +2949,40 @@ input.nome-tarefa {
   min-height: 0;
 }
 
-/* O botão que abre os detalhes (o painel da direita), no canto da conversa. */
-.conversa-detalhes-botao {
-  position: absolute;
-  top: 10px;
-  right: 14px;
-  z-index: 4;
-}
-
-/* Etapa 27: a linha "quem faz o quê, com qual IA" no topo da conversa (§5.8 do wireframe). */
-.resumo-equipe {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  width: 100%;
-  padding: 8px max(56px, calc((100% - 760px) / 2)) 8px max(20px, calc((100% - 760px) / 2));
+/* Etapa 28: a linha "quem faz o quê, com qual IA" no cabeçalho da tarefa (§5.8 do wireframe). */
+.meta-botao {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 6px;
   border: 0;
-  border-bottom: 1px solid var(--borda);
+  border-radius: var(--raio-p);
   background: transparent;
-  color: var(--texto-2);
+  color: inherit;
   font: inherit;
-  font-size: 12.5px;
   text-align: left;
   cursor: pointer;
 }
 
-.resumo-equipe:hover {
+.meta-botao:hover {
   background: var(--superficie-2);
+  color: var(--texto-2);
 }
 
-.resumo-equipe strong {
-  color: var(--texto);
-  font-weight: 600;
+.resumo-equipe {
+  overflow: hidden;
 }
 
-.resumo-equipe small {
-  color: var(--texto-3);
+.resumo-equipe-nomes {
+  overflow: hidden;
+  color: var(--texto-2);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.resumo-equipe-modo {
-  margin-left: auto;
+.resumo-equipe-ias {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .a-mao > summary {
@@ -3474,15 +3467,482 @@ input.nome-tarefa {
   justify-content: space-between;
 }
 
-.andamento {
+/* Etapa 28 (§2 do wireframe): o corpo da tarefa e o painel da direita, com abas de ícone. */
+.tarefa-corpo {
+  position: relative;
   display: grid;
-  align-content: start;
-  gap: 10px;
-  padding: 52px 16px 18px;
-  overflow-y: auto;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.tarefa-corpo.com-painel {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.tarefa-corpo > .aba-conteudo {
+  min-height: 0;
+}
+
+.abas-pagina .painel-alternar {
+  margin-left: auto;
+}
+
+.painel-alternar.ligado {
+  color: var(--texto);
+}
+
+.painel-tarefa {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   border-left: 1px solid var(--borda);
   background: var(--painel);
   animation: deslizar 0.16s ease-out;
+}
+
+.painel-abas {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--borda);
+}
+
+.painel-aba {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto-3);
+  cursor: pointer;
+}
+
+.painel-aba:hover {
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+
+.painel-aba.ativa {
+  background: var(--superficie-2);
+  color: var(--texto);
+  box-shadow: inset 0 -2px 0 var(--tinta);
+}
+
+.painel-fechar {
+  margin-left: auto;
+}
+
+.painel-aba-contador {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--amarelo);
+  color: #1d1a16;
+  font: 600 10px/15px var(--fonte-mono);
+}
+
+.painel-corpo {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px 16px 18px;
+  overflow-y: auto;
+}
+
+.painel-titulo {
+  font: 600 14px/1.2 var(--fonte-display);
+}
+
+.painel-descricao {
+  color: var(--texto-2);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.painel-lista {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.painel-membro {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+}
+
+.painel-membro > div {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.painel-membro small {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.painel-ia {
+  color: var(--texto);
+  font-family: var(--fonte-mono);
+  font-size: 12px;
+}
+
+.painel-ia-permissao {
+  color: var(--aviso);
+}
+
+.painel-plano {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+
+.painel-etapa {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 6px;
+  border-radius: var(--raio-p);
+  font-size: 13px;
+}
+
+.painel-etapa > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.painel-etapa-numero {
+  color: var(--texto-3);
+  font: 500 11px/20px var(--fonte-mono);
+  text-align: right;
+}
+
+.painel-etapa-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.painel-etapa-topo small,
+.painel-etapa-depende {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.painel-etapa-texto {
+  color: var(--texto-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.painel-etapa-status {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--superficie-2);
+  color: var(--texto-3);
+  font: 500 10.5px/1.4 var(--fonte-mono);
+  white-space: nowrap;
+}
+
+.painel-etapa-status.status-trabalhando {
+  color: var(--azul);
+}
+
+.painel-etapa-status.status-esperando_voce {
+  background: color-mix(in oklab, var(--amarelo) 18%, transparent);
+  color: var(--aviso);
+}
+
+.painel-etapa-status.status-feito {
+  color: var(--verde);
+}
+
+.painel-etapa.etapa-trabalhando {
+  background: color-mix(in oklab, var(--azul) 7%, transparent);
+}
+
+.painel-ferramentas {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.painel-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+}
+
+.painel-etiquetas li {
+  padding: 2px 8px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  color: var(--texto-2);
+  font-size: 12px;
+  cursor: help;
+}
+
+.painel-arquivos {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+}
+
+.painel-arquivos li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.painel-arquivos li > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.painel-arquivos small {
+  color: var(--texto-3);
+  font: 400 11px/1 var(--fonte-mono);
+}
+
+.painel-arquivo-acoes {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.painel-atividade {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+
+.painel-atividade li > :is(button, div) {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.painel-atividade li > button {
+  cursor: pointer;
+}
+
+.painel-atividade li > button:hover {
+  background: var(--superficie-2);
+}
+
+.painel-atividade-topo {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.painel-atividade-topo strong {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.painel-atividade-topo :is(small, time) {
+  color: var(--texto-3);
+  font: 400 11px/1 var(--fonte-mono);
+}
+
+.painel-atividade-topo time {
+  margin-left: auto;
+}
+
+.painel-atividade .ev-erro strong,
+.painel-atividade .ev-cancelada strong {
+  color: var(--erro);
+}
+
+.painel-pendencias li,
+.painel-aprovadas li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.painel-pendencias li > svg,
+.painel-aprovadas li > svg {
+  margin-top: 2px;
+  color: var(--texto-3);
+}
+
+.painel-pendencias code {
+  overflow-wrap: anywhere;
+}
+
+.painel-aprovadas small,
+.painel-pendencias small {
+  color: var(--texto-3);
+}
+
+.painel-pendencia-acoes {
+  display: flex;
+  margin-top: 6px;
+}
+
+/* Etapa 28: a barra de status, embaixo de todas as páginas (como numa IDE). */
+.barra-status {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 8px;
+  border-top: 1px solid var(--borda);
+  background: var(--painel);
+  color: var(--texto-3);
+  font: 400 11.5px/1 var(--fonte);
+}
+
+.barra-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+button.barra-item {
+  cursor: pointer;
+}
+
+button.barra-item:hover {
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+
+.barra-aviso {
+  color: var(--aviso);
+}
+
+.barra-erro {
+  color: var(--erro);
+}
+
+.barra-espaco {
+  flex: 1;
+}
+
+/* Etapa 28: a Agenda (§12 do wireframe). */
+.pagina-agenda .pilha {
+  gap: 28px;
+}
+
+.pagina-agenda section > .secao-titulo {
+  margin-bottom: 8px;
+}
+
+.agenda-dias {
+  display: grid;
+  gap: 14px;
+  list-style: none;
+}
+
+.agenda-dias > li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.agenda-dia {
+  padding-top: 7px;
+  color: var(--texto-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.agenda-dias ul {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+
+.agenda-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--raio-p);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agenda-item:hover {
+  background: var(--superficie-2);
+}
+
+.agenda-item time {
+  color: var(--texto-3);
+  font: 500 12px/1 var(--fonte-mono);
+}
+
+.agenda-ultima {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.agenda-ultima-falhou {
+  color: var(--aviso);
+}
+
+.vazio-agenda {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.vazio-agenda > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--texto-3);
 }
 
 .modo-manual {
@@ -3918,12 +4378,8 @@ p.revisao-volta {
 }
 
 /* Trilho da direita: o agora e o histórico de execuções. */
-.andamento .secao-titulo {
-  margin: 14px 0 0;
-}
-
-.andamento .secao-titulo:first-child {
-  margin-top: 0;
+.painel-corpo .secao-titulo {
+  margin: 8px 0 0;
 }
 
 .agora-cartao {
@@ -6090,19 +6546,17 @@ select:focus {
 /* ───────────────────────── Telas menores ───────────────────────── */
 @media (max-width: 1180px) {
   /* Sem espaço do lado: os detalhes da conversa abrem por cima, quando pedidos. */
-  .conversa-layout,
-  .conversa-layout.com-detalhes {
-    position: relative;
+  .tarefa-corpo.com-painel {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .andamento {
+  .painel-tarefa {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
     z-index: 6;
-    width: min(300px, 90%);
+    width: min(320px, 92%);
     box-shadow: var(--sombra);
   }
 }
@@ -6110,6 +6564,10 @@ select:focus {
 @media (max-width: 860px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .barra-status {
+    display: none;
   }
 
   .nav {

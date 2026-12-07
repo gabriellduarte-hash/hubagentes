@@ -953,8 +953,8 @@ export function motorEfetivo(
 /** O nome para usar no meio de uma frase: "Gemini", "Ollama" (sem o parêntese). */
 export const nomeCurto = (provedor: Provedor) => PROVEDORES[provedor].nome.replace(/ \(.*\)$/, "");
 
-/** Nome que aparece no selo "via" da atividade: "Gemini · gemini-2.5-flash". */
-export const viaDoMotor = (provedor: Provedor, modelo: string) => `${nomeCurto(provedor)} · ${modelo}`;
+/** O selo "via" da atividade: "Gemini · gemini-2.5-flash"; sem modelo (o hub escolheu a IA e ela usa o padrão dela), só "Gemini". */
+export const viaDoMotor = (provedor: Provedor, modelo: string) => (modelo.trim() ? `${nomeCurto(provedor)} · ${modelo}` : nomeCurto(provedor));
 
 /** Uso dos modelos grátis do OpenRouter hoje, se o provedor informar. */
 export async function usoOpenRouter(

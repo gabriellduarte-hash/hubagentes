@@ -1,10 +1,11 @@
 /**
- * Menu da esquerda (v5, D33), no jeito de uma IDE: discreto, uma linha por item. As tarefas são
- * uma lista de conversas; a situação aparece só quando importa (um ponto que chama, girando ou a
+ * Menu da esquerda (v5, D33), no jeito de uma IDE: discreto, uma linha por item. Etapa 28: em cima o
+ * dia a dia (Início, Projetos, Equipe, Agenda, Operações), no meio as tarefas e embaixo a Gestão (IA,
+ * Ferramentas, Conexões, Caderno) e o Desempenho. As tarefas são uma lista de conversas; a situação aparece só quando importa (um ponto que chama, girando ou a
  * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
  */
 import { analisarPlanta, canalDaVersao, daTarefa, formatarQuando, proximosDisparos, VERSAO } from "@hubagentes/nucleo";
-import { Building, Cpu, Download, Ellipsis, FolderOpen, Gauge, House, Plug, Zap, LifeBuoy, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
+import { Building, CalendarDays, Cpu, Download, Ellipsis, FolderOpen, Gauge, House, Plug, Zap, LifeBuoy, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
 import { MenuDaTarefa } from "./MenuDaTarefa";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -135,8 +136,9 @@ export function Nav() {
     }
   }
 
-  const ir = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "conexoes" | "inicio") => acoes().navegar({ pagina });
-  const item = (pagina: "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "conexoes", Icone: typeof Users, texto: string, extra?: ReactNode) => (
+  type PaginaDoMenu = "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "conexoes" | "agenda";
+  const ir = (pagina: PaginaDoMenu | "inicio") => acoes().navegar({ pagina });
+  const item = (pagina: PaginaDoMenu, Icone: typeof Users, texto: string, extra?: ReactNode) => (
     <button
       type="button"
       className={cx("nav-item", (rota.pagina === pagina || (pagina === "projetos" && rota.pagina === "projeto")) && "ativo")}
@@ -173,6 +175,8 @@ export function Nav() {
           </span>
         ) : undefined,
       )}
+      {item("equipe", Users, "Equipe")}
+      {item("agenda", CalendarDays, "Agenda")}
       {item("operacoes", Zap, "Operações")}
 
       <h2 className="secao-titulo nav-secao">
@@ -207,9 +211,9 @@ export function Nav() {
         })}
       </ul>
 
+      {/* Etapa 28 (§12 do wireframe): o que configura a equipe fica junto, embaixo. */}
       <div className="nav-rodape">
-        {item("equipe", Users, "Equipe")}
-        {item("caderno", Building, "Caderno")}
+        <h2 className="secao-titulo nav-secao">Gestão</h2>
         {item(
           "motores",
           Cpu,
@@ -235,6 +239,7 @@ export function Nav() {
           ) : undefined,
         )}
         {item("conexoes", Plug, "Conexões")}
+        {item("caderno", Building, "Caderno")}
         {item("desempenho", Gauge, "Desempenho")}
         <div className="nav-base">
           <span

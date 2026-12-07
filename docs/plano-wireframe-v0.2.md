@@ -67,7 +67,7 @@ O núcleo do pedido. Muda o comportamento e quase nada do visual.
 - **O modo manual sai da frente.** Sem nenhuma IA conectada, a etapa mostra "Conectar uma IA". O
   copiar instruções fica num "Fazer à mão" recolhido.
 
-### Etapa 28. O novo layout (AppShell)
+### Etapa 28. O novo layout (AppShell) (feita, D69)
 
 - Topbar com o resumo: tarefa, equipe, IAs, modo e aprovações pendentes.
 - Painel contextual com abas: Detalhes, Plano, Agentes e IAs, Ferramentas, Arquivos, Atividade,
@@ -75,6 +75,10 @@ O núcleo do pedido. Muda o comportamento e quase nada do visual.
 - Barra de status: execuções em andamento, aprovações, IAs conectadas e avisos.
 - Menu na ordem do §12: Início, Projetos, Tarefas, Agentes, Fluxos, Agenda; Gestão (Conexões, IAs,
   Ferramentas, Pacotes, Memória); Histórico e Configurações.
+
+Como ficou no hub (D69): "Agentes" é a página Equipe; os fluxos ficam dentro de cada tarefa (aba
+Fluxo); a Memória é o Caderno; o Histórico é o Desempenho; Configurações continuam em "Mais
+opções". Pacotes ainda não tem página própria.
 
 ### Etapa 29. "Equipe e IAs" por tarefa
 

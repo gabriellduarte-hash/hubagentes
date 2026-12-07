@@ -24,6 +24,17 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   a 10.
 - **O modo manual sai da frente (D68):** copiar as instruções e colar a resposta fica num "Fazer à
   mão" recolhido. Enquanto a IA trabalha, o campo não pede mais para colar.
+- **Novo layout (D69):**
+  - **No topo da tarefa:** quem faz cada parte, com qual IA, e quantas coisas esperam você.
+  - **Painel da direita com abas:** Detalhes, Plano, Agentes e IAs, Ferramentas, Arquivos,
+    Atividade e Permissões. Abre pelo botão "Painel".
+  - **Barra de status embaixo:** o que está executando, o que espera você e as IAs conectadas.
+    Cada item leva ao lugar certo.
+  - **Menu reorganizado e a página Agenda:** as execuções dos próximos 7 dias e as tarefas
+    agendadas, com pausar e mudar o horário.
+- **Correções (D69):**
+  - Adicionar o exemplo não desconecta mais a IA da equipe.
+  - O selo da etapa não mostra mais "· ·" quando o hub escolhe a IA.
 
 ## 0.2.0-beta.5 (2026-12-06)
 
