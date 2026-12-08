@@ -21,6 +21,7 @@ import {
   novoVerificador,
   montarRoteiro,
   motorEfetivo,
+  type PermissaoDeTroca,
   type Roteiro,
   type Provedor,
   PROVEDORES,
@@ -105,7 +106,7 @@ export interface Falha {
    * Etapa 27: a IA que pode fazer a etapa, mas muda os dados de lugar (sai do computador) ou o
    * custo (cobra por uso). Espera a pessoa permitir.
    */
-  alternativa?: { provedor: Provedor; permissao: "dados" | "custo"; motivo: string };
+  alternativa?: { provedor: Provedor; permissao: PermissaoDeTroca; motivo: string };
 }
 
 /**

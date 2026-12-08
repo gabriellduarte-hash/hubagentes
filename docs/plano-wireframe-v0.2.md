@@ -80,7 +80,7 @@ Como ficou no hub (D69): "Agentes" é a página Equipe; os fluxos ficam dentro d
 Fluxo); a Memória é o Caderno; o Histórico é o Desempenho; Configurações continuam em "Mais
 opções". Pacotes ainda não tem página própria.
 
-### Etapa 29. "Equipe e IAs" por tarefa
+### Etapa 29. "Equipe e IAs" por tarefa (feita, D70)
 
 - Os três modos por tarefa: Automático (Etapa 27), Assistido (mostra quem faz o quê e espera o
   "Começar") e Manual (a pessoa escolhe tudo).

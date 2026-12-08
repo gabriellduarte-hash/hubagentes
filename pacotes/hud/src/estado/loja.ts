@@ -42,6 +42,10 @@ import {
   enviosDoRoteiro,
   rodadaAberta,
   vidaNova,
+  type ModoDaTarefa,
+  type Motor,
+  nomeCurto,
+  trocarIaDaEtapa,
 } from "@hubagentes/nucleo";
 import { addEdge, type Connection, type EdgeChangeset, type NodeChangeset, type XYPosition } from "@xyflow/react";
 import { create } from "zustand";
@@ -140,6 +144,19 @@ interface Acoes {
   pesarTarefa(id: string, peso: number): void;
   /** Etapa 18: desfaz uma aprovação prévia (o item volta a perguntar). */
   esquecerAprovacao(id: string, aprovacao: AprovacaoPrevia): void;
+  /** Etapa 29: Automático, Assistido ou Manual. */
+  mudarModo(id: string, modo: ModoDaTarefa): void;
+  /** Etapa 29: muda o agente ou o papel (a instrução) de um bloco de agente. */
+  mudarEtapa(tarefaId: string, noId: string, mudanca: { agente_id?: string; tarefa?: string }): void;
+  /**
+   * Etapa 29: a IA de um bloco (sem motor: o hub escolhe). Com a execução aberta, vale também para
+   * o bloco dela que ainda não começou, e a conversa diz o que muda.
+   */
+  mudarIaDaEtapa(tarefaId: string, noId: string, motor: Motor | undefined): void;
+  /** Etapa 29: tira as IAs escolhidas à mão nos blocos (o hub volta a sugerir). */
+  restaurarSugestoes(tarefaId: string): void;
+  /** Etapa 29: "mude o plano: …": o roteiro confirmado vira o novo fluxo da tarefa. */
+  refazerPlano(tarefaId: string, roteiro: Roteiro, material: string, opcoes?: { agendar?: boolean }): boolean;
 
   aoMudarNos(mudancas: NodeChangeset<NoCanvas>): void;
   aoMudarLigacoes(mudancas: EdgeChangeset<LigacaoCanvas>): void;
@@ -158,7 +175,8 @@ interface Acoes {
 
   executar(tarefaId: string): void;
   /** Começa uma execução já com o material (sem o passo de "Executar agora" e depois colar). */
-  comecarCom(tarefaId: string, material: string, anexos?: readonly AnexoDoPedido[], roteiro?: Roteiro): boolean;
+  /** `para`: o id do agente a quem o pedido vai direto ("@Patch ...", Etapa 29). */
+  comecarCom(tarefaId: string, material: string, anexos?: readonly AnexoDoPedido[], roteiro?: Roteiro, para?: string): boolean;
   /**
    * D44: "envie o resultado para…" sem nada novo a fazer: não roda o agente de novo. Propõe enviar
    * o último resultado da tarefa (a conversa mostra a confirmação). Sem resultado, devolve false.
@@ -187,7 +205,7 @@ interface Acoes {
     modo: ModoEnvio,
     texto: string,
     noId?: string,
-    opcoes?: { via?: string; anexos?: readonly AnexoDoPedido[]; roteiro?: Roteiro },
+    opcoes?: { via?: string; anexos?: readonly AnexoDoPedido[]; roteiro?: Roteiro; para?: string },
   ): boolean;
   aprovar(tarefaId: string, noId: string): void;
   /** Etapa 22: a revisão não liberou e a pessoa decide não seguir (o envio não acontece). */
@@ -560,6 +578,96 @@ export const useLoja = create<Loja>()(
           comVida(id, (vida, ctx) => registrarNaTarefa(vida, ctx, "nota", `Volta a perguntar: ${descreverAprovacao(a)}.`));
         },
 
+        mudarModo(id, modo) {
+          naTarefa(id, () => ({ modo: modo === "automatico" ? undefined : modo }));
+        },
+
+        mudarEtapa(tarefaId, noId, mudanca) {
+          naTarefa(tarefaId, (t) => ({
+            nos: t.nos.map((n) => (n.id === noId && n.data.tipo === "agente" ? ({ ...n, data: { ...n.data, ...mudanca } } as NoCanvas) : n)),
+          }));
+        },
+
+        mudarIaDaEtapa(tarefaId, noId, motor) {
+          naTarefa(tarefaId, (t) => ({
+            nos: t.nos.map((n) => {
+              if (n.id !== noId || n.data.tipo !== "agente") return n;
+              const { motor: _antes, ...dados } = n.data;
+              return { ...n, data: motor ? { ...dados, motor } : dados } as NoCanvas;
+            }),
+          }));
+          const vida = get().vidas[tarefaId];
+          if (vida?.execucao) {
+            comVida(tarefaId, (v, ctx) => trocarIaDaEtapa(v, ctx, noId, motor, motor ? nomeCurto(motor.provedor) : "a IA escolhida pelo hub"));
+          }
+        },
+
+        restaurarSugestoes(tarefaId) {
+          naTarefa(tarefaId, (t) => ({
+            nos: t.nos.map((n) => {
+              if (n.data.tipo !== "agente" || !n.data.motor) return n;
+              const { motor: _escolhida, ...dados } = n.data;
+              return { ...n, data: dados } as NoCanvas;
+            }),
+          }));
+          get().avisar("Sugestões restauradas: o hub volta a escolher a IA de cada etapa.");
+        },
+
+        refazerPlano(tarefaId, roteiro, material, opcoes) {
+          const s = get();
+          const atual = s.tarefas.find((t) => t.id === tarefaId);
+          if (!atual) return false;
+          const aberta = s.vidas[tarefaId] ? rodadaAberta(s.vidas[tarefaId]!) : undefined;
+          if (aberta && aberta.estado !== "coletando") {
+            get().avisar(`A execução #${aberta.numero} ainda está em andamento. Espere terminar ou pare antes de mudar o plano.`, "erro");
+            return false;
+          }
+          const ultimo = [...roteiro.etapas].reverse().find((e) => e.tipo === "fazer")?.cargo;
+          const doCargo = ultimo ? catalogo.get(ultimo) : undefined;
+          const saidaDoCargo = doCargo ? modeloAvulso(doCargo).etapas.find((e) => e.tipo === "saida") : undefined;
+          // Agendar: o pedido vai dentro dos blocos (no horário, ninguém cola o material).
+          const agendamento = opcoes?.agendar && roteiro.quando.tipo === "agendado" ? roteiro.quando.agendamento : undefined;
+          const modelo = modeloDaEquipe(roteiro, material, {
+            formato: saidaDoCargo?.tipo === "saida" ? saidaDoCargo.formato : "texto",
+            ...(agendamento ? { agendado: true } : {}),
+          });
+          const agentes = [...s.agentes];
+          const porCargo = new Map<string, string>();
+          for (const cargoId of cargosDoModelo(modelo)) {
+            const achado = personagemDoCargo(cargoId, agentes);
+            if (!achado) continue;
+            if (achado.novo) agentes.push(achado.agente);
+            porCargo.set(cargoId, achado.agente.id);
+          }
+          const fluxo = fluxoDoModelo(modelo, (cargo) => porCargo.get(cargo) ?? cargo);
+          // O e-mail do resultado continua o mesmo (estava no bloco de saída da tarefa).
+          const enviarPara = atual.nos.find((n) => n.data.tipo === "saida" && n.data.enviar_para)?.data;
+          const novo = fluxoParaCanvas(fluxo);
+          const nos =
+            enviarPara?.tipo === "saida" && enviarPara.enviar_para
+              ? novo.nos.map((n) => (n.data.tipo === "saida" ? ({ ...n, data: { ...n.data, enviar_para: enviarPara.enviar_para } } as NoCanvas) : n))
+              : novo.nos;
+          set({ agentes });
+          naTarefa(tarefaId, () => ({ nos, ligacoes: novo.ligacoes }));
+          const quem = [...new Set(fluxo.nos.flatMap((n) => (n.tipo === "agente" ? [agentes.find((a) => a.id === n.agente_id)?.nome ?? ""] : [])))].filter(Boolean);
+          const etapas = fluxo.nos.filter((n) => n.tipo === "agente").length;
+          comVida(tarefaId, (vida, ctx) =>
+            registrarNaTarefa(vida, ctx, "nota", `Plano refeito a seu pedido: ${etapas} ${etapas === 1 ? "etapa" : "etapas"}, com ${quem.join(", ")}. O fluxo antigo saiu; o novo está na aba Fluxo.`),
+          );
+          if (agendamento) {
+            get().salvarAgendamento(tarefaId, agendamento);
+            // D53: como em agendarDoRoteiro, agendar com envio aprova o envio para esses endereços.
+            const para = enviosDoRoteiro(roteiro);
+            if (para.length) {
+              naTarefa(tarefaId, () => ({ envio_aprovado: { para, em: new Date().toISOString() } }));
+              comVida(tarefaId, (vida, ctx) =>
+                registrarNaTarefa(vida, ctx, "nota", `Envio aprovado ao agendar: no horário, o e-mail para ${para.join(", ")} sai sem perguntar de novo.`),
+              );
+            }
+          }
+          return true;
+        },
+
         pesarTarefa(id, peso) {
           const p = Math.min(10, Math.max(1, Math.round(peso)));
           naTarefa(id, () => ({ peso: p === 1 ? undefined : p }));
@@ -689,7 +797,7 @@ export const useLoja = create<Loja>()(
           comVida(tarefaId, (vida, ctx) => comecarRodada(vida, ctx, "manual"));
         },
 
-        comecarCom(tarefaId, material, anexos, roteiro) {
+        comecarCom(tarefaId, material, anexos, roteiro, para) {
           const texto = material.trim();
           if (!texto) return false;
           const aberta = get().vidas[tarefaId] ? rodadaAberta(get().vidas[tarefaId]!) : undefined;
@@ -702,7 +810,11 @@ export const useLoja = create<Loja>()(
           // execução nem abriu e a conversa mostra o porquê.)
           const agora = get().vidas[tarefaId];
           if (!agora?.coleta) return false;
-          return get().enviar(tarefaId, "entrada", texto, undefined, { ...(anexos?.length ? { anexos } : {}), ...(roteiro ? { roteiro } : {}) });
+          return get().enviar(tarefaId, "entrada", texto, undefined, {
+            ...(anexos?.length ? { anexos } : {}),
+            ...(roteiro ? { roteiro } : {}),
+            ...(para ? { para } : {}),
+          });
         },
 
         proporEnvio(tarefaId, para) {
@@ -802,7 +914,7 @@ export const useLoja = create<Loja>()(
           return comVida(tarefaId, (vida, ctx) => {
             switch (modo) {
               case "entrada":
-                return receberEntrada(vida, ctx, texto, opcoes?.anexos, opcoes?.roteiro);
+                return receberEntrada(vida, ctx, texto, opcoes?.anexos, opcoes?.roteiro, opcoes?.para);
               case "entrega":
                 return entregarEtapa(vida, ctx, texto, {}, noId);
               case "ajuste":

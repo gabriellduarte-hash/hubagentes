@@ -4,6 +4,8 @@
  *
  * A IA é uma previsão (Etapa 27): a do bloco ou a do agente; senão a da equipe, ou outra conectada
  * que combine claramente mais (no automático). O hub decide de verdade ao começar cada etapa.
+ * Etapa 29: o modo da tarefa entra na conta (no Manual, nada de escolha automática; no Assistido e
+ * no Manual, a troca para outra IA pede permissão).
  */
 import {
   type Agente,
@@ -12,7 +14,11 @@ import {
   type Caderno,
   daTarefa,
   escolherIa,
+  type EscolhaDeIa,
+  type ModoDaTarefa,
+  type Motor,
   necessidadesDaEtapa,
+  type PermissaoDeTroca,
   politicaDe,
   type Provedor,
 } from "@hubagentes/nucleo";
@@ -27,17 +33,20 @@ export interface EstadoDaIa {
   conexoes: Partial<Record<Provedor, unknown>>;
 }
 
-export interface MembroDaTarefa {
+export interface PrevisaoDeIa {
+  /** Para a tela: "Gemini", "à mão", "sem IA", "OpenAI (pede permissão)". */
+  ia: string;
+  provedor?: Provedor | undefined;
+  /** A troca para essa IA espera a pessoa (dados, custo, ou o modo da tarefa). */
+  permissao?: PermissaoDeTroca | undefined;
+  /** Por que essa IA, quando o hub escolhe ("código", "a IA da equipe"). */
+  motivo?: string | undefined;
+}
+
+export interface MembroDaTarefa extends PrevisaoDeIa {
   agente: Agente;
   /** Os blocos do fluxo em que o agente aparece. */
   nos: string[];
-  /** A IA prevista, para a tela: "Gemini", "à mão", "sem IA", "OpenAI (pede permissão)". */
-  ia: string;
-  provedor?: Provedor | undefined;
-  /** A troca para essa IA espera a pessoa (dados saem do computador, ou cobra por uso). */
-  permissao?: "dados" | "custo" | undefined;
-  /** Por que essa IA, quando o hub escolhe ("código", "a IA da equipe"). */
-  motivo?: string | undefined;
   autonomia: Autonomia;
 }
 
@@ -45,11 +54,45 @@ export function conectadasDe(ia: EstadoDaIa): Provedor[] {
   return (Object.keys(ia.conexoes) as Provedor[]).filter((p) => ia.conexoes[p]);
 }
 
-/** Os agentes do fluxo, na ordem em que aparecem, cada um com a IA prevista. */
-export function membrosDaTarefa(tarefa: TarefaHud, agentes: readonly Agente[], caderno: Caderno, ia: EstadoDaIa): MembroDaTarefa[] {
+/** Com que IA uma etapa deve ir, pelo que o hub faria agora (a mesma ordem do servidor). */
+export function iaPrevista(
+  motorDoBloco: Motor | undefined,
+  agente: Agente,
+  caderno: Caderno,
+  ia: EstadoDaIa,
+  modo: ModoDaTarefa = "automatico",
+): PrevisaoDeIa {
+  if (agente.motor === "manual") return { ia: "à mão" };
+  const proprio = motorDoBloco ?? agente.motor;
+  if (proprio && ia.conexoes[proprio.provedor]) return { ia: nomeCurto(proprio.provedor), provedor: proprio.provedor };
+  const daEquipe = caderno.motor_padrao;
+  const equipe = daEquipe && ia.conexoes[daEquipe.provedor] ? daEquipe.provedor : undefined;
+  if (ia.modo !== "hub") {
+    // Só no navegador: a IA da etapa tem que estar conectada aqui; o hub não escolhe.
+    if (proprio) return { ia: `${nomeCurto(proprio.provedor)} (desconectada)`, provedor: proprio.provedor };
+    return equipe ? { ia: nomeCurto(equipe), provedor: equipe } : { ia: "à mão" };
+  }
+  const nec = necessidadesDaEtapa(catalogo.get(agente.arquetipo));
   const conectadas = conectadasDe(ia);
-  const automatica = politicaDe(caderno).escolha_ia === "automatica";
-  const equipe = caderno.motor_padrao && ia.conexoes[caderno.motor_padrao.provedor] ? caderno.motor_padrao.provedor : undefined;
+  const com = (e: EscolhaDeIa, permissao = e.permissao): PrevisaoDeIa => ({
+    ia: `${nomeCurto(e.provedor)}${permissao ? " (pede permissão)" : ""}`,
+    provedor: e.provedor,
+    permissao,
+    motivo: e.motivo,
+  });
+  if (!proprio && equipe) {
+    if (modo === "manual" || politicaDe(caderno).escolha_ia !== "automatica") return { ia: nomeCurto(equipe), provedor: equipe, motivo: "a IA da equipe" };
+    const e = escolherIa(nec, conectadas, { preferida: equipe, de: equipe });
+    return e ? com(e) : { ia: nomeCurto(equipe), provedor: equipe };
+  }
+  // A IA escolhida não está conectada (ou não há nenhuma): a conectada que mais combina.
+  const e = escolherIa(nec, conectadas, { preferida: equipe, de: (proprio ?? daEquipe)?.provedor });
+  if (!e) return { ia: "sem IA" };
+  return com(e, e.permissao ?? (modo === "automatico" ? undefined : "modo"));
+}
+
+/** Os agentes do fluxo, na ordem em que aparecem, cada um com a IA prevista (a do primeiro bloco). */
+export function membrosDaTarefa(tarefa: TarefaHud, agentes: readonly Agente[], caderno: Caderno, ia: EstadoDaIa): MembroDaTarefa[] {
   const porAgente = new Map<string, MembroDaTarefa>();
   for (const n of tarefa.nos) {
     if (n.data.tipo !== "agente") continue;
@@ -61,33 +104,12 @@ export function membrosDaTarefa(tarefa: TarefaHud, agentes: readonly Agente[], c
     const agenteId = n.data.agente_id;
     const agente = agentes.find((a) => a.id === agenteId);
     if (!agente) continue;
-    const cargo = catalogo.get(agente.arquetipo);
-    const proprio = n.data.motor ?? (agente.motor === "manual" ? undefined : agente.motor);
-    const membro: MembroDaTarefa = { agente, nos: [n.id], ia: "sem IA", autonomia: autonomiaDe(agente, cargo) };
-    if (agente.motor === "manual") membro.ia = "à mão";
-    else if (proprio && ia.conexoes[proprio.provedor]) {
-      membro.provedor = proprio.provedor;
-      membro.ia = nomeCurto(proprio.provedor);
-    } else if (ia.modo !== "hub") {
-      const p = proprio?.provedor ?? equipe;
-      membro.provedor = p;
-      membro.ia = proprio ? `${nomeCurto(proprio.provedor)} (desconectada)` : p ? nomeCurto(p) : "à mão";
-    } else {
-      const nec = necessidadesDaEtapa(cargo);
-      const escolhida =
-        equipe && !proprio
-          ? automatica
-            ? escolherIa(nec, conectadas, { preferida: equipe, de: equipe })
-            : { provedor: equipe, motivo: "a IA da equipe", permissao: undefined }
-          : escolherIa(nec, conectadas, { preferida: equipe, de: proprio?.provedor });
-      if (escolhida) {
-        membro.provedor = escolhida.provedor;
-        membro.permissao = escolhida.permissao;
-        membro.motivo = escolhida.motivo;
-        membro.ia = `${nomeCurto(escolhida.provedor)}${escolhida.permissao ? " (pede permissão)" : ""}`;
-      }
-    }
-    porAgente.set(agente.id, membro);
+    porAgente.set(agente.id, {
+      agente,
+      nos: [n.id],
+      autonomia: autonomiaDe(agente, catalogo.get(agente.arquetipo)),
+      ...iaPrevista(n.data.motor, agente, caderno, ia, tarefa.modo),
+    });
   }
   return [...porAgente.values()];
 }
@@ -112,4 +134,27 @@ export function pendenciasDaTarefa(
   const lista = daTarefa(pedidos, tarefa.id);
   const trocas = daTarefa(falhas, tarefa.id).filter((f) => f.alternativa);
   return { material, aprovacoes, pedidos: lista, trocas, total: (material ? 1 : 0) + aprovacoes.length + lista.length + trocas.length };
+}
+
+/** Os blocos do fluxo na ordem em que rodam (quem não depende de ninguém primeiro). */
+export function ordemDoFluxo(tarefa: Pick<TarefaHud, "nos" | "ligacoes">): { id: string; antes: string[] }[] {
+  const antes = new Map(tarefa.nos.map((n) => [n.id, [] as string[]]));
+  for (const l of tarefa.ligacoes) antes.get(l.target)?.push(l.source);
+  const pos = (id: string) => tarefa.nos.find((n) => n.id === id)?.position ?? { x: 0, y: 0 };
+  const porPosicao = (a: string, b: string) => pos(a).y - pos(b).y || pos(a).x - pos(b).x;
+  const feitos = new Set<string>();
+  const ordem: { id: string; antes: string[] }[] = [];
+  while (ordem.length < tarefa.nos.length) {
+    const prontos = tarefa.nos
+      .map((n) => n.id)
+      .filter((id) => !feitos.has(id) && (antes.get(id) ?? []).every((a) => feitos.has(a) || !antes.has(a)))
+      .sort(porPosicao);
+    // Um ciclo (o validador já avisa): segue pela posição para não travar.
+    const proximos = prontos.length ? prontos : tarefa.nos.map((n) => n.id).filter((id) => !feitos.has(id)).sort(porPosicao).slice(0, 1);
+    for (const id of proximos) {
+      feitos.add(id);
+      ordem.push({ id, antes: antes.get(id) ?? [] });
+    }
+  }
+  return ordem;
 }

@@ -35,6 +35,19 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 - **Correções (D69):**
   - Adicionar o exemplo não desconecta mais a IA da equipe.
   - O selo da etapa não mostra mais "· ·" quando o hub escolhe a IA.
+- **Equipe e IAs por tarefa (D70):**
+  - **Três modos por tarefa:**
+    - Automático: o hub escolhe e troca a IA sozinho; é o padrão.
+    - Assistido: mostra quem faz o quê antes de começar, e toda troca de IA espera você.
+    - Manual: cada etapa vai com a IA que você escolheu.
+  - **Um editor por etapa** na aba "Equipe e IAs" do painel: agente, papel, IA e modelo,
+    ferramentas e dependências. "Restaurar sugestões" devolve a escolha ao hub.
+  - **Trocar a IA de uma etapa no meio da execução** vale para as etapas que ainda não começaram, e
+    a conversa diz o que mudou.
+  - **"@Patch faça X"** no campo da conversa: só esse agente responde, com a conversa até aqui.
+    Digitar "@" mostra os agentes.
+  - **"mude o plano: …"**: a equipe propõe um plano novo e, se você confirmar, ele vira o fluxo da
+    tarefa. Dá para começar, ver no canvas ou agendar.
 
 ## 0.2.0-beta.5 (2026-12-06)
 

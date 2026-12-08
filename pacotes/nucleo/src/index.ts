@@ -96,6 +96,7 @@ export {
 export {
   type EscolhaDeIa,
   escolherIa,
+  MODOS_DA_TAREFA,
   type NecessidadesDaEtapa,
   necessidadesDaEtapa,
   nomeDaIa,
@@ -205,6 +206,8 @@ export {
   prepararPlanta,
   anexosDaExecucao,
   receberEntrada,
+  fluxoDireto,
+  trocarIaDaEtapa,
   registrarFerramenta,
   registrarNaTarefa,
   rodadaAberta,

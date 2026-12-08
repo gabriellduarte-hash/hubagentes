@@ -12,7 +12,6 @@ import {
   type Evento,
   ferramentasDoCargo,
   formatarQuando,
-  NIVEIS_DE_AUTONOMIA,
   politicaDe,
   type Provedor,
 } from "@hubagentes/nucleo";
@@ -37,7 +36,7 @@ import { type ReactNode, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { catalogo } from "../dados/catalogo";
 import { type Atividade, type BlocoExecucao as Bloco, duracao, montarConversa } from "../estado/atividade";
-import { membrosDaTarefa, pendenciasDaTarefa } from "../estado/equipeDaTarefa";
+import { membrosDaTarefa, ordemDoFluxo, pendenciasDaTarefa } from "../estado/equipeDaTarefa";
 import { useLoja } from "../estado/loja";
 import { type AbaDoPainel, usePainel } from "../estado/painel";
 import type { Aba, TarefaHud, VidaTarefa } from "../estado/tipos";
@@ -46,6 +45,7 @@ import { nomeCurto } from "../motores/provedores";
 import { abrirArquivoSalvo } from "../visualizador/Visualizador";
 import { proximasFormatadas } from "./AgendaCampos";
 import { Personagem } from "./Personagem";
+import { EquipeEIas } from "./EquipeEIas";
 import { cx } from "./util";
 
 const VIDA_VAZIA: VidaTarefa = { eventos: [], rodadas: [] };
@@ -53,7 +53,7 @@ const VIDA_VAZIA: VidaTarefa = { eventos: [], rodadas: [] };
 const ABAS: { aba: AbaDoPainel; rotulo: string; icone: typeof Info }[] = [
   { aba: "detalhes", rotulo: "Detalhes", icone: Info },
   { aba: "plano", rotulo: "Plano", icone: ListOrdered },
-  { aba: "agentes", rotulo: "Agentes e IAs", icone: Users },
+  { aba: "agentes", rotulo: "Equipe e IAs", icone: Users },
   { aba: "ferramentas", rotulo: "Ferramentas", icone: Wrench },
   { aba: "arquivos", rotulo: "Arquivos", icone: Paperclip },
   { aba: "atividade", rotulo: "Atividade", icone: Activity },
@@ -83,29 +83,6 @@ const nomeDoArquivo = (caminho: string) => caminho.split(/[\\/]/).at(-1) ?? cami
 function focarNaConversa(tarefaId: string, aba: Aba, execucaoId: string) {
   if (aba !== "conversa") useLoja.getState().navegar({ pagina: "tarefa", id: tarefaId, aba: "conversa" });
   usePainel.getState().focar(execucaoId);
-}
-
-/** Os blocos do fluxo na ordem em que rodam (quem não depende de ninguém primeiro). */
-export function ordemDoFluxo(tarefa: Pick<TarefaHud, "nos" | "ligacoes">): { id: string; antes: string[] }[] {
-  const antes = new Map(tarefa.nos.map((n) => [n.id, [] as string[]]));
-  for (const l of tarefa.ligacoes) antes.get(l.target)?.push(l.source);
-  const pos = (id: string) => tarefa.nos.find((n) => n.id === id)?.position ?? { x: 0, y: 0 };
-  const porPosicao = (a: string, b: string) => pos(a).y - pos(b).y || pos(a).x - pos(b).x;
-  const feitos = new Set<string>();
-  const ordem: { id: string; antes: string[] }[] = [];
-  while (ordem.length < tarefa.nos.length) {
-    const prontos = tarefa.nos
-      .map((n) => n.id)
-      .filter((id) => !feitos.has(id) && (antes.get(id) ?? []).every((a) => feitos.has(a) || !antes.has(a)))
-      .sort(porPosicao);
-    // Um ciclo (o validador já avisa): segue pela posição para não travar.
-    const proximos = prontos.length ? prontos : tarefa.nos.map((n) => n.id).filter((id) => !feitos.has(id)).sort(porPosicao).slice(0, 1);
-    for (const id of proximos) {
-      feitos.add(id);
-      ordem.push({ id, antes: antes.get(id) ?? [] });
-    }
-  }
-  return ordem;
 }
 
 function Detalhes({ tarefa, aba, blocos }: { tarefa: TarefaHud; aba: Aba; blocos: readonly Bloco[] }) {
@@ -267,50 +244,6 @@ function Plano({ tarefa, blocos }: { tarefa: TarefaHud; blocos: readonly Bloco[]
       <button type="button" className="botao botao-fantasma botao-p" onClick={() => useLoja.getState().navegar({ pagina: "tarefa", id: tarefa.id, aba: "fluxo" })}>
         <Workflow size={13} /> Editar o fluxo
       </button>
-    </>
-  );
-}
-
-function AgentesEIas({ tarefa }: { tarefa: TarefaHud }) {
-  const agentes = useLoja((s) => s.agentes);
-  const caderno = useLoja((s) => s.caderno);
-  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes })));
-  const membros = membrosDaTarefa(tarefa, agentes, caderno, ia);
-  const automatica = politicaDe(caderno).escolha_ia === "automatica";
-  const abrirAgente = (id: string) => {
-    useLoja.getState().navegar({ pagina: "equipe" });
-    useLoja.getState().selecionar({ tipo: "agente", id });
-  };
-  if (!membros.length) return <p className="dica">Nenhum agente no fluxo ainda.</p>;
-  return (
-    <>
-      <ul className="painel-lista">
-        {membros.map((m) => (
-          <li key={m.agente.id} className="painel-membro">
-            <Personagem cargo={m.agente.arquetipo} tamanho={28} />
-            <div>
-              <strong>{m.agente.nome}</strong>
-              <small>{catalogo.get(m.agente.arquetipo)?.nome}</small>
-              <span className={cx("painel-ia", m.permissao && "painel-ia-permissao")}>
-                {m.ia}
-                {m.motivo && m.motivo !== "a IA da equipe" ? <small> · {m.motivo}</small> : null}
-              </span>
-              <small title={NIVEIS_DE_AUTONOMIA[m.autonomia].descricao}>Autonomia: {NIVEIS_DE_AUTONOMIA[m.autonomia].nome}</small>
-            </div>
-            <button type="button" className="link" onClick={() => abrirAgente(m.agente.id)}>
-              Abrir
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="dica">
-        {automatica
-          ? "Escolha automática: cada etapa vai para a IA conectada que mais combina com ela. O hub decide ao começar a etapa, e a conversa diz qual foi."
-          : "Só a IA da equipe: todas as etapas sem IA própria vão com ela."}{" "}
-        <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "motores" })}>
-          Mudar em IA
-        </button>
-      </p>
     </>
   );
 }
@@ -603,7 +536,7 @@ export function PainelDaTarefa({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba })
         <h2 className="painel-titulo">{atual.rotulo}</h2>
         {atual.aba === "detalhes" && <Detalhes tarefa={tarefa} aba={aba} blocos={blocos} />}
         {atual.aba === "plano" && <Plano tarefa={tarefa} blocos={blocos} />}
-        {atual.aba === "agentes" && <AgentesEIas tarefa={tarefa} />}
+        {atual.aba === "agentes" && <EquipeEIas tarefa={tarefa} />}
         {atual.aba === "ferramentas" && <Ferramentas tarefa={tarefa} />}
         {atual.aba === "arquivos" && <Arquivos vida={vida} />}
         {atual.aba === "atividade" && <AtividadeRecente tarefa={tarefa} aba={aba} vida={vida} />}

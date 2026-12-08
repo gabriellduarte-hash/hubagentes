@@ -6,7 +6,7 @@
  * (não a instrução que ele recebeu) e, enquanto trabalha, o rastro ao vivo: as ações, o que faz
  * agora ("Pesquisando na web…", "Escrevendo") e o texto chegando.
  */
-import { campoVazio, chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, markdownParaHtml, motorEfetivo, politicaDe, type RegistroDaEtapa, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
+import { campoVazio, chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, markdownParaHtml, MODOS_DA_TAREFA, motorEfetivo, politicaDe, type RegistroDaEtapa, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
 import {
   ArrowLeftRight,
   ArrowUpRight,
@@ -550,12 +550,21 @@ export function BlocoExecucao(props: {
           </strong>
           <p>{falha.mensagem}</p>
           <small className="dica">
-            {nomeOutra} combina com esta etapa: {outra.motivo}. Vale para esta execução; as próximas perguntam de novo.
+            {nomeOutra} combina com esta etapa: {outra.motivo}.{" "}
+            {outra.permissao === "modo"
+              ? `No modo ${MODOS_DA_TAREFA[tarefa.modo ?? "automatico"].nome} desta tarefa, o hub não troca de IA sem você (dá para mudar em Equipe e IAs). Vale para esta execução.`
+              : "Vale para esta execução; as próximas perguntam de novo."}
           </small>
           <div className="acoes-balao">
             <button type="button" className="botao botao-primario botao-p" onClick={fazer}>
               Fazer com {nomeOutra}
             </button>
+            {/* A IA falhou de verdade (não é só "não está conectada"): dá para tentar com ela de novo. */}
+            {outra.permissao === "modo" && falha.tipo !== "config" && (
+              <button type="button" className="botao botao-p" onClick={() => useMotores.getState().tentarDeNovo(tarefa.id)}>
+                Tentar com {nomeCurto(falha.provedor)} de novo
+              </button>
+            )}
             <button type="button" className="botao botao-p" onClick={irParaIa}>
               Conectar outra IA
             </button>
@@ -692,6 +701,8 @@ export function BlocoExecucao(props: {
                   ))}
                 </ul>
               )}
+              {/* Etapa 29: o pedido com "@Nome" foi só para esse agente. */}
+              {typeof entrada.dados?.para_nome === "string" && <p className="dica entrada-para">Só para {entrada.dados.para_nome}</p>}
               <TextoLongo texto={entrada.texto} linhas={4} />
               {roteiroDaEntrada(entrada.dados?.roteiro)}
             </>

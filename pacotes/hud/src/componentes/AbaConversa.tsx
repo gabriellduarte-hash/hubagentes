@@ -7,11 +7,12 @@
  * outra), ou a IA conectada por MCP. O modo manual (copiar as instruções, colar a resposta no
  * campo de baixo) fica para quando não há IA, ou quando a pessoa pede "Fazer à mão".
  */
-import { chaveDaEtapa, emailsDoPedido, type Evento, formatarQuando, motorEfetivo, type Roteiro, roteiroSimples } from "@hubagentes/nucleo";
+import { chaveDaEtapa, emailsDoPedido, type Evento, formatarQuando, motorEfetivo, PORTA_DE_ENTRADA, type Roteiro, roteiroSimples } from "@hubagentes/nucleo";
 import { ArrowUp, CalendarClock, CircleX, Info, Play, StickyNote } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { catalogo } from "../dados/catalogo";
+import { cargos, catalogo } from "../dados/catalogo";
 import { type BlocoExecucao as Bloco, montarConversa } from "../estado/atividade";
+import { mencaoDoTexto, pedidoDeMudarPlano, roteiroPelosNomes, sugestoesDeMencao } from "../estado/campo";
 import { type ModoEnvio, useLoja } from "../estado/loja";
 import { aprovacoesPendentes, entradaPendente, etapasAtuais } from "../estado/rodar";
 import type { TarefaHud, VidaTarefa } from "../estado/tipos";
@@ -22,8 +23,11 @@ import { materialCom, referenciasDosAnexos } from "../arquivos/ler";
 import { BotaoAnexar, ListaAnexos, useAnexos } from "./Anexos";
 import { BlocoExecucao } from "./BlocoExecucao";
 import { RoteiroProposto, useRoteiro } from "./RoteiroProposto";
+import { sugerirCargo } from "./PedidoRapido";
 import { EnvioProposto } from "./SaidaFinal";
-import { cx } from "./util";
+import { Personagem } from "./Personagem";
+import { PlanoParaConfirmar } from "./PlanoParaConfirmar";
+import { corDoCargo, cx } from "./util";
 
 const VIDA_VAZIA: VidaTarefa = { eventos: [], rodadas: [] };
 const doisDigitos = (n: number) => String(n).padStart(2, "0");
@@ -200,14 +204,14 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
                 // e o resultado anteriores).
                 modo: "comecar",
                 rotulo: "Continuar a conversa",
-                marcador: "Peça o próximo passo ou um ajuste: a equipe recebe o pedido e o resultado anteriores",
+                marcador: "Peça o próximo passo ou um ajuste: a equipe recebe o pedido e o resultado anteriores. @Nome fala só com um agente",
                 botao: "Enviar",
               }
             : {
                 // Como num chat: o que você escreve ou anexa já começa a próxima execução.
                 modo: "comecar",
                 rotulo: `Novo pedido · ${rotuloDaEntrada}`,
-                marcador: "Escreva o pedido ou anexe arquivos: eles viram o material da próxima execução",
+                marcador: "Escreva o pedido ou anexe arquivos (@Nome fala só com um agente; \"mude o plano:\" refaz o plano)",
                 botao: "Começar",
               }
           : {
@@ -226,18 +230,77 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   const iaDoUnico = !!motorUnico && !!conexoesIa[motorUnico.provedor] && conversaPorChat(motorUnico.provedor);
   const nomesDosAnexos = anexos.anexos.map((a) => a.nome);
 
+  // Etapa 29: "@Patch faça X" fala só com o Patch; "mude o plano: …" refaz o plano da tarefa;
+  // no modo Assistido, o pedido mostra antes quem faz o quê.
+  const [mudandoPlano, setMudandoPlano] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const pedindo = composer.modo === "comecar";
+  const mencao = pedindo ? mencaoDoTexto(texto, agentes) : undefined;
+  const novoPlano = pedindo && !mencao ? pedidoDeMudarPlano(texto) : undefined;
+  const sugestoes = pedindo ? sugestoesDeMencao(texto, agentes, agentesDoFluxo) : [];
+  // Quem monta o plano novo é a IA do Dot, como no pedido rápido (D38).
+  const motorDoPlano = motorEfetivo(agentes.find((a) => a.arquetipo === PORTA_DE_ENTRADA), caderno);
+  const iaDoPlano = !!motorDoPlano && !!conexoesIa[motorDoPlano.provedor] && conversaPorChat(motorDoPlano.provedor);
+  const rotulo = mencao
+    ? `Só para ${mencao.agente.nome} · a execução roda só com esse agente, com a conversa até aqui`
+    : novoPlano
+      ? "Mudar o plano · a equipe propõe um plano novo e você confirma"
+      : composer.rotulo;
+  const botao = mencao ? `Enviar para ${mencao.agente.nome}` : novoPlano ? "Ver o plano novo" : composer.botao;
+
   function limparCampo() {
     setTexto("");
     anexos.limpar();
     setAjusteEm(null);
     setAMaoEm(null);
     setAnotando(false);
+    setMudandoPlano(false);
+    setConfirmando(false);
+  }
+
+  function completarMencao(nome: string) {
+    setTexto(`@${nome} `);
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".compositor-caixa textarea")?.focus());
+  }
+
+  /** O plano novo: sem IA, pelos agentes citados no pedido; senão, o palpite pelas palavras (D38). */
+  const quemFazOPlano = (pedido: string) => ({
+    sugerido: sugerirCargo(pedido),
+    ajustar: (r: Roteiro) =>
+      roteiroPelosNomes(r, pedido, [
+        ...agentes,
+        ...cargos.filter((c) => !agentes.some((a) => a.arquetipo === c.id)).map((c) => ({ nome: c.personagem.nome, arquetipo: c.id })),
+      ]),
+  });
+
+  function cancelarRoteiro() {
+    roteiro.fechar();
+    setMudandoPlano(false);
   }
 
   function enviar() {
     if (!material.trim() || anexos.lendo || roteiro.estado) return;
-    if (composer.modo === "comecar" && agenteUnico) {
+    if (pedindo && novoPlano) {
+      setMudandoPlano(true);
+      setConfirmando(false);
+      roteiro.abrir(materialCom(novoPlano, anexos.anexos), nomesDosAnexos, quemFazOPlano(novoPlano), iaDoPlano);
+      return;
+    }
+    if (pedindo && mencao) {
+      if (!mencao.resto.trim() && !anexos.anexos.length) {
+        acoes().avisar(`Escreva o pedido para ${mencao.agente.nome} depois do nome.`, "erro");
+        return;
+      }
+      const ok = acoes().comecarCom(tarefa.id, materialCom(mencao.resto, anexos.anexos), referenciasDosAnexos(anexos.anexos), undefined, mencao.agente.id);
+      if (ok) limparCampo();
+      return;
+    }
+    if (pedindo && agenteUnico) {
       roteiro.abrir(material, nomesDosAnexos, { escolhido: agenteUnico.arquetipo, fixo: true }, iaDoUnico);
+      return;
+    }
+    if (pedindo && tarefa.modo === "assistido" && !confirmando) {
+      setConfirmando(true);
       return;
     }
     const ok =
@@ -269,10 +332,47 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   }
 
   function corrigirRoteiro(correcao: string) {
-    if (!agenteUnico) return;
     const novo = `${texto.trim()}\n\nCorreção: ${correcao}`;
+    if (mudandoPlano) {
+      setTexto(novo);
+      const pedido = pedidoDeMudarPlano(novo) ?? novo;
+      roteiro.abrir(materialCom(pedido, anexos.anexos), nomesDosAnexos, quemFazOPlano(pedido), iaDoPlano);
+      return;
+    }
+    if (!agenteUnico) return;
     setTexto(novo);
     roteiro.abrir(materialCom(novo, anexos.anexos), nomesDosAnexos, { escolhido: agenteUnico.arquetipo, fixo: true }, iaDoUnico);
+  }
+
+  /** O pedido do plano novo, sem o "mude o plano:" da frente. */
+  const pedidoDoPlano = () => pedidoDeMudarPlano(texto) ?? texto.trim();
+
+  function comecarComPlanoNovo(confirmado: Roteiro) {
+    const pedido = materialCom(pedidoDoPlano(), anexos.anexos);
+    cancelarRoteiro();
+    if (!acoes().refazerPlano(tarefa.id, confirmado, pedido)) return;
+    if (acoes().comecarCom(tarefa.id, pedido, referenciasDosAnexos(anexos.anexos), confirmado)) limparCampo();
+  }
+
+  function agendarComPlanoNovo(confirmado: Roteiro) {
+    // Os anexos não se repetem no agendamento (o cartão avisa): vai o texto do pedido.
+    cancelarRoteiro();
+    if (acoes().refazerPlano(tarefa.id, confirmado, pedidoDoPlano(), { agendar: true })) limparCampo();
+  }
+
+  function verPlanoNovo(confirmado: Roteiro) {
+    const pedido = materialCom(pedidoDoPlano(), anexos.anexos);
+    cancelarRoteiro();
+    if (!acoes().refazerPlano(tarefa.id, confirmado, pedido)) return;
+    // O pedido fica no campo para começar depois de olhar o fluxo.
+    acoes().deixarRascunho(tarefa.id, { texto: pedidoDoPlano(), anexos: anexos.anexos });
+    limparCampo();
+    acoes().navegar({ pagina: "tarefa", id: tarefa.id, aba: "fluxo" });
+  }
+
+  function comecarConfirmado() {
+    setConfirmando(false);
+    if (acoes().comecarCom(tarefa.id, material, referenciasDosAnexos(anexos.anexos))) limparCampo();
   }
 
   /** Eventos fora de uma execução (os de dentro estão no bloco). */
@@ -364,7 +464,19 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
         </div>
 
         <div className="compositor">
-          {roteiro.estado && agenteUnico && (
+          {roteiro.estado && mudandoPlano && (
+            <RoteiroProposto
+              estado={roteiro.estado}
+              cargoId={PORTA_DE_ENTRADA}
+              temAnexos={anexos.anexos.length > 0}
+              aoComecar={comecarComPlanoNovo}
+              aoAgendar={agendarComPlanoNovo}
+              aoCorrigir={corrigirRoteiro}
+              aoCancelar={cancelarRoteiro}
+              aoVerNoCanvas={verPlanoNovo}
+            />
+          )}
+          {roteiro.estado && !mudandoPlano && agenteUnico && (
             <RoteiroProposto
               estado={roteiro.estado}
               cargoId={agenteUnico.arquetipo}
@@ -375,9 +487,12 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
               aoCancelar={roteiro.fechar}
             />
           )}
+          {confirmando && pedindo && !roteiro.estado && (
+            <PlanoParaConfirmar tarefa={tarefa} aoComecar={comecarConfirmado} aoCancelar={() => setConfirmando(false)} />
+          )}
           <div className={cx("compositor-caixa", `modo-${composer.modo}`, anexos.arrastando && "arrastando")} {...anexos.soltar}>
             <span className="compositor-rotulo">
-              {composer.rotulo}
+              {rotulo}
               {composer.modo === "ajuste" && (
                 <button type="button" className="link" onClick={() => setAjusteEm(null)}>
                   cancelar
@@ -405,9 +520,16 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
               rows={composer.modo === "nota" ? 1 : 3}
               onChange={(e) => {
                 setTexto(e.target.value);
-                if (roteiro.estado) roteiro.fechar();
+                if (roteiro.estado) cancelarRoteiro();
               }}
               onKeyDown={(e) => {
+                // "@pa" + Tab ou Enter: completa com o primeiro agente da lista.
+                const primeira = sugestoes[0];
+                if (primeira && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  completarMencao(primeira.nome);
+                  return;
+                }
                 // Como num chat: Enter envia, Shift + Enter quebra a linha.
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
@@ -415,6 +537,19 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
                 }
               }}
             />
+            {sugestoes.length > 0 && (
+              <div className="mencoes" role="listbox" aria-label="Falar só com">
+                {sugestoes.map((a) => (
+                  <button key={a.id} type="button" role="option" aria-selected={a.id === sugestoes[0]?.id} className="mencao" style={corDoCargo(a.arquetipo)} onClick={() => completarMencao(a.nome)}>
+                    <span className="quem-faz-avatar">
+                      <Personagem cargo={a.arquetipo} tamanho={12} />
+                    </span>
+                    {a.nome}
+                    <small>{agentesDoFluxo.includes(a.id) ? "nesta tarefa" : catalogo.get(a.arquetipo)?.nome}</small>
+                  </button>
+                ))}
+              </div>
+            )}
             <ListaAnexos anexos={anexos.anexos} lendo={anexos.lendo} remover={anexos.remover} />
             <div className="compositor-pe">
               <span className="compositor-pe-esq">
@@ -430,8 +565,8 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
                   </button>
                 )}
               </span>
-              <button type="button" className="botao botao-primario botao-p compositor-enviar" disabled={!material.trim() || anexos.lendo} onClick={enviar} title={`${composer.botao} (Enter)`}>
-                {composer.botao} <ArrowUp size={14} />
+              <button type="button" className="botao botao-primario botao-p compositor-enviar" disabled={!material.trim() || anexos.lendo} onClick={enviar} title={`${botao} (Enter)`}>
+                {botao} <ArrowUp size={14} />
               </button>
             </div>
           </div>

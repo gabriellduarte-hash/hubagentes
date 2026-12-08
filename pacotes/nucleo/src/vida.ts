@@ -12,7 +12,7 @@ import { diagnosticarPlanta } from "./diagnostico";
 import { ErroHub } from "./erros";
 import { tarefaDoBloco } from "./equipe";
 import { plantaDaTarefa } from "./espaco";
-import type { Agente, Caderno, Evento, Execucao, No, Rodada, Tarefa, TipoEvento, Vida } from "./esquema";
+import type { Agente, Caderno, Evento, Execucao, Fluxo, Motor, No, Rodada, Tarefa, TipoEvento, Vida } from "./esquema";
 import { AnexoDoPedido, Planta as EsquemaPlanta, Roteiro as EsquemaRoteiro, type Planta, type Roteiro } from "./esquema";
 import {
   decidir,
@@ -249,10 +249,34 @@ function avancar(vida: Vida, ctx: ContextoVida): Vida {
   return mudarRodada(nova, execucao.id, { estado: resposta.tipo === "etapa" ? "em_andamento" : "aguardando_voce" });
 }
 
+/**
+ * Etapa 29: "@Patch ...": a execução vai só para este agente. O fluxo fica com o material (as
+ * entradas da tarefa), o bloco do agente (o primeiro dele na tarefa, com a IA escolhida, ou um
+ * novo) e uma resposta em texto. A conversa anterior vai junto, como em qualquer execução.
+ */
+export function fluxoDireto(fluxo: Fluxo, agente: Pick<Agente, "id" | "nome">): Fluxo {
+  const entradas = fluxo.nos.filter((n) => n.tipo === "entrada");
+  const doAgente = fluxo.nos.find((n) => n.tipo === "agente" && n.agente_id === agente.id);
+  const tarefa = `Atenda o pedido de agora: ele veio direto para você (@${agente.nome}). Use a conversa até aqui se ajudar.`;
+  const bloco: No =
+    doAgente?.tipo === "agente"
+      ? { ...doAgente, tarefa }
+      : { id: "direto", tipo: "agente", agente_id: agente.id, tarefa };
+  const idsUsados = new Set([...entradas.map((n) => n.id), bloco.id]);
+  const saida: No = { id: idsUsados.has("resposta") ? "resposta-direta" : "resposta", tipo: "saida", rotulo: `Resposta de ${agente.nome}`, formato: "texto" };
+  return {
+    nos: [...entradas, bloco, saida],
+    ligacoes: [...entradas.map((n) => ({ de: n.id, para: bloco.id })), { de: bloco.id, para: saida.id }],
+  };
+}
+
 function iniciar(vida: Vida, ctx: ContextoVida): Vida {
   const coleta = vida.coleta;
   if (!coleta) return vida;
   const { coleta: _feita, ...semColeta } = vida;
+  // Etapa 29: a execução dirigida a um agente roda só com ele.
+  const dirigido = coleta.para ? ctx.agentes.find((a) => a.id === coleta.para) : undefined;
+  if (dirigido) ctx = { ...ctx, tarefa: { ...ctx.tarefa, fluxo: fluxoDireto(ctx.tarefa.fluxo, dirigido) } };
   const preparo = prepararPlanta(ctx);
   if ("problemas" in preparo) {
     const cancelada = mudarRodada(semColeta, coleta.rodada_id, {
@@ -404,17 +428,22 @@ export function receberEntrada(
   texto: string,
   anexos: readonly AnexoDoPedido[] = [],
   roteiro?: Roteiro,
+  /** Etapa 29: o id do agente a quem o pedido vai direto ("@Patch ..."). */
+  para?: string,
 ): Vida {
   const falta = entradaPendente(vida, ctx.tarefa);
   if (!vida.coleta || !falta) throw new ErroHub("Nenhum material está sendo pedido agora.");
   const conteudo = texto.trim();
   if (!conteudo) throw new ErroHub("Cole o material antes de enviar.");
+  const dirigido = para ? ctx.agentes.find((a) => a.id === para) : undefined;
+  if (para && !dirigido) throw new ErroHub("Esse agente não está na equipe.");
   // O roteiro confirmado (D37) vai junto com o material e entra na execução quando ela começa.
   const roteiroValido = roteiro ? EsquemaRoteiro.safeParse(roteiro) : undefined;
   const coleta = {
     ...vida.coleta,
     valores: { ...vida.coleta.valores, [falta.id]: conteudo },
     ...(roteiroValido?.success ? { roteiro: roteiroValido.data } : {}),
+    ...(dirigido ? { para: dirigido.id } : {}),
   };
   const validos = anexos.filter((a) => AnexoDoPedido.safeParse(a).success);
   const nova = registrar(
@@ -426,6 +455,7 @@ export function receberEntrada(
         rotulo: falta.rotulo,
         ...(validos.length ? { anexos: validos.map(({ id, nome, tamanho }) => ({ id, nome, tamanho })) } : {}),
         ...(roteiroValido?.success ? { roteiro: roteiroValido.data } : {}),
+        ...(dirigido ? { para: dirigido.id, para_nome: dirigido.nome } : {}),
       },
     }),
   );
@@ -577,6 +607,45 @@ export function decidirAprovacao(
     }),
   );
   return avancar(nova, ctx);
+}
+
+/**
+ * Etapa 29: a pessoa trocou a IA de um bloco com a execução em andamento. A troca vale para os
+ * blocos dele que ainda não começaram (o que já começou segue com a IA de antes), e a conversa
+ * diz o que muda. Nada de sessão portável: a etapa nova recebe pelo hub o pedido e o que as
+ * anteriores entregaram. `nomeDaIa`: "Gemini" (sem motor: "a IA escolhida pelo hub").
+ */
+export function trocarIaDaEtapa(vida: Vida, ctx: ContextoVida, noId: string, motor: Motor | undefined, nomeDaIa: string): Vida {
+  const ex = vida.execucao;
+  const no = ex?.planta.fluxo.nos.find((n) => n.id === noId);
+  if (!ex || no?.tipo !== "agente") return vida;
+  const quem = ex.planta.agentes.find((a) => a.id === no.agente_id)?.nome ?? "o agente";
+  const status = ex.passos[noId]?.status ?? "pendente";
+  if (status !== "pendente") {
+    return registrar(
+      vida,
+      evento(ctx, "nota", "sistema", `A etapa de ${quem} já começou e segue com a IA de antes. A troca para ${nomeDaIa} vale a partir da próxima execução.`, {
+        execucao_id: ex.id,
+        no_id: noId,
+      }),
+    );
+  }
+  const nos = ex.planta.fluxo.nos.map((n) => {
+    if (n.id !== noId || n.tipo !== "agente") return n;
+    const { motor: _antes, ...sem } = n;
+    return motor ? { ...sem, motor } : sem;
+  });
+  const execucao: Execucao = { ...ex, planta: { ...ex.planta, fluxo: { ...ex.planta.fluxo, nos } } };
+  return registrar(
+    { ...vida, execucao },
+    evento(
+      ctx,
+      "nota",
+      "sistema",
+      `Você trocou a IA da etapa de ${quem} para ${nomeDaIa}. Vale desta etapa em diante; ela recebe pelo hub o pedido e o que as etapas anteriores entregaram.`,
+      { execucao_id: ex.id, no_id: noId, dados: { troca_de_ia: motor?.provedor ?? "automatica" } },
+    ),
+  );
 }
 
 export function cancelarRodada(vida: Vida, ctx: ContextoVida): Vida {

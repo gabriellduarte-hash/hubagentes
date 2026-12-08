@@ -46,6 +46,8 @@ export interface QuemFazORoteiro {
   escolhido?: string | undefined;
   sugerido?: string | undefined;
   fixo?: boolean;
+  /** Etapa 29: ajusta o roteiro pelas palavras antes de dividir (o plano novo pelos nomes citados). */
+  ajustar?: ((roteiro: Roteiro) => Roteiro) | undefined;
 }
 
 export function useRoteiro() {
@@ -54,7 +56,7 @@ export function useRoteiro() {
 
   function abrir(pedido: string, anexos: readonly string[], quem: QuemFazORoteiro, comIa: boolean) {
     const minha = ++vez.current;
-    const simples = roteiroSimples(pedido, anexos);
+    const simples = quem.ajustar ? quem.ajustar(roteiroSimples(pedido, anexos)) : roteiroSimples(pedido, anexos);
     setEstado({
       roteiro: quem.fixo
         ? simples

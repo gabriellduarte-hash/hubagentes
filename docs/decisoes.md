@@ -3156,3 +3156,51 @@ histórico.
 - O selo "via" mostrava "Ollama · · escolha do hub" quando o hub escolhia uma IA sem modelo
   definido. Agora mostra "via Ollama · escolha do hub".
 
+## D70. Etapa 29: "Equipe e IAs" por tarefa, com os três modos, o editor por etapa, "@Agente" e "mude o plano" (2026-12-08)
+
+**Contexto.** O wireframe v0.2 (§4.3, §5.1 a §5.5) pede que cada tarefa tenha um modo (Automático,
+Assistido, Manual) e um editor da equipe, etapa por etapa. Pede também que o campo da conversa
+entenda "@Patch" e "mude o plano". Até a Etapa 28, a escolha de IA valia para a equipe inteira (IA ›
+Avançado), e trocar a IA de uma etapa só era possível no canvas.
+
+**Decisão.**
+- **O modo é da tarefa** (`tarefa.modo`; sem nada, Automático, o comportamento da Etapa 27):
+  - Automático: o hub escolhe a IA de cada etapa (se a política deixar) e troca sozinho quando uma
+    falha. Só pede permissão para dados ou custo.
+  - Assistido: antes de começar, a conversa mostra quem faz o quê e com que IA, e espera o
+    "Começar". No meio da execução, toda troca de IA espera a pessoa (permissão "modo"), mesmo
+    para uma IA grátis.
+  - Manual: o hub não distribui as etapas. Cada uma vai com a IA do bloco, senão a do agente,
+    senão a da equipe. Toda troca espera a pessoa.
+  - O servidor decide pela mesma regra que a tela mostra (`iaPrevista` espelha `comecarEtapa`).
+- **O editor fica na aba "Equipe e IAs" do painel** (antes "Agentes e IAs"). Primeiro vem o modo.
+  Depois, cada etapa na ordem do fluxo, com:
+  - o agente e o papel (a instrução do bloco);
+  - a IA e o modelo, e a IA prevista, com o motivo ou "pede permissão";
+  - as ferramentas do cargo e de quem a etapa depende.
+  "Restaurar sugestões" tira as IAs escolhidas à mão. A ordem e as ligações continuam no Fluxo.
+- **Trocar a IA no meio da execução** muda o bloco da tarefa e a planta da execução aberta, para
+  a etapa que ainda não começou. A conversa ganha uma nota: a etapa recebe pelo hub o pedido e o que
+  as anteriores entregaram. Na etapa já começada, a nota diz que a troca vale da próxima execução
+  em diante. Nada de sessão portável entre IAs: o contexto continua indo pelo hub.
+- **"@Agente" no campo.** O nome é reconhecido no começo, sem ligar para acento ou maiúscula; o
+  nome mais longo ganha. A execução roda só com esse agente, com a conversa até aqui:
+  - o fluxo da execução vira entrada → o bloco do agente → "Resposta de X";
+  - o fluxo da tarefa não muda;
+  - um agente de fora do fluxo também pode ser chamado.
+  Ao digitar "@pa", aparecem os agentes que combinam, os da tarefa primeiro.
+- **"mude o plano: …"** abre o roteiro da equipe ("A equipe vai fazer assim"), montado pela IA do
+  Dot. Confirmado, ele vira o fluxo da tarefa: os agentes que faltam entram na equipe, e o e-mail
+  do resultado fica. Dá para:
+  - começar já;
+  - ver no canvas antes (o pedido fica no campo);
+  - agendar (o pedido vai dentro dos blocos e o envio é aprovado, como no D53).
+  Com uma execução andando, o plano espera. Sem IA (ou se ela não responder a tempo), o plano sai
+  pelos nomes citados: cada agente citado, da equipe ou do catálogo, vira uma etapa, na ordem.
+- **O cartão de permissão** diz quando a troca espera por causa do modo da tarefa. Se a IA falhou
+  de verdade (não só "não está conectada"), oferece "Tentar com X de novo".
+
+**Por quê.** Deixa a pessoa escolher, por tarefa, quanto o hub decide sozinho, sem perder a
+conversa que trabalha sozinha da Etapa 27 (o Automático continua o padrão). "@Agente" e "mude o
+plano" evitam abrir o canvas para os dois pedidos mais comuns da conversa.
+

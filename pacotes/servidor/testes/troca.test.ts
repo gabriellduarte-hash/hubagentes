@@ -3,7 +3,7 @@
  * vai a conectada; a IA que falha passa a etapa para a próxima; a troca que muda o custo espera
  * um clique da pessoa; e, no automático, cada etapa pode ir para a IA que mais combina com ela.
  */
-import { comecarRodada, type ContextoVida, receberEntrada, vidaNova } from "@hubagentes/nucleo";
+import { comecarRodada, type ContextoVida, receberEntrada, type Tarefa, vidaNova } from "@hubagentes/nucleo";
 import { describe, expect, it } from "vitest";
 import type { Armazem } from "../src/armazem";
 import { criarCofre } from "../src/cofre";
@@ -37,7 +37,13 @@ function iasFalsas(falhar: readonly string[] = []) {
   return { buscar, usadas };
 }
 
-function montar(buscar: typeof fetch, chaves: readonly string[], caderno: Record<string, unknown> = {}, agentes: Record<string, unknown> = {}) {
+function montar(
+  buscar: typeof fetch,
+  chaves: readonly string[],
+  caderno: Record<string, unknown> = {},
+  agentes: Record<string, unknown> = {},
+  tarefa: Partial<Tarefa> = {},
+) {
   const armazem = armazemDeTeste();
   const cofre = criarCofre(pastaTemporaria(), "arquivo");
   for (const p of chaves) cofre.guardar(p as never, `chave-de-${p}`);
@@ -45,6 +51,7 @@ function montar(buscar: typeof fetch, chaves: readonly string[], caderno: Record
   armazem.aplicar([
     { secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, ...caderno } },
     { secao: "agentes", base: r.revisoes.agentes!, valor: r.espaco.agentes.map((a) => ({ ...a, ...((agentes[a.id] as object) ?? {}) })) },
+    { secao: "tarefas", base: r.revisoes.tarefas!, valor: [{ ...TAREFA, ...tarefa }] },
   ]);
   const ia = criarIa({ armazem, catalogo, cofre, permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), buscar, esperas: [0, 0] });
   abrirExecucao(armazem);
@@ -149,6 +156,55 @@ describe("Etapa 27: a escolha automática das IAs", () => {
       await esperar(() => entregaDe(armazem, "financeiro"), ia);
       expect(entregaDe(armazem, "financeiro")?.texto).toBe("Feito com openrouter.");
       expect(entregaDe(armazem, "financeiro")?.dados?.escolha).toBeUndefined();
+    } finally {
+      ia.parar();
+    }
+  });
+});
+
+describe("Etapa 29: o modo da tarefa decide quem troca a IA", () => {
+  const EQUIPE = { motor_padrao: { provedor: "openrouter", modelo: "openrouter/free" } };
+
+  it("no Manual, nada de escolha automática: cada etapa fica com a IA da equipe", async () => {
+    const { buscar } = iasFalsas();
+    const { armazem, ia } = montar(buscar, ["openrouter", "gemini"], EQUIPE, {}, { modo: "manual" });
+    try {
+      await esperar(() => entregaDe(armazem, "financeiro"), ia);
+      // No Automático, o Byte iria com o Gemini (teste acima); no Manual, fica com a da equipe.
+      expect(entregaDe(armazem, "financeiro")?.texto).toBe("Feito com openrouter.");
+      expect(entregaDe(armazem, "financeiro")?.dados?.escolha).toBeUndefined();
+    } finally {
+      ia.parar();
+    }
+  });
+
+  it("no Assistido, até a IA grátis e local espera a pessoa antes de assumir uma etapa", async () => {
+    const { buscar, usadas } = iasFalsas();
+    const { armazem, ia } = montar(buscar, ["groq"], {}, {}, { modo: "assistido" });
+    try {
+      await Promise.all(ia.rodar());
+      const [falha] = Object.values(ia.estado().falhas);
+      expect(falha).toMatchObject({ noId: "triagem", alternativa: { provedor: "groq", permissao: "modo" } });
+      expect(falha?.mensagem).toBe("A equipe não tem uma IA conectada para esta etapa. Groq pode fazer a etapa. No modo Assistido desta tarefa, a troca de IA espera você.");
+      expect(usadas).toEqual([]);
+
+      ia.trocarIa(TAREFA.id, "triagem", "groq");
+      await esperar(() => entregaDe(armazem, "triagem"), ia);
+      expect(entregaDe(armazem, "triagem")?.texto).toBe("Feito com groq.");
+    } finally {
+      ia.parar();
+    }
+  });
+
+  it("no Assistido, a IA que falha não passa a etapa sozinha: a próxima vira um botão", async () => {
+    const { buscar, usadas } = iasFalsas(["groq"]);
+    const { armazem, ia } = montar(buscar, ["groq", "gemini"], { motor_padrao: { provedor: "groq", modelo: "openai/gpt-oss-120b" } }, {}, { modo: "assistido" });
+    try {
+      await esperar(() => Object.keys(ia.estado().falhas).length, ia);
+      const [falha] = Object.values(ia.estado().falhas);
+      expect(falha).toMatchObject({ noId: "triagem", provedor: "groq", alternativa: { provedor: "gemini", permissao: "modo" } });
+      expect(usadas).not.toContain("gemini");
+      expect(notas(armazem).some((n) => n.includes("assumiu"))).toBe(false);
     } finally {
       ia.parar();
     }

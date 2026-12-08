@@ -293,6 +293,18 @@ export type Roteiro = z.infer<typeof Roteiro>;
  * Uma tarefa é um trabalho que se repete: um fluxo com agentes, um agendamento e,
  * no HUD, uma conversa própria com o histórico das execuções.
  */
+/**
+ * Etapa 29 (wireframe v0.2, §5.1): como a tarefa escolhe quem faz e com qual IA.
+ * - automatico: o hub escolhe a IA de cada etapa e troca sozinho quando uma falha (só pede
+ *   permissão quando a troca muda os dados de lugar ou o custo);
+ * - assistido: antes de começar, mostra quem faz o quê e espera o "Começar"; toda troca de IA
+ *   no meio espera você;
+ * - manual: cada etapa vai com a IA que você escolheu (no bloco, no agente ou a da equipe); o hub
+ *   não escolhe nem troca sozinho.
+ */
+export const ModoDaTarefa = z.enum(["automatico", "assistido", "manual"]);
+export type ModoDaTarefa = z.infer<typeof ModoDaTarefa>;
+
 export const Tarefa = z.strictObject({
   id: identificador,
   nome: texto,
@@ -316,6 +328,8 @@ export const Tarefa = z.strictObject({
   projeto: identificador.optional(),
   /** Etapa 16: quanto a tarefa pesa no progresso do projeto (sem nada: 1). Quem dá é a pessoa. */
   peso: z.number().int().min(1).max(10).optional(),
+  /** Etapa 29: o modo da tarefa (sem nada: automático). */
+  modo: ModoDaTarefa.optional(),
 });
 export type Tarefa = z.infer<typeof Tarefa>;
 
@@ -515,7 +529,15 @@ export const Vida = z.strictObject({
   rodadas: z.array(Rodada).default([]),
   execucao: Execucao.optional(),
   /** Antes de começar: o material das entradas, sendo coletado. */
-  coleta: z.strictObject({ rodada_id: texto, valores: z.record(z.string(), z.string()), roteiro: Roteiro.optional() }).optional(),
+  coleta: z
+    .strictObject({
+      rodada_id: texto,
+      valores: z.record(z.string(), z.string()),
+      roteiro: Roteiro.optional(),
+      /** Etapa 29: "@Patch ...": a execução vai só para este agente (o id dele). */
+      para: z.string().optional(),
+    })
+    .optional(),
   /** Até que momento o agendamento já foi conferido. */
   conferido_ate: z.string().optional(),
   /** Etapa 18: o que a pessoa já aprovou nesta tarefa (ver AprovacaoPrevia). Sem nada: nenhuma. */

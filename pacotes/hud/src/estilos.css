@@ -3815,6 +3815,169 @@ input.nome-tarefa {
   margin-top: 6px;
 }
 
+/* ── Etapa 29: "Equipe e IAs" por tarefa (o modo, e quem faz cada etapa com que IA) ── */
+.editor-modo {
+  display: grid;
+  gap: 6px;
+}
+
+.editor-modo .dica {
+  margin: 0;
+}
+
+.editor-aviso {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, var(--amarelo) 45%, var(--borda));
+  border-radius: var(--raio-p);
+  background: color-mix(in oklab, var(--amarelo) 10%, transparent);
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+
+.editor-etapas {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editor-etapa {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+}
+
+.editor-etapa-topo {
+  display: grid;
+  grid-template-columns: 14px 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.editor-etapa-topo select {
+  width: 100%;
+  min-width: 0;
+}
+
+.editor-campo {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.editor-campo > span {
+  color: var(--texto-3);
+  font: 500 10.5px/1.4 var(--fonte-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.editor-campo textarea {
+  min-height: 0;
+  font-size: 12.5px;
+  resize: vertical;
+}
+
+.editor-ia {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+
+.editor-ia select {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Sem lista de modelos, a IA ocupa a linha toda. */
+.editor-ia select:only-of-type {
+  grid-column: 1 / -1;
+}
+
+.editor-ia > small {
+  grid-column: 1 / -1;
+}
+
+.editor-ia-aviso {
+  color: var(--aviso);
+  font-size: 12px;
+}
+
+.editor-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* O campo da conversa: "@pa" mostra os agentes para falar só com um. */
+.mencoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mencao {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  background: var(--superficie);
+  color: var(--texto);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.mencao[aria-selected="true"] {
+  border-color: var(--borda-forte);
+  background: var(--superficie-2);
+}
+
+.mencao:hover {
+  border-color: var(--borda-forte);
+}
+
+.mencao .quem-faz-avatar {
+  width: 18px;
+  height: 18px;
+}
+
+.mencao small {
+  color: var(--texto-3);
+  font-size: 11px;
+}
+
+.entrada-para {
+  margin: 0 0 4px;
+}
+
+/* No modo Assistido: quem faz o quê, antes de começar. */
+.plano-confirmar .roteiro-etapas li {
+  display: grid;
+  gap: 2px;
+}
+
+.plano-confirmar .roteiro-etapas li > .roteiro-quem {
+  display: flex;
+  margin-top: 0;
+  color: var(--texto);
+  font-size: 13px;
+}
+
+.plano-confirmar .roteiro-etapas li > span:nth-child(2) {
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+
+.roteiro-ia-aviso {
+  color: var(--aviso);
+}
+
 /* Etapa 28: a barra de status, embaixo de todas as páginas (como numa IDE). */
 .barra-status {
   display: flex;

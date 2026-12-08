@@ -11,7 +11,7 @@
  *   sugestão: a pessoa escolhe no roteiro ou no bloco;
  * - **a revisão independente:** o Hex com uma IA diferente das que fizeram o trabalho.
  */
-import type { Arquetipo } from "./esquema";
+import type { Arquetipo, ModoDaTarefa } from "./esquema";
 import { janelaDoModelo } from "./contexto";
 import { PROVEDORES, type Provedor } from "./ia";
 
@@ -90,14 +90,36 @@ export function sugerirIa(nec: NecessidadesDaEtapa, conectadas: readonly Provedo
   return melhor;
 }
 
-/**
- * Etapa 27: o que muda quando uma etapa passa de uma IA para outra e precisa da pessoa antes.
- * - dados: sai do computador (do Ollama para a nuvem);
- * - custo: passa a cobrar por uso (a API do Claude ou da OpenAI).
- * Trocar entre as grátis e as de assinatura não pede nada: a conversa só registra.
- */
-export type PermissaoDeTroca = "dados" | "custo";
+/** Etapa 29: os modos da tarefa, como a tela e as mensagens chamam. */
+export const MODOS_DA_TAREFA: Record<ModoDaTarefa, { nome: string; descricao: string }> = {
+  automatico: {
+    nome: "Automático",
+    descricao:
+      "O hub escolhe a IA de cada etapa e troca sozinho quando uma falha. Só pede permissão quando a troca tira os dados do computador ou passa a cobrar.",
+  },
+  assistido: {
+    nome: "Assistido",
+    descricao: "Antes de começar, mostra quem faz o quê e com qual IA, e espera o seu \"Começar\". Toda troca de IA no meio espera você.",
+  },
+  manual: {
+    nome: "Manual",
+    descricao: "Cada etapa vai com a IA que você escolheu. O hub não escolhe nem troca sozinho: se a IA faltar ou falhar, a etapa espera você.",
+  },
+};
 
+/**
+ * Por que a troca de IA espera a pessoa:
+ * - dados: sai do computador (do Ollama para a nuvem);
+ * - custo: passa a cobrar por uso (a API do Claude ou da OpenAI);
+ * - modo (Etapa 29): nos modos Assistido e Manual da tarefa, toda troca espera.
+ */
+export type PermissaoDeTroca = "dados" | "custo" | "modo";
+
+/**
+ * Etapa 27: o que muda quando uma etapa passa de uma IA para outra e precisa da pessoa antes
+ * ("dados" ou "custo"). Trocar entre as grátis e as de assinatura não pede nada: a conversa só
+ * registra.
+ */
 export function permissaoParaTrocar(de: Provedor | undefined, para: Provedor): PermissaoDeTroca | undefined {
   const plano = (p: Provedor) => PROVEDORES[p].plano;
   if (de && plano(de) === "local" && plano(para) !== "local") return "dados";

@@ -86,6 +86,8 @@ import {
   type EscolhaDeIa,
   escolherIa,
   type Motor,
+  MODOS_DA_TAREFA,
+  type ModoDaTarefa,
   type PermissaoDeTroca,
 } from "@hubagentes/nucleo";
 import { z } from "zod";
@@ -403,6 +405,12 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   const alternativaDe = (e: EscolhaDeIa): AlternativaIa => ({ provedor: e.provedor, permissao: e.permissao ?? "custo", motivo: e.motivo });
 
   /**
+   * Etapa 29: a permissão que a troca precisa. A da Etapa 27 (dados ou custo) vale sempre; nos
+   * modos Assistido e Manual, toda troca espera a pessoa ("modo").
+   */
+  const permissaoNoModo = (e: EscolhaDeIa, modo: ModoDaTarefa): EscolhaDeIa["permissao"] => e.permissao ?? (modo === "automatico" ? undefined : "modo");
+
+  /**
    * Etapa 27: uma nota na conversa quando a etapa troca de IA. `marca`: o que não se repete (por
    * padrão, a etapa, a tentativa e a IA).
    */
@@ -425,7 +433,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
    * Etapa 27: a única IA que pode fazer a etapa muda os dados de lugar ou o custo. A etapa para
    * com o botão para a pessoa permitir (a permissão de vez em quando).
    */
-  function pedirTroca(tarefaId: string, etapa: Etapa, motor: Motor | undefined, outra: EscolhaDeIa) {
+  function pedirTroca(tarefaId: string, etapa: Etapa, motor: Motor | undefined, outra: EscolhaDeIa, modo: ModoDaTarefa = "automatico") {
     const chaveEtapa = chaveDaEtapa(tarefaId, etapa.no_id);
     if (falhas.get(chaveEtapa)?.tentativa === etapa.tentativa) return;
     const nome = nomeCurto(outra.provedor);
@@ -440,7 +448,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       mensagem:
         outra.permissao === "dados"
           ? `${antes} ${nome} pode fazer a etapa, mas roda na nuvem: o material sai do computador.`
-          : `${antes} ${nome} pode fazer a etapa, mas cobra por uso, na sua conta.`,
+          : outra.permissao === "modo"
+            ? `${antes} ${nome} pode fazer a etapa. No modo ${MODOS_DA_TAREFA[modo].nome} desta tarefa, a troca de IA espera você.`
+            : `${antes} ${nome} pode fazer a etapa, mas cobra por uso, na sua conta.`,
       alternativa: alternativaDe(outra),
     });
     avisar();
@@ -555,6 +565,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     politica: Politica,
   ): Promise<void> | undefined {
     const chaveEtapa = chaveDaEtapa(tarefa.id, etapa.no_id);
+    // Etapa 29: no Automático, o hub escolhe e troca sozinho; no Assistido, toda troca espera a
+    // pessoa; no Manual, nem a escolha automática vale (cada etapa vai com a IA que ela escolheu).
+    const modo: ModoDaTarefa = tarefa.modo ?? "automatico";
     {
       const doAgente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
       // Etapa 21: a IA do bloco (escolhida no roteiro ou no fluxo) vale antes da do agente.
@@ -580,7 +593,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       }
       // Etapa 27, a escolha automática: sem IA própria, a etapa vai para outra IA conectada quando
       // ela combina claramente mais (a da equipe sai na frente). Só entre as que não pedem permissão.
-      if (!trocada && !proprio && motor && politica.escolha_ia === "automatica" && chaveDe(motor.provedor) !== undefined) {
+      if (!trocada && !proprio && motor && modo !== "manual" && politica.escolha_ia === "automatica" && chaveDe(motor.provedor) !== undefined) {
         const melhor = escolherIa(necessidades, conectadas, { preferida: motor.provedor, de: motor.provedor });
         if (melhor && !melhor.permissao && melhor.provedor !== motor.provedor) {
           motor = motorDaIa(melhor.provedor, daEquipe);
@@ -610,10 +623,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // (O agente em "modo manual" foi escolha da pessoa: espera.)
       if (!trocada && doAgente?.motor !== "manual" && (!motor || chaveDe(motor.provedor) === undefined)) {
         const ligada = daEquipe && chaveDe(daEquipe.provedor) !== undefined ? daEquipe.provedor : undefined;
-        const outra = escolherIa(necessidades, conectadas, { preferida: ligada, de: motor?.provedor });
-        if (!outra) return undefined; // nenhuma IA conectada: a tela mostra "Conectar uma IA"
+        const achada = escolherIa(necessidades, conectadas, { preferida: ligada, de: motor?.provedor });
+        if (!achada) return undefined; // nenhuma IA conectada: a tela mostra "Conectar uma IA"
+        const outra = { ...achada, permissao: permissaoNoModo(achada, modo) };
         if (outra.permissao && !permitida(vida.execucao?.id, outra.provedor)) {
-          pedirTroca(tarefa.id, etapa, motor, outra);
+          pedirTroca(tarefa.id, etapa, motor, outra, modo);
           return undefined;
         }
         const antes = motor;
@@ -1379,14 +1393,16 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             const anterior = trocas.get(chaveEtapa);
             const tentadas = [...(anterior?.tentativa === etapa.tentativa ? anterior.tentadas : []), motor.provedor];
             const equipe = op.armazem.retrato().espaco.caderno.motor_padrao;
-            const proxima =
-              politica.reserva && !usouFerramenta && tentadas.length <= MAXIMO_DE_TROCAS
+            // Etapa 29: no Assistido e no Manual, a próxima IA vira um botão (nada de troca sozinha).
+            const achada =
+              (modo !== "automatico" || politica.reserva) && !usouFerramenta && tentadas.length <= MAXIMO_DE_TROCAS
                 ? escolherIa(necessidades, ORDEM_PROVEDORES.filter((p) => chaveDe(p) !== undefined), {
                     preferida: equipe?.provedor,
                     de: motor.provedor,
                     evitar: tentadas,
                   })
                 : undefined;
+            const proxima = achada && { ...achada, permissao: permissaoNoModo(achada, modo) };
             if (proxima && (!proxima.permissao || permitida(execucaoId, proxima.provedor))) {
               const para = motorDaIa(proxima.provedor, equipe);
               const quem = proxima.provedor === equipe?.provedor ? `A IA da equipe, ${nomeCurto(para.provedor)},` : nomeCurto(para.provedor);

@@ -473,9 +473,12 @@ automática da Etapa 26.
 - [x] Barra de status: executando, esperando você, etapas paradas, IAs conectadas
 - [x] Menu do §12: Início, Projetos, Equipe, Agenda (página nova), Operações; Gestão embaixo
 
-### Etapa 29. "Equipe e IAs" por tarefa
+### Etapa 29. "Equipe e IAs" por tarefa (D70)
 
-- [ ] Os modos Automático, Assistido e Manual; o editor por etapa; "@agente" e "mude o plano" no campo
+- [x] Os modos Automático, Assistido e Manual, por tarefa (no servidor e na previsão da tela)
+- [x] O editor por etapa no painel: agente, papel, IA e modelo, ferramentas, dependências; "Restaurar sugestões"
+- [x] A troca de IA no meio da execução vale para as etapas que não começaram, com uma nota
+- [x] "@Agente" no campo (só esse agente responde) e "mude o plano: …" (a equipe propõe, você confirma)
 
 ### Etapa 30. Ferramentas e autonomia por tarefa
 

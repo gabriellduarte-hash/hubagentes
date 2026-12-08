@@ -1,4 +1,4 @@
-import { daTarefa, descreverAgendamento, politicaDe } from "@hubagentes/nucleo";
+import { daTarefa, descreverAgendamento, MODOS_DA_TAREFA, politicaDe } from "@hubagentes/nucleo";
 import {
   CalendarClock,
   CircleX,
@@ -52,19 +52,20 @@ function ResumoDaEquipe({ tarefa }: { tarefa: TarefaHud }) {
   const membros = membrosDaTarefa(tarefa, agentes, caderno, ia);
   if (!membros.length) return null;
   const ias = [...new Set(membros.map((m) => m.ia))];
+  // Etapa 29: o modo da tarefa (Automático, Assistido, Manual) aparece junto.
+  const modo = MODOS_DA_TAREFA[tarefa.modo ?? "automatico"];
   const automatica = politicaDe(caderno).escolha_ia === "automatica";
   return (
     <button
       type="button"
       className="meta meta-botao resumo-equipe"
-      title={`${membros.map((m) => `${m.agente.nome}: ${m.ia}`).join(" · ")}\n${automatica ? "Escolha automática da IA de cada etapa" : "Só a IA da equipe"}`}
+      title={`${membros.map((m) => `${m.agente.nome}: ${m.ia}`).join(" · ")}\nModo ${modo.nome}: ${modo.descricao}${tarefa.modo !== "manual" && !automatica ? " (Só a IA da equipe, na página IA.)" : ""}\nPara mudar, abra Equipe e IAs.`}
       onClick={() => usePainel.getState().mostrar("agentes")}
     >
       <Users size={13} />
       <span className="resumo-equipe-nomes">{membros.map((m) => m.agente.nome).join(" → ")}</span>
       <span className="resumo-equipe-ias">
-        {ias.length === 1 && membros.length > 1 ? `todos com ${ias[0]}` : ias.join(", ")}
-        {automatica ? " · automática" : " · só a da equipe"}
+        {ias.length === 1 && membros.length > 1 ? `todos com ${ias[0]}` : ias.join(", ")} · {modo.nome}
       </span>
     </button>
   );
