@@ -4,7 +4,7 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
-## Próxima versão
+## 0.2.0-beta.6 (2026-12-08)
 
 - **A conversa trabalha sozinha (D68):**
   - **Nenhuma etapa espera você colar a resposta de uma IA.** Se a IA de um agente não está
@@ -26,7 +26,7 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   mão" recolhido. Enquanto a IA trabalha, o campo não pede mais para colar.
 - **Novo layout (D69):**
   - **No topo da tarefa:** quem faz cada parte, com qual IA, e quantas coisas esperam você.
-  - **Painel da direita com abas:** Detalhes, Plano, Agentes e IAs, Ferramentas, Arquivos,
+  - **Painel da direita com abas:** Detalhes, Plano, Equipe e IAs, Ferramentas, Arquivos,
     Atividade e Permissões. Abre pelo botão "Painel".
   - **Barra de status embaixo:** o que está executando, o que espera você e as IAs conectadas.
     Cada item leva ao lugar certo.
