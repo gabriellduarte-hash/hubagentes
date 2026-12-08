@@ -27,6 +27,7 @@ import {
 } from "./execucao";
 import { ajusteDaRevisao, notasDaRevisao, pedeAjuste, REVISOR, versaoPossivel } from "./orquestracao";
 import { paralelasDaPlanta, politicaDe } from "./politica";
+import { expandirVariasIas, separarEscolha } from "./variasIas";
 
 export interface ContextoVida {
   agora: Date;
@@ -177,7 +178,8 @@ export function aprovacoesPendentes(vida: Vida): string[] {
 export function prepararPlanta(ctx: Pick<ContextoVida, "tarefa" | "caderno" | "agentes" | "catalogo">):
   | { planta: Planta }
   | { problemas: string[] } {
-  const planta = plantaDaTarefa({ caderno: ctx.caderno, agentes: ctx.agentes }, ctx.tarefa);
+  // Etapa 26: os blocos em várias IAs viram as versões e o bloco do Hex que escolhe.
+  const planta = expandirVariasIas(plantaDaTarefa({ caderno: ctx.caderno, agentes: ctx.agentes }, ctx.tarefa), ctx.catalogo, ctx.agentes);
   const erros = diagnosticarPlanta(planta, ctx.catalogo).filter((p) => p.nivel === "erro");
   if (erros.length) return { problemas: erros.map((p) => p.mensagem) };
   return { planta: EsquemaPlanta.parse(planta) };
@@ -215,7 +217,12 @@ function avancar(vida: Vida, ctx: ContextoVida): Vida {
       const padrao = !no.tarefa.trim();
       nova = registrar(
         nova,
-        evento(ctx, "etapa", no.agente_id, tarefaDoBloco(no, cargo), { ...extra, no_id: id, dados: { tentativa, ...(padrao ? { padrao } : {}) } }),
+        evento(ctx, "etapa", no.agente_id, tarefaDoBloco(no, cargo), {
+          ...extra,
+          no_id: id,
+          // Etapa 26: a versão (n de total) e o bloco que escolhe, para o rastro dizer qual é qual.
+          dados: { tentativa, ...(padrao ? { padrao } : {}), ...(no.versao_de ? { versao: { n: no.versao_de.n, total: no.versao_de.total } } : {}), ...(no.escolhe ? { escolhe: true } : {}) },
+        }),
       );
     }
     if (no?.tipo === "aprovacao" && para === "aguardando_aprovacao") {
@@ -477,16 +484,26 @@ export function entregarEtapa(
   if (!etapa || !vida.execucao) throw new ErroHub("Nenhum agente está esperando entrega agora.");
   const conteudo = texto.trim();
   if (!conteudo) throw new ErroHub("Cole a resposta antes de entregar.");
-  const execucao = entregar(vida.execucao, etapa.no_id, conteudo);
+  // Etapa 26: no bloco que escolhe entre as versões, a linha "Escolhida: …" fica na conversa e só a
+  // versão segue adiante.
+  const escolhe = noDaExecucao(vida.execucao, etapa.no_id)?.escolhe === true;
+  const separada = escolhe ? separarEscolha(conteudo) : undefined;
+  const execucao = entregar(vida.execucao, etapa.no_id, separada?.versao ?? conteudo);
   const nova = registrar(
     { ...vida, execucao },
     evento(ctx, "entrega", etapa.agente.id, conteudo, {
       execucao_id: execucao.id,
       no_id: etapa.no_id,
-      dados: { ...extras, tentativa: etapa.tentativa },
+      dados: { ...extras, tentativa: etapa.tentativa, ...(separada?.escolha ? { versao_escolhida: separada.escolha } : {}) },
     }),
   );
   return avancar(depoisDaRevisao(nova, ctx, etapa.no_id, conteudo), ctx);
+}
+
+/** O bloco de agente da execução (ou nada). */
+function noDaExecucao(ex: Execucao, noId: string) {
+  const no = ex.planta.fluxo.nos.find((n) => n.id === noId);
+  return no?.tipo === "agente" ? no : undefined;
 }
 
 /** O agente de um bloco, quando o bloco é de agente. */
@@ -521,7 +538,8 @@ function ajusteParaQuemFez(ex: Execucao, ctx: ContextoVida, revisao: string, not
  */
 function depoisDaRevisao(vida: Vida, ctx: ContextoVida, noId: string, conteudo: string): Vida {
   const ex = vida.execucao;
-  if (!ex || !pedeAjuste(conteudo) || agenteDoNo(ex, noId)?.arquetipo !== REVISOR) return vida;
+  // Etapa 26: o Hex que escolhe entre as versões não revisa (não devolve nem segura).
+  if (!ex || !pedeAjuste(conteudo) || agenteDoNo(ex, noId)?.arquetipo !== REVISOR || noDaExecucao(ex, noId)?.escolhe) return vida;
   const revisor = agenteDoNo(ex, noId)!;
   const notas = notasDaRevisao(conteudo) || conteudo;
   const voltas = ex.passos[noId]?.voltas ?? 0;

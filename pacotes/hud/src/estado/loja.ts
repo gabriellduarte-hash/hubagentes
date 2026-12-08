@@ -45,6 +45,8 @@ import {
   ajustarFerramentasDaEtapa,
   type ModoDaTarefa,
   type ModoDoServico,
+  MAXIMO_DE_IAS_NA_ETAPA,
+  REVISOR,
   type Motor,
   type Servico,
   nomeCurto,
@@ -158,6 +160,8 @@ interface Acoes {
   mudarIaDaEtapa(tarefaId: string, noId: string, motor: Motor | undefined): void;
   /** Etapa 29: tira as IAs escolhidas à mão nos blocos (o hub volta a sugerir); Etapa 30: e religa as ferramentas. */
   restaurarSugestoes(tarefaId: string): void;
+  /** Etapa 26: a mesma etapa em 2 ou 3 IAs, e o Hex escolhe a melhor (sem nada: uma IA só). Vale na próxima execução. */
+  mudarVariasIas(tarefaId: string, noId: string, ias: readonly Motor[] | undefined): void;
   /** Etapa 30: o modo de um serviço nesta tarefa (sem modo: segue a equipe e o agente). */
   mudarServicoDaTarefa(tarefaId: string, servico: Servico, modo: ModoDoServico | undefined): void;
   /**
@@ -614,12 +618,31 @@ export const useLoja = create<Loja>()(
           }
         },
 
+        mudarVariasIas(tarefaId, noId, ias) {
+          const lista = [...new Map((ias ?? []).map((m) => [m.provedor, m])).values()].slice(0, MAXIMO_DE_IAS_NA_ETAPA);
+          // Quem escolhe a melhor versão é o Hex: se ele ainda não está na equipe, entra agora.
+          if (lista.length >= 2) {
+            const hex = personagemDoCargo(REVISOR, get().agentes);
+            if (hex?.novo) {
+              set((s) => ({ agentes: [...s.agentes, hex.agente] }));
+              get().avisar(`${hex.agente.nome} entrou na equipe para escolher a melhor versão.`, "ok");
+            }
+          }
+          naTarefa(tarefaId, (t) => ({
+            nos: t.nos.map((n) => {
+              if (n.id !== noId || n.data.tipo !== "agente") return n;
+              const { varias_ias: _antes, ...dados } = n.data;
+              return { ...n, data: lista.length >= 2 ? { ...dados, varias_ias: lista } : dados } as NoCanvas;
+            }),
+          }));
+        },
+
         restaurarSugestoes(tarefaId) {
           const desligadas = (get().tarefas.find((t) => t.id === tarefaId)?.nos ?? []).filter((n) => n.data.tipo === "agente" && n.data.ferramentas_fora?.length);
           naTarefa(tarefaId, (t) => ({
             nos: t.nos.map((n) => {
-              if (n.data.tipo !== "agente" || (!n.data.motor && !n.data.ferramentas_fora)) return n;
-              const { motor: _escolhida, ferramentas_fora: _fora, ...dados } = n.data;
+              if (n.data.tipo !== "agente" || (!n.data.motor && !n.data.ferramentas_fora && !n.data.varias_ias)) return n;
+              const { motor: _escolhida, ferramentas_fora: _fora, varias_ias: _varias, ...dados } = n.data;
               return { ...n, data: dados } as NoCanvas;
             }),
           }));

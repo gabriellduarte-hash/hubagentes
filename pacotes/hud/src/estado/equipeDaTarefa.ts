@@ -25,6 +25,7 @@ import {
   type Servico,
   servicoDaFerramenta,
   servicosGoogleDoCargo,
+  type HistoricoDasIas,
 } from "@hubagentes/nucleo";
 import { catalogo } from "../dados/catalogo";
 import type { Falha, PedidoPermissao } from "../motores/conexoes";
@@ -35,6 +36,8 @@ import type { TarefaHud, VidaTarefa } from "./tipos";
 export interface EstadoDaIa {
   modo: "navegador" | "hub";
   conexoes: Partial<Record<Provedor, unknown>>;
+  /** Etapa 26: o histórico que o hub usa na escolha (o mesmo que ele mandou). */
+  historico?: HistoricoDasIas | undefined;
 }
 
 export interface PrevisaoDeIa {
@@ -86,11 +89,11 @@ export function iaPrevista(
   });
   if (!proprio && equipe) {
     if (modo === "manual" || politicaDe(caderno).escolha_ia !== "automatica") return { ia: nomeCurto(equipe), provedor: equipe, motivo: "a IA da equipe" };
-    const e = escolherIa(nec, conectadas, { preferida: equipe, de: equipe });
+    const e = escolherIa(nec, conectadas, { preferida: equipe, de: equipe, historico: ia.historico });
     return e ? com(e) : { ia: nomeCurto(equipe), provedor: equipe };
   }
   // A IA escolhida não está conectada (ou não há nenhuma): a conectada que mais combina.
-  const e = escolherIa(nec, conectadas, { preferida: equipe, de: (proprio ?? daEquipe)?.provedor });
+  const e = escolherIa(nec, conectadas, { preferida: equipe, de: (proprio ?? daEquipe)?.provedor, historico: ia.historico });
   if (!e) return { ia: "sem IA" };
   return com(e, e.permissao ?? (modo === "automatico" ? undefined : "modo"));
 }

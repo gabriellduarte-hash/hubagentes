@@ -146,7 +146,7 @@ Nada muda para quem usa. É a base das etapas seguintes.
 - Sai um relatório com o tempo, os tokens, as ferramentas, os testes que passaram e a mudança
   feita.
 
-### Etapa 26. Escolha automática e a mesma etapa em várias IAs
+### Etapa 26. Escolha automática e a mesma etapa em várias IAs (feita, D76)
 
 - **Escolha automática:** a sugestão de IA vira escolha, pelas capacidades da etapa e pelo
   histórico do Desempenho. A escolha pelas capacidades saiu antes, na Etapa 27 (D68); falta o

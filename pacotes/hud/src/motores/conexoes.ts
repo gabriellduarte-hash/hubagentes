@@ -33,6 +33,7 @@ import {
   distribuir,
   politicaDe,
   PORTA_DE_ENTRADA,
+  type HistoricoDasIas,
 } from "@hubagentes/nucleo";
 import { create } from "zustand";
 import { type BlocoExecucao, fraseDoMomento } from "../estado/atividade";
@@ -142,6 +143,8 @@ interface EstadoMotores {
   falhas: Record<string, Falha>;
   /** A ferramenta esperando você permitir (só com o hub), por etapa. */
   pedidos: Record<string, PedidoPermissao>;
+  /** Etapa 26: o histórico de cada IA que o hub usa na escolha automática (só com o hub). */
+  historico: HistoricoDasIas;
   responderPermissao(tarefaId: string, id: string, permitir: boolean, lembrar?: boolean): Promise<void>;
   /**
    * O roteiro do pedido (D37), já com quem faz cada etapa (D38). `cargo`: quem a pessoa escolheu;
@@ -232,6 +235,7 @@ export const useMotores = create<EstadoMotores>()((set, get) => ({
   trabalhos: {},
   falhas: {},
   pedidos: {},
+  historico: {},
 
   async roteiro(pedido, anexos, cargo, sugerido) {
     // D38: `cargo` é quem a pessoa escolheu; sem ele, o automático (a IA distribui pela equipe).
@@ -340,6 +344,7 @@ interface EstadoDoHub {
   trabalhos: Record<string, Trabalho>;
   falhas: Record<string, Falha>;
   pedidos?: Record<string, PedidoPermissao>;
+  historico?: HistoricoDasIas;
 }
 
 /** Traz do hub quais IAs estão conectadas e o que estão fazendo. */
@@ -353,6 +358,7 @@ export async function atualizarIaDoHub(): Promise<void> {
       trabalhos: e.trabalhos,
       falhas: e.falhas,
       pedidos: e.pedidos ?? {},
+      historico: e.historico ?? {},
     });
   } catch {
     // sem hub agora: a sincronia mostra "reconectando"

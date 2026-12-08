@@ -5,6 +5,8 @@
  *
  * A IA de cada etapa: sem escolha, o hub escolhe (a previsão aparece embaixo). Com a execução
  * aberta, a troca vale para as etapas dela que ainda não começaram, e a conversa diz o que muda.
+ *
+ * Etapa 26: "Fazer em várias IAs": a mesma etapa em 2 ou 3 IAs, e o Hex escolhe a melhor.
  */
 import {
   type Agente,
@@ -17,13 +19,16 @@ import {
   type ModoDaTarefa,
   MODOS_DA_TAREFA,
   modosDosServicos,
+  MAXIMO_DE_IAS_NA_ETAPA,
   motivoDeFora,
   type Motor,
+  necessidadesDaEtapa,
   ORDEM_PROVEDORES,
   PEDIR_AJUDA,
   politicaDe,
   type Provedor,
   servicoDaFerramenta,
+  sugerirIa,
 } from "@hubagentes/nucleo";
 import { RotateCcw, Workflow } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -68,7 +73,7 @@ function useModelos(provedor: Provedor | undefined): ModeloIa[] | null {
 
 function IaDaEtapa({ tarefa, noId, motor, agente }: { tarefa: TarefaHud; noId: string; motor: Motor | undefined; agente: Agente }) {
   const caderno = useLoja((s) => s.caderno);
-  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes })));
+  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes, historico: s.historico })));
   const conectadas = ORDEM_PROVEDORES.filter((p) => ia.conexoes[p]);
   const modelos = useModelos(motor && ia.conexoes[motor.provedor] ? motor.provedor : undefined);
   const prevista = iaPrevista(motor, agente, caderno, ia, tarefa.modo);
@@ -112,6 +117,91 @@ function IaDaEtapa({ tarefa, noId, motor, agente }: { tarefa: TarefaHud; noId: s
         Vai com {prevista.ia}
         {prevista.motivo && prevista.motivo !== "a que está conectada" ? ` · ${prevista.motivo}` : ""}
       </small>
+    </div>
+  );
+}
+
+/** Etapa 26: o modelo de uma IA numa versão (o da equipe, se for a mesma IA; senão, o primeiro dela). */
+async function modeloPara(provedor: Provedor, daEquipe: Motor | undefined): Promise<string> {
+  if (daEquipe?.provedor === provedor && daEquipe.modelo) return daEquipe.modelo;
+  const lista = await (modelosLidos.get(provedor) ?? useMotores.getState().modelos(provedor)).catch(() => [] as ModeloIa[]);
+  return lista[0]?.id ?? "";
+}
+
+/**
+ * Etapa 26: a mesma etapa em 2 ou 3 IAs, e o Hex escolhe a melhor versão. Cada IA só lê e pesquisa
+ * (nada é salvo nem enviado duas vezes). Vale na próxima execução.
+ */
+function VariasIas({ tarefa, noId, agente, ias }: { tarefa: TarefaHud; noId: string; agente: Agente; ias: readonly Motor[] | undefined }) {
+  const caderno = useLoja((s) => s.caderno);
+  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes, historico: s.historico })));
+  const [ocupado, setOcupado] = useState(false);
+  const conectadas = ORDEM_PROVEDORES.filter((p) => ia.conexoes[p]);
+  const ligada = (ias?.length ?? 0) >= 2;
+  if (ia.modo !== "hub" || agente.motor === "manual" || (!ligada && conectadas.length < 2)) return null;
+  const escolhidas = new Set((ias ?? []).map((m) => m.provedor));
+  const mudar = (lista: readonly Motor[] | undefined) => useLoja.getState().mudarVariasIas(tarefa.id, noId, lista);
+
+  /** Ligar: a IA que a etapa usaria e as que mais combinam depois dela (até três). */
+  async function ligar() {
+    setOcupado(true);
+    try {
+      const nec = necessidadesDaEtapa(catalogo.get(agente.arquetipo));
+      const ordem: Provedor[] = [];
+      const primeira = iaPrevista(undefined, agente, caderno, ia, tarefa.modo).provedor;
+      if (primeira && conectadas.includes(primeira)) ordem.push(primeira);
+      while (ordem.length < Math.min(MAXIMO_DE_IAS_NA_ETAPA, conectadas.length)) {
+        const s = sugerirIa(nec, conectadas, ordem, false, ia.historico);
+        if (!s) break;
+        ordem.push(s.provedor);
+      }
+      const motores: Motor[] = [];
+      for (const p of ordem) {
+        const modelo = await modeloPara(p, caderno.motor_padrao);
+        if (modelo) motores.push({ provedor: p, modelo });
+      }
+      if (motores.length >= 2) mudar(motores);
+      else useLoja.getState().avisar("Não deu para escolher duas IAs com modelo agora: confira as conexões em IA.", "erro");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function alternar(p: Provedor) {
+    const atual = ias ?? [];
+    if (escolhidas.has(p)) return mudar(atual.filter((m) => m.provedor !== p));
+    if (atual.length >= MAXIMO_DE_IAS_NA_ETAPA) return;
+    const modelo = await modeloPara(p, caderno.motor_padrao);
+    if (modelo) mudar([...atual, { provedor: p, modelo }]);
+  }
+
+  return (
+    <div className="editor-campo editor-varias">
+      <label className="editor-varias-ligar">
+        <input type="checkbox" checked={ligada} disabled={ocupado} onChange={() => (ligada ? mudar(undefined) : void ligar())} />
+        <span>Fazer em várias IAs e o Hex escolhe a melhor</span>
+      </label>
+      {ligada && (
+        <>
+          <div className="editor-varias-ias" role="group" aria-label={`IAs da etapa de ${agente.nome}`}>
+            {[...new Set([...conectadas, ...escolhidas])].map((p) => {
+              const marcada = escolhidas.has(p);
+              const cheia = !marcada && escolhidas.size >= MAXIMO_DE_IAS_NA_ETAPA;
+              return (
+                <label key={p} className={cx("editor-varias-ia", cheia && "desligada")} title={cheia ? `No máximo ${MAXIMO_DE_IAS_NA_ETAPA} IAs` : undefined}>
+                  <input type="checkbox" checked={marcada} disabled={cheia || (marcada && escolhidas.size <= 2)} onChange={() => void alternar(p)} />
+                  {nomeCurto(p)}
+                  {!ia.conexoes[p] && <small> (desconectada)</small>}
+                </label>
+              );
+            })}
+          </div>
+          <small className="dica">
+            Cada IA faz a etapa só lendo e pesquisando: nada é salvo nem enviado. O Hex compara as versões e entrega a melhor; a conversa mostra
+            todas. Vale a partir da próxima execução.
+          </small>
+        </>
+      )}
     </div>
   );
 }
@@ -224,7 +314,7 @@ export function EquipeEIas({ tarefa }: { tarefa: TarefaHud }) {
     const agente = agentes.find((a) => a.id === agenteId);
     return agente ? [{ id, antes, dados: no.data, agente }] : [];
   });
-  const escolhidas = etapas.filter((e) => e.dados.motor || e.dados.ferramentas_fora?.length).length;
+  const escolhidas = etapas.filter((e) => e.dados.motor || e.dados.ferramentas_fora?.length || e.dados.varias_ias).length;
 
   return (
     <>
@@ -275,8 +365,13 @@ export function EquipeEIas({ tarefa }: { tarefa: TarefaHud }) {
                 </label>
                 <div className="editor-campo">
                   <span>IA e modelo</span>
-                  <IaDaEtapa tarefa={tarefa} noId={id} motor={dados.motor} agente={agente} />
+                  {(dados.varias_ias?.length ?? 0) >= 2 ? (
+                    <small className="dica">Em {dados.varias_ias!.length} IAs (abaixo); o Hex escolhe a melhor versão.</small>
+                  ) : (
+                    <IaDaEtapa tarefa={tarefa} noId={id} motor={dados.motor} agente={agente} />
+                  )}
                 </div>
+                <VariasIas tarefa={tarefa} noId={id} agente={agente} ias={dados.varias_ias} />
                 <FerramentasDaEtapa tarefa={tarefa} noId={id} agente={agente} ferramentas={ferramentas} fora={dados.ferramentas_fora} varias={etapas.length > 1} />
                 {antes.length > 0 && <small className="painel-etapa-depende">Depende de {antes.map(nome).join(" e ")}</small>}
               </li>

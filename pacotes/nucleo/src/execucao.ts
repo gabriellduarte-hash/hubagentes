@@ -16,6 +16,7 @@ import { tarefaDoBloco } from "./equipe";
 import type { Formato } from "./formatos";
 import { type EntradaRecebida, montarInstrucoes, montarPedido, type TextoMontado } from "./montador";
 import { partesDoNo, versaoPossivel } from "./orquestracao";
+import { origemDaVersao } from "./variasIas";
 
 /** Uma etapa: o que um agente precisa fazer agora, com as instruções montadas. */
 export interface Etapa {
@@ -117,7 +118,8 @@ function contexto(ex: Execucao, catalogo?: Catalogo) {
     switch (n.tipo) {
       case "agente": {
         const { agente, arquetipo } = cargoDe(n.agente_id);
-        return arquetipo ? `${agente.nome} (${arquetipo.nome})` : agente.nome;
+        // Etapa 26: a versão diz qual é e com que IA foi feita (o Hex precisa saber para escolher).
+        return origemDaVersao(arquetipo ? `${agente.nome} (${arquetipo.nome})` : agente.nome, n);
       }
       case "aprovacao": {
         const [origem] = antes(id);
@@ -154,7 +156,8 @@ function contexto(ex: Execucao, catalogo?: Catalogo) {
         roteiro: ex.roteiro,
         conversa: ex.conversa,
         // D38: no fluxo da equipe, cada bloco faz só a etapa dele do roteiro.
-        partes: ex.roteiro ? partesDoNo(ex.roteiro, id) : undefined,
+        // Etapa 26: a versão faz a mesma parte do bloco de origem.
+        partes: ex.roteiro ? partesDoNo(ex.roteiro, n.versao_de?.de ?? id) : undefined,
         // D44: quem envia o e-mail sozinho é quem tem a ferramenta (desde a D50, também no Codex,
         // que recebe as ferramentas do hub). Os outros entregam, e o hub envia com a confirmação.
         envia: arquetipo.ferramentas.includes("enviar_email"),

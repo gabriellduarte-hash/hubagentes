@@ -6982,6 +6982,41 @@ select:focus {
   font-weight: 500;
 }
 
+/* Etapa 26: a mesma etapa em várias IAs (no editor de etapas). */
+.editor-varias {
+  gap: 6px;
+}
+
+.editor-varias-ligar {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.editor-varias-ias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.editor-varias-ia {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.editor-varias-ia.desligada {
+  color: var(--texto-3);
+  cursor: default;
+}
+
 /* Etapa 25: comparar as IAs (no Desempenho). */
 .comparar-ias {
   display: grid;

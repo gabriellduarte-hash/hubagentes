@@ -46,6 +46,15 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     as ferramentas, a mudança (com o diff) e se a IA documentou. Uma IA que muda o teste não passa
     por isso.
   - **O relatório e o código de cada IA** ficam na sua pasta de resultados, em `Comparações`.
+- **A mesma etapa em várias IAs (D76):**
+  - **"Fazer em várias IAs e o Hex escolhe a melhor":** em Equipe e IAs, marque de 2 a 3 IAs
+    conectadas numa etapa. Elas fazem a etapa ao mesmo tempo, só lendo e pesquisando (nada é salvo
+    nem enviado), e o Hex, com uma IA que não fez nenhuma versão, entrega a melhor e diz por quê.
+  - **A conversa mostra todas:** "versão 1 de 2", "versão 2 de 2", cada uma com a IA que fez, e a
+    escolha do Hex. Só a versão escolhida segue para as próximas etapas.
+- **A escolha da IA aprende com o Desempenho (D76):** a IA que anda falhando perde a vez para outra
+  conectada, a que quase não falha ganha preferência, e nas etapas de código conta quem corrigiu o
+  projeto na comparação das IAs. O motivo aparece na etapa ("deu certo em 19 de 20 etapas").
 
 ## 0.2.0-beta.6 (2026-12-08)
 

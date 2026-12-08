@@ -17,6 +17,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import {
   anexosDaExecucao,
+  corrigiu,
+  type HistoricoDasIas,
   type Ferramenta,
   MODELOS_CLAUDE,
   MODELOS_CLAUDE_CODE,
@@ -210,6 +212,8 @@ export const MAXIMO_DE_TROCAS = 2;
 /** Por etapa (D38): a chave é `chaveDaEtapa(tarefa, bloco)`, porque uma tarefa pode ter várias rodando. */
 export interface EstadoIa {
   conexoes: ConexaoIa[];
+  /** Etapa 26: o que o hub já viu de cada IA (o Desempenho de 30 dias e a última comparação). */
+  historico: HistoricoDasIas;
   trabalhos: Record<string, TrabalhoIa>;
   falhas: Record<string, FalhaIa>;
   /** A ferramenta esperando permissão, por etapa. */
@@ -691,7 +695,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // Etapa 27, a escolha automática: sem IA própria, a etapa vai para outra IA conectada quando
       // ela combina claramente mais (a da equipe sai na frente). Só entre as que não pedem permissão.
       if (!trocada && !proprio && motor && modo !== "manual" && politica.escolha_ia === "automatica" && chaveDe(motor.provedor) !== undefined) {
-        const melhor = escolherIa(necessidades, conectadas, { preferida: motor.provedor, de: motor.provedor });
+        const melhor = escolherIa(necessidades, conectadas, { preferida: motor.provedor, de: motor.provedor, historico: historicoDasIas() });
         if (melhor && !melhor.permissao && melhor.provedor !== motor.provedor) {
           motor = motorDaIa(melhor.provedor, daEquipe);
           escolha = `escolhida para esta etapa: ${melhor.motivo}`;
@@ -699,18 +703,25 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       }
       // Etapa 21, a revisão independente: o Hex revisa com uma IA diferente das que fizeram o trabalho.
       let revisaoIndependente: string | undefined;
-      if (!trocada && politica.revisao_independente && motor && doAgente?.arquetipo === REVISOR && vida.execucao) {
-        const feitoPor = provedoresDaExecucao(vida.execucao.id, etapa.no_id);
+      // Etapa 26: o Hex que escolhe entre as versões é um juiz de fora: vai com uma IA que não fez
+      // nenhuma delas, sempre que houver uma conectada (mesmo sem a revisão independente).
+      const escolheEntreVersoes = doNo?.tipo === "agente" && doNo.escolhe === true;
+      if (!trocada && ((politica.revisao_independente && doAgente?.arquetipo === REVISOR) || escolheEntreVersoes) && motor && vida.execucao) {
+        const feitoPor = escolheEntreVersoes
+          ? iasAntes(vida.execucao, etapa.no_id).map((x) => x.provedor)
+          : provedoresDaExecucao(vida.execucao.id, etapa.no_id);
         if (feitoPor.includes(motor.provedor)) {
           const outra =
             daEquipe && !feitoPor.includes(daEquipe.provedor) && chaveDe(daEquipe.provedor) !== undefined
               ? daEquipe
               : (() => {
-                  const p = sugerirIa(necessidadesDaEtapa(op.catalogo.get(REVISOR)), conectadas, feitoPor)?.provedor;
+                  const p = sugerirIa(necessidadesDaEtapa(op.catalogo.get(REVISOR)), conectadas, feitoPor, false, historicoDasIas())?.provedor;
                   return p ? { provedor: p, modelo: modeloPadraoDe(p) } : undefined;
                 })();
           if (outra) {
-            revisaoIndependente = `${nomeDaIa(motor.provedor)} fez o trabalho; a revisão vai com ${nomeDaIa(outra.provedor)}`;
+            revisaoIndependente = escolheEntreVersoes
+              ? `Escolha de fora: ${nomeDaIa(motor.provedor)} fez uma das versões; quem escolhe vai com ${nomeDaIa(outra.provedor)}`
+              : `Revisão independente: ${nomeDaIa(motor.provedor)} fez o trabalho; a revisão vai com ${nomeDaIa(outra.provedor)}`;
             motor = outra;
           }
         }
@@ -720,7 +731,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // (O agente em "modo manual" foi escolha da pessoa: espera.)
       if (!trocada && doAgente?.motor !== "manual" && (!motor || chaveDe(motor.provedor) === undefined)) {
         const ligada = daEquipe && chaveDe(daEquipe.provedor) !== undefined ? daEquipe.provedor : undefined;
-        const achada = escolherIa(necessidades, conectadas, { preferida: ligada, de: motor?.provedor });
+        const achada = escolherIa(necessidades, conectadas, { preferida: ligada, de: motor?.provedor, historico: historicoDasIas() });
         if (!achada) return undefined; // nenhuma IA conectada: a tela mostra "Conectar uma IA"
         const outra = { ...achada, permissao: permissaoNoModo(achada, modo) };
         if (outra.permissao && !permitida(vida.execucao?.id, outra.provedor)) {
@@ -898,7 +909,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const outras = [...new Set(antes.map((a) => a.provedor))].filter((p) => p !== motor.provedor);
       if (outras.length || revisaoIndependente) {
         const texto = revisaoIndependente
-          ? `Revisão independente: ${revisaoIndependente}. O hub passou o trabalho e o contexto (${pacote.uso.tokens.toLocaleString("pt-BR")} tokens).`
+          ? `${revisaoIndependente}. O hub passou o trabalho e o contexto (${pacote.uso.tokens.toLocaleString("pt-BR")} tokens).`
           : `Passagem pelo hub: o trabalho feito com ${outras.map(nomeDaIa).join(" e ")} segue para ${etapa.agente.nome}, com ${nomeDaIa(motor.provedor)}. Foram o pedido, as entregas e o contexto (${pacote.uso.tokens.toLocaleString("pt-BR")} tokens).`;
         op.armazem.transacao((atual) => {
           const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
@@ -1471,6 +1482,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             ok,
             ...(doAgente ? { contexto: pacote.uso.tokens, janela: pacote.uso.janela, cortes: pacote.uso.cortes } : {}),
           });
+          historico = undefined; // Etapa 26: a próxima escolha já conta esta etapa
         } catch (e) {
           console.error("Consumo:", e instanceof Error ? e.message : e);
         }
@@ -1581,6 +1593,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                     preferida: equipe?.provedor,
                     de: motor.provedor,
                     evitar: tentadas,
+                    historico: historicoDasIas(),
                   })
                 : undefined;
             const proxima = achada && { ...achada, permissao: permissaoNoModo(achada, modo) };
@@ -1740,12 +1753,44 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     aoMudar: avisar,
   });
 
+  /**
+   * Etapa 26: o histórico de cada IA para a escolha automática. As etapas e falhas dos últimos 30
+   * dias (o Desempenho) e a última comparação terminada. Guardado por um minuto: a fila roda a
+   * cada mudança.
+   */
+  let historico: { quando: number; dados: HistoricoDasIas } | undefined;
+  function historicoDasIas(): HistoricoDasIas {
+    if (historico && Date.now() - historico.quando < 60_000) return historico.dados;
+    const dados: HistoricoDasIas = {};
+    try {
+      const desde = new Date(agora().getTime() - 30 * 86_400_000).toISOString();
+      for (const l of op.armazem.desempenho(desde).por_ia) {
+        if (!(l.provedor in PROVEDORES)) continue;
+        const h = (dados[l.provedor as Provedor] ??= { etapas: 0, falhas: 0 });
+        h.etapas += l.etapas;
+        h.falhas += l.falhas;
+      }
+    } catch (e) {
+      console.error("Histórico das IAs:", e instanceof Error ? e.message : e);
+    }
+    const c = comparacoes.atual();
+    if (c && c.estado !== "rodando") {
+      for (const ia of c.ias) {
+        if (ia.estado !== "concluida" && ia.estado !== "falhou") continue;
+        (dados[ia.provedor] ??= { etapas: 0, falhas: 0 }).comparacao = corrigiu(ia);
+      }
+    }
+    historico = { quando: Date.now(), dados };
+    return dados;
+  }
+
   return {
     comparacoes,
     estado() {
       const sem = <T extends { controle?: unknown }>({ controle: _c, ...resto }: T) => resto;
       return {
         conexoes: op.cofre.conexoes(),
+        historico: historicoDasIas(),
         trabalhos: Object.fromEntries([...trabalhos].map(([id, t]) => [id, sem(t)])),
         falhas: Object.fromEntries(falhas),
         pedidos: Object.fromEntries([...pedidos].map(([id, { resolver: _r, aoLembrar: _l, ...p }]) => [id, p])),

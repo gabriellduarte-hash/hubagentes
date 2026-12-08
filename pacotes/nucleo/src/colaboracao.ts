@@ -9,7 +9,9 @@
  *   pelo cargo e pelo material;
  * - **a sugestão de IA:** entre as conectadas, a que mais combina, com o motivo em palavras. É só
  *   sugestão: a pessoa escolhe no roteiro ou no bloco;
- * - **a revisão independente:** o Hex com uma IA diferente das que fizeram o trabalho.
+ * - **a revisão independente:** o Hex com uma IA diferente das que fizeram o trabalho;
+ * - **o histórico (Etapa 26):** o Desempenho dos últimos 30 dias e a última comparação pesam na
+ *   escolha, com o motivo em palavras.
  */
 import type { Arquetipo, ModoDaTarefa } from "./esquema";
 import { PROVEDORES, type Provedor } from "./ia";
@@ -65,6 +67,40 @@ const MOTIVOS: Record<keyof NecessidadesDaEtapa, string> = {
   economico: "economia",
 };
 
+/**
+ * Etapa 26: o que o hub já viu de cada IA. As etapas e as falhas vêm do Desempenho (os últimos 30
+ * dias); `comparacao`, da última comparação das IAs (Etapa 25): corrigiu ou não o projeto.
+ */
+export interface HistoricoDaIa {
+  etapas: number;
+  falhas: number;
+  comparacao?: boolean | undefined;
+}
+export type HistoricoDasIas = Partial<Record<Provedor, HistoricoDaIa>>;
+
+/**
+ * Etapa 26: o quanto o histórico pesa, simples como as regras do Desempenho.
+ * - Falhou em 30% ou mais (com 4 etapas ou mais): −3. Sai na frente quem não falha.
+ * - Deu certo em 90% ou mais (com 5 etapas ou mais): +1.
+ * - Nas etapas de código, a última comparação: +1 se corrigiu, −1 se não.
+ * O motivo só fala do que conta a favor (é o "por que esta IA" da conversa).
+ */
+export function pesoDoHistorico(h: HistoricoDaIa | undefined, nec: Pick<NecessidadesDaEtapa, "codigo">): { pontos: number; motivo?: string } {
+  if (!h) return { pontos: 0 };
+  let pontos = 0;
+  const motivos: string[] = [];
+  if (h.etapas >= 4 && h.falhas / h.etapas >= 0.3) pontos -= 3;
+  else if (h.etapas >= 5 && h.falhas / h.etapas <= 0.1) {
+    pontos += 1;
+    motivos.push(`deu certo em ${h.etapas - h.falhas} de ${h.etapas} etapas nos últimos 30 dias`);
+  }
+  if (nec.codigo && h.comparacao !== undefined) {
+    pontos += h.comparacao ? 1 : -1;
+    if (h.comparacao) motivos.push("corrigiu o projeto na comparação das IAs");
+  }
+  return motivos.length ? { pontos, motivo: motivos.join(" e ") } : { pontos };
+}
+
 export interface SugestaoDeIa {
   provedor: Provedor;
   /** "código e usa ferramentas": as necessidades em que ela é mais forte. */
@@ -82,6 +118,8 @@ export function sugerirIa(
   evitar: readonly Provedor[] = [],
   /** Etapa 24: as experimentais entram só quando a pessoa as escolheu (a IA da equipe). */
   experimentais = false,
+  /** Etapa 26: o Desempenho e a última comparação. */
+  historico?: HistoricoDasIas,
 ): SugestaoDeIa | undefined {
   const pedidas = (Object.keys(nec) as (keyof NecessidadesDaEtapa)[]).filter((k) => nec[k]);
   let melhor: SugestaoDeIa | undefined;
@@ -93,10 +131,12 @@ export function sugerirIa(
     const pesos = PESOS[provedor] ?? {};
     // Material longo numa IA de janela pequena é um problema, não só "menos pontos".
     const pequena = nec.contextoLongo && cap.contexto < 32_000;
-    const pontos = pedidas.reduce((n, k) => n + (pesos[k] ?? 0), 0) - (pequena ? 5 : 0);
+    const doHistorico = pesoDoHistorico(historico?.[provedor], nec);
+    const pontos = pedidas.reduce((n, k) => n + (pesos[k] ?? 0), 0) - (pequena ? 5 : 0) + doHistorico.pontos;
     if (melhor && pontos <= melhor.pontos) continue;
     const fortes = pedidas.filter((k) => (pesos[k] ?? 0) >= 2).map((k) => MOTIVOS[k]);
-    melhor = { provedor, pontos, motivo: fortes.length ? fortes.join(" e ") : "a que está conectada" };
+    const motivo = fortes.length ? fortes.join(" e ") : "a que está conectada";
+    melhor = { provedor, pontos, motivo: doHistorico.motivo ? `${motivo}; ${doHistorico.motivo}` : motivo };
   }
   return melhor;
 }
@@ -155,9 +195,9 @@ const BONUS_DA_PREFERIDA = 2;
 export function escolherIa(
   nec: NecessidadesDaEtapa,
   conectadas: readonly Provedor[],
-  opcoes: { preferida?: Provedor | undefined; de?: Provedor | undefined; evitar?: readonly Provedor[] } = {},
+  opcoes: { preferida?: Provedor | undefined; de?: Provedor | undefined; evitar?: readonly Provedor[]; historico?: HistoricoDasIas | undefined } = {},
 ): EscolhaDeIa | undefined {
-  const { preferida, de, evitar = [] } = opcoes;
+  const { preferida, de, evitar = [], historico } = opcoes;
   // A preferida primeiro: no empate, fica ela.
   const candidatas = [...conectadas]
     .filter((p) => !evitar.includes(p))
@@ -165,10 +205,10 @@ export function escolherIa(
   const melhor = (lista: readonly Provedor[]): SugestaoDeIa | undefined => {
     let achada: SugestaoDeIa | undefined;
     for (const p of lista) {
-      const s = sugerirIa(nec, [p], [], p === preferida);
+      const s = sugerirIa(nec, [p], [], p === preferida, historico);
       if (!s) continue;
       const pontos = s.pontos + (p === preferida ? BONUS_DA_PREFERIDA : 0);
-      if (!achada || pontos > achada.pontos) achada = { ...s, pontos, motivo: p === preferida && s.motivo === "a que está conectada" ? "a IA da equipe" : s.motivo };
+      if (!achada || pontos > achada.pontos) achada = { ...s, pontos, motivo: p === preferida ? s.motivo.replace(/^a que está conectada/, "a IA da equipe") : s.motivo };
     }
     return achada;
   };

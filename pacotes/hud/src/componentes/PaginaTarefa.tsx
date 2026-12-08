@@ -49,13 +49,16 @@ const ABAS: { aba: Aba; rotulo: string; icone: typeof Workflow }[] = [
 function ResumoDaEquipe({ tarefa }: { tarefa: TarefaHud }) {
   const agentes = useLoja((s) => s.agentes);
   const caderno = useLoja((s) => s.caderno);
-  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes })));
+  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes, historico: s.historico })));
   const membros = membrosDaTarefa(tarefa, agentes, caderno, ia);
   if (!membros.length) return null;
   const ias = [...new Set(membros.map((m) => m.ia))];
   // Etapa 29: o modo da tarefa (Automático, Assistido, Manual) aparece junto.
   const modo = MODOS_DA_TAREFA[tarefa.modo ?? "automatico"];
   const automatica = politicaDe(caderno).escolha_ia === "automatica";
+  // Etapa 26: as etapas feitas em várias IAs (o Hex escolhe a melhor).
+  const emVarias = tarefa.nos.filter((n) => n.data.tipo === "agente" && (n.data.varias_ias?.length ?? 0) >= 2).length;
+  const varias = emVarias ? ` · ${emVarias === 1 ? "1 etapa" : `${emVarias} etapas`} em várias IAs` : "";
   return (
     <button
       type="button"
@@ -66,7 +69,8 @@ function ResumoDaEquipe({ tarefa }: { tarefa: TarefaHud }) {
       <Users size={13} />
       <span className="resumo-equipe-nomes">{membros.map((m) => m.agente.nome).join(" → ")}</span>
       <span className="resumo-equipe-ias">
-        {ias.length === 1 && membros.length > 1 && ias[0] !== "sem IA" ? `todos com ${ias[0]}` : ias.join(", ")} · {modo.nome}
+        {ias.length === 1 && membros.length > 1 && ias[0] !== "sem IA" ? `todos com ${ias[0]}` : ias.join(", ")}
+        {varias} · {modo.nome}
       </span>
     </button>
   );

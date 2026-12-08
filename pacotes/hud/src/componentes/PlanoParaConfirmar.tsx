@@ -25,7 +25,7 @@ export function PlanoParaConfirmar(props: { tarefa: TarefaHud; aoComecar: () => 
   const { tarefa } = props;
   const agentes = useLoja((s) => s.agentes);
   const caderno = useLoja((s) => s.caderno);
-  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes })));
+  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes, historico: s.historico })));
   const etapas = ordemDoFluxo(tarefa).flatMap(({ id }) => {
     const dados = tarefa.nos.find((n) => n.id === id)?.data;
     if (dados?.tipo !== "agente") return [];

@@ -36,7 +36,8 @@ Só quando você conecta e usa cada serviço, e direto para ele:
 
 - **A IA que você escolhe** (por exemplo, Claude, ChatGPT/Codex, Gemini, Groq, OpenRouter). Recebe
   o pedido, o texto dos arquivos que você anexou e o que as ferramentas leram, para fazer a
-  etapa. O Ollama roda no seu computador e não envia nada.
+  etapa. O Ollama roda no seu computador e não envia nada. Numa etapa que você marca para fazer
+  em várias IAs, cada IA marcada recebe o mesmo material, e a que escolhe recebe as versões.
 - **A busca na web** (Tavily; DuckDuckGo de reserva). Recebe o texto da busca, nunca os seus
   arquivos.
 - **As páginas que um agente abre** recebem um acesso comum, como o de um navegador.

@@ -127,4 +127,14 @@ Uma IA nunca fala direto com a outra: a passagem é sempre pelo hub.
   se a IA própria falha por algo que não é da conta, a da equipe assume.
 - **A sugestão:** `sugerirIa` olha o que a etapa precisa (ferramentas, código, imagem, material
   longo, raciocínio, economia) e as IAs conectadas, e diz uma, com o motivo. Aparece no roteiro e
-  no bloco. Não escolhe sozinha: a pessoa escolhe no bloco do fluxo.
+  no bloco. Desde a Etapa 27 (D68), `escolherIa` também escolhe sozinha quando a etapa não tem IA
+  conectada.
+- **O histórico (D76):** as duas recebem o histórico das IAs (`HistoricoDasIas`: etapas e falhas
+  nos últimos 30 dias, e se corrigiu o projeto na última comparação). `pesoDoHistorico` tira 3
+  pontos de quem falha muito e soma 1 a quem quase não falha; nas etapas de código, a comparação
+  vale ±1. O servidor manda o histórico em `/api/ia`, e o HUD prevê a mesma escolha.
+- **A mesma etapa em várias IAs (D76):** o bloco com `varias_ias` (2 ou 3 motores) vira, ao
+  começar a execução (`expandirVariasIas`), uma versão por IA (`versao_de`, a IA fixa, só
+  leitura) e um bloco que escolhe (`escolhe`, o Hex, com o id do original). Quem escolhe vai com
+  uma IA que não fez nenhuma versão, quando houver. Da entrega dele, a linha "Escolhida: …" fica no
+  evento (`dados.versao_escolhida`) e só a versão segue.

@@ -34,6 +34,11 @@ export interface Atividade {
   retomada?: string | undefined;
   /** Último pedido de ajuste feito nesta aprovação. */
   ajuste?: string | undefined;
+  /** Etapa 26: uma das versões de uma etapa em várias IAs ("versão 1 de 2"). */
+  versao?: { n: number; total: number } | undefined;
+  /** Etapa 26: o bloco que escolhe entre as versões e, depois da entrega, a linha "Escolhida: …". */
+  escolhe?: boolean;
+  escolhida?: string | undefined;
   eventos: Evento[];
 }
 
@@ -121,6 +126,8 @@ function montarBloco(
       const linha = nova(s.no_id, s.tipo, agente?.nome ?? s.nome, agente?.arquetipo);
       // D53: a etapa que ainda não começou já diz o que vai fazer ("na fila · …").
       if (no?.tipo === "agente" && no.tarefa.trim()) linha.tarefa ??= no.tarefa;
+      if (no?.tipo === "agente" && no.versao_de) linha.versao = { n: no.versao_de.n, total: no.versao_de.total };
+      if (no?.tipo === "agente" && no.escolhe) linha.escolhe = true;
       plano.set(s.no_id, DO_PASSO[s.status]);
     }
   } else if (vida.coleta?.rodada_id === rodada.id) {
@@ -188,6 +195,9 @@ function montarBloco(
         if (ev.tipo === "etapa") {
           a.tarefa = ev.texto;
           a.padrao = !!ev.dados?.padrao;
+          const versao = ev.dados?.versao as { n?: unknown; total?: unknown } | undefined;
+          if (typeof versao?.n === "number" && typeof versao.total === "number") a.versao = { n: versao.n, total: versao.total };
+          if (ev.dados?.escolhe === true) a.escolhe = true;
           a.tentativa = Number(ev.dados?.tentativa ?? 1);
           a.inicio = ev.em;
           a.fim = undefined;
@@ -198,6 +208,7 @@ function montarBloco(
           a.via = via(ev);
           a.escolha = typeof ev.dados?.escolha === "string" ? ev.dados.escolha : undefined;
           a.retomada = typeof ev.dados?.retomada === "string" ? ev.dados.retomada : undefined;
+          a.escolhida = typeof ev.dados?.versao_escolhida === "string" ? ev.dados.versao_escolhida : undefined;
         }
         break;
       }

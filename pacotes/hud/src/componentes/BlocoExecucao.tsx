@@ -102,6 +102,9 @@ function textos(a: Atividade, pedido?: string): { titulo: ReactNode; apoio?: str
       if (a.status === "pendente") return { titulo: a.nome, apoio: resumo ? `na fila · ${resumo}` : "na fila" };
       // Etapa 22: a revisão não liberou e espera a pessoa.
       if (a.status === "esperando_voce") return { titulo: a.nome, apoio: "não liberou · decida como seguir" };
+      // Etapa 26: qual versão é esta, e o que quem escolhe escolheu.
+      if (a.escolhida) return { titulo: a.nome, apoio: a.escolhida };
+      if (a.versao) return { titulo: a.nome, apoio: [`versão ${a.versao.n} de ${a.versao.total}`, resumo].filter(Boolean).join(" · ") };
       return { titulo: a.nome, apoio: resumo ?? cargo };
     }
     case "aprovacao":

@@ -3478,3 +3478,68 @@ o código que cada IA deixou.
 
 **Fica com o Gabriel:** a comparação com as IAs de verdade (Codex, Claude Code, Antigravity e as
 de chave).
+
+## D76. Etapa 26: o histórico na escolha e a mesma etapa em várias IAs (2026-12-08)
+
+**Contexto.** A escolha automática pelas capacidades saiu antes, na Etapa 27 (D68). O plano da v0.4
+pede mais duas coisas: usar o histórico do Desempenho na escolha, e uma opção "fazer em paralelo e
+escolher a melhor", com duas ou três IAs fazendo a mesma etapa e o Hex avaliando.
+
+**Decisão.**
+- **O histórico conta na escolha, com peso pequeno.** As capacidades continuam mandando; o
+  histórico desempata e tira de cena a IA que anda falhando:
+  - **falha muito** (4 etapas ou mais nos últimos 30 dias, com 30% ou mais de falhas): −3 pontos.
+    É o bastante para a IA da equipe perder a etapa para outra conectada;
+  - **quase não falha** (5 etapas ou mais, com até 10% de falhas): +1, e o motivo diz "deu certo
+    em X de Y etapas nos últimos 30 dias";
+  - **nas etapas de código,** a última comparação das IAs (D75) soma 1 para quem corrigiu o
+    projeto e tira 1 de quem não corrigiu ("corrigiu o projeto na comparação das IAs").
+  - O servidor monta o histórico do uso (o mesmo do Desempenho, por IA) e o guarda por 60
+    segundos; cada etapa que termina zera a memória, para a próxima escolha já contar com ela. O
+    HUD recebe o histórico em `/api/ia` e prevê a mesma escolha no resumo da equipe e no plano.
+- **"Fazer em várias IAs e o Hex escolhe a melhor",** no editor da etapa (Equipe e IAs):
+  - **Ligar** escolhe a IA prevista da etapa e a próxima que mais combina (com o histórico). A
+    pessoa marca de 2 a 3 IAs conectadas. Vale a partir da próxima execução.
+  - **Ao começar a execução,** o núcleo troca o bloco por uma versão por IA (`<id>-v1`, `-v2`…),
+    todas em paralelo, cada uma com a IA fixa, e um bloco que escolhe, com o mesmo id do original.
+    As ligações de fora não mudam: o que entrava no bloco entra em cada versão (e no Hex, para
+    conferir com o pedido); o que saía sai do Hex.
+  - **As versões só leem e pesquisam:** ficam sem as ferramentas que salvam, enviam ou mexem em
+    algo (o conjunto "Só ler e pesquisar", mais Google e a ajuda de colegas). Três IAs fazendo a
+    mesma etapa não podem mandar três e-mails nem salvar três arquivos.
+  - **Quem escolhe é o Hex.** Se ele ainda não está na equipe, entra quando a pessoa liga a opção
+    (com o aviso). Sem o Hex (uma tarefa vinda de fora, por MCP), o próprio agente escolhe.
+  - **O Hex é um juiz de fora:** vai com uma IA que não fez nenhuma das versões, sempre que houver
+    uma conectada, mesmo sem a revisão independente. A conversa registra "Escolha de fora: …".
+  - **A entrega do Hex** começa com "Escolhida: a versão de <IA>, porque <motivo>." e traz a
+    versão inteira, pronta. A linha da escolha fica na conversa (no rastro, no lugar do resumo da
+    etapa) e só a versão segue adiante. O laço de revisão (D65) não vale nesse bloco: ele escolhe,
+    não revisa.
+  - **O rastro diz qual é qual:** "versão 1 de 2 · …", cada uma com a IA que fez. O cabeçalho da
+    tarefa diz "1 etapa em várias IAs".
+  - **O uso** fica na tabela de sempre, com o id de cada versão, e entra no Desempenho.
+
+**Por quê.** A pessoa ganha a melhor de duas ou três respostas sem copiar nada entre IAs, e o hub
+passa a aprender com o que já aconteceu. As versões só leem para que o paralelo nunca repita um
+efeito no mundo; o que a tarefa faz com o resultado acontece depois, uma vez só.
+
+**Testes.**
+- **Núcleo (9):**
+  - o peso do histórico (os limites e o motivo);
+  - a IA da equipe que falha muito perde a etapa; a que vai bem fica, com o motivo;
+  - a comparação das IAs nas etapas de código;
+  - o bloco vira as versões (ids, IAs, ferramentas, ligações) e o Hex que escolhe;
+  - sem bloco em várias IAs, a planta volta a mesma; sem o Hex, o próprio agente escolhe;
+  - a linha da escolha separada da versão;
+  - na execução: as versões juntas, marcadas no rastro, e o Hex recebendo as duas com a IA de
+    cada uma (o Hex vem da equipe quando a tarefa não o usa);
+  - a escolha na conversa, só a versão na saída, e nada de laço de revisão no bloco que escolhe.
+- **Servidor (2):**
+  - com três IAs de mentira: as versões com Groq e Mistral, sem as ferramentas que salvam ou
+    enviam; o Hex escolhendo com o Gemini; a saída só com a versão escolhida; o uso por versão;
+  - o histórico das IAs no estado, vindo do uso.
+- **No navegador**, num hub de teste com o Ollama e o Claude Code de mentira: ligar a opção na
+  etapa, as duas IAs marcadas, o Hex entrando na equipe, a execução com "versão 1 de 2" e "versão 2
+  de 2", o Hex escolhendo, o cabeçalho, e sem rolagem lateral em 1100 e 800.
+
+**Fica com o Gabriel:** experimentar com as IAs de verdade (a escolha do Hex entre versões reais).

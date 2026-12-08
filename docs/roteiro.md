@@ -449,9 +449,9 @@ O plano está em [plano-v0.4.md](plano-v0.4.md). As etapas 23 a 26 esperam as de
 
 - [x] A mesma tarefa do Patch em cada IA conectada, com o relatório
 
-### Etapa 26. Escolha automática e a mesma etapa em várias IAs
+### Etapa 26. Escolha automática e a mesma etapa em várias IAs (D76)
 
-- [ ] A escolha pelas capacidades e pelo Desempenho; o paralelo com o Hex avaliando
+- [x] A escolha pelas capacidades e pelo Desempenho; o paralelo com o Hex avaliando
 
 ## Wireframe v0.2: a conversa que trabalha sozinha (D68)
 

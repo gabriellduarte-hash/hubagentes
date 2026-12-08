@@ -184,8 +184,18 @@ export const NoAgente = z.strictObject({
    * tira todas as do Gmail; "mcp" as de outros servidores). Só restringe o que o cargo dá.
    */
   ferramentas_fora: z.array(texto).max(60).optional(),
+  /**
+   * Etapa 26: a mesma etapa em 2 ou 3 IAs, ao mesmo tempo, e o Hex escolhe a melhor versão. Cada
+   * IA só lê e pesquisa (nada é salvo nem enviado duas vezes). Vale quando a execução começa.
+   */
+  varias_ias: z.array(Motor).min(2).max(3).optional(),
+  /** Etapa 26 (só na execução): este bloco é a versão `n` de `total` do bloco `de`. */
+  versao_de: z.strictObject({ de: identificador, n: z.number().int().min(1).max(3), total: z.number().int().min(2).max(3) }).optional(),
+  /** Etapa 26 (só na execução): este bloco compara as versões e entrega a escolhida. */
+  escolhe: z.boolean().optional(),
   posicao: Posicao.optional(),
 });
+export type NoAgente = z.infer<typeof NoAgente>;
 
 /** Ponto de parada: o usuário aprova ou pede ajuste do que o agente anterior entregou. */
 export const NoAprovacao = z.strictObject({

@@ -96,6 +96,9 @@ export {
 export {
   type EscolhaDeIa,
   escolherIa,
+  type HistoricoDaIa,
+  type HistoricoDasIas,
+  pesoDoHistorico,
   MODOS_DA_TAREFA,
   type NecessidadesDaEtapa,
   necessidadesDaEtapa,
@@ -399,3 +402,13 @@ export {
   tarefaDaEtapa,
 } from "./orquestracao";
 export { type Desempenho, type NumerosDeUso, numerosDaConversa, type Sugestao, sugestoesDeDesempenho } from "./desempenho";
+export {
+  expandirVariasIas,
+  FORA_NAS_VERSOES,
+  iasDaEtapa,
+  MAXIMO_DE_IAS_NA_ETAPA,
+  notaDaVersao,
+  origemDaVersao,
+  separarEscolha,
+  tarefaDaEscolha,
+} from "./variasIas";

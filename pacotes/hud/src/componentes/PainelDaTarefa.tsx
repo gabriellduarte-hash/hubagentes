@@ -261,7 +261,7 @@ function Plano({ tarefa, blocos }: { tarefa: TarefaHud; blocos: readonly Bloco[]
 function Ferramentas({ tarefa }: { tarefa: TarefaHud }) {
   const agentes = useLoja((s) => s.agentes);
   const caderno = useLoja((s) => s.caderno);
-  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes })));
+  const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes, historico: s.historico })));
   const membros = membrosDaTarefa(tarefa, agentes, caderno, ia);
   const usados = servicosUsados(
     membros.map((m) => catalogo.get(m.agente.arquetipo)),
