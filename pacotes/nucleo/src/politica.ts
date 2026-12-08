@@ -31,6 +31,7 @@ export type TipoDeIa = keyof Politica["simultaneas"];
 export function tipoDeIa(provedor: ProvedorMotor): TipoDeIa {
   if (provedor === "ollama") return "local";
   if (provedor === "codex" || provedor === "claude_code") return "assinatura";
+  // Etapa 24: o Antigravity usa a chave do Gemini, na nuvem.
   return "nuvem";
 }
 

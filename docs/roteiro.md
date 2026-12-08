@@ -440,9 +440,10 @@ O plano está em [plano-v0.4.md](plano-v0.4.md). As etapas 23 a 26 esperam as de
 
 - [x] Os eventos numa lista única, as capacidades declaradas e a sessão com id
 
-### Etapa 24. Antigravity, experimental
+### Etapa 24. Antigravity, experimental (D74)
 
-- [ ] O worker Python, a detecção, a chave do cofre e o Tool Gateway
+- [x] O worker Python, a detecção, a chave do cofre e o Tool Gateway
+- [x] O Python do hub no instalador (D66) e a instalação do Antigravity com um clique
 
 ### Etapa 25. Comparar as IAs
 

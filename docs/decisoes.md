@@ -3350,3 +3350,67 @@ E continuar a conversa poupa tokens e retrabalho quando uma etapa do Patch para 
   O teste do Claude pela API confere também a ordem dos eventos.
 - **No navegador**, num hub de teste: o cartão de cada IA com as capacidades, e uma etapa com o
   Ollama passando pelos eventos novos.
+
+## D74. Etapa 24: Antigravity, experimental (2026-12-08)
+
+**Contexto.** A v0.4 (§8) pede o Antigravity, o motor de agentes do Google, como mais uma IA. Ele
+só existe como SDK em Python (`google-antigravity`, versão Alpha). O Gabriel já tinha decidido que o
+Python vai dentro do instalador (D66) e que o Antigravity é instalado à parte, como o Claude Code e
+o Codex. O Antigravity não está instalado aqui. A API do worker segue a documentação oficial
+(antigravity.google/docs/sdk), e os imports que a documentação deixa em dúvida têm alternativa.
+
+**Decisão.**
+- **Um quinto adaptador** no contrato da D73 (`motorAntigravity`):
+  - um worker em Python por etapa (`pacotes/servidor/python/antigravity_worker.py`), que conversa
+    com o servidor por linhas JSON;
+  - o pedido vai pela entrada padrão, com a chave do Gemini (nunca na linha de comando nem no
+    ambiente); depois, `{"parar": true}` para o "Parar". Se o worker não parar em 5 s, o hub o
+    encerra;
+  - os eventos voltam pela saída padrão: sessão, texto, ferramentas, fim (modelo e tokens) e erro
+    (com a classe: chave, cota, sem SDK, parada...).
+- **As ferramentas do hub, e só elas:** as ferramentas embutidas do Antigravity ficam desligadas
+  (`disabled_tools` com todas as `BuiltinTools`). O Tool Gateway da etapa entra como o único
+  servidor MCP, e a política é "nega tudo, menos o hub". Quem decide cada ferramenta continua
+  sendo o hub (D39).
+- **A sessão:** cada etapa ganha um id de conversa, guardado na pasta de dados do hub
+  (`antigravity/sessoes`). Numa nova tentativa, o worker retoma a conversa. Se ela sumiu e nada
+  começou, ele abre outra com o pedido de sempre. Se a conversa já tinha começado, não repete.
+- **A chave:** é a do Gemini, que sai do cofre só para o worker. Sem o Gemini conectado, o hub diz
+  "conecte o Gemini antes".
+- **O Python do hub:** o `scripts/python.mjs` do desktop baixa o python-build-standalone
+  `20261201` (CPython 3.12.16, `install_only_stripped`) e confere o SHA-256 da release antes de
+  empacotar. Para Windows, Linux x64 e macOS (Intel e Apple). O app passa o Python e o worker ao
+  servidor (`HUBAGENTES_PYTHON`, `HUBAGENTES_WORKER_ANTIGRAVITY`). Fora do app, o hub usa o
+  `python3` do sistema, se houver um 3.10 ou mais novo.
+- **A instalação com um clique,** na página IA: `pip install --target <dados>/antigravity/pacotes
+  --only-binary=:all: google-antigravity==0.1.24`, a versão testada com o worker. Nada vai para o
+  Python do sistema, e não roda código de instalação (só pacotes prontos).
+- **Experimental de verdade:**
+  - o cartão diz "experimental";
+  - a escolha automática nunca o escolhe sozinha, só quando ele é a IA da equipe;
+  - não monta roteiro nem plano: como o Claude Code e o Codex, ele faz etapas inteiras.
+
+**Por quê.** O Antigravity entra sem mexer no resto: os mesmos eventos, a mesma permissão, o mesmo
+registro. Instalar à parte deixa o instalador do hub pequeno e a versão do SDK presa à que o
+worker conhece. Desligar as ferramentas próprias mantém a regra de sempre: nenhuma IA mexe no
+computador sem passar pelo hub.
+
+**Testes (8).**
+- **Com um Python e um worker de mentira (6):**
+  - detecta, instala a versão testada e passa a ver o pacote;
+  - com um Python velho (ou sem Python), não instala e diz por quê;
+  - a etapa pelo worker: a chave só pela entrada padrão, os eventos do contrato, o uso e a sessão;
+  - a nova tentativa continua a conversa, com o pedido de continuar;
+  - sem a chave do Gemini, nem começa; "Parar" manda o worker cancelar;
+  - no hub, com a chave do Gemini: a etapa usa `ler_arquivo` pelo Tool Gateway, com permissão e
+    registro.
+- **O worker de verdade, contra um SDK de mentira com a forma da documentação (2):**
+  - o agente montado como a documentação manda (a chave, as instruções, as ferramentas embutidas
+    desligadas, o hub como único MCP, a política); o texto do último passo, os tokens e a sessão;
+    a retomada; e uma conversa nova quando a de antes sumiu;
+  - "Parar" cancela a resposta no SDK.
+
+Os testes passam com o Python do sistema (3.14) e com o 3.12.16 que vai no instalador.
+
+**Fica com o Gabriel:** o teste com o Antigravity de verdade (instalar pelo cartão, conectar o
+Gemini, rodar uma etapa) e o instalador no Windows.

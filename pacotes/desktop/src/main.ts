@@ -116,8 +116,21 @@ async function gerarPdf(html: string): Promise<Uint8Array> {
   }
 }
 
+/**
+ * Etapa 24 (D66): o Python que vem no instalador e o worker do Antigravity. O servidor lê os dois
+ * do ambiente; quem já definiu (testes, desenvolvimento) fica com o seu.
+ */
+function pythonDoApp() {
+  const base = join(recursos, "python");
+  const executavel = process.platform === "win32" ? join(base, "python.exe") : [join(base, "bin", "python3.12"), join(base, "bin", "python3")].find((c) => existsSync(c));
+  if (executavel && existsSync(executavel) && !process.env.HUBAGENTES_PYTHON) process.env.HUBAGENTES_PYTHON = JSON.stringify([executavel, "-I"]);
+  const worker = join(recursos, "python-worker", "antigravity_worker.py");
+  if (existsSync(worker) && !process.env.HUBAGENTES_WORKER_ANTIGRAVITY) process.env.HUBAGENTES_WORKER_ANTIGRAVITY = worker;
+}
+
 async function subirHub(): Promise<string> {
   capturarRegistros(); // D49: as últimas linhas de erro e aviso, para o diagnóstico
+  pythonDoApp();
   const catalogo = await carregarCatalogo(join(recursos, "agentes-nativos"));
   const pastaHud = join(recursos, "hud");
   try {

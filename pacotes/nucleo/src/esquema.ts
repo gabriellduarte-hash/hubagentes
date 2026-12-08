@@ -32,7 +32,7 @@ export type Regra = z.infer<typeof Regra>;
  * Provedores de IA que fazem as etapas, com a conta do usuário. A chave nunca fica aqui: no
  * hub, ela vai para o cofre do sistema; sem o hub, fica no navegador (D25).
  */
-export const ProvedorMotor = z.enum(["openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "codex", "claude", "claude_code"]);
+export const ProvedorMotor = z.enum(["openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "codex", "claude", "claude_code", "antigravity"]);
 export type ProvedorMotor = z.infer<typeof ProvedorMotor>;
 
 export const Motor = z.strictObject({

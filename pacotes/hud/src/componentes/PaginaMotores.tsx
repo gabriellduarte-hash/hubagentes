@@ -15,7 +15,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { cargos, catalogo } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
-import { conectarOpenRouter, detectarNoComputador, useMotores } from "../motores/conexoes";
+import { conectarOpenRouter, type DeteccaoAntigravity, detectarNoComputador, instalarAntigravity, useMotores } from "../motores/conexoes";
 import { type Ajuda, ErroMotor, type ModeloIa, nomeCurto, ORDEM_PROVEDORES, type Provedor, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import { armazenamento } from "../estado/armazenamento";
 import { Personagem } from "./Personagem";
@@ -622,6 +622,46 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
     }
   }
 
+  /**
+   * Etapa 24: o Antigravity. Confere o Python do hub e o pacote; "Instalar" põe a versão testada
+   * na pasta do hub; "Verificar" conecta e testa (com a chave do Gemini).
+   */
+  const [ag, setAg] = useState<DeteccaoAntigravity | undefined>();
+  const [instalando, setInstalando] = useState(false);
+  useEffect(() => {
+    if (provedor !== "antigravity" || !aberto || modo !== "hub") return;
+    void detectarNoComputador()
+      .then((d) => setAg(d.antigravity))
+      .catch(() => undefined);
+  }, [provedor, aberto, modo]);
+
+  async function instalar() {
+    setInstalando(true);
+    setRetorno({ tom: "ok", texto: "Instalando o Antigravity no Python do hub. Pode levar alguns minutos…" });
+    try {
+      const d = await instalarAntigravity();
+      setAg(d);
+      setRetorno({ tom: "ok", texto: `Pronto: Antigravity ${d.versao ?? d.versaoTestada} instalado. Agora clique em Verificar.` });
+    } catch (e) {
+      setRetorno(retornoDeErro(e));
+    } finally {
+      setInstalando(false);
+    }
+  }
+
+  async function verificarAntigravity() {
+    setOcupado(true);
+    setRetorno(null);
+    try {
+      const r = await useMotores.getState().conectar(provedor, "", false);
+      setRetorno({ tom: "ok", texto: `Funcionou: o Antigravity (${r.teste.respondeu}) respondeu em ${segundos(r.teste.ms)}.` });
+    } catch (e) {
+      setRetorno(retornoDeErro(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   async function testar() {
     setOcupado(true);
     setRetorno(null);
@@ -746,6 +786,30 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
                     <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void verificar()}>
                       <Plug size={14} /> {ocupado ? "Verificando…" : "Verificar"}
                     </button>
+                  ) : info.conecta === "antigravity" ? (
+                    <div className="ia-antigravity">
+                      <p className="dica" role="status">
+                        {!ag
+                          ? "Conferindo o Python do hub…"
+                          : !ag.pythonOk
+                            ? ag.python
+                              ? `O Python do hub é o ${ag.python}; o Antigravity precisa do 3.10 ou mais novo.`
+                              : "O hub não achou o Python dele. Ele vem com o app; fora do app, instale o Python 3.12."
+                            : ag.instalado
+                              ? `Python ${ag.python} · Antigravity ${ag.versao} instalado${ag.versao !== ag.versaoTestada ? ` (o hub testou a ${ag.versaoTestada})` : ""}.`
+                              : `Python ${ag.python} pronto. Falta instalar o Antigravity ${ag.versaoTestada} (cerca de 40 MB, mais os pacotes de que ele precisa).`}
+                      </p>
+                      <div className="linha-botoes">
+                        {ag?.pythonOk && (!ag.instalado || ag.versao !== ag.versaoTestada) && (
+                          <button type="button" className="botao" disabled={instalando || ocupado} onClick={() => void instalar()}>
+                            {instalando ? <LoaderCircle size={14} className="girando" /> : <Plus size={14} />} {instalando ? "Instalando…" : "Instalar o Antigravity"}
+                          </button>
+                        )}
+                        <button type="button" className="botao botao-primario" disabled={ocupado || instalando || !ag?.instalado} onClick={() => void verificarAntigravity()}>
+                          <Plug size={14} /> {ocupado ? "Verificando…" : "Verificar"}
+                        </button>
+                      </div>
+                    </div>
                   ) : info.conecta === "local" ? (
                     <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void conectar()}>
                       <Plug size={14} /> {ocupado ? "Testando…" : "Conectar"}
@@ -789,7 +853,7 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
                 </p>
               )}
 
-              {modo === "navegador" && info.conecta !== "local" && info.conecta !== "app" && (
+              {modo === "navegador" && info.conecta !== "local" && info.conecta !== "app" && info.conecta !== "antigravity" && (
                 <>
                   <label className="motor-lembrar">
                     <input type="checkbox" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} />

@@ -1,7 +1,7 @@
-# O contrato comum dos adaptadores de IA (Etapa 21, D61; Etapa 23, D73)
+# O contrato comum dos adaptadores de IA (Etapa 21, D61; Etapa 23, D73; Etapa 24, D74)
 
-O hubagentes fala com IAs de quatro jeitos. Cada etapa de uma tarefa é feita por uma delas: a do
-bloco, a do agente ou a da equipe. Para a etapa, não importa qual: as quatro cumprem o mesmo
+O hubagentes fala com IAs de cinco jeitos. Cada etapa de uma tarefa é feita por uma delas: a do
+bloco, a do agente ou a da equipe. Para a etapa, não importa qual: as cinco cumprem o mesmo
 contrato, e trocar de IA não muda o que o agente recebe nem o que o hub registra.
 
 ## As seis partes do contrato
@@ -15,10 +15,11 @@ contrato, e trocar de IA não muda o que o agente recebe nem o que o hub registr
 | **Cancelar** | "Parar" e o tempo máximo da etapa param a IA no meio (`AbortSignal`). | O adaptador encerra a chamada ou o processo. |
 | **Uso** | O modelo que respondeu, os tokens de entrada e saída, o tempo e as ferramentas usadas. Vão para a tabela de uso: o consumo, os limites e o Desempenho. | O adaptador lê da IA; o hub grava. |
 
-Em código, o contrato é o `MotorDeExecucao` de `pacotes/servidor/src/motores.ts`, e os quatro
-adaptadores o cumprem: `motorDeChat`, `motorClaude`, `motorCodex` e `motorClaudeCode`.
+Em código, o contrato é o `MotorDeExecucao` de `pacotes/servidor/src/motores.ts`, e os cinco
+adaptadores o cumprem: `motorDeChat`, `motorClaude`, `motorCodex`, `motorClaudeCode` e
+`motorAntigravity` (experimental, D74).
 - **A entrada** é `EntradaDoMotor`: instruções, pedido, ferramentas, `executar`, sinal, `aoEvento`
-  e voltas. O Codex e o Claude Code recebem também a pasta (`cwd`) e `retomar`. O Codex recebe
+  e voltas. O Codex, o Claude Code e o Antigravity recebem também a pasta (`cwd`) e `retomar`. O Codex recebe
   ainda `perguntar` (as aprovações dele) e `cautela`.
 - **A saída** é a do laço do núcleo (texto, modelo, tokens, tempo e as ferramentas usadas), mais a
   sessão, nos motores que a têm.
@@ -49,16 +50,16 @@ não tem um evento não o inventa: o Claude Code não pede aprovação dele, ent
 Cada adaptador declara o que faz (`CAPACIDADES_DOS_ADAPTADORES`). `capacidadesDaIa` soma o que vem
 do modelo: se entende imagens e a janela de contexto.
 
-| | Chat | Claude (API) | Codex | Claude Code |
-|---|---|---|---|---|
-| Texto ao vivo | sim | sim | sim | sim |
-| Ferramentas do hub | sim | sim | sim (dynamicTools) | sim (Tool Gateway) |
-| Parar no meio | sim | sim | sim | sim |
-| Continua a conversa ao refazer a etapa | não | não | sim, enquanto o Codex do hub está aberto | sim |
-| Laço de agente próprio | não | não | sim | sim |
-| Atende pedidos de ajuda dos colegas | sim | sim | não | não |
-| Servidores MCP cadastrados | sim | sim | não | não |
-| Pede aprovação dos comandos dele | não | não | sim | não |
+| | Chat | Claude (API) | Codex | Claude Code | Antigravity |
+|---|---|---|---|---|---|
+| Texto ao vivo | sim | sim | sim | sim | sim |
+| Ferramentas do hub | sim | sim | sim (dynamicTools) | sim (Tool Gateway) | sim (Tool Gateway) |
+| Parar no meio | sim | sim | sim | sim | sim |
+| Continua a conversa ao refazer a etapa | não | não | sim, enquanto o Codex do hub está aberto | sim | sim |
+| Laço de agente próprio | não | não | sim | sim | sim |
+| Atende pedidos de ajuda dos colegas | sim | sim | não | não | não |
+| Servidores MCP cadastrados | sim | sim | não | não | não |
+| Pede aprovação dos comandos dele | não | não | sim | não | não |
 
 O hub usa as capacidades assim:
 - **Pedido de ajuda:** só vai a quem atende colegas. Quem não atende recebe a resposta "faz etapas
@@ -86,23 +87,26 @@ diz "continuou a conversa".
   sessão fica no histórico do próprio Claude Code, que a apaga sozinho depois de um tempo. Se ela
   sumiu ("No conversation found"), começa outra. O teste de conexão continua com
   `--no-session-persistence` e não deixa nada no histórico.
+- **Antigravity:** um `conversation_id` por etapa, salvo na pasta de dados do hub
+  (`antigravity/sessoes`). Na nova tentativa, o worker retoma (`RESUME`); se a conversa sumiu
+  antes de começar, abre outra com o pedido de sempre.
 - **Chat e Claude pela API:** não guardam conversa. Quem continua é o hub, pelo checkpoint da etapa
   (D57), como antes.
 
-## Os quatro adaptadores
+## Os cinco adaptadores
 
-| | IAs pela API (compatíveis com a OpenAI) | Claude pela API | Codex (plano do ChatGPT) | Claude Code (plano do Claude) |
-|---|---|---|---|---|
-| **Onde** | `motorDeChat` → `rodarAgente` (núcleo) | `motorClaude` (SDK oficial da Anthropic) | `codex.ts` (`codex app-server`, JSON-RPC) | `claude-code.ts` (o `claude` da pessoa, `-p` e `stream-json`) |
-| **IAs** | Groq, Gemini, Mistral, OpenRouter, GitHub Models, OpenAI, Ollama | Claude | Codex | Claude Code |
-| **Começar** | mensagem de sistema + mensagem da pessoa | `system` + mensagem | `thread/start` + `turn/start` (ou só `turn/start`, ao continuar) | `--append-system-prompt-file` + entrada padrão, com `--session-id` (ou `--resume`) |
-| **Texto ao vivo** | `stream: true`, os pedaços `delta.content` | `messages.stream`, os pedaços `text_delta` | `item/agentMessage/delta` | `text_delta` do `stream-json` |
-| **Ferramentas** | `tools` no formato da OpenAI; o laço do núcleo chama `executar` | `tools` do SDK; o laço do adaptador chama `executar` | `dynamicTools` no `thread/start`; o Codex chama com `item/tool/call` (D50) | Tool Gateway: um endereço MCP só da etapa, com só as ferramentas do hub (D39) |
-| **Permissão** | a do hub, dentro de `executar` | a do hub | a do hub; os pedidos de aprovação do próprio Codex também vão para a caixa do hub | a do hub (as ferramentas próprias do Claude Code ficam desligadas: `--tools ""`) |
-| **Cancelar** | aborta o `fetch` | aborta o stream | `turn/interrupt` e encerra o processo | encerra o processo |
-| **Uso** | `usage` da resposta | `usage` do SDK | o fim do turno | o evento `result` |
-| **Voltas por etapa** | a política (`turnos_etapa`, padrão 8) | a política | o laço do Codex | `--max-turns 30` |
-| **Login** | a chave no cofre do sistema | a chave no cofre | o login do próprio Codex (o hub não vê) | o login do próprio Claude Code (o hub não vê) |
+| | IAs pela API (compatíveis com a OpenAI) | Claude pela API | Codex (plano do ChatGPT) | Claude Code (plano do Claude) | Antigravity (experimental) |
+|---|---|---|---|---|---|
+| **Onde** | `motorDeChat` → `rodarAgente` (núcleo) | `motorClaude` (SDK oficial da Anthropic) | `codex.ts` (`codex app-server`, JSON-RPC) | `claude-code.ts` (o `claude` da pessoa, `-p` e `stream-json`) | `antigravity.ts` + `python/antigravity_worker.py` (SDK `google-antigravity` no Python do hub, linhas JSON) |
+| **IAs** | Groq, Gemini, Mistral, OpenRouter, GitHub Models, OpenAI, Ollama | Claude | Codex | Claude Code | Antigravity |
+| **Começar** | mensagem de sistema + mensagem da pessoa | `system` + mensagem | `thread/start` + `turn/start` (ou só `turn/start`, ao continuar) | `--append-system-prompt-file` + entrada padrão, com `--session-id` (ou `--resume`) | o pedido em JSON na entrada padrão; `Agent` com `system_instructions` e `conversation_id` (`CREATE_ONLY` ou `RESUME`) |
+| **Texto ao vivo** | `stream: true`, os pedaços `delta.content` | `messages.stream`, os pedaços `text_delta` | `item/agentMessage/delta` | `text_delta` do `stream-json` | os pedaços de texto do `chat`, por passo |
+| **Ferramentas** | `tools` no formato da OpenAI; o laço do núcleo chama `executar` | `tools` do SDK; o laço do adaptador chama `executar` | `dynamicTools` no `thread/start`; o Codex chama com `item/tool/call` (D50) | Tool Gateway: um endereço MCP só da etapa, com só as ferramentas do hub (D39) | Tool Gateway como o único servidor MCP (`McpStreamableHttpServer`) |
+| **Permissão** | a do hub, dentro de `executar` | a do hub | a do hub; os pedidos de aprovação do próprio Codex também vão para a caixa do hub | a do hub (as ferramentas próprias do Claude Code ficam desligadas: `--tools ""`) | a do hub (as ferramentas embutidas ficam desligadas, e a política nega tudo menos o hub) |
+| **Cancelar** | aborta o `fetch` | aborta o stream | `turn/interrupt` e encerra o processo | encerra o processo | `{"parar": true}`; se não parar em 5 s, encerra o processo |
+| **Uso** | `usage` da resposta | `usage` do SDK | o fim do turno | o evento `result` | o evento `fim` do worker |
+| **Voltas por etapa** | a política (`turnos_etapa`, padrão 8) | a política | o laço do Codex | `--max-turns 30` | o laço do Antigravity |
+| **Login** | a chave no cofre do sistema | a chave no cofre | o login do próprio Codex (o hub não vê) | o login do próprio Claude Code (o hub não vê) | a chave do Gemini, do cofre, só para o worker |
 
 ## A passagem entre IAs
 

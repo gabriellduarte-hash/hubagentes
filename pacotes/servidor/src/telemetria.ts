@@ -25,7 +25,7 @@ type Valor = string | number | boolean;
 type Campo = { tipo: "numero" } | { tipo: "sim_nao" } | { tipo: "opcao"; opcoes: readonly string[] } | { tipo: "versao" };
 
 const TIPOS_DE_IA = ["local", "nuvem", "assinatura"] as const;
-const PROVEDORES = ["codex", "claude_code", "claude", "openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai"] as const;
+const PROVEDORES = ["codex", "claude_code", "claude", "openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "antigravity"] as const;
 
 /** Os eventos e os campos de cada um: o que não estiver aqui não sai do computador. */
 export const EVENTOS = {

@@ -410,6 +410,21 @@ export interface Deteccao {
   ollama: EstadoOllama;
   /** D39: o Claude Code instalado, e se a pessoa já entrou nele (o hub conecta sozinho se sim). */
   claudeCode?: { instalado: boolean; versao?: string; conta?: { logado: boolean; metodo?: string } };
+  /** Etapa 24: o Python do hub e o Antigravity instalado nele (experimental). */
+  antigravity?: DeteccaoAntigravity;
+}
+
+export interface DeteccaoAntigravity {
+  python?: string;
+  pythonOk: boolean;
+  instalado: boolean;
+  versao?: string;
+  versaoTestada: string;
+}
+
+/** Etapa 24: instala o Antigravity (a versão testada) no Python do hub. Demora uns minutos. */
+export async function instalarAntigravity(): Promise<DeteccaoAntigravity> {
+  return hub<DeteccaoAntigravity>("/antigravity-instalar", {});
 }
 
 /** Sem hub não dá para procurar nada no computador. */

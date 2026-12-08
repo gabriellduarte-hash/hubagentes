@@ -17,6 +17,11 @@ extraResources:
     to: hud
   - from: dist/agentes-nativos
     to: agentes-nativos
+  # Etapa 24 (D66): o Python do hub (scripts/python.mjs) e o worker do Antigravity.
+  - from: dist/python
+    to: python
+  - from: dist/python-worker
+    to: python-worker
 asar: true
 asarUnpack:
   - "**/node_modules/@napi-rs/**"

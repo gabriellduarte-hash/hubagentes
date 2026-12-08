@@ -18,9 +18,10 @@ export interface InfoProvedor {
   /**
    * oauth = login com a conta; chave = colar uma chave; local = sem chave (no computador);
    * codex = pelo Codex instalado (o hub abre o login do ChatGPT); app = um programa que a pessoa
-   * instalou e em que ELA entrou (Claude Code, D39): o hub só confere.
+   * instalou e em que ELA entrou (Claude Code, D39): o hub só confere; antigravity = o SDK do
+   * Google no Python do hub, com a chave do Gemini (Etapa 24, D74).
    */
-  conecta: "oauth" | "chave" | "local" | "codex" | "app";
+  conecta: "oauth" | "chave" | "local" | "codex" | "app" | "antigravity";
   /** assinatura = usa o plano da pessoa (ChatGPT, pelo Codex). */
   plano: "gratis" | "pago" | "local" | "assinatura";
   /** Aceita chamada direta do navegador (sem o hub). */
@@ -43,6 +44,8 @@ export interface InfoProvedor {
   recomendados: (string | RegExp)[];
   /** Um modelo que não aparece na lista mas existe (ex.: o roteador grátis do OpenRouter). */
   modeloExtra?: { id: string; nome: string };
+  /** Etapa 24: ainda em teste. O hub nunca escolhe sozinho; só quando a pessoa escolhe. */
+  experimental?: boolean;
 }
 
 export interface Ajuda {
@@ -67,6 +70,26 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     limites: "Vale o limite do seu plano do ChatGPT.",
     recomendados: ["padrão"],
     modeloExtra: { id: "padrão", nome: "Modelo do seu plano" },
+  },
+  antigravity: {
+    nome: "Antigravity (experimental)",
+    base: "",
+    conecta: "antigravity",
+    plano: "gratis",
+    navegador: false,
+    criarChave: "https://antigravity.google/docs/sdk/overview/",
+    rotuloCriar: "O que é o Antigravity",
+    resumo: "O motor de agentes do Google (versão Alpha), com a sua chave do Gemini. Experimental.",
+    passos: [
+      "Conecte o Gemini com a sua chave: o Antigravity usa a mesma.",
+      "Clique em Instalar o Antigravity. O hub instala a versão testada no Python dele.",
+      "Clique em Verificar.",
+    ],
+    limites: "Vale o limite da sua chave do Gemini.",
+    privacidade: "O Antigravity guarda a conversa de cada etapa na pasta de dados do hub, para continuar quando você refaz a etapa.",
+    recomendados: ["padrão"],
+    modeloExtra: { id: "padrão", nome: "Modelo padrão do Antigravity" },
+    experimental: true,
   },
   claude_code: {
     nome: "Claude Code (seu plano)",
@@ -265,7 +288,7 @@ const enderecoOllama = (globalThis as { process?: { env?: Record<string, string 
 if (enderecoOllama) PROVEDORES.ollama.base = `${enderecoOllama.replace(/\/+$/, "")}/v1`;
 
 /** A ordem em que as IAs aparecem: as grátis mais fáceis primeiro. */
-export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "claude"];
+export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "claude", "antigravity"];
 
 /**
  * De qual IA é a chave, pelo jeito que ela começa (para a pessoa só colar). Sem certeza,

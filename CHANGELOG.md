@@ -31,6 +31,14 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     continuar a conversa, janela de contexto…
   - **Por dentro:** as quatro IAs mandam os mesmos eventos e declaram as capacidades. É a base do
     Antigravity e da comparação entre as IAs.
+- **Antigravity, experimental (D74):**
+  - **Uma IA nova na página IA:** o Antigravity, o motor de agentes do Google, com a sua chave do
+    Gemini. Ele faz etapas inteiras com as ferramentas do hub e a permissão de sempre. As
+    ferramentas próprias dele ficam desligadas.
+  - **Instala com um clique.** O hub agora traz um Python dentro do instalador, e o botão
+    "Instalar o Antigravity" põe a versão testada só para o hub.
+  - **Continua de onde parou** quando você refaz a etapa, como o Codex e o Claude Code.
+  - **Experimental:** o hub nunca o escolhe sozinho, só quando ele é a IA da equipe.
 
 ## 0.2.0-beta.6 (2026-12-08)
 

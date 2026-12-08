@@ -52,6 +52,8 @@ const PESOS: Readonly<Record<Provedor, Partial<Record<keyof NecessidadesDaEtapa,
   openrouter: { ferramentas: 1, codigo: 1, imagem: 1, contextoLongo: 1, economico: 3 },
   github: { ferramentas: 1, codigo: 1, imagem: 1, economico: 3 },
   ollama: { ferramentas: 1, codigo: 1, imagem: 1, economico: 3 },
+  // Experimental: nunca sai na sugestão nem na escolha automática (só quando a pessoa escolhe).
+  antigravity: { ferramentas: 2, codigo: 2, imagem: 2, contextoLongo: 3, raciocinio: 2, economico: 2 },
 };
 
 const MOTIVOS: Record<keyof NecessidadesDaEtapa, string> = {
@@ -74,11 +76,17 @@ export interface SugestaoDeIa {
  * A IA que mais combina com a etapa, entre as conectadas (na ordem delas, em empate). `evitar`:
  * as que não servem (as que fizeram o trabalho, na revisão independente).
  */
-export function sugerirIa(nec: NecessidadesDaEtapa, conectadas: readonly Provedor[], evitar: readonly Provedor[] = []): SugestaoDeIa | undefined {
+export function sugerirIa(
+  nec: NecessidadesDaEtapa,
+  conectadas: readonly Provedor[],
+  evitar: readonly Provedor[] = [],
+  /** Etapa 24: as experimentais entram só quando a pessoa as escolheu (a IA da equipe). */
+  experimentais = false,
+): SugestaoDeIa | undefined {
   const pedidas = (Object.keys(nec) as (keyof NecessidadesDaEtapa)[]).filter((k) => nec[k]);
   let melhor: SugestaoDeIa | undefined;
   for (const provedor of conectadas) {
-    if (evitar.includes(provedor)) continue;
+    if (evitar.includes(provedor) || (PROVEDORES[provedor].experimental && !experimentais)) continue;
     // Etapa 23: o que a IA declara que faz. Etapa com ferramentas não vai para quem não usa as do hub.
     const cap = capacidadesDaIa(provedor);
     if (nec.ferramentas && !cap.ferramentas) continue;
@@ -157,7 +165,7 @@ export function escolherIa(
   const melhor = (lista: readonly Provedor[]): SugestaoDeIa | undefined => {
     let achada: SugestaoDeIa | undefined;
     for (const p of lista) {
-      const s = sugerirIa(nec, [p]);
+      const s = sugerirIa(nec, [p], [], p === preferida);
       if (!s) continue;
       const pontos = s.pontos + (p === preferida ? BONUS_DA_PREFERIDA : 0);
       if (!achada || pontos > achada.pontos) achada = { ...s, pontos, motivo: p === preferida && s.motivo === "a que está conectada" ? "a IA da equipe" : s.motivo };

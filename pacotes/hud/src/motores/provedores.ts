@@ -24,7 +24,7 @@ export {
  * A IA conversa pelo formato de chat (serve para o roteiro e o plano)? O Codex e o Claude Code
  * fazem etapas inteiras pelo laço deles: o roteiro fica o simples (D39).
  */
-export const conversaPorChat = (provedor: _Provedor) => !["codex", "app"].includes(_PROVEDORES[provedor].conecta);
+export const conversaPorChat = (provedor: _Provedor) => !["codex", "app", "antigravity"].includes(_PROVEDORES[provedor].conecta);
 
 export function rotuloDoMotor(provedor: _Provedor, modelo: string): string {
   if (provedor === "codex" && modelo === "padrão") return "ChatGPT (seu plano)";

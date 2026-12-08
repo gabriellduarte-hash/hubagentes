@@ -75,6 +75,7 @@ export function janelaDoModelo(provedor: string, modelo = "", ollama?: number): 
     case "codex":
       return 200_000;
     case "gemini":
+    case "antigravity":
       return 1_000_000;
     case "openai":
       return /gpt-4o|gpt-4\.1|o\d/.test(m) || !m ? 128_000 : 128_000;

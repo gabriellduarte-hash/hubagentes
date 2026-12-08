@@ -50,6 +50,7 @@ import { type Cofre, criarCofre } from "./cofre";
 import { fixarEquipeDoHub } from "./equipe";
 import { criarServidorMcp } from "./ferramentas";
 import { criarCodex } from "./codex";
+import { criarAntigravity } from "./antigravity";
 import { criarClaudeCode } from "./claude-code";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
 import { criarIa } from "./ia";
@@ -249,6 +250,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     google,
     codex: criarCodex(),
     claudeCode: criarClaudeCode(),
+    // Etapa 24: o Antigravity (experimental), instalado e guardado na pasta de dados do hub.
+    antigravity: criarAntigravity({ pasta: op.armazem.pasta }),
     gateway,
     ...(op.criarTransporte ? { criarTransporte: op.criarTransporte } : {}),
     ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
@@ -418,6 +421,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         return enviarJson(res, 200, { modelos: await ia.modelos(provedor) });
       }
       if (req.method === "GET" && acao === "detectar") return enviarJson(res, 200, await ia.detectar());
+      // Etapa 24: instala o Antigravity (versão testada) no Python do hub. Demora uns minutos.
+      if (req.method === "POST" && acao === "antigravity-instalar") return enviarJson(res, 200, await ia.instalarAntigravity());
       // Baixar um modelo no Ollama (D35): POST começa, GET mostra o progresso.
       if (req.method === "GET" && acao === "ollama/baixar") return enviarJson(res, 200, { progresso: ia.ollama.progresso() });
       if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");

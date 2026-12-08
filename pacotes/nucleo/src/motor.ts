@@ -15,17 +15,18 @@ import { janelaDoModelo } from "./contexto";
 import { nomeCurto, type Provedor } from "./ia";
 
 /** Os quatro jeitos de falar com uma IA (o contrato dos adaptadores, D61). */
-export type AdaptadorDeIa = "chat" | "claude" | "codex" | "claude_code";
+export type AdaptadorDeIa = "chat" | "claude" | "codex" | "claude_code" | "antigravity";
 
 export const NOMES_DOS_ADAPTADORES: Record<AdaptadorDeIa, string> = {
   chat: "IAs pela API (compatíveis com a OpenAI)",
   claude: "Claude pela API",
   codex: "Codex (plano do ChatGPT)",
   claude_code: "Claude Code (plano do Claude)",
+  antigravity: "Antigravity (SDK do Google, experimental)",
 };
 
 export function adaptadorDaIa(provedor: Provedor): AdaptadorDeIa {
-  return provedor === "claude" || provedor === "codex" || provedor === "claude_code" ? provedor : "chat";
+  return provedor === "claude" || provedor === "codex" || provedor === "claude_code" || provedor === "antigravity" ? provedor : "chat";
 }
 
 // ─────────────────────────────── Os eventos ───────────────────────────────
@@ -114,10 +115,12 @@ export const CAPACIDADES_DOS_ADAPTADORES: Readonly<Record<AdaptadorDeIa, DoAdapt
   codex: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: true },
   // Claude Code: a conversa fica no histórico do próprio Claude Code (`--session-id`, `--resume`).
   claude_code: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: false },
+  // Antigravity (Etapa 24): o SDK do Google num worker Python; a conversa fica na pasta do hub (`conversation_id`).
+  antigravity: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: false },
 };
 
 /** As IAs cujos modelos entendem imagens. Nas outras, depende do modelo: o hub não conta com isso. */
-const COM_IMAGEM: ReadonlySet<Provedor> = new Set<Provedor>(["claude", "claude_code", "codex", "openai", "gemini"]);
+const COM_IMAGEM: ReadonlySet<Provedor> = new Set<Provedor>(["claude", "claude_code", "codex", "openai", "gemini", "antigravity"]);
 
 /** As capacidades de uma IA no hub: as do adaptador, mais o que vem do modelo. */
 export function capacidadesDaIa(provedor: Provedor): CapacidadesDoMotor {

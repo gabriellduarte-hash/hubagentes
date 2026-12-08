@@ -39,6 +39,8 @@ const hud = join(pacotes, "hud/dist");
 if (!existsSync(hud)) throw new Error("Gere o painel antes: npm run build (na raiz).");
 cpSync(hud, join(dist, "hud"), { recursive: true });
 cpSync(join(pacotes, "../agentes-nativos"), join(dist, "agentes-nativos"), { recursive: true });
+// Etapa 24: o worker do Antigravity (o Python do hub vem do scripts/python.mjs, no empacotar).
+cpSync(join(pacotes, "servidor/python/antigravity_worker.py"), join(dist, "python-worker/antigravity_worker.py"));
 // D47: os termos do beta no instalador (a pessoa aceita ao instalar). Texto puro, com BOM para
 // o instalador do Windows mostrar os acentos.
 const termos = readFileSync(join(pacotes, "../docs/termos-do-beta.md"), "utf8")

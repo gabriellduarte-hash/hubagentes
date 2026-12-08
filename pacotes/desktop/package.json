@@ -9,7 +9,7 @@
   "scripts": {
     "construir": "node scripts/construir.mjs",
     "app": "node scripts/construir.mjs && electron .",
-    "empacotar": "node scripts/construir.mjs && electron-builder --config electron-builder.yml",
+    "empacotar": "node scripts/construir.mjs && node scripts/python.mjs && electron-builder --config electron-builder.yml",
     "verificar": "node scripts/construir.mjs && electron . --verificar"
   },
   "devDependencies": {

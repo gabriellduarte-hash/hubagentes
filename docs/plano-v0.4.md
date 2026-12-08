@@ -131,7 +131,7 @@ Nada muda para quem usa. É a base das etapas seguintes.
   imagem, contexto).
 - A sessão ganha um id; quem consegue retomar a conversa do motor (Codex, Claude Code) retoma.
 
-### Etapa 24. Antigravity, experimental
+### Etapa 24. Antigravity, experimental (feita, D74)
 
 - Um worker em Python, aberto pelo servidor, que conversa por linhas JSON.
 - O Python vai dentro do instalador (D66). O Antigravity é instalado à parte, com um clique na

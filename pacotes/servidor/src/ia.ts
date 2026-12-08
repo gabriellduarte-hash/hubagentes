@@ -111,7 +111,8 @@ import { type ContaEmail, type enviarEmail, lerConfig } from "./integracoes";
 import type { CodexDoHub, ContaCodex } from "./codex";
 import type { ClaudeCodeDoHub, ContaClaudeCode } from "./claude-code";
 import type { Gateway } from "./gateway";
-import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
+import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
+import type { AntigravityDoHub, DeteccaoAntigravity } from "./antigravity";
 import { lerLimites, limiteAtingido } from "./limites";
 import type { ClientesMcp } from "./mcp-cliente";
 import { type GoogleMcp, type ResponderAoGoogle, SERVICOS_GOOGLE, servicosDoCargo } from "./google-mcp";
@@ -254,6 +255,8 @@ export interface OpcoesIa {
   claudeCode?: ClaudeCodeDoHub;
   /** O Tool Gateway (D39): as ferramentas do hub por MCP para motores com laço próprio. */
   gateway?: Gateway;
+  /** Etapa 24: o Antigravity (experimental), num worker Python, com a chave do Gemini. */
+  antigravity?: AntigravityDoHub;
   /** Como criar o cliente do SDK da Anthropic (os testes trocam o fetch). */
   criarClaude?: CriarClaude;
 }
@@ -263,6 +266,8 @@ export interface Deteccao {
   /** D39: o Claude Code instalado, e se a pessoa já entrou nele. */
   claudeCode: { instalado: boolean; versao?: string | undefined; conta?: ContaClaudeCode | undefined };
   ollama: EstadoOllama;
+  /** Etapa 24: o Python do hub e o Antigravity instalado nele. */
+  antigravity?: DeteccaoAntigravity | undefined;
 }
 
 export interface IaDoHub {
@@ -299,6 +304,8 @@ export interface IaDoHub {
   roteiro(pedido: string, anexos: readonly string[], cargo?: string, sugerido?: string): Promise<Roteiro>;
   /** O que já existe no computador: Codex (e se está logado) e Ollama (e os modelos). */
   detectar(): Promise<Deteccao>;
+  /** Etapa 24: instala (ou atualiza) o Antigravity na versão testada, no Python do hub. */
+  instalarAntigravity(): Promise<DeteccaoAntigravity>;
   /** Começa o login do ChatGPT pelo Codex; devolve o endereço para abrir no navegador. */
   entrarNoCodex(): Promise<{ authUrl: string }>;
   /** Baixa um modelo no Ollama do computador (D35); o progresso vem em `ollama.progresso()`. */
@@ -369,6 +376,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   const baixador = criarBaixador({ buscar, aoMudar: () => avisar() });
 
   const chaveDe = (provedor: Provedor) => op.cofre.chave(provedor);
+  /** A chave que o motor usa: a dele, ou a do Gemini no Antigravity (Etapa 24). */
+  const chaveDoMotor = (provedor: Provedor, chave: string) => (provedor === "antigravity" ? (op.cofre.chave("gemini") ?? "") : chave);
 
   /** A execução foi começada por uma IA conectada por MCP: as etapas são dela. */
   const daIaConectada = (vida: Vida) => {
@@ -524,6 +533,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         return motorCodex(op.codex);
       case "claude_code":
         return motorClaudeCode(op.claudeCode, op.gateway);
+      case "antigravity":
+        return motorAntigravity(op.antigravity, op.gateway);
       default:
         return motorDeChat;
     }
@@ -581,6 +592,30 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       semSessao: true,
     });
     return { modelo: modelo ?? "padrão", respondeu: r.modelo ?? "Claude Code", ms: r.ms, totalModelos: MODELOS_CLAUDE_CODE.length, ferramentas: !!op.gateway, streaming: pedacos > 0 };
+  }
+
+  /**
+   * Etapa 24: o teste do Antigravity: o Python do hub, o pacote instalado, a chave do Gemini e uma
+   * resposta curta pelo worker (sem ferramentas).
+   */
+  async function testarAntigravity(): Promise<ResultadoTeste> {
+    if (!op.antigravity) throw new ErroMotor("config", "O Antigravity não está disponível neste hub.");
+    const ajuda = { texto: "Clique em Instalar o Antigravity e depois em Verificar.", link: PROVEDORES.antigravity.criarChave, rotulo: PROVEDORES.antigravity.rotuloCriar };
+    const d = await op.antigravity.detectar();
+    if (!d.pythonOk) throw new ErroMotor("config", d.python ? `O Antigravity precisa do Python 3.10 ou mais novo; o do hub é o ${d.python}.` : "O hub não achou o Python dele.", undefined, ajuda);
+    if (!d.instalado) throw new ErroMotor("config", "O Antigravity ainda não está instalado no hub.", undefined, ajuda);
+    const chave = op.cofre.chave("gemini");
+    if (!chave) throw new ErroMotor("chave", "O Antigravity usa a chave do Gemini: conecte o Gemini antes.", undefined, { texto: "Em IA da equipe, conecte o Gemini com a sua chave." });
+    let pedacos = 0;
+    const r = await op.antigravity.rodar({
+      chave,
+      instrucoes: "Você testa uma conexão.",
+      pedido: "Responda apenas com a palavra: pronto",
+      cwd: pastaDoCodex(),
+      sinal: AbortSignal.timeout(120_000),
+      aoTexto: () => pedacos++,
+    });
+    return { modelo: "padrão", respondeu: r.modelo, ms: r.ms, totalModelos: 1, ferramentas: !!op.gateway, streaming: pedacos > 0 };
   }
 
   /** O roteiro e o plano esperam uma conversa sem ferramentas: o Claude pela API também serve. */
@@ -1304,7 +1339,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         if (adaptador.capacidades.lacoProprio) {
           return adaptador.rodar({
             provedor: motor.provedor,
-            chave,
+            chave: chaveDoMotor(motor.provedor, chave),
             modelo: motor.modelo,
             instrucoes,
             pedido: pedidoDaEtapa,
@@ -1667,7 +1702,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           ? await testarClaude(limpa, modelo)
           : provedor === "claude_code"
             ? await testarClaudeCode(modelo)
-            : await testarIa(provedor, limpa, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
+            : provedor === "antigravity"
+              ? await testarAntigravity()
+              : await testarIa(provedor, limpa, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
       const conexao = op.cofre.guardar(provedor, limpa);
       // Conectou de novo: as etapas que pararam por essa IA podem tentar outra vez.
       for (const [id, f] of falhas) if (f.provedor === provedor) falhas.delete(id);
@@ -1694,16 +1731,18 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       }
       if (provedor === "claude") return testarClaude(chave, modelo);
       if (provedor === "claude_code") return testarClaudeCode(modelo);
+      if (provedor === "antigravity") return testarAntigravity();
       return testarIa(provedor, chave, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
     },
 
     async detectar() {
-      const [codex, ollama, claudeCode] = await Promise.all([
+      const [codex, ollama, claudeCode, antigravity] = await Promise.all([
         op.codex?.detectar().catch(() => ({ instalado: false as const })) ?? Promise.resolve({ instalado: false as const }),
         detectarOllama({ buscar, ...(op.comandoOllama ? { comando: op.comandoOllama } : {}) }),
         op.claudeCode?.detectar().catch(() => ({ instalado: false as const })) ?? Promise.resolve({ instalado: false as const }),
+        op.antigravity?.detectar().catch(() => undefined) ?? Promise.resolve(undefined),
       ]);
-      const deteccao: Deteccao = { codex, ollama, claudeCode };
+      const deteccao: Deteccao = { codex, ollama, claudeCode, antigravity };
       // D39: o Claude Code instalado e logado pela pessoa conta como conectado (o login é dele).
       if (claudeCode.instalado && op.claudeCode) {
         const conta = await op.claudeCode.conta().catch(() => undefined);
@@ -1734,6 +1773,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     },
 
     ollama: baixador,
+
+    async instalarAntigravity() {
+      if (!op.antigravity) throw new ErroMotor("config", "O Antigravity não está disponível neste hub.");
+      return op.antigravity.instalar();
+    },
 
     async entrarNoCodex() {
       if (!op.codex) throw new ErroMotor("config", "O Codex não está disponível neste hub.");
@@ -1814,8 +1858,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const agente = r.espaco.agentes.find((a) => a.arquetipo === (cargo ?? PORTA_DE_ENTRADA));
       const motor = motorEfetivo(agente, r.espaco.caderno);
       const chave = motor ? chaveDe(motor.provedor) : undefined;
-      // O Codex e o Claude Code não conversam pelo formato de chat: o roteiro fica o simples, sem IA.
-      if (!motor || chave === undefined || motor.provedor === "codex" || motor.provedor === "claude_code") {
+      // O Codex, o Claude Code e o Antigravity (laço próprio, Etapa 23) não conversam pelo formato
+      // de chat: o roteiro fica o simples, sem IA.
+      if (!motor || chave === undefined || capacidadesDaIa(motor.provedor).lacoProprio) {
         throw new ErroMotor("config", "Sem uma IA de chat conectada: o roteiro fica o simples, pelas palavras do pedido.");
       }
       const perfil = motor.por_perfil ? "economico" : undefined;
@@ -1846,7 +1891,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         });
       }
       const inicio = Date.now();
-      if (motor.provedor === "codex" || motor.provedor === "claude_code") {
+      if (capacidadesDaIa(motor.provedor).lacoProprio) {
         throw new ErroMotor("config", `O plano precisa de uma IA de chat; ${PROVEDORES[motor.provedor].nome} faz etapas inteiras.`);
       }
       const plano = await planejar({

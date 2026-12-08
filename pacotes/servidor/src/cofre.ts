@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 
 /** IAs sem chave no hub: no computador (Ollama) ou pelo login do programa da pessoa (Codex, Claude Code, D39). */
-const semChave = (provedor: string) => provedor === "ollama" || provedor === "codex" || provedor === "claude_code";
+const semChave = (provedor: string) => provedor === "ollama" || provedor === "codex" || provedor === "claude_code" || provedor === "antigravity";
 import { type Provedor, ProvedorMotor } from "@hubagentes/nucleo";
 
 export type OndeGuarda = "sistema" | "arquivo";

@@ -35,6 +35,7 @@ import {
   type SessaoDoMotor,
   type UsoDeFerramenta,
 } from "@hubagentes/nucleo";
+import type { AntigravityDoHub } from "./antigravity";
 import type { ClaudeCodeDoHub } from "./claude-code";
 import type { CodexDoHub, PedidoDoCodex } from "./codex";
 import type { Gateway } from "./gateway";
@@ -388,6 +389,42 @@ export function motorClaudeCode(claudeCode: ClaudeCodeDoHub | undefined, gateway
         },
       });
       return { texto: r.texto, modelo: r.modelo ?? "Claude Code", ms: r.ms, usos, tokens: { entrada: r.tokens.entrada, saida: r.tokens.saida, chamadas: 1 }, sessao };
+    } finally {
+      aberto?.fechar();
+    }
+  });
+}
+
+/**
+ * Etapa 24 (D74): o Antigravity, experimental. O SDK do Google num worker Python, com a chave do
+ * Gemini, as ferramentas do hub pelo Tool Gateway (as embutidas desligadas) e a conversa guardada
+ * na pasta do hub, para continuar numa nova tentativa.
+ */
+export function motorAntigravity(antigravity: AntigravityDoHub | undefined, gateway: Gateway | undefined): MotorDeExecucao {
+  return comFim("antigravity", "gateway", async (e) => {
+    if (!antigravity) throw new ErroMotor("config", "O Antigravity não está disponível neste hub.");
+    if (!e.chave) throw new ErroMotor("chave", "O Antigravity usa a chave do Gemini: conecte o Gemini antes.", undefined, { texto: "Em IA da equipe, conecte o Gemini com a sua chave." });
+    const usos: UsoDeFerramenta[] = [];
+    let sessao: SessaoDoMotor | undefined;
+    e.aoEvento?.({ tipo: "pensando" });
+    const aberto = e.ferramentas.length ? gateway?.abrir(e.ferramentas, comEventosDeFerramenta(e, usos)) : undefined;
+    try {
+      const r = await antigravity.rodar({
+        chave: e.chave,
+        instrucoes: e.instrucoes,
+        pedido: e.pedido,
+        cwd: e.cwd ?? process.cwd(),
+        modelo: e.modelo,
+        sinal: e.sinal,
+        aoTexto: (pedaco) => e.aoEvento?.({ tipo: "texto", pedaco }),
+        gateway: aberto ? { url: aberto.url } : undefined,
+        retomar: e.retomar,
+        aoSessao: (id, retomada) => {
+          sessao = { id, retomada };
+          e.aoEvento?.({ tipo: "sessao", id, retomada });
+        },
+      });
+      return { texto: r.texto, modelo: r.modelo, ms: r.ms, usos, tokens: { entrada: r.tokens.entrada, saida: r.tokens.saida, chamadas: 1 }, sessao };
     } finally {
       aberto?.fechar();
     }
