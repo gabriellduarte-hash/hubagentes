@@ -3204,3 +3204,43 @@ Avançado), e trocar a IA de uma etapa só era possível no canvas.
 conversa que trabalha sozinha da Etapa 27 (o Automático continua o padrão). "@Agente" e "mude o
 plano" evitam abrir o canvas para os dois pedidos mais comuns da conversa.
 
+
+## D71. Etapa 30: ferramentas e autonomia por tarefa (2026-12-08)
+
+**Contexto.** O wireframe v0.2 (§6 e §8) pede que a pessoa escolha, por tarefa e por etapa, quais
+ferramentas a equipe recebe, e que cada serviço (e-mail, Drive, Agenda, terminal, Git) fique em
+automático, manual ou bloqueado. Até aqui, as ferramentas vinham só do cargo, e o que pergunta
+antes dependia das pastas liberadas e da autonomia do agente (D59).
+
+**Decisão.**
+- **Nove serviços** agrupam as ferramentas: Arquivos e dados, Pesquisa na web, E-mail, Agenda, Drive,
+  Terminal, Git e GitHub, Outros servidores MCP e Ajuda de colegas. As do Google vão pelo serviço
+  delas (o Gmail é E-mail).
+- **Três modos:**
+  - Automático: segue dentro do que a pessoa já permitiu (as pastas liberadas, os envios
+    aprovados). O resto pergunta, como antes.
+  - Manual: cada uso espera a pessoa, mesmo numa pasta liberada. O cartão não tem "sempre", e nada
+    segue pela aprovação prévia (Etapa 18) nem pelo envio aprovado ao agendar (D53). O que não
+    pergunta sozinho (a busca na web, a leitura do GitHub, a ajuda de um colega, o Google que só
+    lê) ganha um cartão antes de rodar.
+  - Bloqueado: os agentes nem recebem as ferramentas. Se uma IA pedir mesmo assim, o hub recusa e
+    a conversa registra.
+- **Três níveis e a etapa, e vale o mais restrito:** o padrão da equipe (Ferramentas › Autonomia
+  por serviço, em `politica.servicos`), o agente (página Equipe, `agente.servicos`) e a tarefa
+  (painel, aba "Ferramentas e autonomia", `tarefa.servicos`). Um nível mais específico só
+  restringe: a opção mais solta fica desligada, com o motivo ("Bloqueado pela equipe").
+- **A etapa desliga ferramentas uma a uma** no editor de "Equipe e IAs" (`ferramentas_fora` no
+  bloco). Há dois conjuntos prontos ("Só ler e pesquisar" e "Sem enviar nada para fora"), "Usar em
+  todas as etapas" e "Restaurar sugestões", que também religa as ferramentas. Com a execução
+  aberta, a mudança vale para a etapa que ainda não começou.
+- **No Codex**, com o terminal ou os arquivos fora do automático, todo comando pergunta
+  (`untrusted`). Com os arquivos bloqueados, ele só lê (`read-only`). Com o serviço bloqueado, o
+  hub nega o pedido de aprovação dele sem perguntar. O Claude Code já só recebe as ferramentas do
+  hub, então a lista filtrada basta.
+- **No topo da tarefa**, uma pílula mostra quantos serviços estão em manual e quantos bloqueados.
+  Ela abre o painel na aba certa.
+
+**Por quê.** A autonomia por serviço é o que faltava para a pessoa deixar a conversa trabalhar
+sozinha (Etapa 27) com segurança. Ela pode deixar o e-mail sempre perguntando numa tarefa e
+liberar só leitura noutra, sem mudar o cargo nem a equipe inteira. Restringir de cima para baixo
+segue o §6.3: a configuração mais específica nunca amplia o que a geral proíbe.

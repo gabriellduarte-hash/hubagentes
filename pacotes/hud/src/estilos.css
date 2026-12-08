@@ -8229,3 +8229,163 @@ select:focus {
 .passos-google li > div {
   margin-top: 8px;
 }
+
+/* ───────────── Etapa 30: ferramentas e autonomia por serviço ───────────── */
+.servicos {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.servico {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--borda);
+}
+
+.servico:last-child {
+  border-bottom: 0;
+}
+
+.servico-nome {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.servico-nome small {
+  color: var(--texto-3);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.servico-sem-uso .servico-nome strong {
+  color: var(--texto-2);
+  font-weight: 500;
+}
+
+.servico-modo {
+  width: 116px;
+  font-size: 12.5px;
+}
+
+.servico-modo.servico-manual {
+  border-color: var(--amarelo);
+}
+
+.servico-modo.servico-bloqueado {
+  border-color: var(--vermelho);
+}
+
+.servicos-legenda {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  color: var(--texto-2);
+  font-size: 12px;
+}
+
+.servicos-legenda div {
+  display: flex;
+  gap: 6px;
+}
+
+.servicos-legenda dt {
+  flex: none;
+  width: 84px;
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.servicos-legenda dd {
+  margin: 0;
+}
+
+.servicos-do-agente {
+  margin-top: 10px;
+}
+
+.servicos-do-agente summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.painel-subtitulo {
+  margin: 14px 0 6px;
+  color: var(--texto-3);
+  font: 500 10.5px/1.4 var(--fonte-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.painel-etiquetas li.etiqueta-fora {
+  color: var(--texto-3);
+  text-decoration: line-through;
+}
+
+.painel-etiquetas li.etiqueta-manual {
+  border-color: var(--amarelo);
+}
+
+.painel-etiquetas li small,
+.editor-ferramenta small {
+  color: var(--texto-3);
+}
+
+.editor-ferramentas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editor-ferramenta {
+  padding: 2px 9px;
+  border: 1px dashed var(--borda);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--texto-3);
+  font-size: 12px;
+  text-decoration: line-through;
+  cursor: pointer;
+}
+
+.editor-ferramenta.ligada {
+  border-style: solid;
+  background: var(--superficie-2);
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.editor-ferramenta.bloqueada {
+  border-style: solid;
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.editor-ferramentas-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-ferramentas-acoes select {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+}
+
+.pilula-servicos {
+  gap: 5px;
+  cursor: pointer;
+}

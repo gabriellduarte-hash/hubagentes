@@ -208,6 +208,7 @@ export {
   receberEntrada,
   fluxoDireto,
   trocarIaDaEtapa,
+  ajustarFerramentasDaEtapa,
   registrarFerramenta,
   registrarNaTarefa,
   rodadaAberta,
@@ -300,6 +301,25 @@ export {
   PlanoDaEquipe,
   planejar,
 } from "./orquestrador";
+export {
+  CONJUNTOS_DE_FERRAMENTAS,
+  ferramentaFora,
+  ferramentasDaEtapa,
+  maisRestrito,
+  type ModoEfetivo,
+  type ModosEfetivos,
+  MODOS_DO_SERVICO,
+  modoDoServico,
+  modosDosServicos,
+  motivoDeFora,
+  type NiveisDoServico,
+  ORDEM_DOS_SERVICOS,
+  type OrigemDoModo,
+  resumoDosServicos,
+  servicoDaFerramenta,
+  SERVICOS,
+  servicosGoogleDoCargo,
+} from "./servicos";
 export { paralelasDaPlanta, POLITICA_PADRAO, politicaDe, simultaneasDo, type TipoDeIa, tipoDeIa } from "./politica";
 export {
   cargoDoRoteiro,

@@ -19,8 +19,12 @@ import {
   type Motor,
   necessidadesDaEtapa,
   type PermissaoDeTroca,
+  ORDEM_DOS_SERVICOS,
   politicaDe,
   type Provedor,
+  type Servico,
+  servicoDaFerramenta,
+  servicosGoogleDoCargo,
 } from "@hubagentes/nucleo";
 import { catalogo } from "../dados/catalogo";
 import type { Falha, PedidoPermissao } from "../motores/conexoes";
@@ -157,4 +161,22 @@ export function ordemDoFluxo(tarefa: Pick<TarefaHud, "nos" | "ligacoes">): { id:
     }
   }
   return ordem;
+}
+
+/**
+ * Etapa 30: os serviços que estes cargos usam (pelas ferramentas deles, os do Google pelo que o
+ * cargo faz) e a ajuda de colegas, quando a política deixa pedir ajuda.
+ */
+export function servicosUsados(cargos: readonly ({ ferramentas: readonly string[] } | undefined)[], caderno?: Pick<Caderno, "politica">): Servico[] {
+  const usados = new Set<Servico>();
+  for (const cargo of cargos) {
+    for (const id of cargo?.ferramentas ?? []) {
+      const servico = servicoDaFerramenta(id);
+      if (servico) usados.add(servico);
+    }
+    for (const g of servicosGoogleDoCargo(cargo)) usados.add(g === "gmail" ? "email" : g);
+  }
+  const politica = politicaDe(caderno);
+  if (cargos.length && politica.profundidade > 0 && politica.ajudas > 0) usados.add("colegas");
+  return ORDEM_DOS_SERVICOS.filter((s) => usados.has(s));
 }

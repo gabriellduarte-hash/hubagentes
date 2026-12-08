@@ -29,7 +29,10 @@ function modelo(passo?: { nome: string; argumentos: Record<string, unknown> }) {
   return { buscar, oferecidas };
 }
 
-function montar(m: ReturnType<typeof modelo>, opcoes: { tarefa?: Tarefa; aprovacoes?: AprovacaoPrevia[]; autonomia?: "reativo" | "coordenado"; politica?: Record<string, unknown> } = {}) {
+function montar(
+  m: ReturnType<typeof modelo>,
+  opcoes: { tarefa?: Tarefa; aprovacoes?: AprovacaoPrevia[]; autonomia?: "reativo" | "coordenado"; politica?: Record<string, unknown>; dot?: Record<string, unknown> } = {},
+) {
   const armazem = armazemDeTeste();
   const casa = pastaTemporaria();
   const pasta = join(casa, "Trabalho");
@@ -40,7 +43,7 @@ function montar(m: ReturnType<typeof modelo>, opcoes: { tarefa?: Tarefa; aprovac
   const r = armazem.retrato();
   armazem.aplicar([
     { secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [opcoes.tarefa ?? AGENDADA] },
-    { secao: "agentes", base: r.revisoes.agentes ?? 0, valor: r.espaco.agentes.map((a) => (a.id === "dot" && opcoes.autonomia ? { ...a, autonomia: opcoes.autonomia } : a)) },
+    { secao: "agentes", base: r.revisoes.agentes ?? 0, valor: r.espaco.agentes.map((a) => (a.id === "dot" ? { ...a, ...(opcoes.autonomia ? { autonomia: opcoes.autonomia } : {}), ...opcoes.dot } : a)) },
     ...(opcoes.politica ? [{ secao: "caderno", base: r.revisoes.caderno ?? 0, valor: { ...r.espaco.caderno, politica: opcoes.politica } }] : []),
   ]);
   const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes, pastaSaidas: pastaTemporaria(), buscar: m.buscar, esperas: [0, 0] });
@@ -174,5 +177,82 @@ describe("o hub aprende no fim da execução agendada (D55)", () => {
     terminada(armazem, "e1", [envio(true), { tipo: "concluida", autor: "sistema", texto: "Concluída." }]);
     aprender();
     expect(armazem.retrato().vidas[TAREFA.id]!.aprovacoes ?? []).toEqual([]);
+  });
+});
+
+describe("Etapa 30: ferramentas e autonomia por tarefa", () => {
+  const esperarPedido = async (ia: ReturnType<typeof montar>["ia"]) => {
+    for (let i = 0; i < 200; i++) {
+      const pedido = Object.values(ia.estado().pedidos)[0];
+      if (pedido) return pedido;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    return undefined;
+  };
+
+  it("serviço bloqueado na tarefa: o agente nem recebe as ferramentas dele", async () => {
+    const m = modelo();
+    const { armazem, ia } = montar(m, { tarefa: { ...AGENDADA, servicos: { arquivos: "bloqueado" } } });
+    await ia.conectar("groq", "gsk_x");
+    abrir(armazem, { agendamento: false });
+    await Promise.all(ia.rodar());
+    expect(m.oferecidas[0]).toEqual(["enviar_email", "pedir_ajuda"]);
+  });
+
+  it("a etapa desliga ferramentas uma a uma (o id ou o começo dele)", async () => {
+    const m = modelo();
+    const nos = AGENDADA.fluxo.nos.map((n) => (n.id === "triagem" ? { ...n, ferramentas_fora: ["enviar_email", "pedir_ajuda"] } : n));
+    const { armazem, ia } = montar(m, { tarefa: { ...AGENDADA, fluxo: { ...AGENDADA.fluxo, nos } } });
+    await ia.conectar("groq", "gsk_x");
+    abrir(armazem, { agendamento: false });
+    await Promise.all(ia.rodar());
+    expect(m.oferecidas[0]).toEqual(["ler_arquivo", "listar_pasta", "salvar_arquivo"]);
+  });
+
+  it("vale o mais restrito: a equipe bloqueia o e-mail e a tarefa não consegue liberar", async () => {
+    const m = modelo();
+    const { armazem, ia } = montar(m, { politica: { servicos: { email: "bloqueado" } }, tarefa: { ...AGENDADA, servicos: { email: "automatico" } } });
+    await ia.conectar("groq", "gsk_x");
+    abrir(armazem, { agendamento: false });
+    await Promise.all(ia.rodar());
+    expect(m.oferecidas[0]).not.toContain("enviar_email");
+  });
+
+  it("manual: a pasta liberada pergunta, sem o botão 'sempre', e a aprovação prévia não vale", async () => {
+    // Um arquivo novo na pasta liberada: no automático, sairia sem perguntar.
+    const NOVO = { nome: "salvar_arquivo", argumentos: { caminho: "novo.md", conteudo: "novo" } };
+    const { armazem, ia, pasta } = montar(modelo(NOVO), { autonomia: "coordenado", tarefa: { ...AGENDADA, servicos: { arquivos: "manual" } } });
+    await ia.conectar("groq", "gsk_x");
+    const aprovado: AprovacaoPrevia = { ferramenta: "salvar_arquivo", acao: "escrever", alvo: join(pasta, "novo.md"), em: "2026-12-01", origem: "primeira_execucao" };
+    abrir(armazem, { agendamento: true, aprovacoes: [aprovado] });
+    const [promessa] = ia.rodar();
+    const pedido = await esperarPedido(ia);
+    expect(pedido).toMatchObject({ ferramenta: "salvar_arquivo", sempre: null, motivo: "Arquivos e dados está em manual nesta tarefa: cada uso espera você" });
+    ia.responder(TAREFA.id, pedido!.id, true);
+    await promessa;
+    expect(readFileSync(join(pasta, "novo.md"), "utf8")).toBe("novo");
+    expect(usos(armazem)[0]?.dados?.permissao).toMatchObject({ resposta: true });
+  });
+
+  it("automático: o mesmo arquivo novo na pasta liberada sai sem perguntar", async () => {
+    const NOVO = { nome: "salvar_arquivo", argumentos: { caminho: "novo.md", conteudo: "novo" } };
+    const { armazem, ia, pasta } = montar(modelo(NOVO));
+    await ia.conectar("groq", "gsk_x");
+    abrir(armazem, { agendamento: false });
+    await Promise.all(ia.rodar());
+    expect(readFileSync(join(pasta, "novo.md"), "utf8")).toBe("novo");
+  });
+
+  it("manual no agente: o que não pergunta sozinho (pedir ajuda) espera a pessoa", async () => {
+    const PEDIR = { nome: "pedir_ajuda", argumentos: { capacidade: "dados.planilhas", pedido: "Some as vendas." } };
+    const { armazem, ia } = montar(modelo(PEDIR), { dot: { servicos: { colegas: "manual" } } });
+    await ia.conectar("groq", "gsk_x");
+    abrir(armazem, { agendamento: false });
+    const [promessa] = ia.rodar();
+    const pedido = await esperarPedido(ia);
+    expect(pedido).toMatchObject({ ferramenta: "pedir_ajuda", verbo: "pedir ajuda a um colega:", caminho: "Some as vendas.", sempre: null });
+    ia.responder(TAREFA.id, pedido!.id, false);
+    await promessa;
+    expect(usos(armazem)[0]).toMatchObject({ texto: "A pessoa não permitiu: pedir ajuda a um colega", dados: { ok: false, permissao: { resposta: false } } });
   });
 });

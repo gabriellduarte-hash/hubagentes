@@ -480,9 +480,9 @@ automática da Etapa 26.
 - [x] A troca de IA no meio da execução vale para as etapas que não começaram, com uma nota
 - [x] "@Agente" no campo (só esse agente responde) e "mude o plano: …" (a equipe propõe, você confirma)
 
-### Etapa 30. Ferramentas e autonomia por tarefa
+### Etapa 30. Ferramentas e autonomia por tarefa (D71)
 
-- [ ] O conjunto de ferramentas da tarefa e da etapa; automático, manual ou bloqueado por serviço
+- [x] O conjunto de ferramentas da tarefa e da etapa; automático, manual ou bloqueado por serviço
 
 ### Etapa 31. Cards de operação
 

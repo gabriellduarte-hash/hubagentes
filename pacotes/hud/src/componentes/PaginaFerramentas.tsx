@@ -3,7 +3,7 @@
  * em quais pastas. As pastas ficam no hub (são deste computador); o motor de permissões do
  * hub decide cada uso: permite, pergunta ou nega.
  */
-import { FERRAMENTAS, FERRAMENTAS_PREVISTAS, type Ferramenta } from "@hubagentes/nucleo";
+import { FERRAMENTAS, FERRAMENTAS_PREVISTAS, type Ferramenta, type ModoDoServico, politicaDe, type Servico } from "@hubagentes/nucleo";
 import { ArrowUpRight, FolderOpen, FolderPlus, ShieldCheck, Trash } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { cargos } from "../dados/catalogo";
@@ -14,6 +14,8 @@ import { ConectarTavily } from "./ConectarTavily";
 import { CartaoDadosDeUso } from "./DadosDeUso";
 import { CartaoDiagnostico } from "./Diagnostico";
 import { Personagem } from "./Personagem";
+import { LegendaDosModos, ServicosEditor } from "./ServicosEditor";
+import { servicosUsados } from "../estado/equipeDaTarefa";
 import { corDoCargo, cx } from "./util";
 
 interface Pasta {
@@ -303,6 +305,34 @@ function PedidosPendentes() {
   );
 }
 
+/**
+ * Etapa 30 (wireframe v0.2, §8): o padrão da equipe para cada serviço. Cada agente e cada tarefa
+ * podem restringir mais, nunca liberar o que está aqui.
+ */
+function ServicosDaEquipe() {
+  const caderno = useLoja((s) => s.caderno);
+  const politica = politicaDe(caderno);
+  const mudar = (servico: Servico, modo: ModoDoServico | undefined) => {
+    const { [servico]: _antes, ...resto } = politica.servicos;
+    useLoja.getState().atualizarCaderno({ politica: { ...politica, servicos: modo ? { ...resto, [servico]: modo } : resto } });
+  };
+  const restritos = Object.values(politica.servicos).filter(Boolean).length;
+  return (
+    <details className="cartao recolhivel" aria-label="Autonomia por serviço">
+      <summary className="cartao-topo">
+        <h2>Autonomia por serviço</h2>
+        <span className={restritos ? "pilula pilula-aviso" : "pilula"}>{restritos ? `${restritos} ${restritos === 1 ? "restrito" : "restritos"}` : "tudo automático"}</span>
+      </summary>
+      <p className="dica">
+        O padrão da equipe. Cada agente (na página Equipe) e cada tarefa (no painel, em Ferramentas e autonomia) podem restringir mais,
+        nunca liberar o que está aqui.
+      </p>
+      <ServicosEditor rotulo="Padrão da equipe" valores={politica.servicos} aoMudar={mudar} usados={servicosUsados(cargos, caderno)} />
+      <LegendaDosModos />
+    </details>
+  );
+}
+
 export function PaginaFerramentas() {
   const modo = useMotores((s) => s.modo);
   const prontas = Object.values(FERRAMENTAS) as Ferramenta[];
@@ -320,6 +350,7 @@ export function PaginaFerramentas() {
         <>
           <PedidosPendentes />
           <Pastas />
+          <ServicosDaEquipe />
           <BuscaNaWeb />
       <CartaoDadosDeUso />
       <CartaoDiagnostico />

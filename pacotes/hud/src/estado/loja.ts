@@ -42,8 +42,11 @@ import {
   enviosDoRoteiro,
   rodadaAberta,
   vidaNova,
+  ajustarFerramentasDaEtapa,
   type ModoDaTarefa,
+  type ModoDoServico,
   type Motor,
+  type Servico,
   nomeCurto,
   trocarIaDaEtapa,
 } from "@hubagentes/nucleo";
@@ -153,8 +156,17 @@ interface Acoes {
    * o bloco dela que ainda não começou, e a conversa diz o que muda.
    */
   mudarIaDaEtapa(tarefaId: string, noId: string, motor: Motor | undefined): void;
-  /** Etapa 29: tira as IAs escolhidas à mão nos blocos (o hub volta a sugerir). */
+  /** Etapa 29: tira as IAs escolhidas à mão nos blocos (o hub volta a sugerir); Etapa 30: e religa as ferramentas. */
   restaurarSugestoes(tarefaId: string): void;
+  /** Etapa 30: o modo de um serviço nesta tarefa (sem modo: segue a equipe e o agente). */
+  mudarServicoDaTarefa(tarefaId: string, servico: Servico, modo: ModoDoServico | undefined): void;
+  /**
+   * Etapa 30: as ferramentas que uma etapa não recebe. Com a execução aberta, vale também para a
+   * etapa dela que ainda não começou.
+   */
+  mudarFerramentasDaEtapa(tarefaId: string, noId: string, fora: readonly string[]): void;
+  /** Etapa 30: as ferramentas desligadas de uma etapa passam a valer em todas as etapas da tarefa. */
+  copiarFerramentas(tarefaId: string, deNoId: string): void;
   /** Etapa 29: "mude o plano: …": o roteiro confirmado vira o novo fluxo da tarefa. */
   refazerPlano(tarefaId: string, roteiro: Roteiro, material: string, opcoes?: { agendar?: boolean }): boolean;
 
@@ -603,14 +615,47 @@ export const useLoja = create<Loja>()(
         },
 
         restaurarSugestoes(tarefaId) {
+          const desligadas = (get().tarefas.find((t) => t.id === tarefaId)?.nos ?? []).filter((n) => n.data.tipo === "agente" && n.data.ferramentas_fora?.length);
           naTarefa(tarefaId, (t) => ({
             nos: t.nos.map((n) => {
-              if (n.data.tipo !== "agente" || !n.data.motor) return n;
-              const { motor: _escolhida, ...dados } = n.data;
+              if (n.data.tipo !== "agente" || (!n.data.motor && !n.data.ferramentas_fora)) return n;
+              const { motor: _escolhida, ferramentas_fora: _fora, ...dados } = n.data;
               return { ...n, data: dados } as NoCanvas;
             }),
           }));
-          get().avisar("Sugestões restauradas: o hub volta a escolher a IA de cada etapa.");
+          if (get().vidas[tarefaId]?.execucao) {
+            for (const n of desligadas) comVida(tarefaId, (v) => ajustarFerramentasDaEtapa(v, n.id, []));
+          }
+          get().avisar("Sugestões restauradas: o hub volta a escolher a IA de cada etapa, e cada etapa recebe as ferramentas do cargo.");
+        },
+
+        mudarServicoDaTarefa(tarefaId, servico, modo) {
+          naTarefa(tarefaId, (t) => {
+            const { [servico]: _antes, ...resto } = t.servicos ?? {};
+            const servicos = modo ? { ...resto, [servico]: modo } : resto;
+            return { servicos: Object.keys(servicos).length ? servicos : undefined };
+          });
+        },
+
+        mudarFerramentasDaEtapa(tarefaId, noId, fora) {
+          const lista = [...new Set(fora)];
+          naTarefa(tarefaId, (t) => ({
+            nos: t.nos.map((n) => {
+              if (n.id !== noId || n.data.tipo !== "agente") return n;
+              const { ferramentas_fora: _antes, ...dados } = n.data;
+              return { ...n, data: lista.length ? { ...dados, ferramentas_fora: lista } : dados } as NoCanvas;
+            }),
+          }));
+          if (get().vidas[tarefaId]?.execucao) comVida(tarefaId, (v) => ajustarFerramentasDaEtapa(v, noId, lista));
+        },
+
+        copiarFerramentas(tarefaId, deNoId) {
+          const tarefa = get().tarefas.find((t) => t.id === tarefaId);
+          const de = tarefa?.nos.find((n) => n.id === deNoId);
+          if (!tarefa || de?.data.tipo !== "agente") return;
+          const fora = de.data.ferramentas_fora ?? [];
+          for (const n of tarefa.nos) if (n.data.tipo === "agente" && n.id !== deNoId) get().mudarFerramentasDaEtapa(tarefaId, n.id, fora);
+          get().avisar(fora.length ? "As outras etapas também ficaram sem essas ferramentas." : "Todas as etapas voltaram a receber as ferramentas do cargo.");
         },
 
         refazerPlano(tarefaId, roteiro, material, opcoes) {

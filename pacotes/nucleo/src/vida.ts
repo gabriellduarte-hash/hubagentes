@@ -648,6 +648,22 @@ export function trocarIaDaEtapa(vida: Vida, ctx: ContextoVida, noId: string, mot
   );
 }
 
+/**
+ * Etapa 30: as ferramentas de uma etapa mudaram no meio da execução. Vale para a etapa dela que
+ * ainda não começou (a que já começou segue com as de antes); sem nota na conversa.
+ */
+export function ajustarFerramentasDaEtapa(vida: Vida, noId: string, fora: readonly string[]): Vida {
+  const ex = vida.execucao;
+  const no = ex?.planta.fluxo.nos.find((n) => n.id === noId);
+  if (!ex || no?.tipo !== "agente" || (ex.passos[noId]?.status ?? "pendente") !== "pendente") return vida;
+  const nos = ex.planta.fluxo.nos.map((n) => {
+    if (n.id !== noId || n.tipo !== "agente") return n;
+    const { ferramentas_fora: _antes, ...sem } = n;
+    return fora.length ? { ...sem, ferramentas_fora: [...fora] } : sem;
+  });
+  return { ...vida, execucao: { ...ex, planta: { ...ex.planta, fluxo: { ...ex.planta.fluxo, nos } } } };
+}
+
 export function cancelarRodada(vida: Vida, ctx: ContextoVida): Vida {
   const aberta = rodadaAberta(vida);
   if (!aberta) throw new ErroHub("Não há execução aberta.");

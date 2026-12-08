@@ -90,7 +90,7 @@ opções". Pacotes ainda não tem página própria.
 - A troca de IA no meio da tarefa avisa o que muda. Nada de sessão portável: a etapa nova recebe o
   contexto pelo hub, como hoje.
 
-### Etapa 30. Ferramentas e autonomia por tarefa
+### Etapa 30. Ferramentas e autonomia por tarefa (feita, D71)
 
 - O conjunto de ferramentas da tarefa e o de cada etapa. Só restringem o que o cargo e a política
   permitem, nunca ampliam.

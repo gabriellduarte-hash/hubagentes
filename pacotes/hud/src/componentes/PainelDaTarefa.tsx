@@ -12,8 +12,12 @@ import {
   type Evento,
   ferramentasDoCargo,
   formatarQuando,
+  modoDoServico,
+  modosDosServicos,
+  motivoDeFora,
   politicaDe,
   type Provedor,
+  servicoDaFerramenta,
 } from "@hubagentes/nucleo";
 import {
   Activity,
@@ -36,7 +40,7 @@ import { type ReactNode, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { catalogo } from "../dados/catalogo";
 import { type Atividade, type BlocoExecucao as Bloco, duracao, montarConversa } from "../estado/atividade";
-import { membrosDaTarefa, ordemDoFluxo, pendenciasDaTarefa } from "../estado/equipeDaTarefa";
+import { membrosDaTarefa, ordemDoFluxo, pendenciasDaTarefa, servicosUsados } from "../estado/equipeDaTarefa";
 import { useLoja } from "../estado/loja";
 import { type AbaDoPainel, usePainel } from "../estado/painel";
 import type { Aba, TarefaHud, VidaTarefa } from "../estado/tipos";
@@ -46,6 +50,7 @@ import { abrirArquivoSalvo } from "../visualizador/Visualizador";
 import { proximasFormatadas } from "./AgendaCampos";
 import { Personagem } from "./Personagem";
 import { EquipeEIas } from "./EquipeEIas";
+import { ServicosEditor } from "./ServicosEditor";
 import { cx } from "./util";
 
 const VIDA_VAZIA: VidaTarefa = { eventos: [], rodadas: [] };
@@ -54,7 +59,7 @@ const ABAS: { aba: AbaDoPainel; rotulo: string; icone: typeof Info }[] = [
   { aba: "detalhes", rotulo: "Detalhes", icone: Info },
   { aba: "plano", rotulo: "Plano", icone: ListOrdered },
   { aba: "agentes", rotulo: "Equipe e IAs", icone: Users },
-  { aba: "ferramentas", rotulo: "Ferramentas", icone: Wrench },
+  { aba: "ferramentas", rotulo: "Ferramentas e autonomia", icone: Wrench },
   { aba: "arquivos", rotulo: "Arquivos", icone: Paperclip },
   { aba: "atividade", rotulo: "Atividade", icone: Activity },
   { aba: "permissoes", rotulo: "Permissões", icone: ShieldCheck },
@@ -248,27 +253,51 @@ function Plano({ tarefa, blocos }: { tarefa: TarefaHud; blocos: readonly Bloco[]
   );
 }
 
+/**
+ * Etapa 30 (wireframe v0.2, §6 e §8): o que os agentes desta tarefa podem usar de cada serviço, e
+ * as ferramentas de cada um. Vale o mais restrito entre a equipe, o agente e a tarefa; desligar uma
+ * ferramenta só numa etapa fica no editor de "Equipe e IAs".
+ */
 function Ferramentas({ tarefa }: { tarefa: TarefaHud }) {
   const agentes = useLoja((s) => s.agentes);
   const caderno = useLoja((s) => s.caderno);
   const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes })));
   const membros = membrosDaTarefa(tarefa, agentes, caderno, ia);
-  if (!membros.length) return <p className="dica">Nenhum agente no fluxo ainda.</p>;
+  const usados = servicosUsados(
+    membros.map((m) => catalogo.get(m.agente.arquetipo)),
+    caderno,
+  );
   return (
     <>
+      <p className="dica">O que a equipe desta tarefa pode usar de cada serviço. Um nível nunca libera o que o de cima restringiu.</p>
+      <ServicosEditor
+        rotulo="Serviços desta tarefa"
+        valores={tarefa.servicos}
+        acima={(s) => modoDoServico(s, { caderno })}
+        usados={usados}
+        aoMudar={(s, modo) => useLoja.getState().mudarServicoDaTarefa(tarefa.id, s, modo)}
+      />
+      {membros.length > 0 && <h3 className="painel-subtitulo">Por agente</h3>}
       <ul className="painel-lista">
         {membros.map((m) => {
           const ferramentas = ferramentasDoCargo(catalogo.get(m.agente.arquetipo)?.ferramentas ?? []);
+          const modos = modosDosServicos({ caderno, agente: m.agente, tarefa });
           return (
             <li key={m.agente.id} className="painel-ferramentas">
               <strong>{m.agente.nome}</strong>
               {ferramentas.length ? (
                 <ul className="painel-etiquetas">
-                  {ferramentas.map((f) => (
-                    <li key={f.id} title={f.descricao}>
-                      {f.nome}
-                    </li>
-                  ))}
+                  {ferramentas.map((f) => {
+                    const motivo = motivoDeFora(f.id, modos);
+                    const servico = servicoDaFerramenta(f.id);
+                    const manual = !motivo && servico && modos[servico].modo === "manual";
+                    return (
+                      <li key={f.id} className={cx(motivo && "etiqueta-fora", manual && "etiqueta-manual")} title={motivo ?? (manual ? `${f.descricao} (pergunta a cada uso)` : f.descricao)}>
+                        {f.nome}
+                        {manual && <small> · pergunta</small>}
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <small className="dica">Só texto: não usa ferramentas.</small>
@@ -278,11 +307,11 @@ function Ferramentas({ tarefa }: { tarefa: TarefaHud }) {
         })}
       </ul>
       <p className="dica">
-        As ferramentas vêm do cargo. Quais pastas e serviços eles podem usar, e o que pergunta antes, fica em{" "}
+        O padrão da equipe e as pastas liberadas ficam em{" "}
         <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "ferramentas" })}>
           Ferramentas
         </button>
-        .
+        ; o de cada agente, na página Equipe.
       </p>
     </>
   );

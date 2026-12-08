@@ -89,6 +89,11 @@ import {
   MODOS_DA_TAREFA,
   type ModoDaTarefa,
   type PermissaoDeTroca,
+  ferramentasDaEtapa,
+  modosDosServicos,
+  motivoDeFora,
+  servicoDaFerramenta,
+  SERVICOS,
 } from "@hubagentes/nucleo";
 import { z } from "zod";
 import { caminhoDoAnexo } from "./anexos";
@@ -104,7 +109,7 @@ import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorClaude
 import { lerLimites, limiteAtingido } from "./limites";
 import type { ClientesMcp } from "./mcp-cliente";
 import { type GoogleMcp, type ResponderAoGoogle, SERVICOS_GOOGLE, servicosDoCargo } from "./google-mcp";
-import type { Permissoes } from "./permissoes";
+import type { Acao, Permissoes } from "./permissoes";
 import { atualizarProjeto, type ProjetoDaEtapa, projetoDaEtapa } from "./projetos";
 import { achadosParaOModelo, buscarNoHistorico } from "./historico";
 import { mkdirSync } from "node:fs";
@@ -701,7 +706,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       if (notaDaTroca) avisarUmaVez(tarefa.id, etapa, motor.provedor, notaDaTroca.texto, notaDaTroca.marca);
 
       const agente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
-      const doCargo = ferramentasDoCargo(op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []);
+      // Etapa 30: o que cada serviço permite nesta etapa (o mais restrito entre a equipe, o agente e
+      // a tarefa) e as ferramentas que a etapa desligou. Só tiram: nada além do que o cargo dá.
+      const modos = modosDosServicos({ caderno: r.espaco.caderno, agente, tarefa });
+      const fora = doNo?.tipo === "agente" ? doNo.ferramentas_fora : undefined;
+      const doCargo = ferramentasDaEtapa(ferramentasDoCargo(op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []), modos, fora);
       // Etapa 15: na tarefa de um projeto, a pasta de conhecimento vai nas instruções (lida do
       // disco agora) e o agente ganha o atualizar_projeto.
       let noProjeto: ProjetoDaEtapa | undefined;
@@ -722,12 +731,21 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // falharia: some, e o agente envia pelo Gmail (send_message), com a mesma aprovação.
       const semContaDeEmail = !lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email || op.cofre.chave("email") === undefined;
       const usaGmailMcp = doGoogle.some((f) => f.nomeOriginal === "send_message") && semContaDeEmail;
-      const ferramentas = [
-        ...(usaGmailMcp ? doCargo.filter((f) => f.id !== "enviar_email") : doCargo),
-        ...doGoogle,
-        ...(noProjeto ? [ATUALIZAR_PROJETO, BUSCAR_NO_PROJETO] : []),
-        ...(politica.profundidade > 0 && politica.ajudas > 0 && autonomia !== "reativo" ? [PEDIR_AJUDA] : []),
-      ];
+      const ferramentas = ferramentasDaEtapa(
+        [
+          ...(usaGmailMcp ? doCargo.filter((f) => f.id !== "enviar_email") : doCargo),
+          ...doGoogle,
+          ...(noProjeto ? [ATUALIZAR_PROJETO, BUSCAR_NO_PROJETO] : []),
+          ...(politica.profundidade > 0 && politica.ajudas > 0 && autonomia !== "reativo" ? [PEDIR_AJUDA] : []),
+        ],
+        modos,
+        fora,
+      );
+      /** Etapa 30: o serviço da ferramenta está em manual (toda vez pergunta, sem aprovação prévia)? */
+      const emManual = (id: string) => {
+        const servico = servicoDaFerramenta(id);
+        return !!servico && modos[servico].modo === "manual";
+      };
       // Os anexos do pedido (D35): o texto está no material; o original, guardado pelo hub.
       const anexos = anexosDaExecucao(vida, execucaoId).flatMap((a) => {
         const caminho = caminhoDoAnexo(op.armazem.pasta, a.id, a.nome);
@@ -746,7 +764,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // deixa (assistido: só no agendamento; coordenado: sempre). O envio da D53 é um caso disso.
       const aprovacoes = aprovacoesDaTarefa(tarefa, vida);
       const usaAprovacoes = autonomia === "coordenado" || (autonomia === "assistido" && doAgendamento);
-      const enviosAprovados = usaAprovacoes ? aprovacoes.filter((a) => a.ferramenta === "enviar_email").map((a) => a.alvo) : [];
+      const enviosAprovados =
+        usaAprovacoes && modos.email.modo === "automatico" ? aprovacoes.filter((a) => a.ferramenta === "enviar_email").map((a) => a.alvo) : [];
       let enviouEmail = false;
       // Etapa 16, o checkpoint: a etapa já tinha feito algo antes de parar (o app fechou, a IA
       // falhou)? O agente recebe a lista e continua de onde parou, sem repetir um envio.
@@ -863,11 +882,12 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             ...(pedido.ferramenta === "terminal" && pedido.detalhe ? { detalhe: pedido.detalhe } : {}),
             ...(pedido.alerta ? { alerta: pedido.alerta } : {}),
           };
-          if (aprovadoAntes(aprovacoes, { ...pedido }, autonomia, doAgendamento)) {
+          const manual = emManual(pedido.ferramenta);
+          if (!manual && aprovadoAntes(aprovacoes, { ...pedido }, autonomia, doAgendamento)) {
             registro.permissao = { ...base, resposta: "antes" };
             return true;
           }
-          const ok = await perguntar(pedido, desistiu);
+          const ok = await perguntar(manual ? { ...pedido, sempre: null } : pedido, desistiu);
           registro.permissao = { ...base, resposta: ok };
           return ok;
         };
@@ -914,7 +934,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           // Mais um nível de ajuda, se a política deixar.
           const podePedir = nivel < politica.profundidade;
           const pedirDele = podePedir ? pedirAjudaPor({ cargo: cargo.id, nome: ajudante.nome }, nivel + 1, [...cadeia, cargo.id]) : undefined;
-          const ferramentasAjuda = [...ferramentasDoCargo(cargo.ferramentas), ...(pedirDele ? [PEDIR_AJUDA] : [])];
+          // Etapa 30: quem ajuda segue o que a tarefa e o agente dele permitem de cada serviço.
+          const modosAjuda = modosDosServicos({ caderno: atual.espaco.caderno, agente: ajudante, tarefa });
+          const ferramentasAjuda = ferramentasDaEtapa([...ferramentasDoCargo(cargo.ferramentas), ...(pedirDele ? [PEDIR_AJUDA] : [])], modosAjuda);
           const base = `${montarInstrucoes(cargo, ajudante, atual.espaco.caderno).texto}\n\nVocê está ajudando ${quem.nome} numa etapa da tarefa "${tarefa.nome}". Entregue só o que foi pedido, direto, para ${quem.nome} continuar.`;
           const inicioAjuda = Date.now();
           try {
@@ -955,7 +977,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         const alvo = (await op.mcp?.ferramentas())?.find((f) => f.ferramenta.id === id);
         if (!alvo) throw new Error(`A ferramenta ${id} não está disponível agora.`);
         const registro: { permissao?: PermissaoRegistrada } = {};
-        if (!alvo.servidor.confiavel) {
+        if (!alvo.servidor.confiavel || emManual(id)) {
           const ok = await perguntarRegistrando(registro)({
             ferramenta: id,
             acao: "executar",
@@ -1056,12 +1078,81 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         }
       };
 
+      /**
+       * Etapa 30, o serviço em manual: as ferramentas que não perguntam sozinhas (a busca na web, a
+       * leitura do GitHub, a ajuda de um colega...) esperam a pessoa antes de rodar. As de arquivo,
+       * terminal e Git perguntam pela permissão da pasta (sempre "pedir" no manual); o envio de
+       * e-mail e o que sai pelo Google já perguntam sempre.
+       */
+      const perguntaAntesNoManual = (id: string, argumentos: Record<string, unknown>): { acao: Acao; verbo: string } | undefined => {
+        if (id === "buscar_web") return { acao: "ler", verbo: "pesquisar na web:" };
+        if (id === "ler_pagina") return { acao: "ler", verbo: "abrir a página" };
+        if (id === "buscar_no_projeto") return { acao: "ler", verbo: "buscar no histórico do projeto:" };
+        if (id === "atualizar_projeto") return { acao: "escrever", verbo: "registrar no projeto:" };
+        if (id === "pedir_ajuda") return { acao: "executar", verbo: "pedir ajuda a um colega:" };
+        if (id === "github" && !["criar_issue", "comentar", "criar_pr"].includes(String(argumentos.acao))) return { acao: "ler", verbo: "consultar o GitHub:" };
+        if (id.startsWith("google__")) {
+          const f = op.google?.ferramenta(id);
+          if (f && f.categoria !== "envio" && f.categoria !== "destrutiva") {
+            const servico = SERVICOS_GOOGLE[f.servico].nome;
+            return { acao: f.categoria === "leitura" ? "ler" : "escrever", verbo: `usar o ${servico} (${f.nomeOriginal}):` };
+          }
+        }
+        return undefined;
+      };
+
       const executar = async (id: string, argumentos: Record<string, unknown>) => {
         usouFerramenta = true;
+        // Etapa 30: o hub confere de novo (uma IA pode pedir o que não recebeu).
+        const recusa = motivoDeFora(id, modos, fora);
+        if (recusa) {
+          registrarUso(`${recusa}: o hub não deixou usar ${id}.`, { ferramenta: id, ok: false, bloqueada: true });
+          throw new Error(`${recusa}: faça a etapa sem essa ferramenta.`);
+        }
+        const servico = servicoDaFerramenta(id);
+        const antes = servico && modos[servico].modo === "manual" ? perguntaAntesNoManual(id, argumentos) : undefined;
+        if (servico && antes) {
+          const registro: { permissao?: PermissaoRegistrada } = {};
+          const ok = await perguntarRegistrando(registro)({
+            ferramenta: id,
+            acao: antes.acao,
+            caminho: alvoDoUso(argumentos) ?? (typeof argumentos.pedido === "string" ? argumentos.pedido.slice(0, 200) : SERVICOS[servico].nome),
+            motivo: `${SERVICOS[servico].nome} está em manual nesta tarefa: cada uso espera você.`,
+            verbo: antes.verbo,
+            sempre: null,
+            detalhe: JSON.stringify(argumentos, null, 2).slice(0, 4000),
+          });
+          if (!ok) {
+            registrarUso(`A pessoa não permitiu: ${antes.verbo.replace(/:$/, "")}`, { ferramenta: id, ok: false, ...(registro.permissao ? { permissao: registro.permissao } : {}) });
+            throw new Error("A pessoa não permitiu usar essa ferramenta agora. Siga sem ela.");
+          }
+        }
         if (id === "pedir_ajuda") return delegar(argumentos as { capacidade: string; pedido: string });
         if (id.startsWith("google__")) return usarGoogle(id, argumentos);
         if (id.startsWith("mcp__")) return usarMcp(id, argumentos);
         return arquivo(id, argumentos);
+      };
+
+      /**
+       * Etapa 30: no serviço em manual, a pasta liberada não basta: o que seria "pode" vira
+       * "pergunta". O que já pergunta ou é proibido continua igual.
+       */
+      const permissoesNoModo = (id: string): Permissoes => {
+        const servico = servicoDaFerramenta(id);
+        if (!servico || modos[servico].modo !== "manual") return op.permissoes;
+        const p = op.permissoes;
+        const motivo = `${SERVICOS[servico].nome} está em manual nesta tarefa: cada uso espera você`;
+        return {
+          casa: p.casa,
+          pastas: () => p.pastas(),
+          autorizar: (caminho, escrita, codigo) => p.autorizar(caminho, escrita, codigo),
+          remover: (caminho) => p.remover(caminho),
+          resolver: (caminho) => p.resolver(caminho),
+          decidir: (acao, caminho) => {
+            const d = p.decidir(acao, caminho);
+            return d.tipo === "permitir" ? { tipo: "pedir", motivo } : d;
+          },
+        };
       };
 
       /** As ferramentas de arquivo (as do cargo), com permissão e registro. */
@@ -1070,7 +1161,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         const registro: { permissao?: PermissaoRegistrada } = {};
         try {
           const feito = await executarFerramenta(id, argumentos, {
-            permissoes: op.permissoes,
+            permissoes: permissoesNoModo(id),
             anexos,
             emailsDoPedido: [...new Set([...pedidoDaPessoa, ...enviosAprovados])],
             enviosAprovados,
@@ -1161,7 +1252,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         }
         const tentados = [modelo];
         // Ferramentas de servidores MCP cadastrados (etapa 8), além das do cargo.
-        const deFora = op.mcp ? (await op.mcp.ferramentas().catch(() => [])).map((f) => f.ferramenta) : [];
+        const deFora = op.mcp ? ferramentasDaEtapa((await op.mcp.ferramentas().catch(() => [])).map((f) => f.ferramenta), modos, fora) : [];
         const oferecidas = deFora.length ? [...ferramentas, ...deFora] : ferramentas;
         for (let vez = 1; ; vez++) {
           trabalho.vez = vez;
@@ -1251,17 +1342,33 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             return { nome: m.function.name, descricao: m.function.description, esquema: m.function.parameters };
           }),
           executar: ferramentaNoLaco(usos),
-          perguntar: (p, desistiu) =>
-            perguntar(
+          // Etapa 30: com o terminal fora do automático, todo comando do Codex pergunta; com os
+          // arquivos bloqueados, ele só lê.
+          cautela: {
+            aprovacao: modos.terminal.modo === "automatico" && modos.arquivos.modo === "automatico" ? "on-request" : "untrusted",
+            sandbox: modos.arquivos.modo === "bloqueado" ? "read-only" : "workspace-write",
+          },
+          perguntar: async (p, desistiu) => {
+            const servico = p.tipo === "comando" ? "terminal" : "arquivos";
+            if (modos[servico].modo === "bloqueado") {
+              registrarUso(`${SERVICOS[servico].nome} está bloqueado nesta tarefa: o hub negou ${p.tipo === "comando" ? "o comando" : "a mudança"} do Codex.`, {
+                ferramenta: "codex",
+                ok: false,
+                bloqueada: true,
+              });
+              return false;
+            }
+            return perguntar(
               {
                 ferramenta: "codex",
                 acao: p.tipo === "comando" ? "executar" : "editar",
                 caminho: p.cwd,
-                motivo: p.motivo,
+                motivo: modos[servico].modo === "manual" ? `${p.motivo} (${SERVICOS[servico].nome} está em manual nesta tarefa)` : p.motivo,
                 detalhe: p.detalhe,
               },
               desistiu,
-            ),
+            );
+          },
         });
         if (!r.texto) throw new ErroMotor("resposta", "O Codex terminou sem resposta.");
         return { texto: r.texto, modelo: "Codex", ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 } };

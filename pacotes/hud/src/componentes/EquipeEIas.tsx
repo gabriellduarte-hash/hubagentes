@@ -8,13 +8,22 @@
  */
 import {
   type Agente,
+  autonomiaDe,
+  CONJUNTOS_DE_FERRAMENTAS,
+  type Ferramenta,
+  ferramentaFora,
   ferramentasDoCargo,
   type ModeloIa,
   type ModoDaTarefa,
   MODOS_DA_TAREFA,
+  modosDosServicos,
+  motivoDeFora,
   type Motor,
   ORDEM_PROVEDORES,
+  PEDIR_AJUDA,
+  politicaDe,
   type Provedor,
+  servicoDaFerramenta,
 } from "@hubagentes/nucleo";
 import { RotateCcw, Workflow } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -28,6 +37,7 @@ import { useMotores } from "../motores/conexoes";
 import { nomeCurto } from "../motores/provedores";
 import { Segmentado } from "./campos";
 import { Personagem } from "./Personagem";
+import { cx } from "./util";
 
 const MODOS: readonly { valor: ModoDaTarefa; rotulo: string }[] = (["automatico", "assistido", "manual"] as const).map((valor) => ({
   valor,
@@ -106,6 +116,94 @@ function IaDaEtapa({ tarefa, noId, motor, agente }: { tarefa: TarefaHud; noId: s
   );
 }
 
+/**
+ * Etapa 30 (§6.4): as ferramentas da etapa, para ligar e desligar uma a uma. Só restringem: a de
+ * um serviço bloqueado (na equipe, no agente ou na tarefa) aparece riscada, sem clique.
+ */
+function FerramentasDaEtapa({
+  tarefa,
+  noId,
+  agente,
+  ferramentas,
+  fora,
+  varias,
+}: {
+  tarefa: TarefaHud;
+  noId: string;
+  agente: Agente;
+  ferramentas: readonly Ferramenta[];
+  fora: readonly string[] | undefined;
+  varias: boolean;
+}) {
+  const caderno = useLoja((s) => s.caderno);
+  const politica = politicaDe(caderno);
+  const lista = politica.profundidade > 0 && politica.ajudas > 0 && autonomiaDe(agente, catalogo.get(agente.arquetipo)) !== "reativo" ? [...ferramentas, PEDIR_AJUDA] : ferramentas;
+  if (!lista.length) {
+    return (
+      <div className="editor-campo">
+        <span>Ferramentas</span>
+        <small className="dica">Só texto.</small>
+      </div>
+    );
+  }
+  const modos = modosDosServicos({ caderno, agente, tarefa });
+  const desligadas = fora ?? [];
+  const mudar = (lista: readonly string[]) => useLoja.getState().mudarFerramentasDaEtapa(tarefa.id, noId, lista);
+  const conjunto = (Object.keys(CONJUNTOS_DE_FERRAMENTAS) as (keyof typeof CONJUNTOS_DE_FERRAMENTAS)[]).find(
+    (c) => CONJUNTOS_DE_FERRAMENTAS[c].fora.length === desligadas.length && CONJUNTOS_DE_FERRAMENTAS[c].fora.every((f) => desligadas.includes(f)),
+  );
+  return (
+    <div className="editor-campo">
+      <span>Ferramentas</span>
+      <ul className="editor-ferramentas" aria-label="Ferramentas desta etapa">
+        {lista.map((f) => {
+          const bloqueio = motivoDeFora(f.id, modos);
+          const ligada = !bloqueio && !ferramentaFora(f.id, desligadas);
+          const servico = servicoDaFerramenta(f.id);
+          const manual = ligada && servico && modos[servico].modo === "manual";
+          return (
+            <li key={f.id}>
+              <button
+                type="button"
+                className={cx("editor-ferramenta", ligada && "ligada", bloqueio && "bloqueada")}
+                aria-pressed={ligada}
+                disabled={!!bloqueio}
+                title={bloqueio ?? (ligada ? `${f.descricao}${manual ? " Pergunta a cada uso (manual)." : ""} Clique para desligar nesta etapa.` : "Desligada nesta etapa. Clique para ligar.")}
+                onClick={() => mudar(ligada ? [...desligadas, f.id] : desligadas.filter((x) => x !== f.id))}
+              >
+                {f.nome}
+                {manual && <small> · pergunta</small>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="editor-ferramentas-acoes">
+        <select
+          aria-label="Conjunto de ferramentas"
+          value={conjunto ?? ""}
+          onChange={(e) => {
+            const c = e.target.value as keyof typeof CONJUNTOS_DE_FERRAMENTAS;
+            if (c) mudar(CONJUNTOS_DE_FERRAMENTAS[c].fora);
+          }}
+        >
+          {!conjunto && <option value="">Escolha à mão</option>}
+          {(Object.keys(CONJUNTOS_DE_FERRAMENTAS) as (keyof typeof CONJUNTOS_DE_FERRAMENTAS)[]).map((c) => (
+            <option key={c} value={c}>
+              {CONJUNTOS_DE_FERRAMENTAS[c].nome}
+            </option>
+          ))}
+        </select>
+        {varias && (
+          <button type="button" className="link" onClick={() => useLoja.getState().copiarFerramentas(tarefa.id, noId)}>
+            Usar em todas as etapas
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function EquipeEIas({ tarefa }: { tarefa: TarefaHud }) {
   const { agentes, vida } = useLoja(useShallow((s) => ({ agentes: s.agentes, vida: s.vidas[tarefa.id] })));
   const acoes = useLoja.getState;
@@ -126,7 +224,7 @@ export function EquipeEIas({ tarefa }: { tarefa: TarefaHud }) {
     const agente = agentes.find((a) => a.id === agenteId);
     return agente ? [{ id, antes, dados: no.data, agente }] : [];
   });
-  const escolhidas = etapas.filter((e) => e.dados.motor).length;
+  const escolhidas = etapas.filter((e) => e.dados.motor || e.dados.ferramentas_fora?.length).length;
 
   return (
     <>
@@ -179,20 +277,7 @@ export function EquipeEIas({ tarefa }: { tarefa: TarefaHud }) {
                   <span>IA e modelo</span>
                   <IaDaEtapa tarefa={tarefa} noId={id} motor={dados.motor} agente={agente} />
                 </div>
-                <div className="editor-campo">
-                  <span>Ferramentas</span>
-                  {ferramentas.length ? (
-                    <ul className="painel-etiquetas">
-                      {ferramentas.map((f) => (
-                        <li key={f.id} title={f.descricao}>
-                          {f.nome}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <small className="dica">Só texto.</small>
-                  )}
-                </div>
+                <FerramentasDaEtapa tarefa={tarefa} noId={id} agente={agente} ferramentas={ferramentas} fora={dados.ferramentas_fora} varias={etapas.length > 1} />
                 {antes.length > 0 && <small className="painel-etapa-depende">Depende de {antes.map(nome).join(" e ")}</small>}
               </li>
             );
@@ -205,8 +290,11 @@ export function EquipeEIas({ tarefa }: { tarefa: TarefaHud }) {
           type="button"
           className="botao botao-p"
           disabled={escolhidas === 0}
-          title={escolhidas ? "Tira as IAs escolhidas à mão nas etapas: o hub volta a escolher" : "Nenhuma etapa tem IA escolhida à mão"}
-          onClick={() => window.confirm(`Tirar a IA escolhida à mão de ${escolhidas === 1 ? "1 etapa" : `${escolhidas} etapas`}?`) && acoes().restaurarSugestoes(tarefa.id)}
+          title={escolhidas ? "Tira as IAs escolhidas à mão e religa as ferramentas desligadas nas etapas" : "Nenhuma etapa tem IA escolhida à mão nem ferramenta desligada"}
+          onClick={() =>
+            window.confirm(`Voltar ${escolhidas === 1 ? "1 etapa" : `${escolhidas} etapas`} ao sugerido (a IA que o hub escolhe e as ferramentas do cargo)?`) &&
+            acoes().restaurarSugestoes(tarefa.id)
+          }
         >
           <RotateCcw size={13} /> Restaurar sugestões
         </button>

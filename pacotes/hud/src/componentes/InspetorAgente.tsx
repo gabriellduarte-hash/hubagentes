@@ -1,4 +1,4 @@
-import { type Formalidade, formatoDaEntrega, montarInstrucoes, montarPedido, type No, type Autonomia, NIVEIS_DE_AUTONOMIA, necessidadesDaEtapa, nomeDaIa, ORDEM_PROVEDORES, type Provedor, sugerirIa } from "@hubagentes/nucleo";
+import { type Formalidade, formatoDaEntrega, modoDoServico, montarInstrucoes, montarPedido, type No, type Autonomia, NIVEIS_DE_AUTONOMIA, necessidadesDaEtapa, nomeDaIa, ORDEM_PROVEDORES, type Provedor, sugerirIa } from "@hubagentes/nucleo";
 import { Eraser, Trash } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -10,6 +10,8 @@ import { Campo, Cartao, ListaRegras, Segmentado } from "./campos";
 import { Conexoes } from "./Conexoes";
 import { Personagem } from "./Personagem";
 import { SeletorMotor } from "./SeletorMotor";
+import { ServicosEditor } from "./ServicosEditor";
+import { servicosUsados } from "../estado/equipeDaTarefa";
 import { PreviaInstrucoes } from "./PreviaInstrucoes";
 import { cargoDe, corDoCargo, FORMALIDADES, plural, rotuloDeOrigem } from "./util";
 
@@ -244,6 +246,21 @@ export function InspetorAgente({ agenteId, noId }: { agenteId: string; noId?: st
               </select>
               <small className="dica">{NIVEIS_DE_AUTONOMIA[agente.autonomia ?? cargo.autonomia].descricao}</small>
             </div>
+            <details className="servicos-do-agente">
+              <summary>Serviços deste agente</summary>
+              <p className="dica">Em todas as tarefas de {nome}. Só restringe o padrão da equipe; cada tarefa ainda pode restringir mais.</p>
+              <ServicosEditor
+                rotulo={`Serviços de ${nome}`}
+                valores={agente.servicos}
+                acima={(s) => modoDoServico(s, { caderno })}
+                usados={servicosUsados([cargo], caderno)}
+                aoMudar={(s, modo) => {
+                  const { [s]: _antes, ...resto } = agente.servicos ?? {};
+                  const servicos = modo ? { ...resto, [s]: modo } : resto;
+                  acoes().atualizarAgente(agenteId, { servicos: Object.keys(servicos).length ? servicos : undefined });
+                }}
+              />
+            </details>
           </Cartao>
 
           <Cartao

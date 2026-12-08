@@ -44,6 +44,19 @@ export const Motor = z.strictObject({
 export type Motor = z.infer<typeof Motor>;
 
 /**
+ * Etapa 30 (wireframe v0.2, §6 e §8): os serviços que as ferramentas usam. Cada um fica em
+ * automático (segue dentro das permissões que a pessoa deu), manual (prepara e espera a pessoa
+ * aprovar cada uso) ou bloqueado (os agentes nem recebem as ferramentas dele). Vale o mais
+ * restrito entre a equipe, o agente e a tarefa (servicos.ts).
+ */
+export const Servico = z.enum(["arquivos", "web", "email", "agenda", "drive", "terminal", "git", "mcp", "colegas"]);
+export type Servico = z.infer<typeof Servico>;
+export const ModoDoServico = z.enum(["automatico", "manual", "bloqueado"]);
+export type ModoDoServico = z.infer<typeof ModoDoServico>;
+export const ModosDosServicos = z.partialRecord(Servico, ModoDoServico);
+export type ModosDosServicos = z.infer<typeof ModosDosServicos>;
+
+/**
  * Política de orquestração (D38): limites que o hub respeita ao dividir o trabalho. Explicada em
  * politica.ts; aqui só o formato, com os padrões no que não foi ajustado.
  */
@@ -93,6 +106,8 @@ export const Politica = z.strictObject({
    * recentes vão inteiras; as outras, resumidas, com um teto de uns 5,5 mil tokens no total.
    */
   conversa_execucoes: inteiro(0, 10, 10),
+  /** Etapa 30: o padrão da equipe para cada serviço (sem nada: automático). */
+  servicos: ModosDosServicos.catch({}).default({}),
 });
 export type Politica = z.infer<typeof Politica>;
 
@@ -135,6 +150,8 @@ export const Agente = z.strictObject({
   regras: z.array(Regra).default([]),
   /** Etapa 18: a autonomia que a pessoa escolheu para este agente. Sem nada: a do cargo (assistido). */
   autonomia: Autonomia.optional(),
+  /** Etapa 30: o que este agente usa de cada serviço. Só restringe o padrão da equipe. */
+  servicos: ModosDosServicos.optional(),
 });
 export type Agente = z.infer<typeof Agente>;
 
@@ -162,6 +179,11 @@ export const NoAgente = z.strictObject({
   tarefa: z.string().trim().default(""),
   /** Etapa 21: a IA desta etapa (planejar com uma, fazer com outra). Sem nada: a do agente. */
   motor: Motor.optional(),
+  /**
+   * Etapa 30: as ferramentas que esta etapa não recebe (o id, ou o começo dele: "google__gmail"
+   * tira todas as do Gmail; "mcp" as de outros servidores). Só restringe o que o cargo dá.
+   */
+  ferramentas_fora: z.array(texto).max(60).optional(),
   posicao: Posicao.optional(),
 });
 
@@ -330,6 +352,8 @@ export const Tarefa = z.strictObject({
   peso: z.number().int().min(1).max(10).optional(),
   /** Etapa 29: o modo da tarefa (sem nada: automático). */
   modo: ModoDaTarefa.optional(),
+  /** Etapa 30: o que a tarefa usa de cada serviço. Só restringe a equipe e os agentes. */
+  servicos: ModosDosServicos.optional(),
 });
 export type Tarefa = z.infer<typeof Tarefa>;
 

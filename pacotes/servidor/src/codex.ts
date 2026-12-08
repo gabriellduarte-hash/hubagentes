@@ -55,6 +55,12 @@ export interface CodexDoHub {
     /** D50: as ferramentas do hub para esta etapa (o Codex as chama; o hub executa e responde). */
     ferramentas?: readonly FerramentaDoCodex[];
     executar?: (nome: string, argumentos: Record<string, unknown>) => Promise<string>;
+    /**
+     * Etapa 30: o quanto o Codex pode fazer sem perguntar. Sem nada: pergunta quando precisa
+     * ("on-request") e escreve só na pasta da etapa. "untrusted": pergunta antes de todo comando
+     * que não seja só leitura; "read-only": não escreve nada.
+     */
+    cautela?: { aprovacao: "on-request" | "untrusted"; sandbox: "workspace-write" | "read-only" };
   }): Promise<{ texto: string; ms: number }>;
   fechar(): void;
 }
@@ -211,8 +217,8 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
       const inicio = Date.now();
       const { thread } = await pedir<{ thread: { id: string } }>("thread/start", {
         cwd: op.cwd,
-        approvalPolicy: "on-request",
-        sandbox: "workspace-write",
+        approvalPolicy: op.cautela?.aprovacao ?? "on-request",
+        sandbox: op.cautela?.sandbox ?? "workspace-write",
         ephemeral: true,
         developerInstructions: op.instrucoes,
         ...(op.ferramentas?.length

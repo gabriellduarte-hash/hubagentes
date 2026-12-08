@@ -1,4 +1,4 @@
-import { daTarefa, descreverAgendamento, MODOS_DA_TAREFA, politicaDe } from "@hubagentes/nucleo";
+import { daTarefa, descreverAgendamento, MODOS_DA_TAREFA, politicaDe, resumoDosServicos, SERVICOS } from "@hubagentes/nucleo";
 import {
   CalendarClock,
   CircleX,
@@ -13,6 +13,7 @@ import {
   TriangleExclamationPoint,
   Users,
   Workflow,
+  Wrench,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ProvedorDiagnostico, useDiagnostico } from "../estado/contexto";
@@ -65,8 +66,31 @@ function ResumoDaEquipe({ tarefa }: { tarefa: TarefaHud }) {
       <Users size={13} />
       <span className="resumo-equipe-nomes">{membros.map((m) => m.agente.nome).join(" → ")}</span>
       <span className="resumo-equipe-ias">
-        {ias.length === 1 && membros.length > 1 ? `todos com ${ias[0]}` : ias.join(", ")} · {modo.nome}
+        {ias.length === 1 && membros.length > 1 && ias[0] !== "sem IA" ? `todos com ${ias[0]}` : ias.join(", ")} · {modo.nome}
       </span>
+    </button>
+  );
+}
+
+/**
+ * Etapa 30 (§8, "controle rápido"): os serviços que não estão no automático nesta tarefa. Abre o
+ * painel em Ferramentas e autonomia. Tudo automático: nada aparece.
+ */
+function ServicosRestritos({ tarefa }: { tarefa: TarefaHud }) {
+  const caderno = useLoja((s) => s.caderno);
+  const { manuais, bloqueados } = resumoDosServicos({ caderno, tarefa });
+  if (!manuais.length && !bloqueados.length) return null;
+  const nomes = (lista: readonly (keyof typeof SERVICOS)[]) => lista.map((s) => SERVICOS[s].nome).join(", ");
+  const partes = [manuais.length ? `${manuais.length} em manual` : "", bloqueados.length ? `${bloqueados.length} ${bloqueados.length === 1 ? "bloqueado" : "bloqueados"}` : ""].filter(Boolean);
+  return (
+    <button
+      type="button"
+      className="pilula pilula-servicos"
+      title={[manuais.length ? `Em manual (pergunta a cada uso): ${nomes(manuais)}` : "", bloqueados.length ? `Bloqueados: ${nomes(bloqueados)}` : ""].filter(Boolean).join("\n")}
+      onClick={() => usePainel.getState().mostrar("ferramentas")}
+    >
+      <Wrench size={11} />
+      {partes.join(" · ")}
     </button>
   );
 }
@@ -153,6 +177,7 @@ function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
         </span>
         <ProjetoDaTarefa tarefaId={tarefa.id} projetoId={tarefa.projeto} />
         <ResumoDaEquipe tarefa={tarefa} />
+        <ServicosRestritos tarefa={tarefa} />
         <Pendentes tarefa={tarefa} />
         {bloco && (
           <button

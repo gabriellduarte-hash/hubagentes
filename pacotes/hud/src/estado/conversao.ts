@@ -142,6 +142,7 @@ export function tarefaParaExportar(t: TarefaHud): Tarefa {
     ...(t.projeto ? { projeto: t.projeto } : {}),
     ...(t.peso && t.peso !== 1 ? { peso: t.peso } : {}),
     ...(t.modo && t.modo !== "automatico" ? { modo: t.modo } : {}),
+    ...(t.servicos && Object.keys(t.servicos).length ? { servicos: t.servicos } : {}),
   };
 }
 
