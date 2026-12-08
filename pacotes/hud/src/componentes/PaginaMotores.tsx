@@ -9,7 +9,7 @@
  * - Com o hub, a chave vai para o cofre do sistema e o hub faz as etapas mesmo com o painel
  *   fechado. Sem o hub, a chave fica neste navegador.
  */
-import { modeloDoPerfil, motorEfetivo, PERFIS, type Politica, POLITICA_PADRAO, politicaDe, type ResultadoTeste } from "@hubagentes/nucleo";
+import { capacidadesDaIa, descreverCapacidades, modeloDoPerfil, motorEfetivo, PERFIS, type Politica, POLITICA_PADRAO, politicaDe, type ResultadoTeste } from "@hubagentes/nucleo";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, KeyRound, LoaderCircle, LogIn, Minus, Plug, Plus, ShieldAlert, TriangleAlert, Unplug } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -683,6 +683,10 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
 
       {aberto && (
         <div className="ia-corpo">
+          {/* Etapa 23: o que esta IA declara que faz no hub (o contrato dos adaptadores). */}
+          <p className="ia-capacidades" title="O que esta IA faz dentro do hub. O hub escolhe e recusa por isto.">
+            No hub: {descreverCapacidades(capacidadesDaIa(provedor)).join(" · ")}
+          </p>
           {conexao ? (
             <>
               <p className="dica">

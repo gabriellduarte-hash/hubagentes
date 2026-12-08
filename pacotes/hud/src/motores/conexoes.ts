@@ -69,6 +69,8 @@ export interface Trabalho {
   parcial?: string;
   /** Etapa 27: por que esta IA, quando foi o hub que escolheu ("escolhida para esta etapa: código"). */
   escolha?: string;
+  /** Etapa 23: a sessão do motor (Codex, Claude Code) e se ela continuou a de uma tentativa anterior. */
+  sessao?: { id: string; retomada: boolean };
 }
 
 /** Uma ferramenta esperando você permitir (a etapa está parada nisso). */

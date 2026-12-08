@@ -5,8 +5,11 @@
  * conecta no Tool Gateway do hub, lista as ferramentas e (com CLAUDE_FALSO_LER) lê um arquivo.
  *
  * CLAUDE_FALSO_SEM_LOGIN=1 imita quem ainda não entrou na conta.
+ * Etapa 23: CLAUDE_FALSO_ARGS=<arquivo> guarda os argumentos de cada rodada (uma linha JSON);
+ * CLAUDE_FALSO_FALHA_NOVA=1 faz a sessão nova falhar no meio; CLAUDE_FALSO_SEM_SESSAO=1 faz o
+ * --resume não achar a sessão (como depois da limpeza do histórico).
  */
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
@@ -23,6 +26,7 @@ if (args[0] === "auth" && args[1] === "status") {
   process.exit(semLogin ? 1 : 0);
 }
 if (args[0] !== "-p") process.exit(2);
+if (process.env.CLAUDE_FALSO_ARGS) appendFileSync(process.env.CLAUDE_FALSO_ARGS, `${JSON.stringify(args)}\n`);
 
 const valor = (flag) => {
   const i = args.indexOf(flag);
@@ -34,9 +38,19 @@ if (semLogin) {
   sai({ type: "result", subtype: "success", is_error: true, result: "Not logged in · Please run /login" });
   process.exit(1);
 }
-sai({ type: "system", subtype: "init", mcp_servers: [] });
+const sessao = valor("--resume") ?? valor("--session-id");
+if (args.includes("--resume") && process.env.CLAUDE_FALSO_SEM_SESSAO === "1") {
+  process.stderr.write(`No conversation found with session ID: ${sessao}\n`);
+  process.exit(1);
+}
+if (args.includes("--session-id") && process.env.CLAUDE_FALSO_FALHA_NOVA === "1") {
+  sai({ type: "result", subtype: "error_during_execution", is_error: true, result: "A rede caiu no meio da etapa." });
+  process.exit(1);
+}
+sai({ type: "system", subtype: "init", mcp_servers: [], ...(sessao ? { session_id: sessao } : {}) });
 
 let texto = pedido.includes("pronto") ? "pronto" : "Triagem feita pelo Claude Code.";
+if (pedido.startsWith("Nova tentativa")) texto += "\ncontinuou: sim";
 const mcp = valor("--mcp-config");
 if (mcp) {
   const url = JSON.parse(mcp).mcpServers.hubagentes.url;

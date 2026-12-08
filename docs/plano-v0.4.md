@@ -121,7 +121,7 @@ Era o que faltava para o §11.3, e a tarefa das copys Peanuts x Timex mostrou o 
 - No fim das voltas, a pessoa decide com um clique: enviar a versão possível, responder o que
   falta ou não enviar.
 
-### Etapa 23. O contrato da v0.4 nos quatro adaptadores
+### Etapa 23. O contrato da v0.4 nos quatro adaptadores (feita, D73)
 
 Nada muda para quem usa. É a base das etapas seguintes.
 

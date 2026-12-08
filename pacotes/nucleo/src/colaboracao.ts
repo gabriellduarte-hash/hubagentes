@@ -12,8 +12,8 @@
  * - **a revisão independente:** o Hex com uma IA diferente das que fizeram o trabalho.
  */
 import type { Arquetipo, ModoDaTarefa } from "./esquema";
-import { janelaDoModelo } from "./contexto";
 import { PROVEDORES, type Provedor } from "./ia";
+import { capacidadesDaIa } from "./motor";
 
 export interface NecessidadesDaEtapa {
   ferramentas: boolean;
@@ -79,9 +79,12 @@ export function sugerirIa(nec: NecessidadesDaEtapa, conectadas: readonly Provedo
   let melhor: SugestaoDeIa | undefined;
   for (const provedor of conectadas) {
     if (evitar.includes(provedor)) continue;
+    // Etapa 23: o que a IA declara que faz. Etapa com ferramentas não vai para quem não usa as do hub.
+    const cap = capacidadesDaIa(provedor);
+    if (nec.ferramentas && !cap.ferramentas) continue;
     const pesos = PESOS[provedor] ?? {};
     // Material longo numa IA de janela pequena é um problema, não só "menos pontos".
-    const pequena = nec.contextoLongo && janelaDoModelo(provedor) < 32_000;
+    const pequena = nec.contextoLongo && cap.contexto < 32_000;
     const pontos = pedidas.reduce((n, k) => n + (pesos[k] ?? 0), 0) - (pequena ? 5 : 0);
     if (melhor && pontos <= melhor.pontos) continue;
     const fortes = pedidas.filter((k) => (pesos[k] ?? 0) >= 2).map((k) => MOTIVOS[k]);

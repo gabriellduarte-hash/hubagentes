@@ -14,6 +14,10 @@ const esperando = new Map();
 /** D50: as ferramentas do hub de cada thread (dynamicTools) e se o initialize pediu a API experimental. */
 const ferramentasDe = new Map();
 let experimental = false;
+/** Etapa 23: os threads que este "Codex" conhece (turn/start num thread desconhecido dá erro). */
+const conhecidos = new Set();
+/** CODEX_FALSO_ESQUECE=1: o thread some no fim de cada turno (como num Codex que reabriu). */
+const esquece = process.env.CODEX_FALSO_ESQUECE === "1";
 
 createInterface({ input: process.stdin }).on("line", (linha) => {
   const m = JSON.parse(linha);
@@ -39,9 +43,12 @@ createInterface({ input: process.stdin }).on("line", (linha) => {
       // Como o Codex de verdade: dynamicTools só com a API experimental ligada.
       if (m.params?.dynamicTools && !experimental) return enviar({ id: m.id, error: { message: "dynamicTools requires experimentalApi" } });
       ferramentasDe.set(id, m.params?.dynamicTools ?? []);
+      conhecidos.add(id);
       return enviar({ id: m.id, result: { thread: { id } } });
     }
     case "turn/start": {
+      if (!conhecidos.has(m.params.threadId)) return enviar({ id: m.id, error: { message: `thread not found: ${m.params.threadId}` } });
+      if (esquece) conhecidos.delete(m.params.threadId);
       enviar({ id: m.id, result: { turn: { id: "turn_1", status: "inProgress", items: [] } } });
       const base = { threadId: m.params.threadId, turnId: "turn_1" };
       // D50: com CODEX_FALSO_LER e a ferramenta ler_arquivo do hub, o "Codex" a chama e responde com o que leu.

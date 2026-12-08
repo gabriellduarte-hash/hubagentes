@@ -436,9 +436,9 @@ O plano está em [plano-v0.4.md](plano-v0.4.md). As etapas 23 a 26 esperam as de
 - [x] O Hex devolve o trabalho com as notas, sozinho, até as voltas da política
 - [x] No fim das voltas, a pessoa decide com um clique: versão possível, responder ou não enviar
 
-### Etapa 23. O contrato da v0.4 nos quatro adaptadores
+### Etapa 23. O contrato da v0.4 nos quatro adaptadores (D73)
 
-- [ ] Os eventos numa lista única, as capacidades declaradas e a sessão com id
+- [x] Os eventos numa lista única, as capacidades declaradas e a sessão com id
 
 ### Etapa 24. Antigravity, experimental
 

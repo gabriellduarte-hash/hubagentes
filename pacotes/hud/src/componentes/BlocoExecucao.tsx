@@ -148,9 +148,10 @@ function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; pedi
         </span>
         <span className="atividade-meta">
           {a.via && (
-            <span className="via" title={a.escolha ? `A IA desta etapa: ${a.escolha}` : undefined}>
+            <span className="via" title={[a.escolha && `A IA desta etapa: ${a.escolha}`, a.retomada && `A IA ${a.retomada}.`].filter(Boolean).join("\n") || undefined}>
               via {a.via}
               {a.escolha ? " · escolha do hub" : ""}
+              {a.retomada ? " · continuou a conversa" : ""}
             </span>
           )}
           {a.tentativa > 1 && <span className="via">tentativa {a.tentativa}</span>}
@@ -366,6 +367,7 @@ function RastroAoVivo({
           <small title={trabalho.escolha ? `A IA desta etapa: ${trabalho.escolha}` : undefined}>
             {via}
             {trabalho.escolha ? ` · ${trabalho.escolha}` : ""}
+            {trabalho.sessao?.retomada ? " · continuando a conversa de antes" : ""}
           </small>
           <button type="button" className="link rastro-parar" onClick={aoParar} title="Interrompe só esta etapa. Ela fica parada, com Tentar de novo.">
             Parar

@@ -3277,3 +3277,76 @@ permissão aparecia num quadro separado, embaixo.
 **Por quê.** Com a conversa trabalhando sozinha (Etapa 27) e a autonomia por serviço (Etapa 30), a
 pessoa precisa ver o que cada agente fez, em que estado está e o que espera dela, sem ler um log.
 O cartão que muda no lugar mantém a conversa curta.
+
+## D73. Etapa 23: o contrato da v0.4 nos quatro adaptadores (2026-12-08)
+
+**Contexto.** A arquitetura v0.4 (§7) pede um contrato comum de runtime com três coisas que o hub
+ainda não tinha:
+- os eventos de cada motor num formato só;
+- as capacidades declaradas por adaptador;
+- a sessão que dá para retomar.
+
+Até aqui, cada IA avisava a tela do seu jeito. O chat e o Claude usavam `aoTexto` e `aoMudar`.
+O Codex e o Claude Code tinham código próprio dentro do executor da etapa. A regra "o Codex e o
+Claude Code não atendem colegas" estava escrita à mão. O Claude Code rodava sem sessão
+(`--no-session-persistence`), e o Codex abria um thread novo a cada tentativa.
+
+**Decisão.**
+- **Os eventos numa lista única** (`EventoDoMotor`, núcleo):
+  - os tipos: sessão, pensando, texto, ferramenta pedida, ferramenta feita, aprovação, uso, erro e
+    fim;
+  - os quatro adaptadores mandam os mesmos, e a etapa rodando muda pela mesma função
+    (`mudancaNoTrabalho`);
+  - o uso, o fim e o erro saem de um lugar só;
+  - parar não é erro;
+  - um motor que não tem um evento não o inventa.
+- **Os quatro no mesmo contrato:** `motorCodex` e `motorClaudeCode` saíram de dentro do executor e
+  viraram adaptadores como os outros. O executor chama `adaptadorDe(provedor).rodar(...)`.
+- **As capacidades declaradas.** Cada adaptador declara o que faz: texto ao vivo, ferramentas do
+  hub, parar, continuar a conversa, laço próprio, ajuda aos colegas, servidores MCP de fora e
+  aprovações próprias. `capacidadesDaIa` soma a imagem e a janela do modelo. O hub decide por elas:
+  - quem atende pedidos de ajuda;
+  - quem roda a etapa inteira numa vez, sem as trocas de modelo;
+  - quem recebe os servidores MCP de fora;
+  - a sugestão de IA (uma etapa com ferramentas não vai para quem não as usa).
+
+  Nas IAs em que imagem depende do modelo (Groq, Ollama, OpenRouter...), o hub não conta com ela.
+  A página IA mostra "No hub: …" em cada cartão.
+- **A sessão.** O Codex e o Claude Code dão o id da conversa deles. O hub guarda esse id por
+  execução e bloco, e numa nova tentativa do mesmo bloco, na mesma IA, continua a conversa: o
+  motor lembra o que leu e fez. Isso vale para "Tentar de novo", para a etapa parada, para a volta
+  da revisão e para um ajuste. O pedido avisa que é uma nova tentativa, e a linha da etapa diz
+  "continuou a conversa".
+  - **Codex:** um turno novo no mesmo thread, só se o Codex do hub ainda está aberto e nada mudou
+    (instruções, ferramentas, pasta e cautela). Uma permissão mais restrita não herda um thread
+    mais solto. O `thread/resume` não entrou: a documentação não confirma os parâmetros dele, e o
+    Codex não está instalado aqui para conferir.
+  - **Claude Code:** `--session-id` e `--resume`, conferidos no `claude --help` da versão 2.1.331.
+    A sessão fica no histórico do próprio Claude Code. A política de privacidade agora diz isso.
+    O teste de conexão continua sem gravar.
+  - Sessão que sumiu (o Codex reabriu, o Claude Code limpou o histórico): começa outra, com o
+    pedido de sempre.
+
+**Por quê.** É a base das Etapas 24 a 26:
+- o Antigravity entra como um quinto adaptador no mesmo contrato;
+- a comparação lê os mesmos eventos de todas as IAs;
+- a escolha automática usa as capacidades.
+
+E continuar a conversa poupa tokens e retrabalho quando uma etapa do Patch para no meio.
+
+**Testes.**
+- **Núcleo (6):** os adaptadores; as capacidades; o texto delas e o que falta; os eventos na etapa
+  rodando; o pedido e a nota da retomada; a sugestão igual.
+- **Servidor (8):**
+  - as capacidades dos quatro;
+  - a ordem dos eventos no chat;
+  - o erro e o parar;
+  - Codex: o mesmo thread na nova tentativa e outro quando a cautela muda;
+  - Codex: o thread que sumiu;
+  - Claude Code: os argumentos da sessão;
+  - Claude Code: a sessão que sumiu;
+  - no hub: "Tentar de novo" continua a sessão do Claude Code e a entrega diz.
+
+  O teste do Claude pela API confere também a ordem dos eventos.
+- **No navegador**, num hub de teste: o cartão de cada IA com as capacidades, e uma etapa com o
+  Ollama passando pelos eventos novos.

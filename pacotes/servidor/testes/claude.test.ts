@@ -53,6 +53,7 @@ describe("Claude pela API, pelo SDK oficial (D39)", () => {
       ok(sse([{ texto: ["pron", "to"] }], "end_turn", { entrada: 50, saida: 3 })),
     ]);
     const pedacos: string[] = [];
+    const eventos: string[] = [];
     const chamadas: Record<string, unknown>[] = [];
     const r = await motorClaude(api.criar).rodar({
       provedor: "claude",
@@ -66,9 +67,14 @@ describe("Claude pela API, pelo SDK oficial (D39)", () => {
         return "ok";
       },
       sinal: new AbortController().signal,
-      aoTexto: (p) => pedacos.push(p),
+      aoEvento: (ev) => {
+        if (ev.tipo === "texto") pedacos.push(ev.pedaco);
+        else eventos.push(ev.tipo === "ferramenta_pedida" || ev.tipo === "ferramenta_feita" ? `${ev.tipo}:${ev.ferramenta}` : ev.tipo);
+      },
     });
     expect(r).toMatchObject({ texto: "pronto", modelo: "claude-opus-5-5", tokens: { entrada: 80, saida: 13, chamadas: 2 } });
+    // Etapa 23: os eventos na lista única, na ordem em que aconteceram.
+    expect(eventos).toEqual(["pensando", "ferramenta_pedida:eco", "ferramenta_feita:eco", "pensando", "uso", "fim"]);
     expect(r.usos).toEqual([{ ferramenta: "eco", argumentos: { texto: "ok" }, resultado: "ok", ok: true }]);
     expect(chamadas).toEqual([{ texto: "ok" }]);
     expect(pedacos.join("")).toContain("pronto");

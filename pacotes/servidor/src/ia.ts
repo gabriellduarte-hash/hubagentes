@@ -94,6 +94,12 @@ import {
   motivoDeFora,
   servicoDaFerramenta,
   SERVICOS,
+  adaptadorDaIa,
+  capacidadesDaIa,
+  type EventoDoMotor,
+  mudancaNoTrabalho,
+  type SessaoDoMotor,
+  textoDaRetomada,
 } from "@hubagentes/nucleo";
 import { z } from "zod";
 import { caminhoDoAnexo } from "./anexos";
@@ -105,7 +111,7 @@ import { type ContaEmail, type enviarEmail, lerConfig } from "./integracoes";
 import type { CodexDoHub, ContaCodex } from "./codex";
 import type { ClaudeCodeDoHub, ContaClaudeCode } from "./claude-code";
 import type { Gateway } from "./gateway";
-import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorClaude, motorDeChat } from "./motores";
+import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
 import { lerLimites, limiteAtingido } from "./limites";
 import type { ClientesMcp } from "./mcp-cliente";
 import { type GoogleMcp, type ResponderAoGoogle, SERVICOS_GOOGLE, servicosDoCargo } from "./google-mcp";
@@ -157,6 +163,8 @@ export interface TrabalhoIa {
   parcial?: string | undefined;
   /** Etapa 27: por que esta IA, quando foi o hub que escolheu ("escolhida para esta etapa: código"). */
   escolha?: string | undefined;
+  /** Etapa 23: a sessão do motor (Codex, Claude Code) e se ela continuou a de uma tentativa anterior. */
+  sessao?: SessaoDoMotor | undefined;
 }
 
 /** Uma ferramenta esperando a pessoa permitir (a etapa está parada nisso). */
@@ -332,6 +340,17 @@ export function criarIa(op: OpcoesIa): IaDoHub {
    */
   const permitidas = new Map<string, Set<Provedor>>();
   const permitida = (execucaoId: string | undefined, p: Provedor) => !!execucaoId && !!permitidas.get(execucaoId)?.has(p);
+  /**
+   * Etapa 23: a sessão do motor de cada etapa, por execução e bloco. Numa nova tentativa do mesmo
+   * bloco (Tentar de novo, a volta da revisão, um ajuste), a mesma IA continua a conversa dela.
+   */
+  const sessoesDoMotor = new Map<string, { provedor: Provedor; id: string }>();
+  const SESSOES_GUARDADAS = 300;
+  const lembrarSessao = (chave: string, provedor: Provedor, id: string) => {
+    sessoesDoMotor.delete(chave);
+    sessoesDoMotor.set(chave, { provedor, id });
+    if (sessoesDoMotor.size > SESSOES_GUARDADAS) sessoesDoMotor.delete(sessoesDoMotor.keys().next().value!);
+  };
   let parado = false;
   const falhas = new Map<string, FalhaIa>();
   const pedidos = new Map<string, PedidoIa & { resolver: (ok: boolean) => void }>();
@@ -494,15 +513,28 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   }
 
   /**
-   * O adaptador da IA (D39): o Claude pela API (SDK oficial) ou as IAs de chat. Codex e Claude
-   * Code têm laço próprio e só fazem a etapa inteira (não atendem pedidos de ajuda de um colega).
+   * O adaptador da IA (D39; Etapa 23, os quatro no mesmo contrato): o Claude pela API (SDK
+   * oficial), as IAs de chat, o Codex e o Claude Code da pessoa.
    */
-  function adaptadorDe(provedor: Provedor, quem?: string): MotorDeExecucao {
-    if (provedor === "claude") return motorClaude(op.criarClaude);
-    if (provedor === "codex" || provedor === "claude_code") {
-      throw new Error(`${quem ?? "Esse agente"} usa ${PROVEDORES[provedor].nome}, que faz etapas inteiras mas não atende pedidos de ajuda. Termine com o que tem.`);
+  function adaptadorDe(provedor: Provedor): MotorDeExecucao {
+    switch (adaptadorDaIa(provedor)) {
+      case "claude":
+        return motorClaude(op.criarClaude);
+      case "codex":
+        return motorCodex(op.codex);
+      case "claude_code":
+        return motorClaudeCode(op.claudeCode, op.gateway);
+      default:
+        return motorDeChat;
     }
-    return motorDeChat;
+  }
+
+  /** Etapa 23: quem atende um pedido de ajuda, pelo que o adaptador declara (Codex e Claude Code fazem etapas inteiras). */
+  function adaptadorParaAjuda(provedor: Provedor, quem: string): MotorDeExecucao {
+    if (!capacidadesDaIa(provedor).ajudaColegas) {
+      throw new Error(`${quem} usa ${PROVEDORES[provedor].nome}, que faz etapas inteiras mas não atende pedidos de ajuda. Termine com o que tem.`);
+    }
+    return adaptadorDe(provedor);
   }
 
   /** O teste de conexão do Claude pela API: uma resposta curta, com uma ferramenta e em streaming. */
@@ -523,7 +555,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         return "ok";
       },
       sinal: AbortSignal.timeout(90_000),
-      aoTexto: () => pedacos++,
+      aoEvento: (ev) => {
+        if (ev.tipo === "texto") pedacos++;
+      },
     });
     return { modelo, respondeu: r.modelo, ms: Date.now() - inicio, totalModelos: MODELOS_CLAUDE.length, ferramentas: usou, streaming: pedacos > 0 };
   }
@@ -544,6 +578,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       modelo,
       sinal: AbortSignal.timeout(120_000),
       aoTexto: () => pedacos++,
+      semSessao: true,
     });
     return { modelo: modelo ?? "padrão", respondeu: r.modelo ?? "Claude Code", ms: r.ms, totalModelos: MODELOS_CLAUDE_CODE.length, ferramentas: !!op.gateway, streaming: pedacos > 0 };
   }
@@ -715,6 +750,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         alvo: undefined as string | undefined,
         parcial: undefined as string | undefined,
         escolha,
+        sessao: undefined as SessaoDoMotor | undefined,
         controle,
       };
       trabalhos.set(chaveEtapa, trabalho);
@@ -956,7 +992,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           const base = `${montarInstrucoes(cargo, ajudante, atual.espaco.caderno).texto}\n\nVocê está ajudando ${quem.nome} numa etapa da tarefa "${tarefa.nome}". Entregue só o que foi pedido, direto, para ${quem.nome} continuar.`;
           const inicioAjuda = Date.now();
           try {
-            const r = await adaptadorDe(motorAjuda.provedor, ajudante.nome).rodar({
+            const r = await adaptadorParaAjuda(motorAjuda.provedor, ajudante.nome).rodar({
               provedor: motorAjuda.provedor,
               chave: chaveAjuda,
               modelo: motorAjuda.modelo,
@@ -1240,21 +1276,74 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         }
       };
 
-      // Streaming: o texto chegando vai para a tela, com avisos espaçados (não um por pedaço).
+      // Etapa 23: tudo o que a IA faz chega numa lista única de eventos, igual para as quatro.
+      // O texto chegando vai para a tela com avisos espaçados (não um por pedaço).
       let ultimoAviso = 0;
-      const aoTexto = (pedaco: string) => {
-        trabalho.parcial = `${trabalho.parcial ?? ""}${pedaco}`.slice(-4000);
-        if (Date.now() - ultimoAviso > 150) {
-          ultimoAviso = Date.now();
-          avisar();
+      const aoEvento = (ev: EventoDoMotor) => {
+        if (ev.tipo === "sessao") {
+          trabalho.sessao = { id: ev.id, retomada: ev.retomada };
+          lembrarSessao(chaveDaSessao, motor.provedor, ev.id);
         }
+        const mudanca = mudancaNoTrabalho(ev, trabalho);
+        if (!mudanca && ev.tipo !== "sessao") return;
+        if (mudanca) Object.assign(trabalho, mudanca);
+        if (ev.tipo === "ferramenta_pedida") trabalho.alvo = alvoDoUso(ev.argumentos);
+        else if (ev.tipo === "ferramenta_feita" || ev.tipo === "pensando") trabalho.alvo = undefined;
+        if (ev.tipo === "texto" && Date.now() - ultimoAviso <= 150) return;
+        ultimoAviso = Date.now();
+        avisar();
       };
+      // Etapa 23: a sessão de uma tentativa anterior deste bloco, na mesma execução e na mesma IA.
+      const chaveDaSessao = `${execucaoId}:${etapa.no_id}`;
+      const sessaoAnterior = sessoesDoMotor.get(chaveDaSessao);
+      const retomar = sessaoAnterior?.provedor === motor.provedor && capacidadesDaIa(motor.provedor).retomar ? sessaoAnterior.id : undefined;
 
       const fazer = async () => {
-        if (motor.provedor === "codex") return fazerNoCodex();
-        if (motor.provedor === "claude_code") return fazerNoClaudeCode();
-        // D39: um contrato só; o adaptador fala com a IA do jeito dela.
         const adaptador = adaptadorDe(motor.provedor);
+        // Codex e Claude Code (laço próprio): a etapa inteira numa vez, na pasta de trabalho.
+        if (adaptador.capacidades.lacoProprio) {
+          return adaptador.rodar({
+            provedor: motor.provedor,
+            chave,
+            modelo: motor.modelo,
+            instrucoes,
+            pedido: pedidoDaEtapa,
+            ferramentas,
+            executar,
+            sinal,
+            aoEvento,
+            retomar,
+            cwd: pastaDoCodex(),
+            // Etapa 30: com o terminal fora do automático, todo comando do Codex pergunta; com os
+            // arquivos bloqueados, ele só lê.
+            cautela: {
+              aprovacao: modos.terminal.modo === "automatico" && modos.arquivos.modo === "automatico" ? "on-request" : "untrusted",
+              sandbox: modos.arquivos.modo === "bloqueado" ? "read-only" : "workspace-write",
+            },
+            perguntar: async (p, desistiu) => {
+              const servico = p.tipo === "comando" ? "terminal" : "arquivos";
+              if (modos[servico].modo === "bloqueado") {
+                registrarUso(`${SERVICOS[servico].nome} está bloqueado nesta tarefa: o hub negou ${p.tipo === "comando" ? "o comando" : "a mudança"} do Codex.`, {
+                  ferramenta: "codex",
+                  ok: false,
+                  bloqueada: true,
+                });
+                return false;
+              }
+              return perguntar(
+                {
+                  ferramenta: "codex",
+                  acao: p.tipo === "comando" ? "executar" : "editar",
+                  caminho: p.cwd,
+                  motivo: modos[servico].modo === "manual" ? `${p.motivo} (${SERVICOS[servico].nome} está em manual nesta tarefa)` : p.motivo,
+                  detalhe: p.detalhe,
+                },
+                desistiu,
+              );
+            },
+          });
+        }
+        // D39: um contrato só; o adaptador fala com a IA do jeito dela.
         let modelo = motor.modelo;
         // Etapa 21: a IA escolhida pelo hub (a revisão independente) ainda sem modelo: o recomendado dela.
         if (!modelo) {
@@ -1272,7 +1361,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         }
         const tentados = [modelo];
         // Ferramentas de servidores MCP cadastrados (etapa 8), além das do cargo.
-        const deFora = op.mcp ? ferramentasDaEtapa((await op.mcp.ferramentas().catch(() => [])).map((f) => f.ferramenta), modos, fora) : [];
+        const deFora = op.mcp && adaptador.capacidades.mcpDeFora ? ferramentasDaEtapa((await op.mcp.ferramentas().catch(() => [])).map((f) => f.ferramenta), modos, fora) : [];
         const oferecidas = deFora.length ? [...ferramentas, ...deFora] : ferramentas;
         for (let vez = 1; ; vez++) {
           trabalho.vez = vez;
@@ -1287,15 +1376,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               executar,
               sinal,
               buscar,
-              aoTexto,
+              aoEvento,
               voltas: politica.turnos_etapa,
-              aoMudar: (fase) => {
-                if (fase.tipo === "pensando") trabalho.parcial = undefined;
-                trabalho.fase = fase.tipo === "pensando" ? "pensando" : "ferramenta";
-                trabalho.ferramenta = fase.tipo === "ferramenta" ? fase.id : undefined;
-                trabalho.alvo = fase.tipo === "ferramenta" ? alvoDoUso(fase.argumentos) : undefined;
-                avisar();
-              },
             });
           } catch (erro) {
             // Depois de usar ferramenta, não repete sozinho: poderia salvar duas vezes.
@@ -1316,106 +1398,6 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             avisar();
             await dormir(esperasDaEtapa[vez - 1]!, sinal);
           }
-        }
-      };
-
-      type UsoNoLaco = { ferramenta: string; argumentos: Record<string, unknown>; resultado: string; ok: boolean };
-      /**
-       * Uma ferramenta do hub pedida por um motor com laço próprio (o Claude Code pelo Tool
-       * Gateway, D39; o Codex pelo dynamicTools, D50): a mesma permissão e o mesmo registro.
-       */
-      const ferramentaNoLaco = (usos: UsoNoLaco[]) => async (id: string, argumentos: Record<string, unknown>) => {
-        trabalho.fase = "ferramenta";
-        trabalho.ferramenta = id;
-        trabalho.alvo = alvoDoUso(argumentos);
-        avisar();
-        try {
-          const resultado = await executar(id, argumentos);
-          usos.push({ ferramenta: id, argumentos, resultado, ok: true });
-          return resultado;
-        } catch (erro) {
-          usos.push({ ferramenta: id, argumentos, resultado: erro instanceof Error ? erro.message : String(erro), ok: false });
-          throw erro;
-        } finally {
-          trabalho.fase = "pensando";
-          trabalho.ferramenta = undefined;
-          trabalho.alvo = undefined;
-          avisar();
-        }
-      };
-
-      /**
-       * O Codex faz a etapa. As ferramentas do hub vão pelo dynamicTools (D50) e passam pela mesma
-       * caixa de permissão; as aprovações dos comandos e arquivos do próprio Codex também.
-       */
-      const fazerNoCodex = async () => {
-        if (!op.codex) throw new ErroMotor("config", "O Codex não está disponível neste hub.");
-        const usos: UsoNoLaco[] = [];
-        const r = await op.codex.rodar({
-          instrucoes,
-          pedido: pedidoDaEtapa,
-          cwd: pastaDoCodex(),
-          sinal,
-          aoTexto,
-          ferramentas: ferramentas.map((f) => {
-            const m = paraOModelo(f);
-            return { nome: m.function.name, descricao: m.function.description, esquema: m.function.parameters };
-          }),
-          executar: ferramentaNoLaco(usos),
-          // Etapa 30: com o terminal fora do automático, todo comando do Codex pergunta; com os
-          // arquivos bloqueados, ele só lê.
-          cautela: {
-            aprovacao: modos.terminal.modo === "automatico" && modos.arquivos.modo === "automatico" ? "on-request" : "untrusted",
-            sandbox: modos.arquivos.modo === "bloqueado" ? "read-only" : "workspace-write",
-          },
-          perguntar: async (p, desistiu) => {
-            const servico = p.tipo === "comando" ? "terminal" : "arquivos";
-            if (modos[servico].modo === "bloqueado") {
-              registrarUso(`${SERVICOS[servico].nome} está bloqueado nesta tarefa: o hub negou ${p.tipo === "comando" ? "o comando" : "a mudança"} do Codex.`, {
-                ferramenta: "codex",
-                ok: false,
-                bloqueada: true,
-              });
-              return false;
-            }
-            return perguntar(
-              {
-                ferramenta: "codex",
-                acao: p.tipo === "comando" ? "executar" : "editar",
-                caminho: p.cwd,
-                motivo: modos[servico].modo === "manual" ? `${p.motivo} (${SERVICOS[servico].nome} está em manual nesta tarefa)` : p.motivo,
-                detalhe: p.detalhe,
-              },
-              desistiu,
-            );
-          },
-        });
-        if (!r.texto) throw new ErroMotor("resposta", "O Codex terminou sem resposta.");
-        return { texto: r.texto, modelo: "Codex", ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 } };
-      };
-
-      /**
-       * O Claude Code faz a etapa com o laço dele (D39). As ferramentas são só as do hub, por um
-       * endereço MCP desta etapa (o Tool Gateway): passam pela mesma caixa de permissão e entram
-       * no registro como as das outras IAs.
-       */
-      const fazerNoClaudeCode = async () => {
-        if (!op.claudeCode) throw new ErroMotor("config", "O Claude Code não está disponível neste hub.");
-        const usos: UsoNoLaco[] = [];
-        const aberto = op.gateway?.abrir(ferramentas, ferramentaNoLaco(usos));
-        try {
-          const r = await op.claudeCode.rodar({
-            instrucoes,
-            pedido: pedidoDaEtapa,
-            cwd: pastaDoCodex(),
-            modelo: motor.modelo,
-            sinal,
-            aoTexto,
-            gateway: aberto ? { url: aberto.url, ferramentas: ferramentas.map((f) => f.id) } : undefined,
-          });
-          return { texto: r.texto, modelo: r.modelo ?? "Claude Code", ms: r.ms, usos, tokens: { entrada: r.tokens.entrada, saida: r.tokens.saida, chamadas: 1 } };
-        } finally {
-          aberto?.fechar();
         }
       };
 
@@ -1522,7 +1504,13 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                   via: viaDoMotor(motor.provedor, resposta.modelo),
                 },
                 entrega,
-                { ...(aviso ? { aviso } : {}), ...(registro ? { registro } : {}), ...(escolha ? { escolha } : {}) },
+                {
+                  ...(aviso ? { aviso } : {}),
+                  ...(registro ? { registro } : {}),
+                  ...(escolha ? { escolha } : {}),
+                  // Etapa 23: a IA continuou a conversa de uma tentativa anterior desta etapa.
+                  ...(trabalho.sessao?.retomada ? { retomada: textoDaRetomada(motor.provedor) } : {}),
+                },
                 etapa.no_id,
               );
               return { vidas: { [t.id]: salvarConclusoes(nova, t, op.pastaSaidas) }, resultado: undefined };

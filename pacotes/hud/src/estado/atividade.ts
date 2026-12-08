@@ -30,6 +30,8 @@ export interface Atividade {
   via?: string | undefined;
   /** Etapa 27: por que esta IA, quando foi o hub que escolheu ("escolhida para esta etapa: código"). */
   escolha?: string | undefined;
+  /** Etapa 23: a IA continuou a conversa de uma tentativa anterior ("continuou a conversa de antes no Codex"). */
+  retomada?: string | undefined;
   /** Último pedido de ajuste feito nesta aprovação. */
   ajuste?: string | undefined;
   eventos: Evento[];
@@ -195,6 +197,7 @@ function montarBloco(
           a.status = "feito";
           a.via = via(ev);
           a.escolha = typeof ev.dados?.escolha === "string" ? ev.dados.escolha : undefined;
+          a.retomada = typeof ev.dados?.retomada === "string" ? ev.dados.retomada : undefined;
         }
         break;
       }

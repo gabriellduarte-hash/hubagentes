@@ -14,18 +14,23 @@
  *                                     só o servidor MCP da etapa (o Tool Gateway do hub)
  *     --allowedTools mcp__hubagentes__<id>,...
  *                                     as ferramentas do hub, que já passam pela caixa de permissão
- *     --no-session-persistence --max-turns 30
+ *     --session-id <uuid> | --resume <uuid>
+ *                                     Etapa 23: a sessão da etapa; numa nova tentativa da mesma
+ *                                     etapa, a conversa continua (o Claude Code guarda a sessão no
+ *                                     histórico dele, como guarda as da pessoa)
+ *     --max-turns 30
  *
  * O hub nunca vê nem guarda a senha, o token ou a chave: o login é do próprio Claude Code. Quem
  * distribuir o hub com o Claude Code precisa aceitar os Termos Comerciais da Anthropic; cada pessoa
  * usa a própria conta.
  */
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { ErroMotor, PROVEDORES } from "@hubagentes/nucleo";
+import { ErroMotor, PROVEDORES, pedidoAoRetomar } from "@hubagentes/nucleo";
 import { NOME_NO_MOTOR } from "./gateway";
 import { comandoParaRodar, encerrarProcesso } from "./programas";
 
@@ -45,12 +50,40 @@ export interface RodadaClaudeCode {
   aoTexto?: ((pedaco: string) => void) | undefined;
   /** O Tool Gateway da etapa: o endereço e os ids das ferramentas liberadas. */
   gateway?: { url: string; ferramentas: readonly string[] } | undefined;
+  /** Etapa 23: a sessão de uma tentativa anterior desta etapa, para continuar a conversa. */
+  retomar?: string | undefined;
+  /** Sem sessão gravada (o teste de conexão: nada fica no histórico do Claude Code). */
+  semSessao?: boolean | undefined;
+  /** Etapa 23: a sessão da etapa, assim que começa (`retomada`: é a de antes). */
+  aoSessao?: ((id: string, retomada: boolean) => void) | undefined;
+}
+
+/** A sessão de uma rodada: um id novo, ou o de antes para continuar. */
+export interface SessaoDaRodada {
+  id: string;
+  retomar: boolean;
+}
+
+/** O Claude Code só aceita um UUID como id de sessão. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A sessão de antes não existe mais (o Claude Code limpou o histórico): começa outra. */
+class SessaoSumiu extends Error {}
+
+export interface ResultadoClaudeCode {
+  texto: string;
+  ms: number;
+  tokens: { entrada: number; saida: number };
+  modelo?: string | undefined;
+  /** Etapa 23: o id da sessão e se ela continuou a de antes. */
+  sessao: string;
+  retomada: boolean;
 }
 
 export interface ClaudeCodeDoHub {
   detectar(): Promise<{ instalado: boolean; versao?: string | undefined }>;
   conta(): Promise<ContaClaudeCode>;
-  rodar(op: RodadaClaudeCode): Promise<{ texto: string; ms: number; tokens: { entrada: number; saida: number }; modelo?: string | undefined }>;
+  rodar(op: RodadaClaudeCode): Promise<ResultadoClaudeCode>;
 }
 
 /** O comando: `claude`, ou o que HUBAGENTES_CLAUDE_CODE disser (os testes usam um de mentira). */
@@ -90,7 +123,7 @@ const ajudaLogin = {
 };
 
 /** Os argumentos da etapa (fora daqui só para os testes conferirem). */
-export function argumentosDaEtapa(op: RodadaClaudeCode, arquivoDasInstrucoes: string): string[] {
+export function argumentosDaEtapa(op: RodadaClaudeCode, arquivoDasInstrucoes: string, sessao?: SessaoDaRodada): string[] {
   const args = [
     "-p",
     "--output-format",
@@ -102,7 +135,7 @@ export function argumentosDaEtapa(op: RodadaClaudeCode, arquivoDasInstrucoes: st
     "--tools",
     "",
     "--strict-mcp-config",
-    "--no-session-persistence",
+    ...(sessao ? [sessao.retomar ? "--resume" : "--session-id", sessao.id] : ["--no-session-persistence"]),
     "--max-turns",
     "30",
   ];
@@ -130,6 +163,82 @@ type Evento = {
 };
 
 export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCodeDoHub {
+  function rodarUmaVez(op: RodadaClaudeCode, sessao: SessaoDaRodada | undefined): Promise<ResultadoClaudeCode> {
+    const inicio = Date.now();
+    // As instruções vão num arquivo (um argumento grande demais quebra no Linux); some no fim.
+    const pasta = mkdtempSync(join(tmpdir(), "hubagentes-claude-"));
+    const arquivo = join(pasta, "instrucoes.md");
+    writeFileSync(arquivo, op.instrucoes, { mode: 0o600 });
+    const limpar = () => rmSync(pasta, { recursive: true, force: true });
+    if (sessao) op.aoSessao?.(sessao.id, sessao.retomar);
+
+    return new Promise((pronto, falhar) => {
+      const [programa, ...antes] = comandoParaRodar(comando);
+      const filho = spawn(programa!, [...antes, ...argumentosDaEtapa(op, arquivo, sessao)], { cwd: op.cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      let final: Evento | undefined;
+      let erroTexto = "";
+      let terminou = false;
+      const acabar = (erro?: unknown, valor?: ResultadoClaudeCode) => {
+        if (terminou) return;
+        terminou = true;
+        limpar();
+        if (erro) falhar(erro);
+        else pronto(valor!);
+      };
+      const parar = () => {
+        encerrarProcesso(filho);
+        acabar(op.sinal?.reason ?? new Error("A etapa foi interrompida."));
+      };
+      if (op.sinal?.aborted) return parar();
+      op.sinal?.addEventListener("abort", parar, { once: true });
+
+      filho.on("error", (e: NodeJS.ErrnoException) =>
+        acabar(
+          e.code === "ENOENT"
+            ? new ErroMotor("config", "O Claude Code não está instalado neste computador.", undefined, ajudaLogin)
+            : new ErroMotor("resposta", `O Claude Code não abriu: ${e.message}`),
+        ),
+      );
+      filho.stderr.on("data", (d: Buffer) => (erroTexto = `${erroTexto}${d.toString()}`.slice(-2000)));
+      createInterface({ input: filho.stdout }).on("line", (linha) => {
+        let ev: Evento;
+        try {
+          ev = JSON.parse(linha) as Evento;
+        } catch {
+          return;
+        }
+        if (ev.type === "stream_event" && ev.event?.delta?.type === "text_delta" && ev.event.delta.text) op.aoTexto?.(ev.event.delta.text);
+        if (ev.type === "result") final = ev;
+      });
+      filho.on("close", (codigo) => {
+        op.sinal?.removeEventListener("abort", parar);
+        if (terminou) return;
+        if (final && final.subtype === "success" && !final.is_error && final.result?.trim()) {
+          const modelo = final.modelUsage ? Object.keys(final.modelUsage)[0] : undefined;
+          return acabar(undefined, {
+            texto: final.result.trim(),
+            ms: Date.now() - inicio,
+            tokens: { entrada: final.usage?.input_tokens ?? 0, saida: final.usage?.output_tokens ?? 0 },
+            modelo,
+            sessao: sessao?.id ?? "",
+            retomada: !!sessao?.retomar,
+          });
+        }
+        const motivo = (final?.errors?.join(" ") || final?.result || erroTexto.trim() || `saiu com o código ${codigo}`).slice(0, 400);
+        // Etapa 23: a sessão de antes não existe mais: quem chamou começa outra.
+        if (sessao?.retomar && /no conversation found/i.test(`${motivo} ${erroTexto}`)) return acabar(new SessaoSumiu(motivo));
+        // Sem login (ou com o login vencido), o próprio Claude Code diz no resultado: pede para entrar.
+        const semLogin = /log ?in|auth|credential|api key/i.test(motivo);
+        acabar(
+          semLogin
+            ? new ErroMotor("chave", `O Claude Code pediu login: ${motivo}`, undefined, ajudaLogin)
+            : new ErroMotor("resposta", `O Claude Code não terminou a etapa: ${motivo}`),
+        );
+      });
+      filho.stdin.end(sessao?.retomar ? pedidoAoRetomar(op.pedido) : op.pedido);
+    });
+  }
+
   return {
     async detectar() {
       const r = await executar(comando, ["--version"]);
@@ -148,75 +257,17 @@ export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCode
       return { logado: r.codigo === 0 && metodo !== "none", metodo };
     },
 
-    rodar(op) {
-      const inicio = Date.now();
-      // As instruções vão num arquivo (um argumento grande demais quebra no Linux); some no fim.
-      const pasta = mkdtempSync(join(tmpdir(), "hubagentes-claude-"));
-      const arquivo = join(pasta, "instrucoes.md");
-      writeFileSync(arquivo, op.instrucoes, { mode: 0o600 });
-      const limpar = () => rmSync(pasta, { recursive: true, force: true });
-
-      return new Promise((pronto, falhar) => {
-        const [programa, ...antes] = comandoParaRodar(comando);
-        const filho = spawn(programa!, [...antes, ...argumentosDaEtapa(op, arquivo)], { cwd: op.cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
-        let final: Evento | undefined;
-        let erroTexto = "";
-        let terminou = false;
-        const acabar = (erro?: unknown, valor?: Awaited<ReturnType<ClaudeCodeDoHub["rodar"]>>) => {
-          if (terminou) return;
-          terminou = true;
-          limpar();
-          if (erro) falhar(erro);
-          else pronto(valor!);
-        };
-        const parar = () => {
-          encerrarProcesso(filho);
-          acabar(op.sinal?.reason ?? new Error("A etapa foi interrompida."));
-        };
-        if (op.sinal?.aborted) return parar();
-        op.sinal?.addEventListener("abort", parar, { once: true });
-
-        filho.on("error", (e: NodeJS.ErrnoException) =>
-          acabar(
-            e.code === "ENOENT"
-              ? new ErroMotor("config", "O Claude Code não está instalado neste computador.", undefined, ajudaLogin)
-              : new ErroMotor("resposta", `O Claude Code não abriu: ${e.message}`),
-          ),
-        );
-        filho.stderr.on("data", (d: Buffer) => (erroTexto = `${erroTexto}${d.toString()}`.slice(-2000)));
-        createInterface({ input: filho.stdout }).on("line", (linha) => {
-          let ev: Evento;
-          try {
-            ev = JSON.parse(linha) as Evento;
-          } catch {
-            return;
-          }
-          if (ev.type === "stream_event" && ev.event?.delta?.type === "text_delta" && ev.event.delta.text) op.aoTexto?.(ev.event.delta.text);
-          if (ev.type === "result") final = ev;
-        });
-        filho.on("close", (codigo) => {
-          op.sinal?.removeEventListener("abort", parar);
-          if (terminou) return;
-          if (final && final.subtype === "success" && !final.is_error && final.result?.trim()) {
-            const modelo = final.modelUsage ? Object.keys(final.modelUsage)[0] : undefined;
-            return acabar(undefined, {
-              texto: final.result.trim(),
-              ms: Date.now() - inicio,
-              tokens: { entrada: final.usage?.input_tokens ?? 0, saida: final.usage?.output_tokens ?? 0 },
-              modelo,
-            });
-          }
-          const motivo = (final?.errors?.join(" ") || final?.result || erroTexto.trim() || `saiu com o código ${codigo}`).slice(0, 400);
-          // Sem login (ou com o login vencido), o próprio Claude Code diz no resultado: pede para entrar.
-          const semLogin = /log ?in|auth|credential|api key/i.test(motivo);
-          acabar(
-            semLogin
-              ? new ErroMotor("chave", `O Claude Code pediu login: ${motivo}`, undefined, ajudaLogin)
-              : new ErroMotor("resposta", `O Claude Code não terminou a etapa: ${motivo}`),
-          );
-        });
-        filho.stdin.end(op.pedido);
-      });
+    async rodar(op) {
+      if (op.semSessao) return rodarUmaVez(op, undefined);
+      const retomar = op.retomar && UUID.test(op.retomar) ? op.retomar : undefined;
+      if (retomar) {
+        try {
+          return await rodarUmaVez(op, { id: retomar, retomar: true });
+        } catch (erro) {
+          if (!(erro instanceof SessaoSumiu)) throw erro;
+        }
+      }
+      return rodarUmaVez(op, { id: randomUUID(), retomar: false });
     },
   };
 }

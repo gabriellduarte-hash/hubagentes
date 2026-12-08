@@ -17,6 +17,10 @@ usa.
 - **Chaves de IA, senha ou acesso do e-mail e tokens de outros serviços:** no cofre do sistema (no
   Windows, o Gerenciador de Credenciais). Nunca em arquivo de texto e nunca enviados ao autor do
   hubagentes.
+- **Com o Claude Code:** cada etapa feita por ele fica também no histórico do próprio Claude Code,
+  no seu computador (a pasta `.claude`, como as suas conversas com ele). É o que deixa uma etapa
+  refeita continuar de onde parou. O Claude Code apaga esse histórico sozinho depois de um tempo,
+  e o teste de conexão não deixa nada ali.
 
 Você apaga tudo apagando essas pastas e as credenciais "hubagentes" do cofre do sistema.
 

@@ -316,6 +316,25 @@ export {
   tipoDaOperacao,
 } from "./cartoes";
 export {
+  type AdaptadorDeIa,
+  adaptadorDaIa,
+  CAPACIDADES_DOS_ADAPTADORES,
+  type CapacidadesDoMotor,
+  capacidadesDaIa,
+  capacidadesQueFaltam,
+  descreverCapacidades,
+  type EventoDoMotor,
+  type FaseDoTrabalho,
+  mudancaNoTrabalho,
+  NOMES_DAS_CAPACIDADES,
+  NOMES_DOS_ADAPTADORES,
+  pedidoAoRetomar,
+  type SessaoDoMotor,
+  textoDaJanela,
+  textoDaRetomada,
+  type TipoDeEventoDoMotor,
+} from "./motor";
+export {
   CONJUNTOS_DE_FERRAMENTAS,
   ferramentaFora,
   ferramentasDaEtapa,

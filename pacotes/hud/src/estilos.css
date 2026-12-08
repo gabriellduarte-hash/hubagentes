@@ -8566,3 +8566,11 @@ select:focus {
 .op-corpo > .link {
   justify-self: start;
 }
+
+/* Etapa 23: as capacidades declaradas de cada IA, no cartão dela. */
+.ia-capacidades {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--texto-2);
+}

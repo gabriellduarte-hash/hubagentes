@@ -16,12 +16,15 @@
  *   initialize declara capabilities.experimentalApi); o Codex as chama com item/tool/call
  *   {threadId, turnId, callId, tool, arguments}, e o hub responde {contentItems, success}.
  *   Conferido no esquema gerado pelo próprio Codex (codex app-server generate-json-schema).
+ *   Etapa 23: numa nova tentativa da mesma etapa, outro turn/start no mesmo thread (a conversa
+ *   continua), se o Codex do hub ainda está aberto e nada mudou (instruções, ferramentas, pasta e
+ *   cautela). O thread é efêmero (não fica gravado): se ele sumiu, começa outro.
  *
  * O login é do próprio Codex (fica em ~/.codex); o hub nunca vê a senha nem o token.
  */
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { VERSAO } from "@hubagentes/nucleo";
+import { pedidoAoRetomar, VERSAO } from "@hubagentes/nucleo";
 import { comandoParaRodar, encerrarProcesso } from "./programas";
 
 export interface PedidoDoCodex {
@@ -61,7 +64,11 @@ export interface CodexDoHub {
      * que não seja só leitura; "read-only": não escreve nada.
      */
     cautela?: { aprovacao: "on-request" | "untrusted"; sandbox: "workspace-write" | "read-only" };
-  }): Promise<{ texto: string; ms: number }>;
+    /** Etapa 23: o thread de uma tentativa anterior desta etapa, para continuar a conversa. */
+    retomar?: string;
+    /** Etapa 23: o thread da etapa, assim que existe (`retomada`: é o de antes). */
+    aoSessao?: (id: string, retomada: boolean) => void;
+  }): Promise<{ texto: string; ms: number; sessao: string; retomada: boolean }>;
   fechar(): void;
 }
 
@@ -92,6 +99,8 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
   const ferramentasDe = new Map<string, (m: Mensagem, sinal: AbortSignal) => Promise<unknown>>();
   /** Aprovações ainda sem resposta: o Codex pode desistir delas (serverRequest/resolved, fim do turno). */
   const abertas = new Map<string, { threadId: string; controle: AbortController }>();
+  /** Etapa 23: os threads deste processo, com o que foi combinado no thread/start (para continuar só se nada mudou). */
+  const threads = new Map<string, string>();
 
   const escrever = (m: Mensagem) => processo?.stdin.write(`${JSON.stringify(m)}\n`);
 
@@ -117,6 +126,7 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
       filho.on("exit", () => {
         pronto = null;
         processo = null;
+        threads.clear();
         for (const e of esperando.values()) e.falha(new Error("O Codex fechou."));
         esperando.clear();
       });
@@ -215,47 +225,75 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
     async rodar(op) {
       await iniciar();
       const inicio = Date.now();
-      const { thread } = await pedir<{ thread: { id: string } }>("thread/start", {
+      const assinatura = JSON.stringify({
         cwd: op.cwd,
-        approvalPolicy: op.cautela?.aprovacao ?? "on-request",
-        sandbox: op.cautela?.sandbox ?? "workspace-write",
-        ephemeral: true,
-        developerInstructions: op.instrucoes,
-        ...(op.ferramentas?.length
-          ? { dynamicTools: op.ferramentas.map((f) => ({ type: "function", name: f.nome, description: f.descricao, inputSchema: f.esquema })) }
-          : {}),
+        cautela: op.cautela ?? null,
+        instrucoes: op.instrucoes,
+        ferramentas: (op.ferramentas ?? []).map((f) => f.nome).sort(),
       });
-      if (op.ferramentas?.length && op.executar) {
-        const executar = op.executar;
-        ferramentasDe.set(thread.id, async (m) => {
-          const p = m.params ?? {};
-          const argumentos = p.arguments && typeof p.arguments === "object" ? (p.arguments as Record<string, unknown>) : {};
-          try {
-            const texto = await executar(String(p.tool ?? ""), argumentos);
-            return { contentItems: [{ type: "inputText", text: texto }], success: true };
-          } catch (erro) {
-            return { contentItems: [{ type: "inputText", text: erro instanceof Error ? erro.message : String(erro) }], success: false };
-          }
+      const novoThread = async () => {
+        const { thread } = await pedir<{ thread: { id: string } }>("thread/start", {
+          cwd: op.cwd,
+          approvalPolicy: op.cautela?.aprovacao ?? "on-request",
+          sandbox: op.cautela?.sandbox ?? "workspace-write",
+          ephemeral: true,
+          developerInstructions: op.instrucoes,
+          ...(op.ferramentas?.length
+            ? { dynamicTools: op.ferramentas.map((f) => ({ type: "function", name: f.nome, description: f.descricao, inputSchema: f.esquema })) }
+            : {}),
         });
-      }
-      aprovadores.set(thread.id, async (m, sinal) => {
-        const p = m.params ?? {};
-        const comandoTexto = Array.isArray(p.command) ? (p.command as string[]).join(" ") : String(p.command ?? "");
-        const ok = await op.perguntar(
-          m.method === "item/fileChange/requestApproval"
-            ? { tipo: "arquivos", motivo: String(p.reason ?? "o Codex quer mudar arquivos"), detalhe: String(p.reason ?? ""), cwd: op.cwd }
-            : { tipo: "comando", motivo: String(p.reason ?? "o Codex quer rodar um comando"), detalhe: `$ ${comandoTexto}`, cwd: String(p.cwd ?? op.cwd) },
-          sinal,
-        );
-        return { decision: ok ? "accept" : "decline" };
-      });
+        threads.set(thread.id, assinatura);
+        return thread.id;
+      };
+      // Etapa 23: continua o thread de antes só se ele é deste Codex e nada mudou na etapa.
+      let retomada = !!op.retomar && threads.get(op.retomar) === assinatura;
+      let threadId = retomada ? op.retomar! : await novoThread();
+
+      const ligar = (id: string) => {
+        if (op.ferramentas?.length && op.executar) {
+          const executar = op.executar;
+          ferramentasDe.set(id, async (m) => {
+            const p = m.params ?? {};
+            const argumentos = p.arguments && typeof p.arguments === "object" ? (p.arguments as Record<string, unknown>) : {};
+            try {
+              const texto = await executar(String(p.tool ?? ""), argumentos);
+              return { contentItems: [{ type: "inputText", text: texto }], success: true };
+            } catch (erro) {
+              return { contentItems: [{ type: "inputText", text: erro instanceof Error ? erro.message : String(erro) }], success: false };
+            }
+          });
+        }
+        aprovadores.set(id, async (m, sinal) => {
+          const p = m.params ?? {};
+          const comandoTexto = Array.isArray(p.command) ? (p.command as string[]).join(" ") : String(p.command ?? "");
+          const ok = await op.perguntar(
+            m.method === "item/fileChange/requestApproval"
+              ? { tipo: "arquivos", motivo: String(p.reason ?? "o Codex quer mudar arquivos"), detalhe: String(p.reason ?? ""), cwd: op.cwd }
+              : { tipo: "comando", motivo: String(p.reason ?? "o Codex quer rodar um comando"), detalhe: `$ ${comandoTexto}`, cwd: String(p.cwd ?? op.cwd) },
+            sinal,
+          );
+          return { decision: ok ? "accept" : "decline" };
+        });
+        op.aoSessao?.(id, retomada);
+      };
+      const desligar = (id: string) => {
+        aprovadores.delete(id);
+        ferramentasDe.delete(id);
+        // Turno acabou com aprovação sem resposta: some da caixa do hub.
+        for (const [pedidoId, a] of abertas) {
+          if (a.threadId !== id) continue;
+          a.controle.abort();
+          abertas.delete(pedidoId);
+        }
+      };
+      ligar(threadId);
       try {
-        return await new Promise<{ texto: string; ms: number }>((ok, falha) => {
+        return await new Promise<{ texto: string; ms: number; sessao: string; retomada: boolean }>((ok, falha) => {
           let parcial = "";
           let final = "";
           const ouvir = (m: Mensagem) => {
             const p = m.params ?? {};
-            if (p.threadId !== thread.id) return;
+            if (p.threadId !== threadId) return;
             if (m.method === "item/agentMessage/delta" && typeof p.delta === "string") {
               parcial += p.delta;
               op.aoTexto?.(p.delta);
@@ -265,34 +303,43 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
             } else if (m.method === "turn/completed") {
               ouvintes.delete(ouvir);
               const turno = p.turn as { status?: string; error?: { message?: string } | null } | undefined;
-              if (turno?.status === "completed") ok({ texto: (final || parcial).trim(), ms: Date.now() - inicio });
+              if (turno?.status === "completed") ok({ texto: (final || parcial).trim(), ms: Date.now() - inicio, sessao: threadId, retomada });
               else falha(new Error(turno?.error?.message ?? (turno?.status === "interrupted" ? "O Codex parou a tarefa." : "O Codex não conseguiu terminar.")));
             }
           };
           ouvintes.add(ouvir);
           op.sinal?.addEventListener("abort", () => {
             ouvintes.delete(ouvir);
-            void pedir("turn/interrupt", { threadId: thread.id }).catch(() => undefined);
+            void pedir("turn/interrupt", { threadId }).catch(() => undefined);
             falha(new DOMException("parado", "AbortError"));
           }, { once: true });
-          pedir("turn/start", { threadId: thread.id, input: [{ type: "text", text: op.pedido }] }).catch((e: unknown) => {
-            ouvintes.delete(ouvir);
-            falha(e instanceof Error ? e : new Error(String(e)));
-          });
+          const comecar = () =>
+            pedir("turn/start", { threadId, input: [{ type: "text", text: retomada ? pedidoAoRetomar(op.pedido) : op.pedido }] }).catch(async (e: unknown) => {
+              // O thread de antes não existe mais no Codex: começa outro, com o pedido de sempre.
+              if (retomada && !op.sinal?.aborted) {
+                threads.delete(threadId);
+                desligar(threadId);
+                retomada = false;
+                try {
+                  threadId = await novoThread();
+                  ligar(threadId);
+                  return void comecar();
+                } catch (outro) {
+                  e = outro;
+                }
+              }
+              ouvintes.delete(ouvir);
+              falha(e instanceof Error ? e : new Error(String(e)));
+            });
+          void comecar();
         });
       } finally {
-        aprovadores.delete(thread.id);
-        ferramentasDe.delete(thread.id);
-        // Turno acabou com aprovação sem resposta: some da caixa do hub.
-        for (const [id, a] of abertas) {
-          if (a.threadId !== thread.id) continue;
-          a.controle.abort();
-          abertas.delete(id);
-        }
+        desligar(threadId);
       }
     },
 
     fechar() {
+      threads.clear();
       if (processo) encerrarProcesso(processo);
       processo = null;
       pronto = null;

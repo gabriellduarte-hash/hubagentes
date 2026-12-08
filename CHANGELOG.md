@@ -23,6 +23,14 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   - **O pedido de permissão é o próprio cartão,** aberto até você decidir. Os detalhes (o que vai
     acontecer, os parâmetros, o diff, a saída do comando) ficam recolhidos.
   - **"Parar" interrompe só a etapa,** que espera um "Tentar de novo".
+- **O contrato da v0.4 nos quatro adaptadores (D73):**
+  - **O Codex e o Claude Code continuam de onde pararam.** Quando você refaz uma etapa (Tentar de
+    novo, depois de parar, ou na volta da revisão), a mesma IA continua a conversa dela e lembra o
+    que já leu e fez. A linha da etapa diz "continuou a conversa".
+  - **Na página IA,** cada cartão mostra o que a IA faz no hub: texto ao vivo, ferramentas,
+    continuar a conversa, janela de contexto…
+  - **Por dentro:** as quatro IAs mandam os mesmos eventos e declaram as capacidades. É a base do
+    Antigravity e da comparação entre as IAs.
 
 ## 0.2.0-beta.6 (2026-12-08)
 
