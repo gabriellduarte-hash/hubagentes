@@ -256,3 +256,39 @@ describe("Etapa 30: ferramentas e autonomia por tarefa", () => {
     expect(usos(armazem)[0]).toMatchObject({ texto: "A pessoa não permitiu: pedir ajuda a um colega", dados: { ok: false, permissao: { resposta: false } } });
   });
 });
+
+describe("Etapa 31: o cartão da operação", () => {
+  it("o uso grava os parâmetros, para os detalhes do cartão", async () => {
+    const NOVO = { nome: "salvar_arquivo", argumentos: { caminho: "novo.md", conteudo: "x".repeat(500) } };
+    const { armazem, ia } = montar(modelo(NOVO));
+    await ia.conectar("groq", "gsk_x");
+    abrir(armazem, { agendamento: false });
+    await Promise.all(ia.rodar());
+    const parametros = String(usos(armazem)[0]?.dados?.parametros);
+    expect(parametros).toContain('"caminho": "novo.md"');
+    expect(parametros).toContain("… (500 caracteres)");
+  });
+
+  it("\"Parar esta etapa\": a IA para, a conversa registra e a etapa espera o Tentar de novo", async () => {
+    // Um modelo que só responde quando é interrompido.
+    const buscar = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+      // O teste de conexão (sem ferramentas) responde na hora.
+      const corpo = JSON.parse(String(init?.body)) as { tools?: { function: { name: string } }[] };
+      if (!corpo.tools || corpo.tools.some((t) => t.function.name === "verificar")) return Response.json({ model: "m", choices: [{ message: { content: "pronto" } }] });
+      return new Promise<Response>((_, rejeitar) => init?.signal?.addEventListener("abort", () => rejeitar(new DOMException("parou", "AbortError"))));
+    }) as typeof fetch;
+    const { armazem, ia } = montar({ buscar, oferecidas: [] });
+    await ia.conectar("groq", "gsk_x");
+    abrir(armazem, { agendamento: false });
+    const [promessa] = ia.rodar();
+    for (let i = 0; i < 100 && !Object.keys(ia.estado().trabalhos).length; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(ia.interromper(TAREFA.id, "triagem")).toBe(true);
+    await promessa;
+    expect(Object.values(ia.estado().falhas)[0]).toMatchObject({ noId: "triagem", mensagem: "Você parou esta etapa." });
+    const nota = armazem.retrato().vidas[TAREFA.id]!.eventos.findLast((e) => e.tipo === "nota");
+    expect(nota).toMatchObject({ texto: "Você parou a etapa de Dot.", no_id: "triagem", dados: { interrompida: true } });
+    expect(ia.interromper(TAREFA.id, "triagem")).toBe(false);
+    ia.parar();
+  });
+});

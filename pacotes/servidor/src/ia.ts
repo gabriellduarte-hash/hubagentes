@@ -120,6 +120,17 @@ import { salvarConclusoes } from "./saidas";
  * D53: sobre o que a ferramenta da vez trabalha, para o HUD mostrar como num chat ("Pesquisando
  * na web: …", "Lendo planilha.xlsx"): o arquivo, a busca, a página ou o destino do e-mail.
  */
+/**
+ * Etapa 31: os parâmetros de um uso, para os detalhes do cartão. O texto longo (o conteúdo salvo, o
+ * corpo do e-mail) vai cortado: o cartão mostra o começo, e o arquivo continua no visualizador.
+ */
+export function parametrosDoUso(argumentos: Record<string, unknown>): string {
+  const curtos = Object.fromEntries(
+    Object.entries(argumentos).map(([k, v]) => [k, typeof v === "string" && v.length > 300 ? `${v.slice(0, 300)}… (${v.length.toLocaleString("pt-BR")} caracteres)` : v]),
+  );
+  return JSON.stringify(curtos, null, 2).slice(0, 2000);
+}
+
 export function alvoDoUso(argumentos: Record<string, unknown>): string | undefined {
   for (const chave of ["caminho", "consulta", "url", "para", "repositorio"]) {
     const v = argumentos[chave];
@@ -263,6 +274,11 @@ export interface IaDoHub {
   trocarIa(tarefaId: string, noId: string, provedor: Provedor): void;
   /** A pessoa respondeu a um pedido de permissão. `lembrar` autoriza a pasta de vez. */
   responder(tarefaId: string, pedidoId: string, permitir: boolean, lembrar?: boolean): void;
+  /**
+   * Etapa 31: a pessoa parou uma etapa no meio (o "Parar" do cartão da operação). A IA é
+   * interrompida, a conversa registra, e a etapa espera um "Tentar de novo". false: não rodava.
+   */
+  interromper(tarefaId: string, noId: string): boolean;
   /** Os limites mudaram: etapas paradas por limite tentam de novo. */
   limitesMudaram(): void;
   /** O Dot monta o plano de um pedido, com a IA dele (etapa 5). */
@@ -302,7 +318,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   const novoId = op.novoId ?? (() => crypto.randomUUID());
   const esperas = op.esperas ?? [5_000, 20_000];
   /** Por etapa: `chaveDaEtapa(tarefa, bloco)` (D38). */
-  const trabalhos = new Map<string, TrabalhoIa & { controle: AbortController }>();
+  const trabalhos = new Map<string, TrabalhoIa & { controle: AbortController; interrompida?: boolean }>();
   /**
    * Etapa 27 (antes D40, a reserva): por etapa, a IA que assumiu nesta tentativa, porque a de antes
    * falhou ou porque a pessoa permitiu a troca. `tentadas`: as que já falharam (não voltam).
@@ -1203,6 +1219,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             ...(registro.permissao ? { permissao: registro.permissao } : {}),
             ok: true,
             via: viaDoMotor(motor.provedor, motor.modelo),
+            // Etapa 31: o cartão da operação mostra os parâmetros e, no terminal e no git, a saída.
+            parametros: parametrosDoUso(argumentos),
+            ...(id === "terminal" || id === "git" ? { saida: feito.paraModelo.slice(0, 3000) } : {}),
           });
           if (id === "enviar_email") enviouEmail = true;
           return feito.paraModelo;
@@ -1213,6 +1232,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               ferramenta: id,
               caminho: typeof argumentos.caminho === "string" ? argumentos.caminho : undefined,
               ok: false,
+              parametros: parametrosDoUso(argumentos),
               ...(registro.permissao ? { permissao: registro.permissao } : {}),
             });
           }
@@ -1433,11 +1453,36 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         }
       };
 
+      /** Etapa 31: a pessoa parou esta etapa. Fica parada, com "Tentar de novo", e a conversa diz. */
+      const paradaPelaPessoa = () => {
+        if (!trabalhos.get(chaveEtapa)?.interrompida) return;
+        falhas.set(chaveEtapa, {
+          tarefaId: tarefa.id,
+          noId: etapa.no_id,
+          tentativa: etapa.tentativa,
+          provedor: motor.provedor,
+          modelo: trabalho.modelo,
+          tipo: "resposta",
+          mensagem: "Você parou esta etapa.",
+          ajuda: { texto: "Clique em Tentar de novo para refazer, com o que ela já fez." },
+        });
+        op.armazem.transacao((atual) => {
+          const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
+          const v = atual.vidas[tarefa.id];
+          if (!t || !v) return { resultado: undefined };
+          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          return {
+            vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", `Você parou a etapa de ${etapa.agente.nome}.`, { execucao_id: execucaoId, no_id: etapa.no_id, dados: { interrompida: true } }) },
+            resultado: undefined,
+          };
+        });
+      };
+
       return (
         fazer()
           .then((resposta) => {
             usar(resposta.modelo, resposta.tokens.entrada, resposta.tokens.saida, resposta.ms, resposta.usos.length, true);
-            if (controle.signal.aborted) return;
+            if (controle.signal.aborted) return paradaPelaPessoa();
             op.armazem.transacao((atual) => {
               const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
               const v = atual.vidas[tarefa.id];
@@ -1484,7 +1529,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             });
           })
           .catch((erro: unknown) => {
-            if (controle.signal.aborted) return;
+            if (controle.signal.aborted) return paradaPelaPessoa();
             usar(trabalho.modelo, 0, 0, Date.now() - Date.parse(trabalho.inicio), 0, false);
             const e =
               erro instanceof ErroMotor
@@ -1748,6 +1793,14 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       avisarUmaVez(tarefaId, etapa, provedor, `Você permitiu: a etapa de ${etapa.agente.nome} vai com ${nomeCurto(provedor)}.`);
       avisar();
       rodar();
+    },
+
+    interromper(tarefaId, noId) {
+      const trabalho = trabalhos.get(chaveDaEtapa(tarefaId, noId));
+      if (!trabalho || trabalho.controle.signal.aborted) return false;
+      trabalho.interrompida = true;
+      trabalho.controle.abort();
+      return true;
     },
 
     responder(tarefaId, pedidoId, permitir, lembrar) {

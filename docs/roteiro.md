@@ -484,9 +484,9 @@ automática da Etapa 26.
 
 - [x] O conjunto de ferramentas da tarefa e da etapa; automático, manual ou bloqueado por serviço
 
-### Etapa 31. Cards de operação
+### Etapa 31. Cards de operação (D72)
 
-- [ ] Um card por operação, com os estados do §7, atualizado no lugar
+- [x] Um card por operação, com os estados do §7, atualizado no lugar
 
 ## Pausado: nuvem (D21)
 

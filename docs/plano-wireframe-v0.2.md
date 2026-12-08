@@ -96,7 +96,7 @@ opções". Pacotes ainda não tem página própria.
   permitem, nunca ampliam.
 - Cada serviço (e-mail, Drive, Agenda, terminal, Git) em automático, manual ou bloqueado.
 
-### Etapa 31. Cards de operação
+### Etapa 31. Cards de operação (feita, D72)
 
 - Uma operação, um card: tipo, estado, agente, IA, ferramenta, resumo e detalhes recolhidos.
 - Estados do §7: pendente, preparando, executando, aguardando aprovação, concluído, falhou,

@@ -6,7 +6,7 @@
  *   /api/eventos   SSE: avisa a revisão nova quando algo muda (inclusive pelo processo MCP)
  *                  e "ia" quando a IA da equipe começa, termina ou para uma etapa
  *   /api/ia        a IA da equipe (D25): conexões (sem as chaves), trabalhos e falhas;
- *                  POST /api/ia/conectar, /desconectar, /testar, /tentar, /trocar, /permitir, /planejar, /roteiro, /codex/entrar;
+ *                  POST /api/ia/conectar, /desconectar, /testar, /tentar, /trocar, /interromper, /permitir, /planejar, /roteiro, /codex/entrar;
  *                  GET /api/ia/modelos, /api/ia/detectar (Codex e Ollama no computador);
  *                  POST /api/ia/ollama/baixar {modelo} e /ollama/cancelar, GET /ollama/baixar (progresso)
  *   /api/permissoes as pastas que os agentes podem usar (etapa 3); POST /pastas e /remover
@@ -476,6 +476,12 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (acao === "trocar") {
         if (typeof corpo.tarefa !== "string" || typeof corpo.no !== "string") throw new ErroHttp(400, "Diga qual tarefa e qual etapa.");
         ia.trocarIa(corpo.tarefa, corpo.no, provedorDe(corpo.provedor));
+        return enviarJson(res, 200, ia.estado());
+      }
+      // Etapa 31: o "Parar" do cartão da operação: interrompe só esta etapa.
+      if (acao === "interromper") {
+        if (typeof corpo.tarefa !== "string" || typeof corpo.no !== "string") throw new ErroHttp(400, "Diga qual tarefa e qual etapa.");
+        if (!ia.interromper(corpo.tarefa, corpo.no)) throw new ErroHttp(409, "Esta etapa não está rodando agora.");
         return enviarJson(res, 200, ia.estado());
       }
       throw new ErroHttp(404, "Não encontrado.");

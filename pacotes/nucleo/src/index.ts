@@ -302,6 +302,20 @@ export {
   planejar,
 } from "./orquestrador";
 export {
+  cartaoAoVivo,
+  cartaoDoUso,
+  type CartaoDeOperacao,
+  cartoesDaEtapa,
+  contarEstados,
+  type EstadoDaOperacao,
+  ESTADOS_DA_OPERACAO,
+  nomeDaOperacao,
+  type OperacaoAoVivo,
+  type TipoDeOperacao,
+  TIPOS_DE_OPERACAO,
+  tipoDaOperacao,
+} from "./cartoes";
+export {
   CONJUNTOS_DE_FERRAMENTAS,
   ferramentaFora,
   ferramentasDaEtapa,

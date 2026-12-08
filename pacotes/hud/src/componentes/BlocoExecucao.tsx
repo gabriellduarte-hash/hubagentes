@@ -6,33 +6,24 @@
  * (não a instrução que ele recebeu) e, enquanto trabalha, o rastro ao vivo: as ações, o que faz
  * agora ("Pesquisando na web…", "Escrevendo") e o texto chegando.
  */
-import { campoVazio, chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, markdownParaHtml, MODOS_DA_TAREFA, motorEfetivo, politicaDe, type RegistroDaEtapa, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
+import { campoVazio, cartaoDoUso, cartoesDaEtapa, chaveDaEtapa, daTarefa, emailsDoPedido, type Etapa, markdownParaHtml, MODOS_DA_TAREFA, motorEfetivo, politicaDe, type RegistroDaEtapa, Roteiro, simultaneasDo } from "@hubagentes/nucleo";
 import {
   ArrowLeftRight,
   ArrowUpRight,
-  Ban,
   Check,
   ChevronDown,
   CircleDashed,
   CircleX,
   FileOutput,
   FileText,
-  FolderOpen,
   Inbox,
   LoaderCircle,
   Paperclip,
-  Save,
   ShieldEllipsis,
   Square,
   UserCheck,
-  Users,
-  SquareTerminal,
   TriangleAlert,
-  FilePen,
   Maximize2,
-  Database,
-  Globe,
-  Mail,
   Reply,
   Send,
 } from "lucide-react";
@@ -42,7 +33,8 @@ import { catalogo } from "../dados/catalogo";
 import { type Atividade, type BlocoExecucao as Bloco, duracao, resumoDaEtapa, type StatusAtividade } from "../estado/atividade";
 import { useLoja } from "../estado/loja";
 import type { TarefaHud } from "../estado/tipos";
-import { fazendoAgora, fraseViva, iaFazSozinha, type Trabalho, useMotores } from "../motores/conexoes";
+import { fazendoAgora, fraseViva, iaFazSozinha, type PedidoPermissao, type Trabalho, useMotores } from "../motores/conexoes";
+import { ListaDeCartoes, resumoDosCartoes } from "./CartoesDeOperacao";
 import { nomeCurto, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import { Personagem } from "./Personagem";
 import { PreviaInstrucoes } from "./PreviaInstrucoes";
@@ -284,84 +276,102 @@ function RegistroDaEntrega({ registro }: { registro: RegistroDaEtapa }) {
   );
 }
 
-/** O ícone de cada ação, pela ferramenta. */
-function IconeDoUso({ uso }: { uso: Uso }) {
-  const f = uso.dados?.ferramenta;
-  const Icone =
-    uso.dados?.ok === false
-      ? Ban
-      : f === "pedir_ajuda"
-        ? Users
-        : f === "terminal" || f === "git"
-          ? SquareTerminal
-          : f === "editar_codigo" || f === "atualizar_projeto"
-            ? FilePen
-            : f === "salvar_arquivo"
-              ? Save
-              : f === "listar_pasta"
-                ? FolderOpen
-                : f === "buscar_web" || f === "ler_pagina"
-                  ? Globe
-                  : f === "enviar_email"
-                    ? Mail
-                    : f === "consultar_dados"
-                      ? Database
-                      : FileText;
-  return <Icone size={13} />;
-}
-
-function ListaDeUsos({ usos }: { usos: readonly Uso[] }) {
-  return (
-    <ul className="usos-ferramenta" aria-label="Ferramentas usadas">
-      {usos.map((e) => (
-        <li key={e.id} className={cx(e.dados?.ok === false && "uso-recusado")}>
-          <IconeDoUso uso={e} />
-          <span>
-            {e.texto.split("\n")[0]}
-            {e.texto.includes("\n") && (
-              <details className="uso-detalhe">
-                <summary>ver o diff</summary>
-                <pre>{e.texto.split("\n").slice(1).join("\n")}</pre>
-              </details>
-            )}
-          </span>
-          <time>{horaCurta(e.em)}</time>
-        </li>
-      ))}
-    </ul>
-  );
+/** "Dot quer salvar ~/relatorio.md": o pedido de permissão numa linha. */
+function fraseDoPedido(pedido: PedidoPermissao): string {
+  const verbo =
+    pedido.verbo ??
+    (pedido.ferramenta === "git" && pedido.acao === "escrever"
+      ? "fazer um commit em"
+      : pedido.ferramenta === "enviar_email"
+        ? "enviar um e-mail para"
+        : pedido.ferramenta === "github"
+          ? "publicar no GitHub em"
+          : pedido.acao === "executar"
+            ? "rodar um comando em"
+            : pedido.acao === "editar"
+              ? "editar"
+              : pedido.acao === "escrever"
+                ? "salvar"
+                : pedido.acao === "listar"
+                  ? "ver a pasta"
+                  : "abrir");
+  return `${pedido.agente} quer ${verbo} ${pedido.caminho}`;
 }
 
 /**
- * D53: o agente trabalhando, como num chat de IA: as ações que já fez (as últimas à vista), o que
- * faz agora (pensando, pesquisando, salvando, escrevendo) e o texto chegando ao vivo.
+ * D53: o agente trabalhando, como num chat de IA: as operações que já fez (as últimas à vista), o
+ * que faz agora e o texto chegando ao vivo. Etapa 31: cada operação é um cartão; o de agora
+ * (executando, esperando você) fica no fim da lista e vira o gravado quando termina.
  */
-function RastroAoVivo({ usos, trabalho }: { usos: readonly Uso[]; trabalho: Trabalho }) {
-  const antes = usos.slice(0, -4);
-  const recentes = usos.slice(-4);
-  const parado = trabalho.fase === "permissao";
+function RastroAoVivo({
+  usos,
+  trabalho,
+  pedido,
+  agente,
+  acoesDoPedido,
+  aoParar,
+}: {
+  usos: readonly Uso[];
+  trabalho: Trabalho;
+  pedido?: PedidoPermissao | undefined;
+  agente: string;
+  acoesDoPedido?: ReactNode;
+  aoParar: () => void;
+}) {
+  const via = rotuloDoMotor(trabalho.provedor, trabalho.modelo);
+  const cartoes = cartoesDaEtapa(usos, {
+    fase: trabalho.fase ?? "pensando",
+    ferramenta: trabalho.ferramenta,
+    alvo: trabalho.alvo,
+    frase: pedido ? fraseDoPedido(pedido) : fazendoAgora(trabalho),
+    via,
+    desde: pedido?.desde ?? new Date().toISOString(),
+    pedido,
+  });
+  const antes = cartoes.slice(0, -4);
+  const recentes = cartoes.slice(-4);
+  const vivo = cartoes.at(-1)?.id === "vivo";
+  const abrir = (caminho: string) => void abrirArquivoSalvo(caminho);
   return (
     <div className="rastro-vivo">
       {antes.length > 0 && (
         <details className="usos">
-          <summary>
-            {antes.length} {antes.length === 1 ? "ação antes" : "ações antes"}
-          </summary>
-          <ListaDeUsos usos={antes} />
+          <summary>{resumoDosCartoes(antes)} antes</summary>
+          <ListaDeCartoes cartoes={antes} agente={agente} aoAbrirArquivo={abrir} />
         </details>
       )}
-      {recentes.length > 0 && <ListaDeUsos usos={recentes} />}
-      <p className="rastro-vivo-agora" role="status">
-        {parado ? <ShieldEllipsis size={13} /> : <LoaderCircle size={13} className="girando" />}
-        <span className={cx(!parado && "brilho-texto")}>
-          {fazendoAgora(trabalho)}
-          {parado ? "" : "…"}
-        </span>
-        <small title={trabalho.escolha ? `A IA desta etapa: ${trabalho.escolha}` : undefined}>
-          {rotuloDoMotor(trabalho.provedor, trabalho.modelo)}
-          {trabalho.escolha ? ` · ${trabalho.escolha}` : ""}
-        </small>
-      </p>
+      {recentes.length > 0 && (
+        <ListaDeCartoes
+          cartoes={recentes}
+          agente={agente}
+          aoVivo
+          aoAbrirArquivo={abrir}
+          acoesDoVivo={
+            pedido ? (
+              acoesDoPedido
+            ) : (
+              <div className="acoes-balao">
+                <button type="button" className="botao botao-p" onClick={aoParar}>
+                  <Square size={11} /> Parar esta etapa
+                </button>
+              </div>
+            )
+          }
+        />
+      )}
+      {!vivo && (
+        <p className="rastro-vivo-agora" role="status">
+          <LoaderCircle size={13} className="girando" />
+          <span className="brilho-texto">{fazendoAgora(trabalho)}…</span>
+          <small title={trabalho.escolha ? `A IA desta etapa: ${trabalho.escolha}` : undefined}>
+            {via}
+            {trabalho.escolha ? ` · ${trabalho.escolha}` : ""}
+          </small>
+          <button type="button" className="link rastro-parar" onClick={aoParar} title="Interrompe só esta etapa. Ela fica parada, com Tentar de novo.">
+            Parar
+          </button>
+        </p>
+      )}
       {trabalho.parcial?.trim() && <AoVivo texto={trabalho.parcial} />}
     </div>
   );
@@ -469,6 +479,47 @@ export function BlocoExecucao(props: {
   const projetoDoBloco = typeof usosNoProjeto[0]?.dados?.projeto === "string" ? String(usosNoProjeto[0].dados.projeto) : undefined;
   const propostasNoProjeto = usosNoProjeto.filter((e) => typeof e.dados?.arquivo !== "string").length;
 
+  /** O alerta e os botões de um pedido de permissão (no cartão da operação ou sozinhos). */
+  function acoesDoPedido(pedido: PedidoPermissao): ReactNode {
+    const responder = (permitir: boolean, lembrar = false) => void useMotores.getState().responderPermissao(tarefa.id, pedido.id, permitir, lembrar);
+    return (
+      <>
+        {pedido.alerta && (
+          <p className="permissao-alerta">
+            <TriangleAlert size={14} /> {pedido.alerta}
+          </p>
+        )}
+        <div className="acoes-balao">
+          <button type="button" className="botao botao-primario botao-p" onClick={() => responder(true)}>
+            Permitir
+          </button>
+          {pedido.sempre !== undefined
+            ? pedido.sempre && (
+                <button type="button" className="botao botao-p" onClick={() => responder(true, true)}>
+                  {pedido.sempre}
+                </button>
+              )
+            : pedido.ferramenta !== "git" &&
+              pedido.acao !== "executar" && (
+                <button type="button" className="botao botao-p" onClick={() => responder(true, true)}>
+                  Sempre nesta pasta
+                </button>
+              )}
+          <button type="button" className="botao botao-perigo botao-p" onClick={() => responder(false)}>
+            Negar
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  /** Etapa 31: o "Parar" de uma etapa (só ela; a execução segue esperando o "Tentar de novo"). */
+  const pararEtapa = (noId: string) =>
+    void useMotores
+      .getState()
+      .interromper(tarefa.id, noId)
+      .catch((e: unknown) => acoes().avisar(e instanceof Error ? e.message : String(e), "erro"));
+
   /** O que a IA do agente está fazendo nesta etapa, ou por que ninguém está (e o que fazer). */
   function avisoDoMotor(a: Atividade): ReactNode {
     if (a.tipo !== "agente") return null;
@@ -480,57 +531,16 @@ export function BlocoExecucao(props: {
     const motor = motorEfetivo(agente, caderno);
     const irParaIa = () => acoes().navegar({ pagina: "motores" });
     if (pedido) {
-      const verbo =
-        pedido.verbo ??
-        (pedido.ferramenta === "git" && pedido.acao === "escrever"
-          ? "fazer um commit em"
-          : pedido.ferramenta === "enviar_email"
-            ? "enviar um e-mail para"
-            : pedido.ferramenta === "github"
-              ? "publicar no GitHub em"
-          : pedido.acao === "executar"
-            ? "rodar um comando em"
-            : pedido.acao === "editar"
-              ? "editar"
-              : pedido.acao === "escrever"
-                ? "salvar"
-                : pedido.acao === "listar"
-                  ? "ver a pasta"
-                  : "abrir");
-      const responder = (permitir: boolean, lembrar = false) =>
-        void useMotores.getState().responderPermissao(tarefa.id, pedido.id, permitir, lembrar);
+      // Etapa 31: com a etapa rodando, o pedido é o cartão da operação, no rastro (no lugar).
+      if (trabalhos[chaveEtapa] && a.status === "trabalhando") return null;
       return (
         <div className="permissao" role="alert">
           <strong>
-            <ShieldEllipsis size={15} /> {pedido.agente} quer {verbo} <code>{pedido.caminho}</code>
+            <ShieldEllipsis size={15} /> {fraseDoPedido(pedido)}
           </strong>
-          {pedido.alerta && (
-            <p className="permissao-alerta">
-              <TriangleAlert size={14} /> {pedido.alerta}
-            </p>
-          )}
           {pedido.detalhe && <pre className="permissao-detalhe">{pedido.detalhe}</pre>}
           <small className="dica">{pedido.motivo}</small>
-          <div className="acoes-balao">
-            <button type="button" className="botao botao-primario botao-p" onClick={() => responder(true)}>
-              Permitir
-            </button>
-            {pedido.sempre !== undefined
-              ? pedido.sempre && (
-                  <button type="button" className="botao botao-p" onClick={() => responder(true, true)}>
-                    {pedido.sempre}
-                  </button>
-                )
-              : pedido.ferramenta !== "git" &&
-                pedido.acao !== "executar" && (
-                  <button type="button" className="botao botao-p" onClick={() => responder(true, true)}>
-                    Sempre nesta pasta
-                  </button>
-                )}
-            <button type="button" className="botao botao-perigo botao-p" onClick={() => responder(false)}>
-              Negar
-            </button>
-          </div>
+          {acoesDoPedido(pedido)}
         </div>
       );
     }
@@ -719,7 +729,10 @@ export function BlocoExecucao(props: {
         const historia = a.eventos.filter((e) => e.tipo === "entrega" || e.tipo === "ajuste" || e.tipo === "aprovado");
         const segurada = bloco.aberta && props.aprovacoes.includes(a.noId) ? a.eventos.findLast((e) => e.tipo === "aprovacao_pedida") : undefined;
         // D53: enquanto trabalha, o rastro ao vivo (como num chat de IA); depois, as ações recolhidas.
-        const aqui = trabalho?.noId === a.noId && a.status === "trabalhando" ? trabalho : undefined;
+        // D38: com ramos em paralelo, cada etapa tem o trabalho dela.
+        const daEtapa = trabalhos[chaveDaEtapa(tarefa.id, a.noId)];
+        const aqui = daEtapa && a.status === "trabalhando" ? daEtapa : undefined;
+        const pedidoAqui = aqui ? pedidos[chaveDaEtapa(tarefa.id, a.noId)] : undefined;
         if (!entregas.length && !usos.length && !ativaAgente && !aqui && !notasDaEtapa.length) return null;
         return (
           <>
@@ -729,15 +742,19 @@ export function BlocoExecucao(props: {
               </p>
             ))}
             {aqui ? (
-              <RastroAoVivo usos={usos} trabalho={aqui} />
+              <RastroAoVivo
+                usos={usos}
+                trabalho={aqui}
+                pedido={pedidoAqui}
+                agente={a.nome}
+                acoesDoPedido={pedidoAqui ? acoesDoPedido(pedidoAqui) : undefined}
+                aoParar={() => pararEtapa(a.noId)}
+              />
             ) : (
               usos.length > 0 && (
                 <details className="usos">
-                  <summary>
-                    {usos.length} {usos.length === 1 ? "ação" : "ações"}
-                    {usos.some((e) => e.dados?.ok === false) ? " · alguma recusada" : ""}
-                  </summary>
-                  <ListaDeUsos usos={usos} />
+                  <summary>{resumoDosCartoes(usos.map(cartaoDoUso))}</summary>
+                  <ListaDeCartoes cartoes={usos.map(cartaoDoUso)} agente={a.nome} aoAbrirArquivo={(c) => void abrirArquivoSalvo(c)} />
                 </details>
               )
             )}

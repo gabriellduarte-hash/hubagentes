@@ -16,6 +16,13 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   - **Por etapa:** em "Equipe e IAs", desligue ferramentas uma a uma, use um conjunto pronto ("Só
     ler e pesquisar", "Sem enviar nada para fora") ou repita em todas as etapas.
   - **No topo da tarefa,** uma pílula mostra quantos serviços estão em manual ou bloqueados.
+- **Cartões de operação (D72):**
+  - **Cada ação de um agente vira um cartão** na conversa: salvar um arquivo, rodar um comando,
+    pesquisar, enviar. Ele mostra o estado (executando, esperando você, concluído, falhou,
+    bloqueado) e muda no lugar, sem mensagens repetidas.
+  - **O pedido de permissão é o próprio cartão,** aberto até você decidir. Os detalhes (o que vai
+    acontecer, os parâmetros, o diff, a saída do comando) ficam recolhidos.
+  - **"Parar" interrompe só a etapa,** que espera um "Tentar de novo".
 
 ## 0.2.0-beta.6 (2026-12-08)
 

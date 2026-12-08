@@ -157,6 +157,8 @@ interface EstadoMotores {
   tentarDeNovo(tarefaId: string): void;
   /** Etapa 27: "Fazer com <IA> nesta etapa" (só com o hub). */
   trocarIa(tarefaId: string, noId: string, provedor: Provedor): Promise<void>;
+  /** Etapa 31: o "Parar" do cartão da operação: interrompe só esta etapa. */
+  interromper(tarefaId: string, noId: string): Promise<void>;
   // Usadas pelo executor do navegador. `chave`: chaveDaEtapa(tarefa, bloco).
   iniciar(chave: string, trabalho: Trabalho): void;
   terminar(chave: string, controle: AbortController): void;
@@ -301,6 +303,15 @@ export const useMotores = create<EstadoMotores>()((set, get) => ({
 
   async trocarIa(tarefaId, noId, provedor) {
     await hub("/trocar", { tarefa: tarefaId, no: noId, provedor });
+    await atualizarIaDoHub();
+  },
+
+  async interromper(tarefaId, noId) {
+    if (get().modo !== "hub") {
+      get().trabalhos[chaveDaEtapa(tarefaId, noId)]?.controle?.abort();
+      return;
+    }
+    await hub("/interromper", { tarefa: tarefaId, no: noId });
     await atualizarIaDoHub();
   },
 

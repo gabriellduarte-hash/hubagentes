@@ -3244,3 +3244,36 @@ antes dependia das pastas liberadas e da autonomia do agente (D59).
 sozinha (Etapa 27) com segurança. Ela pode deixar o e-mail sempre perguntando numa tarefa e
 liberar só leitura noutra, sem mudar o cargo nem a equipe inteira. Restringir de cima para baixo
 segue o §6.3: a configuração mais específica nunca amplia o que a geral proíbe.
+
+## D72. Etapa 31: cartões de operação (2026-12-08)
+
+**Contexto.** O wireframe v0.2 (§7) pede que cada operação seja um cartão na conversa: tipo,
+estado, agente, IA, ferramenta, resumo e detalhes recolhidos, atualizado no lugar e aberto só quando
+pede decisão ou deu erro. Até aqui, as ações da etapa eram uma lista de linhas (D53), e o pedido de
+permissão aparecia num quadro separado, embaixo.
+
+**Decisão.**
+- **Um uso de ferramenta, um cartão** (`cartoes.ts` no núcleo). Os tipos do §7 saem da ferramenta:
+  terminal (e testes, quando o comando roda testes), alteração de arquivos, pesquisa, leitura de
+  dados, integração externa (e-mail, GitHub, Google, MCP), delegação e aprovação.
+- **Os estados do §7:** executando e preparando (o que vai sair do hub, como o e-mail), esperando
+  você, concluído, falhou, cancelado (a pessoa negou ou parou) e bloqueado (Etapa 30). "Na fila"
+  existe no formato, mas hoje nenhuma operação espera vez sozinha: quem espera é a etapa.
+- **No lugar:** o cartão de agora vem do estado ao vivo do hub (o trabalho e o pedido de
+  permissão) e fica no fim da lista. Quando a operação termina, o evento gravado toma o lugar
+  dele. A conversa não ganha mensagens novas a cada mudança.
+- **O pedido de permissão é o cartão** "Esperando você", aberto, com o que vai acontecer, o porquê,
+  o alerta (D36) e os botões. Fica à vista até a decisão. O quadro separado só aparece se a etapa
+  não estiver rodando.
+- **Os detalhes:** o tipo, o agente, a IA, a ferramenta, onde, a permissão ("você permitiu", "seguiu
+  pela aprovação de antes"), os parâmetros (o texto longo cortado), o diff e, no terminal e no
+  Git, a saída do comando. Arquivo salvo tem "Abrir o arquivo".
+- **Parar só a etapa:** o cartão de agora e a linha "Escrevendo…" têm "Parar". O hub interrompe a
+  IA dessa etapa, a conversa registra "Você parou a etapa de X", e a etapa espera um "Tentar de
+  novo" (POST /api/ia/interromper).
+- **Fechados por padrão:** o erro abre enquanto a etapa roda. Depois que ela termina, a lista fica
+  recolhida, com o resumo ("3 operações · 1 falhou").
+
+**Por quê.** Com a conversa trabalhando sozinha (Etapa 27) e a autonomia por serviço (Etapa 30), a
+pessoa precisa ver o que cada agente fez, em que estado está e o que espera dela, sem ler um log.
+O cartão que muda no lugar mantém a conversa curta.
