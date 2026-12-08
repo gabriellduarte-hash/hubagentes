@@ -8,6 +8,8 @@
  * Etapa 23: CLAUDE_FALSO_ARGS=<arquivo> guarda os argumentos de cada rodada (uma linha JSON);
  * CLAUDE_FALSO_FALHA_NOVA=1 faz a sessão nova falhar no meio; CLAUDE_FALSO_SEM_SESSAO=1 faz o
  * --resume não achar a sessão (como depois da limpeza do histórico).
+ * Etapa 25: CLAUDE_FALSO_CORRIGIR=1 faz a tarefa da comparação pelas ferramentas do hub (roda os
+ * testes, lê, corrige o cupom, documenta no README e roda os testes de novo).
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -59,6 +61,16 @@ if (mcp) {
   const { tools } = await cliente.listTools();
   const liberadas = (valor("--allowedTools") ?? "").split(",");
   texto += `\nferramentas: ${tools.map((t) => t.name).join(", ")}`;
+  if (process.env.CLAUDE_FALSO_CORRIGIR === "1") {
+    const chamar = async (name, args = {}) => String((await cliente.callTool({ name, arguments: args })).content?.[0]?.text ?? "");
+    const antes = await chamar("rodar_testes");
+    await chamar("ler_codigo", { caminho: "src/carrinho.js" });
+    await chamar("editar_codigo", { caminho: "src/carrinho.js", procurar: "arredondar(total - cupom.valor)", trocar: "arredondar(total * (1 - cupom.valor / 100))" });
+    await chamar("editar_codigo", { caminho: "README.md", procurar: "Nenhuma ainda.", trocar: "- O cupom percentual agora tira a porcentagem do total (antes tirava o número em reais)." });
+    const fora = await chamar("terminal", { comando: "curl https://exemplo.com" });
+    const depois = await chamar("rodar_testes");
+    texto += `\nantes: ${antes.match(/\[resumo: [^\]]+\]/)?.[0]}; depois: ${depois.match(/\[resumo: [^\]]+\]/)?.[0]}; fora: ${fora.slice(0, 60)}`;
+  }
   const alvo = process.env.CLAUDE_FALSO_LER;
   if (alvo && liberadas.includes("mcp__hubagentes__ler_arquivo")) {
     const r = await cliente.callTool({ name: "ler_arquivo", arguments: { caminho: alvo } });

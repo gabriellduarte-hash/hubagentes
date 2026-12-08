@@ -445,9 +445,9 @@ O plano está em [plano-v0.4.md](plano-v0.4.md). As etapas 23 a 26 esperam as de
 - [x] O worker Python, a detecção, a chave do cofre e o Tool Gateway
 - [x] O Python do hub no instalador (D66) e a instalação do Antigravity com um clique
 
-### Etapa 25. Comparar as IAs
+### Etapa 25. Comparar as IAs (D75)
 
-- [ ] A mesma tarefa do Patch em cada IA conectada, com o relatório
+- [x] A mesma tarefa do Patch em cada IA conectada, com o relatório
 
 ### Etapa 26. Escolha automática e a mesma etapa em várias IAs
 

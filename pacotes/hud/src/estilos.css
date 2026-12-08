@@ -6982,6 +6982,132 @@ select:focus {
   font-weight: 500;
 }
 
+/* Etapa 25: comparar as IAs (no Desempenho). */
+.comparar-ias {
+  display: grid;
+  gap: 12px;
+}
+
+.comparar-ias > .dica {
+  margin: 0;
+}
+
+.comparar-escolha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.comparar-escolha legend {
+  margin-bottom: 6px;
+  color: var(--texto-3);
+}
+
+.comparar-ia {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 8px;
+  background: var(--superficie);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.comparar-ia small {
+  color: var(--texto-3);
+  font-size: 11.5px;
+}
+
+.comparar-confirmar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 10px;
+  background: var(--superficie-2);
+}
+
+.comparar-confirmar p {
+  flex-basis: 100%;
+  margin: 0 0 4px;
+  font-size: 13.5px;
+}
+
+.comparar-ias > .botao {
+  justify-self: start;
+}
+
+.comparar-resultado {
+  display: grid;
+  gap: 10px;
+}
+
+.comparar-resultado > .dica {
+  margin: 0;
+}
+
+.comparar-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--texto-2);
+}
+
+.comparar-ok {
+  color: var(--ok);
+  font-weight: 500;
+}
+
+.comparar-falha {
+  color: var(--aviso);
+  font-weight: 500;
+}
+
+.comparar-detalhe {
+  padding: 8px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+}
+
+.comparar-detalhe summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.comparar-resposta {
+  white-space: pre-wrap;
+  font-size: 13.5px;
+}
+
+.comparar-diff {
+  overflow-x: auto;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--superficie-2);
+  font: 12px/1.5 var(--fonte-mono);
+}
+
+.comparar-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.comparar-acoes small {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .pagina-ia > .pagina-topo,
 .pagina-ferramentas > .pagina-topo {
   margin-bottom: 12px;

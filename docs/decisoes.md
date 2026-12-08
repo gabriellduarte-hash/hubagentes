@@ -3414,3 +3414,67 @@ Os testes passam com o Python do sistema (3.14) e com o 3.12.16 que vai no insta
 
 **Fica com o Gabriel:** o teste com o Antigravity de verdade (instalar pelo cartão, conectar o
 Gemini, rodar uma etapa) e o instalador no Windows.
+
+## D75. Etapa 25: comparar as IAs (2026-12-08)
+
+**Contexto.** A arquitetura v0.4 (§15) pede uma prova antes de confiar no Antigravity: a mesma
+tarefa do Patch em cada motor, com um relatório comparativo. Os oito passos do §15.1 são inspecionar,
+achar o problema, explicar, planejar, corrigir, testar, revisar o diff e documentar. O plano pede
+o tempo, os tokens, as ferramentas, os testes que passaram e a mudança feita.
+
+**Decisão.**
+- **No Desempenho, "Comparar as IAs":** a pessoa marca as IAs conectadas que usam as ferramentas do
+  hub (cada uma diz onde roda e o que gasta), confirma e acompanha. No fim, uma tabela, o que cada
+  IA fez (a resposta e o diff) e o relatório.
+- **Fora das tarefas, de propósito.** Numa tarefa entram a troca automática de IA (Etapa 27), a
+  revisão do Hex (D65) e a política da equipe, e isso estragaria a comparação. Aqui cada IA faz a
+  etapa sozinha, do começo ao fim, com as instruções do Patch da equipe e o modelo que ele usaria
+  nela (o dele, ou o do perfil de código).
+- **O projeto de demonstração** (`loja-demo`, no núcleo): uma lojinha em JavaScript, sem
+  dependências, com um erro no cupom percentual. Três dos oito testes falham. Cada IA recebe uma
+  cópia nas saídas, em `Comparações/<data>/<ia>/loja-demo`, e o relatório fica ao lado.
+- **As ferramentas:** as de código do Patch (listar, ler, buscar, editar e terminal), sem Git nem
+  GitHub, e uma nova, `rodar_testes`. Ela existe porque nem todo computador tem o Node ou o npm, e
+  o hub tem o dele. No app, o Electron roda como Node (`ELECTRON_RUN_AS_NODE`): conferido no
+  Electron 45.3, que roda o `node --test`. As permissões valem só na cópia. Tudo que perguntaria à
+  pessoa (um comando fora da lista segura, um caminho de fora) é negado e contado.
+- **O hub mede sozinho:**
+  - os testes do projeto original (a linha de base) e, depois de cada IA, os testes originais
+    sobre o projeto como ela deixou. Uma IA que muda o teste não "passa" por isso, e o relatório
+    avisa que ela mudou os testes;
+  - a mudança arquivo por arquivo (um diff de linhas no núcleo), se documentou no README, o tempo,
+    os tokens, as ferramentas, os pedidos negados e os pedaços de texto ao vivo.
+- **Uma IA de cada vez.** O tempo de uma não atrapalha o da outra, e cada IA tem até 15 minutos.
+  "Parar" interrompe a da vez, e as seguintes nem começam.
+- **O consumo vai para a tabela de uso** (`tarefa_id` = `comparacao:<id>`, agente = o Patch). Aparece
+  no Desempenho, em Por IA, e conta para os limites. É o histórico que a Etapa 26 vai usar.
+- **As últimas 5 comparações** ficam em `comparacoes.json`, na pasta de dados. Uma comparação que
+  rodava quando o hub fechou volta como parada.
+
+**Por quê.** É a prova do §15 feita pelo próprio hub, com a mesma medida para todas as IAs: os
+testes que a IA não escolhe e o diff que ela não descreve. Com as cópias nas saídas, dá para abrir
+o código que cada IA deixou.
+
+**Testes.**
+- **Núcleo (6):**
+  - o pedido com os oito passos;
+  - a leitura do TAP;
+  - o diff de linhas;
+  - a mudança (documentou, mexeu nos testes, arquivo novo);
+  - o relatório (o veredito, o Codex sem tokens, as capacidades, o diff);
+  - quem entra.
+- **Servidor (5):**
+  - os testes de verdade com o Node do hub (5 de 8, e 8 de 8 com a correção);
+  - as permissões só da cópia;
+  - três IAs de mentira: uma corrige e documenta, uma muda o teste (o hub mede 5 de 8), uma cai
+    na cota. Também o relatório, o uso e o que fica guardado;
+  - "Parar";
+  - no hub, o Claude Code de mentira faz a tarefa pelo Tool Gateway, e o consumo entra na tabela
+    de uso.
+- **No navegador**, num hub de teste:
+  - o Claude Code de mentira corrige (8 de 8, documentou, 1 negada);
+  - o Ollama de mentira não corrige (5 de 8);
+  - o diff, o relatório no visualizador e o consumo em Por IA.
+
+**Fica com o Gabriel:** a comparação com as IAs de verdade (Codex, Claude Code, Antigravity e as
+de chave).

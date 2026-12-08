@@ -39,7 +39,7 @@ import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, extname, isAbsolute, join, resolve, sep } from "node:path";
-import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, emailDaSaida, ErroMotor, htmlParaImprimir, lerArquivo, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, rotinasDasTarefas, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, emailDaSaida, ErroMotor, htmlParaImprimir, iasParaComparar, lerArquivo, nomeCurto, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, rotinasDasTarefas, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
@@ -425,8 +425,20 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (req.method === "POST" && acao === "antigravity-instalar") return enviarJson(res, 200, await ia.instalarAntigravity());
       // Baixar um modelo no Ollama (D35): POST começa, GET mostra o progresso.
       if (req.method === "GET" && acao === "ollama/baixar") return enviarJson(res, 200, { progresso: ia.ollama.progresso() });
+      // Etapa 25: comparar as IAs. GET: a mais recente; POST: começa; POST parar.
+      if (req.method === "GET" && acao === "comparacao") return enviarJson(res, 200, { comparacao: ia.comparacoes.atual() ?? null });
       if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
       const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
+      if (acao === "comparacao/parar") return enviarJson(res, 200, { parou: ia.comparacoes.parar() });
+      if (acao === "comparacao") {
+        const pedidas = Array.isArray(corpo.provedores) ? corpo.provedores.map(provedorDe) : [];
+        const conectadas = new Set(ia.estado().conexoes.map((c) => c.provedor));
+        const fora = pedidas.find((p) => !conectadas.has(p));
+        if (fora) throw new ErroHttp(400, `${nomeCurto(fora)} não está conectada.`);
+        const semFerramentas = pedidas.find((p) => !iasParaComparar([p]).length);
+        if (semFerramentas) throw new ErroHttp(400, `${nomeCurto(semFerramentas)} não usa as ferramentas do hub: não entra na comparação.`);
+        return enviarJson(res, 200, { comparacao: ia.comparacoes.comecar(pedidas) });
+      }
       if (acao === "conectar") {
         const resultado = await ia.conectar(
           provedorDe(corpo.provedor),

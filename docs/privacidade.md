@@ -21,6 +21,9 @@ usa.
   no seu computador (a pasta `.claude`, como as suas conversas com ele). É o que deixa uma etapa
   refeita continuar de onde parou. O Claude Code apaga esse histórico sozinho depois de um tempo,
   e o teste de conexão não deixa nada ali.
+- **A comparação das IAs (Desempenho):** as cópias do projeto de demonstração, como cada IA
+  deixou, e o relatório ficam na sua pasta de resultados, em `Comparações`. As IAs recebem só esse
+  projeto de demonstração, nunca os seus arquivos.
 - **Com o Antigravity (experimental):** o pacote do Google e a conversa de cada etapa ficam na
   pasta de dados do hubagentes (`antigravity`), para uma etapa refeita continuar de onde parou. A
   chave do Gemini sai do cofre só para o Antigravity, na hora da etapa.

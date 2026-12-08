@@ -122,6 +122,7 @@ import { achadosParaOModelo, buscarNoHistorico } from "./historico";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { salvarConclusoes } from "./saidas";
+import { type Comparacoes, criarComparacoes } from "./comparacao";
 
 /**
  * D53: sobre o que a ferramenta da vez trabalha, para o HUD mostrar como num chat ("Pesquisando
@@ -310,6 +311,8 @@ export interface IaDoHub {
   entrarNoCodex(): Promise<{ authUrl: string }>;
   /** Baixa um modelo no Ollama do computador (D35); o progresso vem em `ollama.progresso()`. */
   ollama: ReturnType<typeof criarBaixador>;
+  /** Etapa 25: a mesma tarefa do Patch em cada IA escolhida, com o relatório. */
+  comparacoes: Comparacoes;
   parar(): void;
 }
 
@@ -319,6 +322,9 @@ function passageiro(erro: unknown): boolean {
   if (erro.tipo === "resposta" || erro.tipo === "modelo") return true;
   return erro.tipo === "cota" && erro.status === 429;
 }
+
+/** Etapa 25: o cargo que faz a tarefa da comparação (o Patch). */
+const COMPARADO = "desenvolvedor";
 
 const dormir = (ms: number, sinal: AbortSignal) =>
   new Promise<void>((pronto, falha) => {
@@ -1680,7 +1686,62 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     return !recusadas.length && !conflitos.length;
   }
 
+  /**
+   * Etapa 25: comparar as IAs. Cada uma vai com o modelo que o Patch usaria nela (o dele, ou o do
+   * perfil de código), e o consumo entra na tabela de uso como o de uma etapa.
+   */
+  const comparacoes = criarComparacoes({
+    pastaDados: op.armazem.pasta,
+    pastaSaidas: op.pastaSaidas,
+    agora,
+    novoId,
+    motorDe: async (provedor) => {
+      const chave = chaveDe(provedor);
+      if (chave === undefined) throw new ErroMotor("config", `${nomeCurto(provedor)} não está conectada.`);
+      const r = op.armazem.retrato();
+      const patch = r.espaco.agentes.find((a) => a.arquetipo === COMPARADO);
+      const dele = motorEfetivo(patch, r.espaco.caderno);
+      const base = dele?.provedor === provedor ? dele.modelo : modeloPadraoDe(provedor);
+      let modelo = base;
+      if (dele?.provedor !== provedor || dele.por_perfil) {
+        const lista = await modelosDe(provedor).catch(() => []);
+        try {
+          modelo = modeloDoPerfil(provedor, op.catalogo.get(COMPARADO)?.perfil_modelo ?? "codigo", lista, base);
+        } catch {
+          modelo = base || (lista[0]?.id ?? "");
+        }
+      }
+      return { motor: adaptadorDe(provedor), chave: chaveDoMotor(provedor, chave), modelo };
+    },
+    instrucoes: () => {
+      const r = op.armazem.retrato();
+      const cargo = op.catalogo.get(COMPARADO);
+      const patch = r.espaco.agentes.find((a) => a.arquetipo === COMPARADO);
+      if (!cargo || !patch) return "Você é o Patch, o desenvolvedor da equipe: conserta o código sem quebrar o resto, com mudanças pequenas, testadas e explicadas.";
+      return montarInstrucoes(cargo, patch, r.espaco.caderno).texto;
+    },
+    registrarUso: (u) => {
+      const patch = op.armazem.retrato().espaco.agentes.find((a) => a.arquetipo === COMPARADO);
+      op.armazem.registrarUso({
+        em: agora().toISOString(),
+        tarefa_id: `comparacao:${u.comparacaoId}`,
+        execucao_id: u.comparacaoId,
+        no_id: u.provedor,
+        agente_id: patch?.id ?? COMPARADO,
+        provedor: u.provedor,
+        modelo: u.modelo,
+        tokens_entrada: u.entrada,
+        tokens_saida: u.saida,
+        ms: u.ms,
+        ferramentas: u.ferramentas,
+        ok: u.ok,
+      });
+    },
+    aoMudar: avisar,
+  });
+
   return {
+    comparacoes,
     estado() {
       const sem = <T extends { controle?: unknown }>({ controle: _c, ...resto }: T) => resto;
       return {
@@ -1932,6 +1993,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     parar() {
       parado = true;
       for (const t of trabalhos.values()) t.controle.abort();
+      comparacoes.fechar();
       op.codex?.fechar();
     },
   };

@@ -5,6 +5,7 @@
  *   do hub, revisões do Hex). Cada uma diz o número que a disparou e onde resolver.
  * - Números: execuções, chamadas de IA, quantas deram certo, tempo médio e tokens.
  * - Por agente e por IA: as mesmas contas, separadas.
+ * - Comparar as IAs (Etapa 25): a mesma tarefa do Patch em cada IA conectada, com o relatório.
  *
  * Os números vêm do hub (o consumo de cada chamada e a conversa das tarefas). Sem o hub, não há
  * o que mostrar: o painel avisa.
@@ -13,6 +14,7 @@ import { type Desempenho, nomeCurto, PROVEDORES, politicaDe, type Provedor, type
 import { ArrowRight, Lightbulb, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cargos } from "../dados/catalogo";
+import { CompararIas } from "./CompararIas";
 import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
 import { Personagem } from "./Personagem";
@@ -262,6 +264,7 @@ export function PaginaDesempenho() {
           </section>
         </>
       )}
+      {modo === "hub" && <CompararIas />}
     </div>
   );
 }

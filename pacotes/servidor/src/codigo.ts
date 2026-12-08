@@ -75,7 +75,7 @@ export function classificarComando(comando: string): DecisaoComando {
 }
 
 /** Variáveis de ambiente sem segredo (tokens e chaves do hub não vão para os comandos). */
-function ambienteLimpo(): NodeJS.ProcessEnv {
+export function ambienteLimpo(): NodeJS.ProcessEnv {
   return Object.fromEntries(
     Object.entries(process.env).filter(([k]) => !/token|secret|senha|password|passwd|api_?key|chave|credential|private/i.test(k)),
   );

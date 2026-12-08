@@ -140,7 +140,7 @@ Nada muda para quem usa. É a base das etapas seguintes.
   Tool Gateway entra como servidor MCP.
 - Na página IA, aparece como "experimental", com o passo a passo de instalação.
 
-### Etapa 25. Comparar as IAs (a prova do §15)
+### Etapa 25. Comparar as IAs (a prova do §15) (feita, D75)
 
 - A mesma tarefa do Patch, num projeto de demonstração, roda em cada IA conectada.
 - Sai um relatório com o tempo, os tokens, as ferramentas, os testes que passaram e a mudança

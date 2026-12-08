@@ -39,6 +39,13 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     "Instalar o Antigravity" põe a versão testada só para o hub.
   - **Continua de onde parou** quando você refaz a etapa, como o Codex e o Claude Code.
   - **Experimental:** o hub nunca o escolhe sozinho, só quando ele é a IA da equipe.
+- **Comparar as IAs (D75):**
+  - **No Desempenho,** marque as IAs conectadas e compare. Cada uma faz a mesma tarefa do Patch:
+    achar e corrigir o erro de um projeto de demonstração, rodar os testes e documentar.
+  - **O hub mede sozinho:** roda os testes originais antes e depois, e mostra o tempo, os tokens,
+    as ferramentas, a mudança (com o diff) e se a IA documentou. Uma IA que muda o teste não passa
+    por isso.
+  - **O relatório e o código de cada IA** ficam na sua pasta de resultados, em `Comparações`.
 
 ## 0.2.0-beta.6 (2026-12-08)
 
