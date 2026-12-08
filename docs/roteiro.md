@@ -340,11 +340,11 @@ A partir da análise do GPT que o Gabriel trouxe (2026-11-29). O Ollama e o Open
 As fases A a H do [roteiro-conectores-v0.2.md](roteiro-conectores-v0.2.md) (§17) entraram nas
 Etapas 15 a 21 (D54). O mapa fase por fase está em [plano-operacoes.md](plano-operacoes.md), §5.
 
-### Etapa 11. Skills e a página de cada agente. Arquitetura v0.3: §6.12, §6.15, §8.3
+### Etapa 11. Skills e a página de cada agente (D77). Arquitetura v0.3: §6.12, §6.15, §8.3
 
-- [ ] Registro de skills no formato Agent Skills (`SKILL.md`): o agente vê o nome e a descrição e carrega o texto quando precisa
-- [ ] Uma skill usada por dois agentes (aceite da v0.3); skills nativas tiradas do que os cargos já sabem fazer
-- [ ] Página do agente (o "workspace" da v0.3): configurações, skills, permissões, rotinas (tarefas agendadas com ele) e histórico. O trabalho continua nas tarefas, com o fluxo; nada de um chat para cada agente
+- [x] Registro de skills no formato Agent Skills (`SKILL.md`): o agente vê o nome e a descrição e carrega o texto quando precisa
+- [x] Uma skill usada por dois agentes (aceite da v0.3); skills nativas tiradas do que os cargos já sabem fazer
+- [x] Página do agente (o "workspace" da v0.3): configurações, skills, permissões, rotinas (tarefas agendadas com ele) e histórico. O trabalho continua nas tarefas, com o fluxo; nada de um chat para cada agente
 
 
 ### Etapa 12. Gerenciador de pacotes local (declarativo). Arquitetura v0.3: §6.13, §8.10, §8.12–8.14

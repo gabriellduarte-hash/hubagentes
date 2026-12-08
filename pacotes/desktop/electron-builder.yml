@@ -17,6 +17,9 @@ extraResources:
     to: hud
   - from: dist/agentes-nativos
     to: agentes-nativos
+  # Etapa 11: as skills nativas (SKILL.md), que os agentes pedem no manifesto.
+  - from: dist/skills-nativas
+    to: skills-nativas
   # Etapa 24 (D66): o Python do hub (scripts/python.mjs) e o worker do Antigravity.
   - from: dist/python
     to: python

@@ -168,7 +168,7 @@ describe("servidor HTTP", () => {
     const cliente = new Client({ name: "cliente-http", version: "1.0.0" });
     await cliente.connect(new StreamableHTTPClientTransport(new URL(`${hub.url}/mcp`)));
     const { tools } = await cliente.listTools();
-    expect(tools).toHaveLength(11);
+    expect(tools).toHaveLength(12);
     const r = await cliente.callTool({ name: "iniciar_execucao", arguments: { tarefa: "emails" } });
     expect((r.content as { text: string }[])[0]?.text).toContain('esperando o material "E-mails do dia"');
     expect(armazem.retrato().vidas.emails?.eventos[0]?.texto).toBe("Execução #1, iniciada por cliente-http.");

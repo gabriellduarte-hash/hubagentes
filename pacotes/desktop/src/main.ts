@@ -131,7 +131,7 @@ function pythonDoApp() {
 async function subirHub(): Promise<string> {
   capturarRegistros(); // D49: as últimas linhas de erro e aviso, para o diagnóstico
   pythonDoApp();
-  const catalogo = await carregarCatalogo(join(recursos, "agentes-nativos"));
+  const catalogo = await carregarCatalogo(join(recursos, "agentes-nativos"), join(recursos, "skills-nativas"));
   const pastaHud = join(recursos, "hud");
   try {
     hub = await iniciarServidor({

@@ -1,7 +1,8 @@
 /**
  * A equipe é fixa: um personagem por cargo (Nix, Patch, Byte...). Aqui cada um mostra o
  * jeito dele, se as perguntas do cargo já foram respondidas e em quais tarefas trabalha.
- * Clicar abre o painel de configuração (respostas, tom e regras valem em todas as tarefas).
+ * Clicar abre a página do agente (Etapa 11): skills, permissões, rotinas e histórico, com o painel
+ * de configuração (respostas, tom e regras valem em todas as tarefas).
  */
 import { verificarAgente } from "@hubagentes/nucleo";
 import { useShallow } from "zustand/react/shallow";
@@ -49,7 +50,11 @@ export function PaginaEquipe() {
                   type="button"
                   className={cx("cartao-agente", ativo && "ativo")}
                   style={corDoCargo(cargo.id)}
-                  onClick={() => acoes().chamar(cargo.id)}
+                  onClick={() => {
+                    // Etapa 11: o cartão abre a página do agente (o personagem entra na equipe se faltar).
+                    const id = acoes().chamar(cargo.id);
+                    if (id) acoes().navegar({ pagina: "agente", id });
+                  }}
                 >
                   <span className="cartao-cargo-topo">
                     <span className="avatar avatar-g">

@@ -16,6 +16,7 @@ import { tarefaDoBloco } from "./equipe";
 import type { Formato } from "./formatos";
 import { type EntradaRecebida, montarInstrucoes, montarPedido, type TextoMontado } from "./montador";
 import { partesDoNo, versaoPossivel } from "./orquestracao";
+import { skillsDoAgente } from "./skills";
 import { origemDaVersao } from "./variasIas";
 
 /** Uma etapa: o que um agente precisa fazer agora, com as instruções montadas. */
@@ -145,7 +146,7 @@ function contexto(ex: Execucao, catalogo?: Catalogo) {
       agente: { id: agente.id, nome: agente.nome, cargo: arquetipo.nome, icone: arquetipo.icone },
       tarefa: tarefaDoBloco(n, arquetipo),
       padrao: !n.tarefa.trim(),
-      instrucoes: montarInstrucoes(arquetipo, agente, planta.caderno),
+      instrucoes: montarInstrucoes(arquetipo, agente, planta.caderno, catalogo ? skillsDoAgente(catalogo, agente) : []),
       pedido: montarPedido({
         tarefa: tarefaDoBloco(n, arquetipo),
         entradas: entradasPara(id),

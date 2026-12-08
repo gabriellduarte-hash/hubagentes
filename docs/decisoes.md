@@ -3543,3 +3543,72 @@ efeito no mundo; o que a tarefa faz com o resultado acontece depois, uma vez só
   de 2", o Hex escolhendo, o cabeçalho, e sem rolagem lateral em 1100 e 800.
 
 **Fica com o Gabriel:** experimentar com as IAs de verdade (a escolha do Hex entre versões reais).
+
+## D77. Etapa 11: skills e a página de cada agente (2026-12-08)
+
+**Contexto.** A arquitetura v0.3 separa o agente (quem faz) da skill (como fazer uma classe de
+atividade) e pede um registro de skills (§6.15), a mesma skill servindo a vários agentes (§8.3) e
+um espaço de cada agente com configurações, skills, permissões, rotinas e histórico (§6.12). O
+aceite é instalar uma skill e usá-la em dois agentes. A D34 já tinha dito que, para dois agentes
+fazerem algo do mesmo jeito, a saída é a skill, não uma capacidade repetida.
+
+**Decisão.**
+- **O formato é o Agent Skills,** dentro de um pacote HPS do tipo `skill`: o `manifest.json` de
+  sempre e um `SKILL.md` com cabeçalho YAML (`name`, `description` e os opcionais do formato) e o
+  passo a passo. O nome é o fim do id do pacote. O texto tem até 20.000 caracteres; o resto vai
+  para arquivos de apoio (só texto, até 20).
+- **Uma skill é declarativa:** não executa nada e não pede permissão. Quem usa ferramentas é o
+  agente, com as permissões dele. Um manifesto de skill com permissões só gera aviso.
+- **O agente pede as skills no manifesto** (`dependencies.skills`, com faixa de versão). O
+  contrato confere que cada skill pedida está instalada numa versão que serve e que cada nome é
+  único; sem isso, a equipe não monta.
+- **O catálogo leva as skills.** `Catalogo` continua sendo o mapa dos cargos e ganha `skills`, o
+  registro pelo nome, com os cargos que usam cada uma. Assim as skills chegam onde o catálogo já
+  chega (a execução, o servidor, o HUD), sem um parâmetro novo em cada função.
+- **O agente vê pouco e carrega quando precisa.** As instruções ganham a seção "Suas skills", com
+  o nome e a descrição de cada uma. O texto vem pela ferramenta `usar_skill` (nome e, se quiser,
+  um arquivo de apoio), que só aparece para quem tem skills. Ela não pertence a nenhum serviço,
+  então nenhum modo a bloqueia; o uso vai para a conversa como um cartão de leitura. O servidor MCP
+  do hub tem a mesma ferramenta, e as instruções dele dizem quando usar.
+- **6 skills nativas,** tiradas do `sabe_fazer` e do `checklist` dos cargos, todas usadas por mais
+  de um agente:
+  - pesquisa-com-fontes: Nova, Quark e Nix;
+  - resumo-executivo: Nova, Byte e Dot;
+  - email-profissional: Dot e Glitch (com `modelos.md` de apoio);
+  - revisao-de-texto: Hex e Glitch;
+  - conferencia-de-numeros: Byte e Hex;
+  - investigacao-de-erro: Patch e Quark.
+- **Por agente, a pessoa liga ou desliga.** `Agente.skills` guarda só a diferença para o cargo
+  (`fora` e `extras`). Uma skill que sai do hub some do agente sem erro.
+- **A página do agente** (`#/agente/<id>`, aberta pelo cartão na Equipe): as skills (as ligadas
+  primeiro, as outras recolhidas, cada uma com quem mais usa e o passo a passo), as permissões
+  (cada ferramenta do cargo, a permissão do pacote e o modo do serviço), as rotinas (as tarefas
+  dele, com o agendamento e a próxima vez), o histórico (as últimas entregas, cada uma abrindo a
+  tarefa) e "Configurar", que abre o painel de sempre. Não há um chat por agente: o trabalho
+  continua nas tarefas.
+- **O app leva a pasta** `skills-nativas/` como leva `agentes-nativos/`. A linha de comando
+  `validar` confere skills também.
+
+**Por quê.** As skills deixam o jeito de fazer da equipe num lugar só, reaproveitado e versionado,
+sem inflar as instruções: o agente só carrega o passo a passo quando a etapa pede. É também o
+caminho para pacotes de fora (Etapa 12) trazerem um jeito de fazer sem mexer nos cargos.
+
+**Testes.**
+- **Contratos (7):** a skill de fora válida; o manifesto de skill sem aviso; nome, descrição e
+  texto recusados; o aviso de permissões; o tipo e o publicador; as skills pedidas (faltando, na
+  versão errada); o nome único.
+- **Núcleo (9):** o cabeçalho (BOM e fim de linha do Windows) e os erros; o pacote em memória com
+  os arquivos de apoio; as 6 nativas, todo agente com ao menos uma; uma skill de fora numa pasta
+  servindo a dois agentes (o aceite), e a equipe recusada sem ela; ligar e desligar por agente;
+  o texto e os arquivos de apoio; as instruções com a lista (sem o texto); a execução.
+- **Servidor (4):** o Dot vê as skills, recebe `usar_skill`, carrega o passo a passo e o
+  `modelos.md`, e a conversa registra; a skill de outro agente recusada com a lista; sem skills,
+  sem a seção nem a ferramenta; `usar_skill` pelo MCP do hub. Os testes que listam as ferramentas
+  exatas ganharam a nova.
+- **No navegador**, num hub de teste: a Equipe abre a página; as 6 skills (2 ligadas, 4
+  recolhidas); ligar e desligar guarda só a diferença; o passo a passo formatado; permissões,
+  rotinas e histórico; "Configurar" com as skills na prévia das instruções; voltar às do cargo;
+  sem rolagem lateral em 1100 e 800, e o tema escuro.
+
+**Fica com o Gabriel:** ver se a IA de verdade chama `usar_skill` nas etapas certas (nos testes,
+quem chama é a IA de mentira).

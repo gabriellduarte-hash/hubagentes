@@ -22,6 +22,7 @@ export function rotaDoEndereco(hash: string): Rota {
   if (pagina === "conexoes") return { pagina: "conexoes" };
   if (pagina === "agenda") return { pagina: "agenda" };
   if (pagina === "projeto" && id) return { pagina: "projeto", id };
+  if (pagina === "agente" && id) return { pagina: "agente", id };
   return { pagina: "inicio" };
 }
 
@@ -33,6 +34,8 @@ export function enderecoDaRota(rota: Rota): string {
       return `#/tarefa/${encodeURIComponent(rota.id)}/${rota.aba}`;
     case "projeto":
       return `#/projeto/${encodeURIComponent(rota.id)}`;
+    case "agente":
+      return `#/agente/${encodeURIComponent(rota.id)}`;
     default:
       return `#/${rota.pagina}`;
   }

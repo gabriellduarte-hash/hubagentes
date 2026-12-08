@@ -52,6 +52,16 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     nem enviado), e o Hex, com uma IA que não fez nenhuma versão, entrega a melhor e diz por quê.
   - **A conversa mostra todas:** "versão 1 de 2", "versão 2 de 2", cada uma com a IA que fez, e a
     escolha do Hex. Só a versão escolhida segue para as próximas etapas.
+- **Skills e a página de cada agente (D77):**
+  - **Skills:** passo a passos prontos da equipe (pesquisar com fontes, resumo executivo, e-mail
+    profissional, revisão de texto, conferência de números, investigação de erro). Cada agente vê
+    o nome e quando usar as dele, e carrega o passo a passo quando a etapa combina. A mesma skill
+    serve a vários agentes.
+  - **A página de cada agente:** na Equipe, clique num agente para ver as skills dele (ligue ou
+    desligue), as permissões, as rotinas (as tarefas dele, com o próximo horário) e as últimas
+    entregas. "Configurar" abre as respostas, o tom, as regras e a IA, como antes.
+  - **Para quem cria pacotes:** o formato `SKILL.md` (Agent Skills) num pacote HPS do tipo
+    `skill`, e o `validar` da linha de comando confere skills também (veja docs/hps.md).
 - **A escolha da IA aprende com o Desempenho (D76):** a IA que anda falhando perde a vez para outra
   conectada, a que quase não falha ganha preferência, e nas etapas de código conta quem corrigiu o
   projeto na comparação das IAs. O motivo aparece na etapa ("deu certo em 19 de 20 etapas").

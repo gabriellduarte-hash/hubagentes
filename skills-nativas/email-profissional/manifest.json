@@ -1,0 +1,23 @@
+{
+  "$schema": "../../pacotes/contratos/esquemas/manifest.schema.json",
+  "schema_version": "1.0",
+  "id": "com.hubagentes.skill.email-profissional",
+  "name": "E-mail profissional",
+  "version": "1.0.0",
+  "type": "skill",
+  "description": "Escrever e-mails e respostas de trabalho com assunto claro, texto curto e um próximo passo.",
+  "publisher": {
+    "id": "com.hubagentes",
+    "name": "hubagentes"
+  },
+  "compatibility": {
+    "hub": ">=0.1.0 <1.0.0",
+    "sdk": "^0.1.0"
+  },
+  "entrypoint": {
+    "skill": "SKILL.md"
+  },
+  "runtime": {
+    "type": "declarative"
+  }
+}

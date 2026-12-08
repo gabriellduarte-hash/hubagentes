@@ -70,6 +70,9 @@ import {
   orcamentoDe,
   pecasDaEtapa,
   BUSCAR_NO_PROJETO,
+  USAR_SKILL,
+  skillsDoAgente,
+  textoDaSkill,
   checkpointDaEtapa,
   notaDeRetomada,
   separarRegistro,
@@ -831,6 +834,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // de e-mail, Drive para quem lê arquivos). Já lidas: a etapa não espera o Google.
       const servicosGoogle = servicosDoCargo(op.catalogo.get(agente?.arquetipo ?? ""));
       const doGoogle = op.google?.ferramentas().filter((f) => servicosGoogle.includes(f.servico)) ?? [];
+      const minhasSkills = agente ? skillsDoAgente(op.catalogo, agente) : [];
       // Com o Gmail pelo MCP e sem a conta de e-mail de antes (SMTP ou o login da D45), o enviar_email
       // falharia: some, e o agente envia pelo Gmail (send_message), com a mesma aprovação.
       const semContaDeEmail = !lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email || op.cofre.chave("email") === undefined;
@@ -840,6 +844,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           ...(usaGmailMcp ? doCargo.filter((f) => f.id !== "enviar_email") : doCargo),
           ...doGoogle,
           ...(noProjeto ? [ATUALIZAR_PROJETO, BUSCAR_NO_PROJETO] : []),
+          // Etapa 11: quem tem skills carrega o passo a passo quando a etapa pede.
+          ...(minhasSkills.length ? [USAR_SKILL] : []),
           ...(politica.profundidade > 0 && politica.ajudas > 0 && autonomia !== "reativo" ? [PEDIR_AJUDA] : []),
         ],
         modos,
@@ -1076,6 +1082,25 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       };
       const delegar = pedirAjudaPor({ cargo: agente?.arquetipo ?? "", nome: etapa.agente.nome }, 1, [agente?.arquetipo ?? ""]);
 
+      /** Etapa 11: o passo a passo de uma skill do agente (ou um arquivo de apoio), para a IA seguir. */
+      const usarSkill = (argumentos: Record<string, unknown>): string => {
+        const nome = String(argumentos.nome ?? "").trim();
+        const arquivoDaSkill = typeof argumentos.arquivo === "string" ? argumentos.arquivo : undefined;
+        const skill = minhasSkills.find((s) => s.nome === nome);
+        if (!skill) {
+          registrarUso(`Pediu a skill "${nome}", que não é de ${etapa.agente.nome}`, { ferramenta: "usar_skill", ok: false, parametros: parametrosDoUso(argumentos) });
+          throw new Error(`"${nome}" não é uma das suas skills. As suas: ${minhasSkills.map((s) => s.nome).join(", ")}.`);
+        }
+        registrarUso(`Usou a skill ${skill.titulo}${arquivoDaSkill ? ` (${arquivoDaSkill})` : ""}`, {
+          ferramenta: "usar_skill",
+          ok: true,
+          skill: skill.nome,
+          via: viaDoMotor(motor.provedor, motor.modelo),
+          parametros: parametrosDoUso(argumentos),
+        });
+        return textoDaSkill(skill, arquivoDaSkill);
+      };
+
       /** Ferramenta de outro servidor MCP (etapa 8): pergunta, a não ser que o servidor seja confiável. */
       const usarMcp = async (id: string, argumentos: Record<string, unknown>) => {
         const alvo = (await op.mcp?.ferramentas())?.find((f) => f.ferramenta.id === id);
@@ -1232,6 +1257,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           }
         }
         if (id === "pedir_ajuda") return delegar(argumentos as { capacidade: string; pedido: string });
+        if (id === "usar_skill") return usarSkill(argumentos);
         if (id.startsWith("google__")) return usarGoogle(id, argumentos);
         if (id.startsWith("mcp__")) return usarMcp(id, argumentos);
         return arquivo(id, argumentos);

@@ -17,6 +17,11 @@
   "entrypoint": {
     "definition": "agent/agent.yaml"
   },
+  "dependencies": {
+    "skills": {
+      "com.hubagentes.skill.investigacao-de-erro": "^1.0.0"
+    }
+  },
   "runtime": {
     "type": "declarative"
   },

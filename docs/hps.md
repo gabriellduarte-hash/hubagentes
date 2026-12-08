@@ -3,9 +3,9 @@
 Como criar um pacote de agente para o hubagentes. Vale para os agentes nativos e para os de
 fora: o mesmo formato, o mesmo validador (D34).
 
-Nesta versão, o hub lê pacotes de **agente declarativo**: sem código, só dados e instruções.
-Skills, ferramentas com código, integrações, fluxos e o arquivo `.hubpkg` vêm nas próximas
-etapas (ver [`roteiro.md`](roteiro.md)).
+Nesta versão, o hub lê pacotes de **agente declarativo** e de **skill** (Etapa 11): sem código,
+só dados e instruções. Ferramentas com código, integrações, fluxos e o arquivo `.hubpkg` vêm nas
+próximas etapas (ver [`roteiro.md`](roteiro.md)).
 
 ## Estrutura
 
@@ -46,10 +46,11 @@ Exemplos completos: os 8 nativos em [`agentes-nativos/`](../agentes-nativos/).
 | `schema_version` | `"1.0"` (versiona o formato, não o pacote) |
 | `id` | `<publisher.id>.<type>.<nome>`, minúsculas, números e hífen. Nunca muda entre versões. No agente, `<nome>` é o papel |
 | `version` | Semantic Versioning (`1.0.0`, `1.1.0-beta.1`) |
-| `type` | `agent` (nesta versão, o único que o hub instala) |
+| `type` | `agent` ou `skill` (nesta versão, os que o hub instala) |
 | `publisher.id` | Domínio invertido (`com.acme`). `com.hubagentes` é só dos nativos |
 | `compatibility.hub` | Faixa de versão do hub: `>=`, `>`, `<=`, `<`, `^`, `~`, `*`, `\|\|` |
-| `entrypoint.definition` | Caminho do `agent.yaml` |
+| `entrypoint.definition` | Caminho do `agent.yaml` (no agente) |
+| `entrypoint.skill` | Caminho do `SKILL.md` (na skill) |
 | `dependencies` | Mapas `id → faixa` (`{"com.acme.skill.x": "^1.0.0"}`) |
 | `runtime.type` | `declarative` (código chega na etapa 13) |
 | `permissions` | Pedidos, não concessões. Veja a tabela abaixo |
@@ -106,7 +107,54 @@ O hub recusa um agente que:
 - usa um nome reservado ao hub: Loop, Bloop, Echo, Flux, Wisp, Rune, Mote.
 
 Para dois agentes usarem o mesmo jeito de fazer algo, a saída é uma skill compartilhada
-(etapa 11), não uma capacidade repetida.
+(abaixo), não uma capacidade repetida.
+
+## Skills (Etapa 11)
+
+Uma skill diz **como** fazer uma classe de atividade: pesquisar com fontes, conferir números,
+escrever um e-mail de trabalho. É declarativa (não executa nada, não pede permissão) e serve a
+quantos agentes quiserem. O formato é o Agent Skills: um `SKILL.md` com um cabeçalho YAML e o
+passo a passo em Markdown.
+
+```text
+funil-de-vendas/
+├── manifest.json      type "skill", entrypoint.skill = "SKILL.md"
+├── SKILL.md           o cabeçalho (name, description) e o passo a passo
+└── referencias/       opcional: modelos e referências em .md, .txt, .csv, .json ou .yaml
+    └── etapas.md
+```
+
+```markdown
+---
+name: funil-de-vendas
+description: Ler o funil de vendas e achar o gargalo. Use em análises de vendas por etapa.
+---
+
+# Funil de vendas
+
+1. Liste as etapas do funil com o volume de cada uma.
+2. ...
+```
+
+| Campo do cabeçalho | Regra |
+|---|---|
+| `name` | Igual ao fim do id do pacote. Minúsculas, números e hífen, até 64 |
+| `description` | O que a skill faz **e quando usar**, até 1024. É só o que o agente vê antes de carregar |
+| `license`, `compatibility`, `metadata`, `allowed-tools` | Opcionais, do formato Agent Skills. O hub ignora `allowed-tools`: as ferramentas são as do agente |
+
+- **O passo a passo** tem até 20.000 caracteres. O que passar disso vai para arquivos de apoio
+  (até 20, de até 100.000 caracteres cada, só texto).
+- **O agente pede a skill no manifesto** dele, com uma faixa de versão:
+  `"dependencies": { "skills": { "com.acme.skill.funil-de-vendas": "^1.0.0" } }`. O hub recusa a
+  equipe se uma skill pedida não estiver instalada, ou se a versão não servir. O nome de cada
+  skill é único.
+- **Na etapa,** as instruções do agente listam o nome e a descrição de cada skill dele. Quando a
+  etapa combina, ele chama a ferramenta `usar_skill` (com `nome` e, se quiser, `arquivo`) e
+  recebe o texto. Uma IA que trabalha pelo MCP do hub tem a mesma ferramenta.
+- **Na página do agente** (Equipe → o agente), a pessoa liga uma skill instalada que o cargo não
+  usa, ou desliga uma do cargo.
+
+As 6 nativas ficam em [`skills-nativas/`](../skills-nativas/).
 
 ## Validar
 
@@ -114,5 +162,6 @@ Para dois agentes usarem o mesmo jeito de fazer algo, a saída é uma skill comp
 node pacotes/servidor/bin/hubagentes.mjs validar caminho/do/pacote
 ```
 
-Sem pasta, o comando confere os 8 nativos. Com pasta, confere o pacote e a equipe com ele
-dentro. Sai com código 1 e uma linha por problema quando algo falha.
+Sem pasta, o comando confere os 8 agentes e as 6 skills nativas. Com pasta (de agente ou de
+skill), confere o pacote, a equipe com ele dentro e se cada skill pedida está instalada. Sai com
+código 1 e uma linha por problema quando algo falha.

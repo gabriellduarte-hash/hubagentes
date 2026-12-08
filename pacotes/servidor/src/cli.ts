@@ -11,11 +11,20 @@
  * Mensagens para gente vão para a saída de erro (stderr).
  */
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validarEquipe } from "@hubagentes/contratos";
-import { analisarPlanta, canalDaVersao, ErroHub, Espaco, type PacoteDeAgente, VERSAO } from "@hubagentes/nucleo";
+import { analisarPlanta, canalDaVersao, ErroHub, Espaco, montarRegistroDeSkills, type PacoteDeAgente, type PacoteDeSkill, VERSAO } from "@hubagentes/nucleo";
 import { capturarRegistros } from "./diagnostico";
-import { carregarCatalogo, lerPacoteDeAgente, lerPacotesDeAgente, PASTA_AGENTES_NATIVOS } from "@hubagentes/nucleo/node";
+import {
+  carregarCatalogo,
+  lerPacoteDeAgente,
+  lerPacoteDeSkill,
+  lerPacotesDeAgente,
+  lerPacotesDeSkill,
+  PASTA_AGENTES_NATIVOS,
+  PASTA_SKILLS_NATIVAS,
+} from "@hubagentes/nucleo/node";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Armazem, PASTA_PADRAO } from "./armazem";
 import { fixarEquipeDoHub } from "./equipe";
@@ -42,8 +51,9 @@ const AJUDA = `hubagentes ${VERSAO}: painel de agentes de escritório
 Opção comum: --dados <pasta>  (padrão: ${PASTA_PADRAO})`;
 
 /**
- * Confere pacotes de agente sem tocar nos dados: cada pacote (manifesto, definição, permissões)
- * e a equipe inteira (papel, nome e capacidades únicos, D34). Sai com 1 se algo falhar.
+ * Confere pacotes sem tocar nos dados: cada pacote de agente (manifesto, definição, permissões) e
+ * de skill (manifesto e SKILL.md), a equipe inteira (papel, nome e capacidades únicos, D34) e as
+ * skills que cada agente pede (Etapa 11). Sai com 1 se algo falhar.
  */
 async function validar(pastas: string[]) {
   let falhou = false;
@@ -54,16 +64,24 @@ async function validar(pastas: string[]) {
     for (const d of erro instanceof ErroHub ? erro.detalhes : [erro instanceof Error ? erro.message : String(erro)]) console.log(`       ${d}`);
   };
   const lidos: PacoteDeAgente[] = [];
+  const skills: PacoteDeSkill[] = [];
   try {
     lidos.push(...(await lerPacotesDeAgente(PASTA_AGENTES_NATIVOS, { nativo: true })));
   } catch (erro) {
     mostrarErro("agentes nativos", erro);
   }
-  if (!pastas.length) for (const p of lidos) linha(true, `${p.manifesto.id} ${p.manifesto.version} (nativo)`);
+  try {
+    skills.push(...(await lerPacotesDeSkill(PASTA_SKILLS_NATIVAS, { nativo: true })));
+  } catch (erro) {
+    mostrarErro("skills nativas", erro);
+  }
+  if (!pastas.length) for (const p of [...lidos, ...skills]) linha(true, `${p.manifesto.id} ${p.manifesto.version} (nativo)`);
   for (const pasta of pastas) {
     try {
-      const p = lerPacoteDeAgente(pasta, { nativo: false });
-      lidos.push(p);
+      const tipo = tipoDoPacote(pasta);
+      const p = tipo === "skill" ? lerPacoteDeSkill(pasta, { nativo: false }) : lerPacoteDeAgente(pasta, { nativo: false });
+      if (tipo === "skill") skills.push(p as PacoteDeSkill);
+      else lidos.push(p as PacoteDeAgente);
       linha(true, `${p.manifesto.id} ${p.manifesto.version}`);
       for (const a of p.avisos) console.log(`       aviso: ${a}`);
     } catch (erro) {
@@ -73,7 +91,27 @@ async function validar(pastas: string[]) {
   const equipe = validarEquipe(lidos.map((p) => ({ pacote: p.manifesto.id, nativo: p.nativo, agente: p.agente })));
   if (equipe.ok) linha(true, `equipe: ${lidos.length} agentes, cada um com papel, nome e capacidades próprios`);
   else mostrarErro("equipe", new ErroHub("equipe", equipe.problemas));
+  try {
+    const registro = montarRegistroDeSkills(
+      skills,
+      lidos.map((p) => ({ cargo: p.agente.id, pacote: p.manifesto.id, skills: p.manifesto.dependencies.skills })),
+    );
+    const compartilhadas = [...registro.values()].filter((s) => s.cargos.length > 1).length;
+    linha(true, `skills: ${registro.size}, ${compartilhadas} usadas por mais de um agente; cada skill pedida está instalada`);
+  } catch (erro) {
+    mostrarErro("skills", erro);
+  }
   if (falhou) process.exitCode = 1;
+}
+
+/** O tipo do pacote numa pasta, pelo manifesto (sem validar: quem valida é o leitor do tipo). */
+function tipoDoPacote(pasta: string): string | undefined {
+  try {
+    const dados = JSON.parse(readFileSync(join(pasta, "manifest.json"), "utf8")) as { type?: unknown };
+    return typeof dados.type === "string" ? dados.type : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function principal() {

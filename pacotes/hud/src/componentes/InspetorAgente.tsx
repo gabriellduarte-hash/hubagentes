@@ -1,5 +1,5 @@
-import { type Formalidade, formatoDaEntrega, modoDoServico, montarInstrucoes, montarPedido, type No, type Autonomia, NIVEIS_DE_AUTONOMIA, necessidadesDaEtapa, nomeDaIa, ORDEM_PROVEDORES, type Provedor, sugerirIa } from "@hubagentes/nucleo";
-import { Eraser, Trash } from "lucide-react";
+import { type Formalidade, formatoDaEntrega, modoDoServico, montarInstrucoes, montarPedido, type No, type Autonomia, NIVEIS_DE_AUTONOMIA, necessidadesDaEtapa, nomeDaIa, ORDEM_PROVEDORES, type Provedor, skillsDoAgente, sugerirIa } from "@hubagentes/nucleo";
+import { ArrowUpRight, Eraser, Trash } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { catalogo } from "../dados/catalogo";
@@ -126,7 +126,7 @@ export function InspetorAgente({ agenteId, noId }: { agenteId: string; noId?: st
   const partes = [
     {
       titulo: `Quem ${nome} é`,
-      texto: montarInstrucoes(cargo, agente, { ...caderno, empresa: caderno.empresa || "(sua empresa)" }),
+      texto: montarInstrucoes(cargo, agente, { ...caderno, empresa: caderno.empresa || "(sua empresa)" }, skillsDoAgente(catalogo, agente)),
     },
     ...(tarefa !== undefined
       ? [
@@ -219,6 +219,12 @@ export function InspetorAgente({ agenteId, noId }: { agenteId: string; noId?: st
               </div>
             </div>
             <p className="lema">{cargo.personagem.lema}</p>
+            {/* Etapa 11: skills, permissões, rotinas e histórico ficam na página do agente. */}
+            {useLoja.getState().rota.pagina !== "agente" && (
+              <button type="button" className="botao botao-fantasma botao-p" onClick={() => acoes().navegar({ pagina: "agente", id: agente.id })}>
+                <ArrowUpRight size={13} /> Página de {nome}: skills, rotinas e histórico
+              </button>
+            )}
           </Cartao>
 
           <Cartao titulo="Motor">

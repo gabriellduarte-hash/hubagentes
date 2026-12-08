@@ -36,6 +36,7 @@ describe("ferramentas MCP", () => {
       "iniciar_execucao",
       "listar_tarefas",
       "proxima_etapa",
+      "usar_skill",
       "ver_registro",
       "ver_tarefa",
     ]);

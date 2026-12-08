@@ -12,6 +12,7 @@
  */
 import type { Agente, Arquetipo, Caderno, Formalidade, Regra, Roteiro } from "./esquema";
 import { type Formato, INSTRUCAO_DE_FORMATO } from "./formatos";
+import { linhasDasSkills, type Skill } from "./skills";
 
 export type Camada = "cargo" | "empresa" | "agente" | "limites" | "tarefa";
 
@@ -100,8 +101,11 @@ export function verificarAgente(arquetipo: Arquetipo, agente: Agente): string[] 
     .map((p) => `falta responder "${p.pergunta}"`);
 }
 
-/** Instruções fixas do agente (o "quem sou eu"). Iguais em toda tarefa, então dá para fazer cache. */
-export function montarInstrucoes(arquetipo: Arquetipo, agente: Agente, caderno: Caderno): TextoMontado {
+/**
+ * Instruções fixas do agente (o "quem sou eu"). Iguais em toda tarefa, então dá para fazer cache.
+ * Etapa 11: com as skills do agente, só o nome e quando usar; o texto ele carrega com usar_skill.
+ */
+export function montarInstrucoes(arquetipo: Arquetipo, agente: Agente, caderno: Caderno, skills: readonly Skill[] = []): TextoMontado {
   // Só as perguntas respondidas, na ordem do cargo.
   const respondidas = arquetipo.perguntas.flatMap((p) => {
     const resposta = agente.respostas[p.id]?.trim();
@@ -122,6 +126,7 @@ export function montarInstrucoes(arquetipo: Arquetipo, agente: Agente, caderno: 
         ...bloco("O que você costuma entregar", arquetipo.entrega),
       ],
     },
+    { camada: "cargo", titulo: "Suas skills", linhas: linhasDasSkills(skills) },
     {
       camada: "empresa",
       titulo: caderno.empresa.trim() ? `Sobre a empresa: ${caderno.empresa.trim()}` : "Sobre a empresa",

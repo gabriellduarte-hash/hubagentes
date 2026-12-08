@@ -14,6 +14,7 @@ import {
 import { parse } from "yaml";
 import { type Catalogo, criarCatalogo } from "./catalogo";
 import { ErroHub } from "./erros";
+import { montarRegistroDeSkills, type PacoteDeSkill } from "./skills";
 
 export interface ArquivosDoPacote {
   /** Texto de um arquivo do pacote (caminho relativo), ou undefined se não existir. */
@@ -53,9 +54,21 @@ export function analisarPacoteDeAgente(arquivos: ArquivosDoPacote, origem: strin
   return { ...r.valor, nativo: opcoes.nativo, avisos: r.avisos };
 }
 
-/** A equipe a partir dos pacotes: confere que cada agente é único (papel, nome, capacidades). */
-export function montarEquipe(pacotes: readonly PacoteDeAgente[]): Catalogo {
+/**
+ * A equipe a partir dos pacotes: confere que cada agente é único (papel, nome, capacidades) e,
+ * com as skills (Etapa 11), que cada skill pedida está instalada numa versão que serve.
+ */
+export function montarEquipe(pacotes: readonly PacoteDeAgente[], skills?: readonly PacoteDeSkill[]): Catalogo {
   const r = validarEquipe(pacotes.map((p) => ({ pacote: p.manifesto.id, nativo: p.nativo, agente: p.agente })));
   if (!r.ok) throw new ErroHub("A equipe tem agentes repetidos", r.problemas);
-  return criarCatalogo(pacotes.map((p) => p.agente));
+  const registro = skills
+    ? montarRegistroDeSkills(
+        skills,
+        pacotes.map((p) => ({ cargo: p.agente.id, pacote: p.manifesto.id, skills: p.manifesto.dependencies.skills })),
+      )
+    : undefined;
+  return criarCatalogo(
+    pacotes.map((p) => p.agente),
+    registro,
+  );
 }

@@ -196,7 +196,8 @@ describe("Etapa 30: ferramentas e autonomia por tarefa", () => {
     await ia.conectar("groq", "gsk_x");
     abrir(armazem, { agendamento: false });
     await Promise.all(ia.rodar());
-    expect(m.oferecidas[0]).toEqual(["enviar_email", "pedir_ajuda"]);
+    // Etapa 11: usar_skill só lê o passo a passo das skills; nenhum serviço o bloqueia.
+    expect(m.oferecidas[0]).toEqual(["enviar_email", "usar_skill", "pedir_ajuda"]);
   });
 
   it("a etapa desliga ferramentas uma a uma (o id ou o começo dele)", async () => {
@@ -206,7 +207,7 @@ describe("Etapa 30: ferramentas e autonomia por tarefa", () => {
     await ia.conectar("groq", "gsk_x");
     abrir(armazem, { agendamento: false });
     await Promise.all(ia.rodar());
-    expect(m.oferecidas[0]).toEqual(["ler_arquivo", "listar_pasta", "salvar_arquivo"]);
+    expect(m.oferecidas[0]).toEqual(["ler_arquivo", "listar_pasta", "salvar_arquivo", "usar_skill"]);
   });
 
   it("vale o mais restrito: a equipe bloqueia o e-mail e a tarefa não consegue liberar", async () => {

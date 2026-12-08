@@ -7,6 +7,7 @@
  */
 import {
   separarRegistro,
+  textoDaSkill,
   agentesDaTarefa,
   anotar,
   aprovacoesPendentes,
@@ -58,7 +59,7 @@ export const INSTRUCOES = `O hubagentes guarda tarefas de escritório feitas por
 Laço de execução:
 1. listar_tarefas para ver as tarefas.
 2. iniciar_execucao, passando o material de entrada se já o tiver (senão, enviar_material depois).
-3. A cada etapa recebida, faça o trabalho COMO o agente descrito, seguindo as instruções e o pedido, e chame entregar_etapa com a entrega completa.
+3. A cada etapa recebida, faça o trabalho COMO o agente descrito, seguindo as instruções e o pedido, e chame entregar_etapa com a entrega completa. Se as instruções listarem skills do agente e a etapa combinar com uma, carregue o passo a passo com usar_skill antes.
 4. Numa aprovação, mostre o conteúdo ao usuário e espere a decisão dele antes de chamar decidir_aprovacao. Nunca aprove por conta própria.
 5. Repita até a execução ser concluída e apresente os resultados ao usuário.
 
@@ -419,6 +420,29 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
       tentar(() => {
         const { r, tarefa, vida } = ler(ref);
         return relatorio(tarefa, vida, op.catalogo, op.urlHud, notaDe(r, tarefa));
+      }),
+  );
+
+  // Etapa 11: as instruções da etapa listam as skills do agente (nome e quando usar); o texto
+  // inteiro vem por aqui, como na ferramenta usar_skill do hub.
+  servidor.registerTool(
+    "usar_skill",
+    {
+      title: "Usar uma skill",
+      description:
+        "Carrega o passo a passo de uma skill do agente da etapa (as instruções da etapa listam as dele), ou um arquivo de apoio dela. Use antes de fazer a parte da etapa que combina com a skill.",
+      inputSchema: {
+        nome: z.string().describe("O nome da skill, como pesquisa-com-fontes."),
+        arquivo: z.string().optional().describe("Um arquivo de apoio da skill (opcional), como modelos.md."),
+      },
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    },
+    ({ nome, arquivo }) =>
+      tentar(() => {
+        const skills = op.catalogo.skills;
+        const skill = skills?.get(nome.trim());
+        if (!skill) throw new ErroHub(`Não há uma skill "${nome}". As instaladas: ${[...(skills?.keys() ?? [])].join(", ") || "nenhuma"}.`);
+        return textoDaSkill(skill, arquivo);
       }),
   );
 

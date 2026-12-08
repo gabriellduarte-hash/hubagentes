@@ -66,7 +66,9 @@ export type Rota =
   | { pagina: "operacoes" }
   | { pagina: "conexoes" }
   | { pagina: "agenda" }
-  | { pagina: "projeto"; id: string };
+  | { pagina: "projeto"; id: string }
+  /** Etapa 11: a página de um agente da equipe (skills, permissões, rotinas, histórico). */
+  | { pagina: "agente"; id: string };
 
 /** O que o painel da direita (inspetor) está mostrando. "nada" = fechado. */
 export type Selecao =

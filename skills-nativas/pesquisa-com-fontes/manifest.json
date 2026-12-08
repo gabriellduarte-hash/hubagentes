@@ -1,0 +1,23 @@
+{
+  "$schema": "../../pacotes/contratos/esquemas/manifest.schema.json",
+  "schema_version": "1.0",
+  "id": "com.hubagentes.skill.pesquisa-com-fontes",
+  "name": "Pesquisa com fontes",
+  "version": "1.0.0",
+  "type": "skill",
+  "description": "Pesquisar e comparar informações de fora, com a fonte de cada uma e o que ficou sem confirmar.",
+  "publisher": {
+    "id": "com.hubagentes",
+    "name": "hubagentes"
+  },
+  "compatibility": {
+    "hub": ">=0.1.0 <1.0.0",
+    "sdk": "^0.1.0"
+  },
+  "entrypoint": {
+    "skill": "SKILL.md"
+  },
+  "runtime": {
+    "type": "declarative"
+  }
+}

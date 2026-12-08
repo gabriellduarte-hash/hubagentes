@@ -8735,3 +8735,221 @@ select:focus {
   line-height: 1.5;
   color: var(--texto-2);
 }
+
+/* ── Etapa 11: a página do agente ── */
+.pagina-agente {
+  display: grid;
+  gap: 22px;
+  align-content: start;
+}
+
+.pagina-agente .voltar {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--texto-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pagina-agente .voltar:hover {
+  color: var(--texto);
+}
+
+.agente-topo {
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 0;
+}
+
+.agente-topo > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.agente-topo .lema {
+  margin-top: 4px;
+  color: var(--texto-2);
+}
+
+.agente-topo .botao.ativo {
+  border-color: var(--tom);
+}
+
+.agente-secao {
+  display: grid;
+  gap: 10px;
+}
+
+.agente-secao > .dica {
+  margin: 0 4px;
+  max-width: 72ch;
+}
+
+.lista-skills,
+.lista-permissoes,
+.lista-rotinas,
+.lista-historico {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skill {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 12px;
+  background: var(--superficie);
+}
+
+.skill.ligada {
+  border-color: color-mix(in oklab, var(--tom) 45%, var(--borda-forte));
+}
+
+.skill-topo {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+
+.skill-topo input {
+  margin-top: 3px;
+}
+
+.skill-topo strong {
+  font: 600 14px/1.3 var(--fonte-display);
+}
+
+.skill-topo code,
+.pacote-do-agente code {
+  font: 400 12px/1 var(--fonte-mono);
+  color: var(--texto-3);
+}
+
+.skill-topo .pilula {
+  margin-left: 6px;
+}
+
+.skill-descricao {
+  margin: 0 0 0 25px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.skill > small,
+.skill-texto {
+  margin-left: 25px;
+}
+
+.skill-texto summary {
+  cursor: pointer;
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+
+.skill-texto[open] summary {
+  margin-bottom: 8px;
+}
+
+.lista-permissoes {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+
+.lista-permissoes li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+}
+
+.lista-permissoes li.bloqueada strong {
+  text-decoration: line-through;
+  color: var(--texto-3);
+}
+
+.lista-permissoes small,
+.lista-rotinas small,
+.lista-historico small {
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.pacote-do-agente {
+  margin: 0 4px;
+}
+
+.rotina,
+.entrega-do-agente {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  background: var(--superficie);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rotina:hover,
+.entrega-do-agente:hover {
+  border-color: var(--borda-forte);
+}
+
+.rotina > span,
+.entrega-do-agente > span:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.entrega-do-agente > span:first-child {
+  flex: 0 0 min(40%, 260px);
+}
+
+.entrega-resumo {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--texto-2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .agente-topo {
+    flex-wrap: wrap;
+  }
+
+  .entrega-do-agente {
+    display: grid;
+  }
+
+  .entrega-resumo {
+    white-space: normal;
+  }
+}
+
+.outras-skills > summary {
+  margin: 0 4px;
+  color: var(--texto-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.outras-skills[open] > summary {
+  margin-bottom: 8px;
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "../../pacotes/contratos/esquemas/manifest.schema.json",
+  "schema_version": "1.0",
+  "id": "com.hubagentes.skill.investigacao-de-erro",
+  "name": "Investigação de erro",
+  "version": "1.0.0",
+  "type": "skill",
+  "description": "Achar a causa de um erro com hipóteses e evidências, corrigir a causa e mostrar que funcionou.",
+  "publisher": {
+    "id": "com.hubagentes",
+    "name": "hubagentes"
+  },
+  "compatibility": {
+    "hub": ">=0.1.0 <1.0.0",
+    "sdk": "^0.1.0"
+  },
+  "entrypoint": {
+    "skill": "SKILL.md"
+  },
+  "runtime": {
+    "type": "declarative"
+  }
+}

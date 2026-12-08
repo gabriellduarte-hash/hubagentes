@@ -1,0 +1,23 @@
+{
+  "$schema": "../../pacotes/contratos/esquemas/manifest.schema.json",
+  "schema_version": "1.0",
+  "id": "com.hubagentes.skill.conferencia-de-numeros",
+  "name": "Conferência de números",
+  "version": "1.0.0",
+  "type": "skill",
+  "description": "Conferir valores, somas, datas e vencimentos com o material original e apontar cada divergência.",
+  "publisher": {
+    "id": "com.hubagentes",
+    "name": "hubagentes"
+  },
+  "compatibility": {
+    "hub": ">=0.1.0 <1.0.0",
+    "sdk": "^0.1.0"
+  },
+  "entrypoint": {
+    "skill": "SKILL.md"
+  },
+  "runtime": {
+    "type": "declarative"
+  }
+}

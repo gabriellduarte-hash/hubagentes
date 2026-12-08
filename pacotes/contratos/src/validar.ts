@@ -65,8 +65,8 @@ export function validarManifesto(dados: unknown, opcoes: OpcoesDeValidacao = {})
   if (m.runtime.type !== "declarative") {
     problemas.push(`manifest.json › runtime.type: "${m.runtime.type}" ainda não é aceito; o HPS 1.0 instala só pacotes declarativos (código fica para a etapa 13)`);
   }
-  if (m.type !== "agent") {
-    avisos.push(`pacotes do tipo ${m.type} são reconhecidos, mas esta versão do hub ainda só instala agentes`);
+  if (m.type !== "agent" && m.type !== "skill") {
+    avisos.push(`pacotes do tipo ${m.type} são reconhecidos, mas esta versão do hub ainda só instala agentes e skills`);
   }
   return { ok: problemas.length === 0, problemas, avisos, valor: m };
 }

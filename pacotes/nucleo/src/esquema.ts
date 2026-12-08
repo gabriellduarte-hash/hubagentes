@@ -152,6 +152,16 @@ export const Agente = z.strictObject({
   autonomia: Autonomia.optional(),
   /** Etapa 30: o que este agente usa de cada serviço. Só restringe o padrão da equipe. */
   servicos: ModosDosServicos.optional(),
+  /**
+   * Etapa 11: as skills que a pessoa mudou neste agente: `fora` desliga uma do cargo, `extras`
+   * liga uma instalada que o cargo não usa. Sem nada: as do cargo.
+   */
+  skills: z
+    .strictObject({
+      fora: z.array(identificador).max(50).optional(),
+      extras: z.array(identificador).max(50).optional(),
+    })
+    .optional(),
 });
 export type Agente = z.infer<typeof Agente>;
 

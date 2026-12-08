@@ -11,6 +11,7 @@ import { PaginaDesempenho } from "./componentes/PaginaDesempenho";
 import { PaginaProjeto, PaginaProjetos } from "./componentes/PaginaProjetos";
 import { PaginaOperacoes } from "./componentes/PaginaOperacoes";
 import { PaginaConexoes } from "./componentes/PaginaConexoes";
+import { PaginaAgente } from "./componentes/PaginaAgente";
 import { PaginaEquipe } from "./componentes/PaginaEquipe";
 import { PaginaFerramentas } from "./componentes/PaginaFerramentas";
 import { PaginaMotores } from "./componentes/PaginaMotores";
@@ -158,6 +159,8 @@ export function App() {
       <PaginaTarefa id={rota.id} aba={rota.aba} />
     ) : rota.pagina === "equipe" ? (
       <PaginaEquipe />
+    ) : rota.pagina === "agente" ? (
+      <PaginaAgente id={rota.id} />
     ) : rota.pagina === "caderno" ? (
       <PaginaCaderno />
     ) : rota.pagina === "motores" ? (

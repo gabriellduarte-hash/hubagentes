@@ -39,6 +39,7 @@ const hud = join(pacotes, "hud/dist");
 if (!existsSync(hud)) throw new Error("Gere o painel antes: npm run build (na raiz).");
 cpSync(hud, join(dist, "hud"), { recursive: true });
 cpSync(join(pacotes, "../agentes-nativos"), join(dist, "agentes-nativos"), { recursive: true });
+cpSync(join(pacotes, "../skills-nativas"), join(dist, "skills-nativas"), { recursive: true });
 // Etapa 24: o worker do Antigravity (o Python do hub vem do scripts/python.mjs, no empacotar).
 cpSync(join(pacotes, "servidor/python/antigravity_worker.py"), join(dist, "python-worker/antigravity_worker.py"));
 // D47: os termos do beta no instalador (a pessoa aceita ao instalar). Texto puro, com BOM para
@@ -49,4 +50,4 @@ const termos = readFileSync(join(pacotes, "../docs/termos-do-beta.md"), "utf8")
   .replace(/`([^`]+)`/g, "$1")
   .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, texto, alvo) => (alvo.endsWith(".md") ? texto : `${texto} (${alvo})`));
 writeFileSync(join(dist, "termos-do-beta.txt"), `\ufeff${termos}`);
-console.log("App montado em pacotes/desktop/dist (main.mjs, hud/, agentes-nativos/, termos-do-beta.txt).");
+console.log("App montado em pacotes/desktop/dist (main.mjs, hud/, agentes-nativos/, skills-nativas/, termos-do-beta.txt).");

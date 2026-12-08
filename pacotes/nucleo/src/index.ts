@@ -112,6 +112,21 @@ export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";
 export { type Catalogo, criarCatalogo } from "./catalogo";
 export { analisarPacoteDeAgente, type ArquivosDoPacote, montarEquipe, type PacoteDeAgente } from "./pacotes";
+// Etapa 11: a página do agente mostra as permissões do pacote dele.
+export { PERMISSAO_DA_FERRAMENTA, PERMISSOES, type Permissao } from "@hubagentes/contratos";
+export {
+  type AjusteDeSkills,
+  ajustarSkill,
+  analisarPacoteDeSkill,
+  linhasDasSkills,
+  montarRegistroDeSkills,
+  type PacoteDeSkill,
+  type RegistroDeSkills,
+  type Skill,
+  separarCabecalho,
+  skillsDoAgente,
+  textoDaSkill,
+} from "./skills";
 export {
   type Camada,
   comoNunca,
@@ -289,6 +304,7 @@ export {
   type OpcoesAgente,
   ATUALIZAR_PROJETO,
   BUSCAR_NO_PROJETO,
+  USAR_SKILL,
   PEDIR_AJUDA,
   paraOModelo,
   type ResultadoAgente,

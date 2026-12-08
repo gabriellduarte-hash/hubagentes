@@ -17,6 +17,12 @@
   "entrypoint": {
     "definition": "agent/agent.yaml"
   },
+  "dependencies": {
+    "skills": {
+      "com.hubagentes.skill.resumo-executivo": "^1.0.0",
+      "com.hubagentes.skill.conferencia-de-numeros": "^1.0.0"
+    }
+  },
   "runtime": {
     "type": "declarative"
   },

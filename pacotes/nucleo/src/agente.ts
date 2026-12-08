@@ -230,6 +230,22 @@ export const BUSCAR_NO_PROJETO: Ferramenta = {
   entrada: z.object({ consulta: z.string().trim().min(2, "escreva o que procurar").describe("Palavras para procurar, como numa busca.") }),
 };
 
+/**
+ * Etapa 11: carregar o passo a passo de uma skill do agente, ou um arquivo de apoio dela. Só
+ * aparece para quem tem skills; não toca em nada fora do hub.
+ */
+export const USAR_SKILL: Ferramenta = {
+  id: "usar_skill",
+  nome: "Usar uma skill",
+  descricao:
+    "Carrega o passo a passo de uma das suas skills (listadas nas suas instruções), ou um arquivo de apoio dela. Use antes de começar a parte da etapa que combina com a skill, e siga o que ela disser.",
+  acesso: "ler",
+  entrada: z.object({
+    nome: z.string().trim().min(1, "diga o nome da skill").describe("O nome da skill, como pesquisa-com-fontes."),
+    arquivo: z.string().trim().optional().describe("Um arquivo de apoio da skill (opcional), como modelos.md."),
+  }),
+};
+
 /** Ferramentas que os cargos já pedem e que chegam nas próximas etapas do roteiro. */
 export const FERRAMENTAS_PREVISTAS: Readonly<Record<string, { nome: string; quando: string }>> = {
   python: { nome: "Python", quando: "depois (D29)" },

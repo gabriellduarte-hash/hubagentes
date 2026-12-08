@@ -8,5 +8,6 @@ export * from "./esquemas";
 export * from "./manifesto";
 export * from "./permissoes";
 export * from "./semver";
+export * from "./skill";
 export * from "./validar";
 export * from "./versao";

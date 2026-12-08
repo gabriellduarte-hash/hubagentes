@@ -141,7 +141,7 @@ export function Nav() {
   const item = (pagina: PaginaDoMenu, Icone: typeof Users, texto: string, extra?: ReactNode) => (
     <button
       type="button"
-      className={cx("nav-item", (rota.pagina === pagina || (pagina === "projetos" && rota.pagina === "projeto")) && "ativo")}
+      className={cx("nav-item", (rota.pagina === pagina || (pagina === "projetos" && rota.pagina === "projeto") || (pagina === "equipe" && rota.pagina === "agente")) && "ativo")}
       aria-current={rota.pagina === pagina ? "page" : undefined}
       onClick={() => ir(pagina)}
     >

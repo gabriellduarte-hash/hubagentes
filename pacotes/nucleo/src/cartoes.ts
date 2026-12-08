@@ -58,6 +58,7 @@ const NOMES: Readonly<Record<string, string>> = {
   pedir_ajuda: "Pedir ajuda",
   atualizar_projeto: "Atualizar o projeto",
   buscar_no_projeto: "Buscar no projeto",
+  usar_skill: "Usar uma skill",
   codex: "Codex",
 };
 
@@ -86,7 +87,7 @@ export function tipoDaOperacao(ferramenta: string, comando?: string): TipoDeOper
   if (ferramenta === "codex") return "aprovacao";
   if (["salvar_arquivo", "editar_codigo", "atualizar_projeto", "git"].includes(ferramenta)) return "arquivos";
   if (["buscar_web", "ler_pagina", "buscar_no_projeto"].includes(ferramenta)) return "pesquisa";
-  if (["ler_arquivo", "listar_pasta", "ler_codigo", "buscar_codigo", "consultar_dados"].includes(ferramenta)) return "dados";
+  if (["ler_arquivo", "listar_pasta", "ler_codigo", "buscar_codigo", "consultar_dados", "usar_skill"].includes(ferramenta)) return "dados";
   return "integracao";
 }
 

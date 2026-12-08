@@ -257,6 +257,7 @@ export async function registroDeFerramentas(op: Pick<OpcoesConexoes, "armazem" |
     { id: "pedir_ajuda", nome: "Pedir ajuda a um colega", categoria: "leitura", agentes: ["todos (menos os reativos)"], origem: "hub" },
     { id: "atualizar_projeto", nome: "Atualizar o projeto", categoria: "escrita", agentes: ["todos, nas tarefas de projeto"], origem: "hub" },
     { id: "buscar_no_projeto", nome: "Buscar no projeto", categoria: "leitura", agentes: ["todos, nas tarefas de projeto"], origem: "hub" },
+    { id: "usar_skill", nome: "Usar uma skill", categoria: "leitura", agentes: ["quem tem skills"], origem: "hub" },
   ];
   let mcp: FerramentaNoRegistro[] = [];
   try {
