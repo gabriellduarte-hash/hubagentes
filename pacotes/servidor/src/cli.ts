@@ -6,12 +6,13 @@
  *   hubagentes importar <arquivo>      traz um espaço exportado pelo HUD (substitui o atual)
  *   hubagentes onde                    mostra onde os dados ficam
  *   hubagentes validar [pasta ...]     confere pacotes de agente (HPS) e a equipe (etapa 10)
+ *   hubagentes empacotar <pasta>       gera o .hubpkg de um pacote (Etapa 12)
  *
  * Em "mcp", nada pode ser escrito na saída padrão: ela é o canal do protocolo.
  * Mensagens para gente vão para a saída de erro (stderr).
  */
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validarEquipe } from "@hubagentes/contratos";
 import { analisarPlanta, canalDaVersao, ErroHub, Espaco, montarRegistroDeSkills, type PacoteDeAgente, type PacoteDeSkill, VERSAO } from "@hubagentes/nucleo";
@@ -28,7 +29,9 @@ import {
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Armazem, PASTA_PADRAO } from "./armazem";
 import { fixarEquipeDoHub } from "./equipe";
+import { criarExtensoes } from "./extensoes";
 import { criarServidorMcp } from "./ferramentas";
+import { empacotar } from "./hubpkg";
 import { pastaDeSaidasPadrao } from "./saidas";
 import { iniciarServidor } from "./http";
 
@@ -46,6 +49,9 @@ const AJUDA = `hubagentes ${VERSAO}: painel de agentes de escritório
   onde                     mostra onde os dados ficam
   validar [pasta ...]      confere pacotes de agente (HPS 1.0): sem pasta, os nativos;
                            com pasta, o pacote de fora junto com a equipe nativa
+  empacotar <pasta> [--saida arquivo.hubpkg] [--chave chave.pem]
+                           confere o pacote e gera o .hubpkg para instalar em
+                           Extensões; com --chave (Ed25519), sai assinado
   versao                   mostra a versão (e o canal: beta ou estável)
 
 Opção comum: --dados <pasta>  (padrão: ${PASTA_PADRAO})`;
@@ -114,16 +120,41 @@ function tipoDoPacote(pasta: string): string | undefined {
   }
 }
 
+/**
+ * Etapa 12: confere o pacote (como o validar) e gera o .hubpkg. Não mexe nos dados do hub.
+ */
+async function empacotarPasta() {
+  const pasta = argumentos.find((a, i) => !a.startsWith("--") && !["--saida", "--chave"].includes(argumentos[i - 1] ?? ""));
+  if (!pasta) throw new Error("Diga a pasta do pacote: hubagentes empacotar <pasta> [--saida arquivo.hubpkg] [--chave chave.pem]");
+  const tipo = tipoDoPacote(pasta);
+  const p = tipo === "skill" ? lerPacoteDeSkill(pasta, { nativo: false }) : lerPacoteDeAgente(pasta, { nativo: false });
+  for (const a of p.avisos) console.log(`aviso: ${a}`);
+  const caminhoDaChave = opcao("chave", "");
+  if (caminhoDaChave && !existsSync(caminhoDaChave)) throw new Error(`Não achei a chave ${caminhoDaChave}. Para criar uma: openssl genpkey -algorithm ed25519 -out chave.pem`);
+  const r = empacotar(pasta, caminhoDaChave ? { chavePrivada: readFileSync(caminhoDaChave, "utf8") } : {});
+  const saida = resolve(opcao("saida", r.nome));
+  writeFileSync(saida, r.bytes);
+  console.log(`ok  ${r.manifesto.id} ${r.manifesto.version}: ${r.arquivos.length} arquivo(s)${r.assinado ? ", assinado" : ""}
+    ${saida}
+    sha256 do conteúdo: ${r.hash}
+Instale no hub em Extensões > Instalar de um arquivo.`);
+}
+
 async function principal() {
   if (comando === "versao" || comando === "--versao" || comando === "--version") {
     console.log(`hubagentes ${VERSAO} (${canalDaVersao() === "beta" ? "beta" : "estável"})`);
     return;
   }
   if (comando === "validar") return validar(argumentos.filter((a) => !a.startsWith("--")));
+  if (comando === "empacotar") return empacotarPasta();
   const armazem = new Armazem(opcao("dados", PASTA_PADRAO));
   switch (comando) {
     case "mcp": {
       const catalogo = await carregarCatalogo();
+      // Etapa 12: os pacotes instalados também; se a pessoa instalar outro com o MCP aberto, ele relê.
+      const extensoes = criarExtensoes({ armazem, catalogo });
+      await extensoes.carregar().catch((erro) => console.error("Pacotes instalados:", erro instanceof Error ? erro.message : erro));
+      extensoes.vigiar();
       fixarEquipeDoHub(armazem, catalogo);
       const servidor = criarServidorMcp({
         armazem,
@@ -171,7 +202,9 @@ ${existsSync(pastaHud) ? "" : "\n  Atenção: o HUD não foi gerado. Rode npm ru
         throw new Error("Este arquivo é uma planta (versão anterior). Importe pelo HUD: Importar, no menu.");
       }
       armazem.substituir(espaco.data);
-      fixarEquipeDoHub(armazem, await carregarCatalogo());
+      const catalogo = await carregarCatalogo();
+      await criarExtensoes({ armazem, catalogo }).carregar();
+      fixarEquipeDoHub(armazem, catalogo);
       const r = armazem.retrato();
       console.log(`Importado: ${r.espaco.tarefas.length} tarefa(s), ${r.espaco.agentes.length} agente(s). Dados: ${armazem.arquivo}`);
       return;

@@ -17,3 +17,14 @@ export function criarCatalogo(arquetipos: Iterable<Arquetipo>, skills?: Registro
   }
   return skills ? Object.assign(mapa, { skills }) : mapa;
 }
+
+/**
+ * Etapa 12: troca o conteúdo de um catálogo pelo de outro, no mesmo objeto. Quem já guardou a
+ * referência (o servidor, o MCP, o painel) passa a ver a equipe nova sem ser recriado.
+ */
+export function substituirCatalogo(alvo: Catalogo, novo: Catalogo): void {
+  const mapa = alvo as Map<string, Arquetipo>;
+  mapa.clear();
+  for (const [id, cargo] of novo) mapa.set(id, cargo);
+  (alvo as { skills?: RegistroDeSkills | undefined }).skills = novo.skills;
+}

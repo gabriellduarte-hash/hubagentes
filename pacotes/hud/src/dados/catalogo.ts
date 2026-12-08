@@ -10,7 +10,9 @@ import {
   type Catalogo,
   montarEquipe,
   type PacoteDeAgente,
+  type PacoteDeSkill,
   type Skill,
+  substituirCatalogo,
 } from "@hubagentes/nucleo";
 
 const RAIZ = "../../../../agentes-nativos/";
@@ -40,19 +42,26 @@ function porPacote(lidos: Record<string, string>, raiz: string): Map<string, Map
   return mapa;
 }
 
-/** Os pacotes de agente nativos (o manifesto vai na página do agente: versão e permissões). */
-export const pacotesDeAgente: PacoteDeAgente[] = [...porPacote(arquivos, RAIZ).entries()].map(([pacote, mapa]) =>
+const nativosDeAgente = [...porPacote(arquivos, RAIZ).entries()].map(([pacote, mapa]) =>
   analisarPacoteDeAgente({ ler: (c) => mapa.get(c) }, pacote, { nativo: true }),
 );
 
-const pacotesDeSkill = [...porPacote(arquivosDasSkills, RAIZ_SKILLS).entries()].map(([pacote, mapa]) =>
+const nativosDeSkill = [...porPacote(arquivosDasSkills, RAIZ_SKILLS).entries()].map(([pacote, mapa]) =>
   analisarPacoteDeSkill({ ler: (c) => mapa.get(c), listar: () => [...mapa.keys()] }, pacote, { nativo: true }),
 );
 
-export const catalogo: Catalogo = montarEquipe(pacotesDeAgente, pacotesDeSkill);
+/**
+ * Os pacotes de agente da equipe (o manifesto vai na página do agente: versão e permissões).
+ * Etapa 12: os nativos e, com o hub, os que a pessoa instalou (pacote.nativo diz quem é quem).
+ */
+export const pacotesDeAgente: PacoteDeAgente[] = [...nativosDeAgente];
+
+export const catalogo: Catalogo = montarEquipe(nativosDeAgente, nativosDeSkill);
+
+const emOrdemDeNome = (lista: Iterable<Skill>) => [...lista].sort((a, b) => a.nome.localeCompare(b.nome));
 
 /** As skills instaladas, em ordem de nome. */
-export const skillsInstaladas: Skill[] = [...(catalogo.skills?.values() ?? [])].sort((a, b) => a.nome.localeCompare(b.nome));
+export const skillsInstaladas: Skill[] = emOrdemDeNome(catalogo.skills?.values() ?? []);
 
 /** Ordem da galeria (D22): a porta de entrada (Dot) e o MVP primeiro, depois o resto da equipe. */
 const ORDEM = [
@@ -71,6 +80,46 @@ const posicao = (id: string) => {
   return i === -1 ? ORDEM.length : i;
 };
 
-export const cargos: Arquetipo[] = [...catalogo.values()].sort(
-  (a, b) => posicao(a.id) - posicao(b.id) || a.nome.localeCompare(b.nome),
-);
+const emOrdemDaGaleria = (lista: Iterable<Arquetipo>) => [...lista].sort((a, b) => posicao(a.id) - posicao(b.id) || a.nome.localeCompare(b.nome));
+
+export const cargos: Arquetipo[] = emOrdemDaGaleria(catalogo.values());
+
+/** Os arquivos de um pacote instalado, como o hub manda (GET /api/pacotes/conteudo). */
+export interface ConteudoDePacote {
+  id: string;
+  tipo: "agent" | "skill";
+  arquivos: Record<string, string>;
+}
+
+/**
+ * Etapa 12: a equipe com os pacotes que a pessoa instalou. O painel valida cada pacote e a
+ * equipe inteira como o hub (mesmo núcleo) e troca o conteúdo das listas no lugar: quem já
+ * importou `catalogo`, `cargos`, `pacotesDeAgente` e `skillsInstaladas` vê a equipe nova.
+ * Se algo não fechar (painel e hub em versões diferentes), fica só a equipe nativa.
+ */
+export function aplicarExtensoes(conteudos: readonly ConteudoDePacote[]): { ok: boolean; erro?: string } {
+  const agentes: PacoteDeAgente[] = [];
+  const skills: PacoteDeSkill[] = [];
+  let novo: Catalogo;
+  let erro: string | undefined;
+  try {
+    for (const p of conteudos) {
+      const leitor = { ler: (c: string) => p.arquivos[c], listar: () => Object.keys(p.arquivos) };
+      if (p.tipo === "agent") agentes.push(analisarPacoteDeAgente(leitor, p.id, { nativo: false }));
+      else skills.push(analisarPacoteDeSkill(leitor, p.id, { nativo: false }));
+    }
+    novo = montarEquipe([...nativosDeAgente, ...agentes], [...nativosDeSkill, ...skills]);
+  } catch (e) {
+    erro = e instanceof Error ? e.message : String(e);
+    agentes.length = 0;
+    novo = montarEquipe(nativosDeAgente, nativosDeSkill);
+  }
+  substituirCatalogo(catalogo, novo);
+  pacotesDeAgente.splice(0, pacotesDeAgente.length, ...nativosDeAgente, ...agentes);
+  cargos.splice(0, cargos.length, ...emOrdemDaGaleria(catalogo.values()));
+  skillsInstaladas.splice(0, skillsInstaladas.length, ...emOrdemDeNome(catalogo.skills?.values() ?? []));
+  return erro ? { ok: false, erro } : { ok: true };
+}
+
+/** O cargo veio de um pacote instalado pela pessoa (não é da equipe nativa)? */
+export const cargoDeFora = (cargoId: string) => pacotesDeAgente.some((p) => !p.nativo && p.agente.id === cargoId);

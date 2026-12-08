@@ -66,6 +66,7 @@ export type Rota =
   | { pagina: "operacoes" }
   | { pagina: "conexoes" }
   | { pagina: "agenda" }
+  | { pagina: "extensoes" }
   | { pagina: "projeto"; id: string }
   /** Etapa 11: a página de um agente da equipe (skills, permissões, rotinas, histórico). */
   | { pagina: "agente"; id: string };

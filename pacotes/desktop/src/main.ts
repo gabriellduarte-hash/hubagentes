@@ -16,7 +16,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, Menu, nativeImage, shell, Tray } from "electron";
 import electronUpdater from "electron-updater";
-import { carregarCatalogo } from "../../nucleo/src/node";
+import { lerNativos } from "../../nucleo/src/node";
+import { montarEquipe } from "../../nucleo/src/pacotes";
 import { Armazem } from "../../servidor/src/armazem";
 import { capturarRegistros } from "../../servidor/src/diagnostico";
 import { type Atualizador, type EstadoAtualizacao, iniciarServidor, type ServidorHub } from "../../servidor/src/http";
@@ -131,12 +132,15 @@ function pythonDoApp() {
 async function subirHub(): Promise<string> {
   capturarRegistros(); // D49: as últimas linhas de erro e aviso, para o diagnóstico
   pythonDoApp();
-  const catalogo = await carregarCatalogo(join(recursos, "agentes-nativos"), join(recursos, "skills-nativas"));
+  // Etapa 12: os nativos lidos uma vez servem ao catálogo e ao gerenciador de pacotes.
+  const nativos = await lerNativos(join(recursos, "agentes-nativos"), join(recursos, "skills-nativas"));
+  const catalogo = montarEquipe(nativos.agentes, nativos.skills);
   const pastaHud = join(recursos, "hud");
   try {
     hub = await iniciarServidor({
       armazem: new Armazem(),
       catalogo,
+      nativos: () => nativos,
       porta: PORTA,
       pastaHud: existsSync(pastaHud) ? pastaHud : undefined,
       // Os resultados vão para os Documentos de verdade da pessoa: no Windows, a pasta pode estar

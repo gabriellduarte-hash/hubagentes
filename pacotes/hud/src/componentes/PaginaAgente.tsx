@@ -54,10 +54,25 @@ export function PaginaAgente({ id }: { id: string }) {
   if (!agente || !cargo) {
     return (
       <div className="pagina">
-        <p className="vazio">Este agente não está na equipe.</p>
-        <button type="button" className="botao" onClick={() => acoes().navegar({ pagina: "equipe" })}>
-          <ArrowLeft size={14} /> Equipe
-        </button>
+        {agente ? (
+          // Etapa 12: o pacote do cargo saiu (removido ou desativado em Extensões). O trabalho ficou.
+          <p className="vazio">
+            O pacote de {agente.nome} foi desativado ou removido em Extensões. As tarefas, os resultados e o histórico de {agente.nome} continuam
+            guardados; instale ou ative o pacote de novo para {agente.nome} voltar a trabalhar.
+          </p>
+        ) : (
+          <p className="vazio">Este agente não está na equipe.</p>
+        )}
+        <div className="acoes-linha">
+          <button type="button" className="botao" onClick={() => acoes().navegar({ pagina: "equipe" })}>
+            <ArrowLeft size={14} /> Equipe
+          </button>
+          {agente && (
+            <button type="button" className="botao" onClick={() => acoes().navegar({ pagina: "extensoes" })}>
+              Extensões
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -176,7 +191,16 @@ export function PaginaAgente({ id }: { id: string }) {
           {pacote && (
             <small className="dica pacote-do-agente">
               Pacote <code>{pacote.manifesto.id}</code> · versão {pacote.manifesto.version}
-              {pacote.nativo ? " · nativo do hub" : ""} · pede: {pacote.manifesto.permissions.map((p) => PERMISSOES[p].toLowerCase()).join("; ")}.
+              {pacote.nativo ? " · nativo do hub" : ` · extensão de ${pacote.manifesto.publisher.name}`} · pede:{" "}
+              {pacote.manifesto.permissions.map((p) => PERMISSOES[p].toLowerCase()).join("; ")}.
+              {!pacote.nativo && (
+                <>
+                  {" "}
+                  <button type="button" className="link" onClick={() => acoes().navegar({ pagina: "extensoes" })}>
+                    Ver em Extensões
+                  </button>
+                </>
+              )}
             </small>
           )}
         </section>

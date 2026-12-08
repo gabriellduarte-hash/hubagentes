@@ -347,13 +347,13 @@ Etapas 15 a 21 (D54). O mapa fase por fase está em [plano-operacoes.md](plano-o
 - [x] Página do agente (o "workspace" da v0.3): configurações, skills, permissões, rotinas (tarefas agendadas com ele) e histórico. O trabalho continua nas tarefas, com o fluxo; nada de um chat para cada agente
 
 
-### Etapa 12. Gerenciador de pacotes local (declarativo). Arquitetura v0.3: §6.13, §8.10, §8.12–8.14
+### Etapa 12. Gerenciador de pacotes local (declarativo) (D78). Arquitetura v0.3: §6.13, §8.10, §8.12–8.14
 
-- [ ] Instalar de uma pasta (desenvolvimento) e de um `.hubpkg` (zip com hashes SHA-256 e assinatura opcional, extração segura)
-- [ ] Dependências por faixa de versão; ativar, desativar, atualizar e voltar à versão anterior; remover sem apagar o trabalho
-- [ ] Tela de consentimento das permissões; atualização não amplia permissão sem perguntar; nativos protegidos contra remoção
-- [ ] Tabelas no SQLite (pacotes, versões, dependências, permissões) e a página "Extensões"
-- [ ] **Aceite:** um agente feito fora do repositório é instalado sem mexer no núcleo
+- [x] Instalar de uma pasta (desenvolvimento) e de um `.hubpkg` (zip com hashes SHA-256 e assinatura opcional, extração segura)
+- [x] Dependências por faixa de versão; ativar, desativar, atualizar e voltar à versão anterior; remover sem apagar o trabalho
+- [x] Tela de consentimento das permissões; atualização não amplia permissão sem perguntar; nativos protegidos contra remoção
+- [x] Tabelas no SQLite (pacotes, versões, dependências, permissões) e a página "Extensões"
+- [x] **Aceite:** um agente feito fora do repositório é instalado sem mexer no núcleo
 
 ### Etapa 13. Código em processo isolado. Arquitetura v0.3: §8.6, §8.13
 
@@ -364,7 +364,7 @@ Etapas 15 a 21 (D54). O mapa fase por fase está em [plano-operacoes.md](plano-o
 ### Etapa 14. SDK TypeScript e linha de comando. Arquitetura v0.3: §6.16, §8.8, §8.9
 
 - [ ] `@hubagentes/sdk`: tipos, esquemas e um simulador do hub para testar pacotes
-- [ ] `hubagentes criar | validar | testar | empacotar`, com modelos prontos e documentação
+- [ ] `hubagentes criar | validar | testar | empacotar`, com modelos prontos e documentação (`validar` e `empacotar` já existem, D77 e D78)
 - [ ] Python pelos SDKs oficiais do MCP; um SDK Python próprio só se fizer falta
 - [ ] **Aceite:** alguém cria e testa uma extensão usando só o SDK e a documentação
 

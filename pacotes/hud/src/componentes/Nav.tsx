@@ -1,11 +1,11 @@
 /**
  * Menu da esquerda (v5, D33), no jeito de uma IDE: discreto, uma linha por item. Etapa 28: em cima o
  * dia a dia (Início, Projetos, Equipe, Agenda, Operações), no meio as tarefas e embaixo a Gestão (IA,
- * Ferramentas, Conexões, Caderno) e o Desempenho. As tarefas são uma lista de conversas; a situação aparece só quando importa (um ponto que chama, girando ou a
+ * Ferramentas, Conexões, Extensões, Caderno) e o Desempenho. As tarefas são uma lista de conversas; a situação aparece só quando importa (um ponto que chama, girando ou a
  * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
  */
 import { analisarPlanta, canalDaVersao, daTarefa, formatarQuando, proximosDisparos, VERSAO } from "@hubagentes/nucleo";
-import { Building, CalendarDays, Cpu, Download, Ellipsis, FolderOpen, Gauge, House, Plug, Zap, LifeBuoy, LoaderCircle, Moon, Plus, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
+import { Building, CalendarDays, Cpu, Download, Ellipsis, FolderOpen, Gauge, House, Plug, Zap, LifeBuoy, LoaderCircle, Moon, Plus, Puzzle, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
 import { MenuDaTarefa } from "./MenuDaTarefa";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -136,7 +136,7 @@ export function Nav() {
     }
   }
 
-  type PaginaDoMenu = "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "conexoes" | "agenda";
+  type PaginaDoMenu = "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "conexoes" | "agenda" | "extensoes";
   const ir = (pagina: PaginaDoMenu | "inicio") => acoes().navegar({ pagina });
   const item = (pagina: PaginaDoMenu, Icone: typeof Users, texto: string, extra?: ReactNode) => (
     <button
@@ -239,6 +239,7 @@ export function Nav() {
           ) : undefined,
         )}
         {item("conexoes", Plug, "Conexões")}
+        {item("extensoes", Puzzle, "Extensões")}
         {item("caderno", Building, "Caderno")}
         {item("desempenho", Gauge, "Desempenho")}
         <div className="nav-base">

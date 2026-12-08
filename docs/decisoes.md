@@ -3612,3 +3612,104 @@ caminho para pacotes de fora (Etapa 12) trazerem um jeito de fazer sem mexer nos
 
 **Fica com o Gabriel:** ver se a IA de verdade chama `usar_skill` nas etapas certas (nos testes,
 quem chama é a IA de mentira).
+
+## D78. Etapa 12: o gerenciador de pacotes e a página Extensões (2026-12-08)
+
+**Contexto.** A arquitetura v0.3 pede um gerenciador de pacotes local (§6.13, §8.10, §8.12–8.14).
+Ele instala de uma pasta (desenvolvimento) e de um arquivo versionado, valida, resolve
+dependências, atualiza, volta, desativa e remove sem apagar o trabalho. Também registra versão,
+origem e publicador e confere a integridade. Na segurança, o manifesto não concede nada,
+atualização não amplia permissão em silêncio e assinatura não substitui o controle de
+permissões. O aceite do roteiro: um agente feito fora do repositório é instalado sem mexer no
+núcleo.
+
+**Decisão.**
+- **O formato `.hubpkg`** é um zip com os arquivos do pacote, um `hubpkg.json` (o SHA-256 de cada
+  arquivo) e, se a pessoa quiser, um `hubpkg.sig` (Ed25519 sobre os bytes do `hubpkg.json`, com a
+  chave pública junto).
+  - **Ler é desconfiado.** O hub lê o diretório central sozinho, sem biblioteca, para conferir
+    caminhos, links simbólicos, criptografia, zip64, nomes repetidos e limites antes de
+    descompactar. A descompactação para no tamanho declarado (`maxOutputLength`), então uma bomba
+    de zip não passa.
+  - **Empacotar é reproduzível:** `hubagentes empacotar` gera sempre os mesmos bytes para a mesma
+    pasta.
+- **Duas origens:**
+  - **pasta:** o hub lê a pasta onde ela está e relê com "Recarregar a pasta";
+  - **arquivo:** o hub extrai em `<dados>/pacotes/<id>/<versão>` e guarda a atual mais as duas
+    anteriores. Os hashes são conferidos de novo a cada início.
+- **Consentimento antes de tudo.** O exame mostra o pacote, as permissões (as novas marcadas), as
+  dependências, a assinatura e os problemas. Instalar exige a aprovação de cada permissão pedida.
+  Ativar, recarregar ou voltar para uma versão que pede algo ainda não aprovado responde 409 com a
+  lista, e a página pergunta. As aprovadas ficam iguais às pedidas pela versão ativa.
+- **Confiança na primeira chave.** Um pacote que veio assinado só aceita versões assinadas com a
+  mesma chave. Para trocar, a pessoa remove e instala de novo, de propósito.
+- **Toda mudança é simulada.** A equipe é montada de novo com as mesmas regras dos nativos (papel,
+  nome e capacidades únicos, skills presentes, dependências por faixa). Os pacotes entram um a um
+  até ninguém mais entrar, então a ordem de instalação não importa. Se a mudança deixaria um
+  pacote ativo sem funcionar, ela é recusada com o motivo ("X deixaria de funcionar").
+- **O catálogo muda no lugar** (`substituirCatalogo`): o servidor, o processo MCP e o painel
+  guardam a mesma referência e passam a ver a equipe nova sem ser recriados.
+  - **O MCP por stdio** relê quando a revisão dos pacotes muda (o `meta.pacotes_rev`, conferido a
+    cada 5 s).
+  - **O painel** recebe os arquivos dos pacotes ativos (`/api/pacotes/conteudo`), valida com o
+    mesmo núcleo e redesenha com o evento `pacotes`.
+- **O banco ganha o formato 6** (D46), com as tabelas:
+  - `pacotes`: id, tipo, versão ativa, estado, origem, caminho e chave;
+  - `pacote_versoes`: com o hash e as permissões de cada uma;
+  - `pacote_dependencias`;
+  - `pacote_permissoes`: as aprovadas, com a data;
+  - `eventos_pacote`: o que aconteceu, para a página e a auditoria.
+
+  As credenciais não entram aqui.
+- **Remover não apaga o trabalho.** Saem os arquivos extraídos e as permissões, nunca a pasta de
+  desenvolvimento. O agente fica na equipe, com respostas e memória, e as tarefas, os resultados e
+  o histórico ficam. A página do agente explica que o pacote saiu. Os nativos são protegidos (403).
+- **Um pacote com defeito não derruba o hub:** fica "com problema", com o motivo, e o resto carrega.
+- **A página Extensões** (Gestão → Extensões) tem:
+  - instalar de um arquivo ou de uma pasta;
+  - a tela de consentimento;
+  - a lista com estado, permissões, dependências, quem depende, versões e eventos;
+  - os botões ativar, desativar, recarregar, voltar e remover (com confirmação);
+  - os nativos recolhidos.
+
+  Na Equipe, os agentes instalados levam a etiqueta "extensão".
+
+**Por quê.** É o que separa "o hub vem com 8 agentes" de "qualquer um faz um agente para o hub"
+sem mexer no núcleo. O consentimento e a simulação mantêm a regra de sempre: nada muda o que a
+equipe pode fazer sem a pessoa ver antes. A tool com código, em processo isolado, fica para a
+Etapa 13.
+
+**Testes.**
+- **Servidor (7):**
+  - o `.hubpkg` reproduzível e lido de volta;
+  - arquivo mudado, a mais e a menos, caminho para fora, link simbólico, formato errado e bomba de
+    zip recusados;
+  - a assinatura que confere e a mexida;
+  - o aceite: a skill de um `.hubpkg` e o agente de uma pasta entrando na equipe com
+    consentimento;
+  - a dependência que segura a desativação; atualizar e voltar; a mesma versão com outro
+    conteúdo, e a mais antiga, recusadas;
+  - recarregar pedindo só a permissão nova;
+  - desativar e ativar; nativos protegidos;
+  - remover mantendo a pasta e o agente com as respostas, e os eventos;
+  - a equipe única (nome, capacidade, faixa de versão);
+  - subir de novo (os pacotes voltam; o arquivo mexido fica de fora com o motivo, e quem depende
+    dele também);
+  - outro processo lendo o mesmo banco;
+  - a chave de assinatura que não muda.
+- **Núcleo (1):** `substituirCatalogo` no mesmo objeto.
+- **Painel (2):** a equipe com os pacotes nas listas já importadas; o pacote que não fecha deixa
+  os nativos.
+- **No navegador**, num hub de teste, com um agente e uma skill criados fora do repositório:
+  - a página vazia, com os nativos;
+  - a skill de um `.hubpkg` gerado pelo `hubagentes empacotar` (sem permissão, sem assinatura);
+  - o agente de uma pasta, com as permissões novas e as dependências;
+  - o Vega na Equipe com a etiqueta e a página dele com a skill;
+  - a skill que não se desativa;
+  - desativar e ativar;
+  - recarregar a pasta pedindo a permissão nova;
+  - remover com a confirmação, e o Vega guardado;
+  - o nativo recusado.
+
+**Fica com o Gabriel:** instalar um pacote de verdade feito por outra pessoa, e decidir se o hub
+vai mostrar um publicador "verificado" quando houver um catálogo (§8.11, junto com a D32).

@@ -19,8 +19,11 @@ export const PASTA_AGENTES_NATIVOS = fileURLToPath(new URL("../../../agentes-nat
 export const PASTA_SKILLS_NATIVAS = fileURLToPath(new URL("../../../skills-nativas/", import.meta.url));
 export const PASTA_EXEMPLOS = fileURLToPath(new URL("../exemplos/", import.meta.url));
 
-/** Lê arquivos de dentro de uma pasta de pacote, nunca de fora (nem por "..", nem por link simbólico). */
-function arquivosDaPasta(base: string) {
+/**
+ * Lê arquivos de dentro de uma pasta de pacote, nunca de fora (nem por "..", nem por link
+ * simbólico). Etapa 12: o gerenciador de pacotes e o empacotador usam o mesmo leitor.
+ */
+export function arquivosDaPasta(base: string) {
   const dentro = (alvo: string) => {
     const rel = relative(base, alvo);
     return !!rel && !rel.startsWith("..") && !isAbsolute(rel);
@@ -89,12 +92,24 @@ export async function lerPacotesDeAgente(pasta: string, opcoes: { nativo: boolea
     .map((nome) => lerPacoteDeAgente(join(pasta, nome), opcoes));
 }
 
+/** Os pacotes nativos (agentes e skills), lidos e validados um a um. */
+export interface PacotesNativos {
+  agentes: PacoteDeAgente[];
+  skills: PacoteDeSkill[];
+}
+
+export async function lerNativos(pasta = PASTA_AGENTES_NATIVOS, pastaSkills = PASTA_SKILLS_NATIVAS): Promise<PacotesNativos> {
+  return { agentes: await lerPacotesDeAgente(pasta, { nativo: true }), skills: await lerPacotesDeSkill(pastaSkills, { nativo: true }) };
+}
+
 /**
  * A equipe: os agentes nativos (pacotes HPS em agentes-nativos/). Cada pacote é validado e a
- * equipe inteira também (papel, nome e capacidades únicos, D34).
+ * equipe inteira também (papel, nome e capacidades únicos, D34). Os pacotes instalados pela
+ * pessoa (Etapa 12) entram depois, pelo gerenciador de pacotes do hub.
  */
 export async function carregarCatalogo(pasta = PASTA_AGENTES_NATIVOS, pastaSkills = PASTA_SKILLS_NATIVAS): Promise<Catalogo> {
-  return montarEquipe(await lerPacotesDeAgente(pasta, { nativo: true }), await lerPacotesDeSkill(pastaSkills, { nativo: true }));
+  const nativos = await lerNativos(pasta, pastaSkills);
+  return montarEquipe(nativos.agentes, nativos.skills);
 }
 
 async function lerJson(caminho: string): Promise<unknown> {

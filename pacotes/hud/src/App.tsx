@@ -13,6 +13,7 @@ import { PaginaOperacoes } from "./componentes/PaginaOperacoes";
 import { PaginaConexoes } from "./componentes/PaginaConexoes";
 import { PaginaAgente } from "./componentes/PaginaAgente";
 import { PaginaEquipe } from "./componentes/PaginaEquipe";
+import { PaginaExtensoes } from "./componentes/PaginaExtensoes";
 import { PaginaFerramentas } from "./componentes/PaginaFerramentas";
 import { PaginaMotores } from "./componentes/PaginaMotores";
 import { PaginaTarefa } from "./componentes/PaginaTarefa";
@@ -81,6 +82,8 @@ export function App() {
   const tema = useLoja((s) => s.tema);
   const navAberta = useLoja((s) => s.navAberta);
   const alternarNav = useLoja((s) => s.alternarNav);
+  // Etapa 12: a equipe mudou (pacote instalado, removido ou desativado): redesenha tudo com ela.
+  useLoja((s) => s.versaoDoCatalogo);
   useAgendador();
   useRotaNoEndereco();
 
@@ -179,6 +182,8 @@ export function App() {
       <PaginaConexoes />
     ) : rota.pagina === "agenda" ? (
       <PaginaAgenda />
+    ) : rota.pagina === "extensoes" ? (
+      <PaginaExtensoes />
     ) : (
       <Inicio />
     );

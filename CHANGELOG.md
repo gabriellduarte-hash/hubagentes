@@ -52,6 +52,17 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     nem enviado), e o Hex, com uma IA que não fez nenhuma versão, entrega a melhor e diz por quê.
   - **A conversa mostra todas:** "versão 1 de 2", "versão 2 de 2", cada uma com a IA que fez, e a
     escolha do Hex. Só a versão escolhida segue para as próximas etapas.
+- **Extensões: agentes e skills de fora (D78):**
+  - **Uma página nova, Extensões** (em Gestão): instale um agente ou uma skill de um arquivo
+    `.hubpkg` ou, para quem está criando, de uma pasta.
+  - **Antes de instalar, você vê** quem entra na equipe, as permissões que o pacote pede (as novas
+    marcadas), do que ele depende e se veio assinado. Nada fica ativo sem a sua aprovação, e uma
+    versão nova que pedir mais pergunta de novo.
+  - **Depois:** desative e ative, recarregue a pasta, volte à versão anterior ou remova. Remover
+    não apaga as tarefas, os resultados nem o histórico; os agentes nativos são protegidos.
+  - **Na Equipe,** os agentes instalados aparecem com a etiqueta "extensão".
+  - **Para quem cria pacotes:** `hubagentes empacotar <pasta>` gera o `.hubpkg` (com `--chave`,
+    assinado). O formato está em docs/hps.md.
 - **Skills e a página de cada agente (D77):**
   - **Skills:** passo a passos prontos da equipe (pesquisar com fontes, resumo executivo, e-mail
     profissional, revisão de texto, conferência de números, investigação de erro). Cada agente vê

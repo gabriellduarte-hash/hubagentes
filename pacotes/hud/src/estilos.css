@@ -8953,3 +8953,193 @@ select:focus {
 .outras-skills[open] > summary {
   margin-bottom: 8px;
 }
+
+/* ───────────────────────── Extensões (Etapa 12) ─────────────────────────
+   Instalar, a tela de consentimento e a lista dos pacotes instalados. */
+.acoes-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pagina-extensoes .secao-titulo {
+  margin: 0 0 8px;
+}
+
+.instalar-pacote .linha-pasta {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.instalar-pacote .linha-pasta .campo {
+  flex: 1;
+}
+
+.consentimento {
+  border-color: color-mix(in oklab, var(--azul) 35%, var(--borda-forte));
+}
+
+.consentimento-topo {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.consentimento-topo h2 {
+  margin: 2px 0;
+  font-size: 18px;
+}
+
+.consentimento p {
+  margin: 0;
+}
+
+.pedidos-do-pacote {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pedidos-do-pacote li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.pedidos-do-pacote code {
+  color: var(--texto-3);
+  font-size: 11.5px;
+}
+
+.pedidos-do-pacote .ok {
+  color: var(--ok);
+}
+
+.pedidos-do-pacote .erro {
+  color: var(--erro);
+}
+
+.etiqueta-nova {
+  background: color-mix(in oklab, var(--amarelo) 22%, transparent);
+  color: var(--texto);
+}
+
+.etiqueta-extensao {
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 999px;
+  color: var(--texto-2);
+  font: 500 10px/1.4 var(--fonte-mono);
+  align-self: flex-start;
+}
+
+.pacote-problemas {
+  display: grid;
+  gap: 4px;
+  color: var(--erro);
+  font-size: 13px;
+}
+
+.pacote-problemas ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+ul.pacote-problemas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pacote-avisos {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--texto-2);
+  font-size: 12.5px;
+}
+
+.lista-pacotes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pacote {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 14px;
+  background: var(--superficie);
+}
+
+.pacote[data-estado="desativado"] {
+  opacity: 0.75;
+}
+
+.pacote-topo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pacote-nome {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.pacote-nome small {
+  overflow: hidden;
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pacote-eventos > summary {
+  color: var(--texto-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.pacote-eventos ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+.pacote-eventos small {
+  color: var(--texto-3);
+  font-family: var(--fonte-mono);
+}
+
+.nativos .nativos-corpo {
+  display: grid;
+  gap: 6px;
+  padding: 0 18px 14px;
+}
+
+.nativos .nativos-corpo p {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .instalar-pacote .linha-pasta {
+    display: grid;
+  }
+}

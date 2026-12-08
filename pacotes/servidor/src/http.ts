@@ -39,7 +39,8 @@ import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, extname, isAbsolute, join, resolve, sep } from "node:path";
-import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, emailDaSaida, ErroMotor, htmlParaImprimir, iasParaComparar, lerArquivo, nomeCurto, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, rotinasDasTarefas, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, emailDaSaida, ErroHub, ErroMotor, htmlParaImprimir, iasParaComparar, lerArquivo, nomeCurto, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, rotinasDasTarefas, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import type { PacotesNativos } from "@hubagentes/nucleo/node";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
@@ -48,6 +49,7 @@ import { type Armazem, FORMATO_DO_BANCO, type Mudanca } from "./armazem";
 import { curto } from "./caixa";
 import { type Cofre, criarCofre } from "./cofre";
 import { fixarEquipeDoHub } from "./equipe";
+import { type AcaoNoPacote, criarExtensoes, PrecisaDeConsentimento } from "./extensoes";
 import { criarServidorMcp } from "./ferramentas";
 import { criarCodex } from "./codex";
 import { criarAntigravity } from "./antigravity";
@@ -99,6 +101,11 @@ export interface OpcoesHttp {
   destinoTelemetria?: { url: string; chave: string };
   /** D64: os endereços dos servidores MCP do Google (nos testes, um servidor de mentira). */
   enderecosGoogle?: Partial<Record<"gmail" | "agenda" | "drive", string>>;
+  /**
+   * Etapa 12: os pacotes nativos, para o gerenciador de pacotes montar a equipe com os
+   * instalados (padrão: as pastas do repositório; o app desktop passa as dele).
+   */
+  nativos?: () => Promise<PacotesNativos> | PacotesNativos;
 }
 
 /** O estado da atualização do app (D46), para o painel mostrar. */
@@ -218,6 +225,21 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     }
   };
   salvarPendentes();
+  // Etapa 12: os pacotes que a pessoa instalou entram na equipe antes de tudo (um com defeito
+  // fica marcado na página Extensões; o hub sobe do mesmo jeito).
+  const extensoes = criarExtensoes({
+    armazem: op.armazem,
+    catalogo: op.catalogo,
+    ...(op.nativos ? { nativos: op.nativos } : {}),
+    aoMudar: () => {
+      for (const o of ouvintes) o.write(`event: pacotes\ndata: ${extensoes.revisao()}\n\n`);
+    },
+  });
+  try {
+    await extensoes.carregar();
+  } catch (erro) {
+    console.error("Pacotes instalados:", erro instanceof Error ? erro.message : erro);
+  }
   try {
     const juntados = fixarEquipeDoHub(op.armazem, op.catalogo);
     if (juntados) console.log(`Equipe fixa: ${juntados} agente(s) repetido(s) juntado(s) ao personagem do cargo.`);
@@ -365,6 +387,61 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     res.write(`event: revisao\ndata: ${ultimaRevisao}\n\n`);
     ouvintes.add(res);
     req.on("close", () => ouvintes.delete(res));
+  }
+
+  // ── Etapa 12: o gerenciador de pacotes (página Extensões) ──
+  async function tratarPacotes(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const partes = caminho.slice("/api/pacotes".length).split("/").filter(Boolean).map(decodeURIComponent);
+    try {
+      if (req.method === "GET") {
+        if (partes.length === 0) return enviarJson(res, 200, await extensoes.listar());
+        if (partes.length === 1 && partes[0] === "conteudo") return enviarJson(res, 200, { pacotes: await extensoes.conteudo() });
+        throw new ErroHttp(404, "Não encontrado.");
+      }
+      if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+      // Um .hubpkg escolhido no painel: o corpo é o arquivo; o nome vem no cabeçalho X-Nome.
+      if (partes.length === 1 && partes[0] === "receber") {
+        let nome = "";
+        try {
+          nome = decodeURIComponent(String(req.headers["x-nome"] ?? "")).trim().slice(0, 200);
+        } catch {
+          throw new ErroHttp(400, "Nome de arquivo inválido.");
+        }
+        const bytes = await lerBytes(req, LIMITE_ANEXO);
+        if (!bytes.length) throw new ErroHttp(400, "O arquivo está vazio.");
+        return enviarJson(res, 200, await extensoes.receber(bytes, nome || "pacote.hubpkg"));
+      }
+      const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
+      const texto = (x: unknown) => (typeof x === "string" ? x : "");
+      const fonte = () => {
+        if (texto(corpo.token)) return { token: texto(corpo.token) };
+        if (texto(corpo.pasta)) return { pasta: texto(corpo.pasta) };
+        throw new ErroHttp(400, "Diga a pasta do pacote ou mande o arquivo .hubpkg.");
+      };
+      const permissoesDadas = Array.isArray(corpo.permissoes) ? corpo.permissoes.filter((p): p is string => typeof p === "string") : undefined;
+      if (partes.length === 1 && partes[0] === "examinar") return enviarJson(res, 200, await extensoes.examinar(fonte()));
+      if (partes.length === 1 && partes[0] === "descartar") {
+        extensoes.descartar(texto(corpo.token));
+        return enviarJson(res, 200, { ok: true });
+      }
+      if (partes.length === 1 && partes[0] === "instalar") return enviarJson(res, 200, { pacote: await extensoes.instalar(fonte(), permissoesDadas) });
+      const acoes: readonly AcaoNoPacote[] = ["ativar", "desativar", "voltar", "recarregar", "remover"];
+      if (partes.length === 2 && acoes.includes(partes[1] as AcaoNoPacote)) {
+        const pacote = await extensoes.agir(partes[0]!, partes[1] as AcaoNoPacote, permissoesDadas);
+        return enviarJson(res, 200, { pacote: pacote ?? null });
+      }
+      throw new ErroHttp(404, "Não encontrado.");
+    } catch (erro) {
+      if (erro instanceof ErroHttp) throw erro;
+      // Falta o consentimento: o painel mostra o que é novo e pergunta.
+      if (erro instanceof PrecisaDeConsentimento) {
+        return enviarJson(res, 409, { erro: erro.message, precisa: erro.precisa, id: erro.id });
+      }
+      if (erro instanceof ErroHub) {
+        return enviarJson(res, erro.message.includes("é nativo do hub") ? 403 : 400, { erro: erro.message.split("\n")[0], detalhes: erro.detalhes });
+      }
+      throw erro;
+    }
   }
 
   // ── MCP por HTTP, com sessão (assim o registro sabe qual IA está conectada) ──
@@ -1112,6 +1189,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         if (!bytes.length) throw new ErroHttp(400, "O arquivo está vazio.");
         return enviarJson(res, 200, { ...guardarAnexo(op.armazem.pasta, nome, bytes), nome });
       }
+      if (pathname === "/api/pacotes" || pathname.startsWith("/api/pacotes/")) return await tratarPacotes(pathname, req, res);
       if (pathname === "/api/ia" || pathname.startsWith("/api/ia/")) return await tratarIa(pathname, req, res);
       if (pathname === "/api/permissoes" || pathname.startsWith("/api/permissoes/")) return await tratarPermissoes(pathname, req, res);
       if (pathname === "/api/projetos" || pathname.startsWith("/api/projetos/")) return await tratarProjetos(pathname, req, res);

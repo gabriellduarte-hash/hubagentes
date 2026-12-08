@@ -115,6 +115,8 @@ interface Interface {
   criacao: { cargo?: string | undefined; projeto?: string | undefined } | null;
   /** "local": só neste navegador. "conectado": sincronizado com o hub (npm run hub). */
   conexao: "local" | "conectado" | "reconectando";
+  /** Etapa 12: sobe quando a equipe muda por um pacote instalado, removido ou desativado (o painel redesenha). */
+  versaoDoCatalogo: number;
   /** Material deixado para o campo da conversa de uma tarefa (ex.: "mandar para outra tarefa"). */
   rascunhos: Record<string, { texto: string; anexos: Anexo[] }>;
 }
@@ -454,6 +456,7 @@ export const useLoja = create<Loja>()(
         pecasAbertas: pecasNaTelaLarga(),
         criacao: null,
         conexao: "local",
+        versaoDoCatalogo: 0,
         rascunhos: {},
 
         // ── navegação e tarefas ──

@@ -85,6 +85,58 @@ export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: Data
       );
       CREATE INDEX IF NOT EXISTS eventos_operacao_op ON eventos_operacao (operacao_id, em);`),
   },
+  {
+    para: 6,
+    o_que: "os pacotes instalados (Etapa 12): versões, dependências, permissões aprovadas e eventos",
+    fazer: (db) =>
+      db.exec(`CREATE TABLE IF NOT EXISTS pacotes (
+        id TEXT PRIMARY KEY,
+        tipo TEXT NOT NULL,
+        nome TEXT NOT NULL,
+        publicador TEXT NOT NULL,
+        versao TEXT NOT NULL,
+        estado TEXT NOT NULL,
+        origem TEXT NOT NULL,
+        caminho TEXT NOT NULL,
+        chave TEXT,
+        instalado_em TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS pacote_versoes (
+        pacote_id TEXT NOT NULL,
+        versao TEXT NOT NULL,
+        origem TEXT NOT NULL,
+        caminho TEXT NOT NULL,
+        hash TEXT,
+        chave TEXT,
+        permissoes TEXT NOT NULL,
+        instalada_em TEXT NOT NULL,
+        PRIMARY KEY (pacote_id, versao)
+      );
+      CREATE TABLE IF NOT EXISTS pacote_dependencias (
+        pacote_id TEXT NOT NULL,
+        versao TEXT NOT NULL,
+        tipo TEXT NOT NULL,
+        dependencia TEXT NOT NULL,
+        faixa TEXT NOT NULL,
+        PRIMARY KEY (pacote_id, versao, dependencia)
+      );
+      CREATE TABLE IF NOT EXISTS pacote_permissoes (
+        pacote_id TEXT NOT NULL,
+        permissao TEXT NOT NULL,
+        aprovada_em TEXT NOT NULL,
+        PRIMARY KEY (pacote_id, permissao)
+      );
+      CREATE TABLE IF NOT EXISTS eventos_pacote (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pacote_id TEXT NOT NULL,
+        em TEXT NOT NULL,
+        acao TEXT NOT NULL,
+        versao TEXT,
+        texto TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS eventos_pacote_id ON eventos_pacote (pacote_id, em);`),
+  },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
 const BACKUPS_GUARDADOS = 5;

@@ -4,8 +4,9 @@ Como criar um pacote de agente para o hubagentes. Vale para os agentes nativos e
 fora: o mesmo formato, o mesmo validador (D34).
 
 Nesta versão, o hub lê pacotes de **agente declarativo** e de **skill** (Etapa 11): sem código,
-só dados e instruções. Ferramentas com código, integrações, fluxos e o arquivo `.hubpkg` vêm nas
-próximas etapas (ver [`roteiro.md`](roteiro.md)).
+só dados e instruções. Eles se instalam pela página **Extensões**, de uma pasta ou de um arquivo
+`.hubpkg` (Etapa 12). Ferramentas com código, integrações e fluxos vêm nas próximas etapas (ver
+[`roteiro.md`](roteiro.md)).
 
 ## Estrutura
 
@@ -165,3 +166,102 @@ node pacotes/servidor/bin/hubagentes.mjs validar caminho/do/pacote
 Sem pasta, o comando confere os 8 agentes e as 6 skills nativas. Com pasta (de agente ou de
 skill), confere o pacote, a equipe com ele dentro e se cada skill pedida está instalada. Sai com
 código 1 e uma linha por problema quando algo falha.
+
+## Empacotar (Etapa 12)
+
+```bash
+node pacotes/servidor/bin/hubagentes.mjs empacotar caminho/do/pacote [--saida arquivo.hubpkg] [--chave chave.pem]
+```
+
+O comando confere o pacote (como o `validar`) e gera `<id>-<versão>.hubpkg`. Com `--chave`, o
+arquivo sai assinado. Para criar uma chave Ed25519:
+
+```bash
+openssl genpkey -algorithm ed25519 -out chave.pem
+```
+
+Guarde a chave: as versões seguintes do pacote precisam ser assinadas com ela (veja abaixo).
+
+### O arquivo `.hubpkg`
+
+É um zip comum com:
+
+- **os arquivos do pacote,** com o `manifest.json` na raiz;
+- **`hubpkg.json`,** a lista de integridade:
+
+  ```json
+  {
+    "format": 1,
+    "package": "com.empresa.agent.analista-vendas",
+    "version": "1.0.0",
+    "algorithm": "sha256",
+    "files": { "manifest.json": "<sha256>", "agent/agent.yaml": "<sha256>" }
+  }
+  ```
+
+- **`hubpkg.sig`** (opcional), a assinatura Ed25519 dos bytes exatos do `hubpkg.json`:
+
+  ```json
+  { "algorithm": "ed25519", "public_key": "<32 bytes em base64>", "signature": "<64 bytes em base64>" }
+  ```
+
+O empacotador é reproduzível: a mesma pasta dá sempre os mesmos bytes (arquivos em ordem, data
+fixa, mesma compressão). Ficam de fora os arquivos ocultos e outros `.hubpkg`.
+
+O hub recusa o arquivo quando:
+
+- um caminho não é relativo ou sai do pacote (`/`, `..`, `\`, letra de disco);
+- há link simbólico, criptografia, zip64 ou nome repetido (também só por maiúsculas);
+- passa de 300 arquivos, 5 MB por arquivo ou 25 MB no total, conferidos no que sai da
+  descompactação (uma bomba de zip para no limite);
+- um arquivo não está na lista de integridade, está com o hash errado, ou falta;
+- a assinatura existe e não confere;
+- o `package` e a `version` do `hubpkg.json` não batem com o manifesto.
+
+## Instalar (Etapa 12)
+
+Na página **Extensões** do hub:
+
+- **De um arquivo `.hubpkg`** (distribuição): o hub confere e extrai em
+  `<dados>/pacotes/<id>/<versão>`. Ele guarda a versão atual e as duas anteriores, para voltar.
+- **De uma pasta** (para quem está criando): o hub lê a pasta onde ela está. Depois de mudar algo,
+  use **Recarregar a pasta**. Uma pasta não é confiável só por estar no computador: as permissões
+  e as regras são as mesmas.
+
+**Antes de instalar,** a tela de consentimento mostra:
+
+- o pacote, a versão e quem publica;
+- quem entra na equipe (agente) ou o que a skill ensina;
+- as permissões pedidas, com as novas marcadas;
+- as dependências e a versão instalada de cada uma;
+- a assinatura;
+- e o que impede a instalação, se algo impede.
+
+Nada fica ativo sem a aprovação. O manifesto só pede: quem decide cada uso continua sendo o hub
+(pastas, envios e comandos seguem as regras de Ferramentas e Conexões).
+
+**Regras do gerenciador:**
+
+- **Dependências por faixa de versão.** O pacote só entra se o que ele pede está instalado
+  (nativo ou não) numa versão que serve. Tools e integrações chegam na Etapa 13.
+- **A equipe continua única.** Papel, nome de personagem e capacidade não podem repetir os de
+  outro agente, nativo ou não. Nome de skill também não.
+- **Atualizar** pede só o que é novo. Uma versão (ou uma pasta relida) que pede mais fica parada
+  até a pessoa aprovar. A mesma versão com outro conteúdo não entra por cima. Uma versão mais
+  antiga também não: para isso existe **Voltar à versão anterior**.
+- **Assinatura.** Se a versão instalada veio assinada, as próximas precisam da mesma chave. Uma
+  versão sem assinatura, ou com outra chave, é recusada. Para trocar de chave, remova o pacote e
+  instale de novo.
+- **Desativar, remover ou voltar** não pode quebrar quem depende. O hub diz quem deixaria de
+  funcionar.
+- **Remover** apaga os arquivos que o hub extraiu e as permissões aprovadas. A pasta de
+  desenvolvimento nunca é apagada, e o trabalho fica: tarefas, resultados, histórico e o agente
+  na equipe, com as respostas e a memória. Instalado de novo, ele volta como estava.
+- **Os nativos** não se desativam nem se removem.
+- **Um pacote com defeito não derruba o hub.** Se um arquivo extraído muda depois de instalado
+  (os hashes são conferidos a cada início), ou se a pasta some, o pacote fica marcado "com
+  problema" com o motivo. O resto da equipe carrega.
+
+O que acontece com cada pacote (instalou, aprovou, atualizou, voltou, desativou, removeu) fica no
+banco, e a página mostra os últimos eventos.
+

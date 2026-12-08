@@ -12,6 +12,7 @@
  * Sem hub (HUD aberto sozinho), nada disto liga: tudo fica no navegador, como antes.
  */
 import type { Agente, Caderno, Projeto, Tarefa, Vida } from "@hubagentes/nucleo";
+import { aplicarExtensoes, type ConteudoDePacote } from "../dados/catalogo";
 import { ativarModoHub, atualizarIaDoHub } from "../motores/conexoes";
 import { tarefaDoEspaco, tarefaParaExportar } from "./conversao";
 import { type Loja, useLoja } from "./loja";
@@ -213,6 +214,23 @@ async function buscar() {
   }
 }
 
+/**
+ * Etapa 12: traz os pacotes instalados no hub (agentes e skills de fora) e monta a mesma equipe
+ * aqui. O painel redesenha com a equipe nova (versaoDoCatalogo).
+ */
+export async function carregarExtensoes(): Promise<void> {
+  try {
+    const resposta = await fetch("/api/pacotes/conteudo");
+    if (!resposta.ok) return;
+    const { pacotes } = (await resposta.json()) as { pacotes: ConteudoDePacote[] };
+    const r = aplicarExtensoes(pacotes);
+    if (!r.ok) console.warn("Pacotes instalados no hub não fecharam com a equipe deste painel:", r.erro);
+    useLoja.setState((s) => ({ versaoDoCatalogo: s.versaoDoCatalogo + 1 }));
+  } catch {
+    // sem hub, ou hub antigo: fica a equipe nativa
+  }
+}
+
 /** Tenta falar com o hub. Sem hub (HUD aberto sozinho), não faz nada. */
 export async function conectarAoHub(): Promise<void> {
   let r: RetratoHub;
@@ -224,6 +242,8 @@ export async function conectarAoHub(): Promise<void> {
     return;
   }
 
+  // Os agentes instalados entram na equipe antes do estado chegar (as tarefas podem usá-los).
+  await carregarExtensoes();
   const s = useLoja.getState();
   if (r.espaco.tarefas.length === 0 && s.tarefas.length > 0) {
     // Hub vazio, navegador com dados: leva os dados daqui para o hub.
@@ -241,6 +261,7 @@ export async function conectarAoHub(): Promise<void> {
 
   const eventos = new EventSource("/api/eventos");
   eventos.addEventListener("ia", () => void atualizarIaDoHub());
+  eventos.addEventListener("pacotes", () => void carregarExtensoes());
   eventos.addEventListener("revisao", (e) => {
     if (Number((e as MessageEvent<string>).data) > ultimaRevisao) void buscar();
   });

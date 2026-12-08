@@ -6,7 +6,7 @@
  */
 import { verificarAgente } from "@hubagentes/nucleo";
 import { useShallow } from "zustand/react/shallow";
-import { cargos } from "../dados/catalogo";
+import { cargoDeFora, cargos } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { Inspetor } from "./Inspetor";
 import { nomeCurto } from "../motores/provedores";
@@ -64,6 +64,11 @@ export function PaginaEquipe() {
                       <strong>{cargo.personagem.nome}</strong>
                       <small>{cargo.nome}</small>
                     </span>
+                    {cargoDeFora(cargo.id) && (
+                      <span className="etiqueta-extensao" title="Instalado por você em Extensões">
+                        extensão
+                      </span>
+                    )}
                   </span>
                   <span className="lema">{cargo.personagem.lema}</span>
                   <span className="motor-do-agente">
