@@ -4,7 +4,11 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
-## 0.2.0-beta.7 (2026-12-09)
+## 0.2.0-beta.8 (2026-12-09)
+
+A 0.2.0-beta.7 não chegou a sair: o instalador do Windows parou num teste do Antigravity (no
+Windows, os acentos chegavam trocados ao worker), corrigido nesta versão. Tudo o que estava nela
+vem aqui.
 
 - **Ferramentas e autonomia por tarefa (D71):**
   - **Cada serviço em automático, manual ou bloqueado:** e-mail, Agenda, Drive, arquivos, pesquisa
