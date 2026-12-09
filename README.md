@@ -209,7 +209,10 @@ Na página **Ferramentas**, autorize as pastas de trabalho e diga se a equipe po
 - **GitHub.** Com um token seu: os agentes leem repositórios, issues e PRs; abrir issue,
   comentar e abrir PR pedem aprovação.
 - **Servidores MCP de fora.** Por comando ou endereço. Os agentes usam as ferramentas deles,
-  pedindo permissão a cada uso (ou não, se você marcar o servidor como confiável).
+  pedindo permissão a cada uso (ou não, se você marcar o servidor como confiável). O Notion e o
+  Slack oficiais entram com login. O Notion entra em um clique. O Slack pede um app interno seu,
+  com o MCP aprovado pelo administrador. Qualquer servidor que peça login mostra "Entrar". O
+  acesso fica no cofre do sistema e se renova sozinho (D81).
 
 Cada uso aparece na linha do agente na conversa ("Leu pedidos.csv", "Salvou resumo.docx").
 

@@ -5964,6 +5964,31 @@ p.revisao-volta {
   overflow-wrap: anywhere;
 }
 
+/* D81: os servidores MCP que entram com um clique, e o app da pessoa (Slack). */
+.mcp-prontos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mcp-app-proprio {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+}
+
+.mcp-retorno {
+  justify-self: start;
+  padding: 4px 8px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .nova-pasta {
   display: flex;
   flex-wrap: wrap;

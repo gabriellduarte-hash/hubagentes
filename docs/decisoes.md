@@ -3921,3 +3921,113 @@ distribuição; Python como pacote, quando houver isolamento para ele.
 - criar uma extensão de verdade seguindo só o sdk.md, que é o aceite com uma pessoa;
 - testar no Windows (o `npm run hubagentes`, a chave e o `testar`);
 - decidir quando publicar o SDK no npm, junto com a licença.
+
+## D81. Etapa 20: o login OAuth dos servidores MCP do Notion e do Slack (2026-12-09)
+
+**Contexto.** O último item aberto da Etapa 20: "Notion e Slack já entram como servidor MCP; falta
+o login OAuth do MCP para os servidores oficiais deles". O hub já ligava servidores MCP por
+endereço (etapa 8), mas sem login. Um servidor que respondia 401 ficava "fora do ar". Os dois
+oficiais pedem login:
+- **o Notion** (`https://mcp.notion.com/mcp`) aceita o registro automático do cliente. A pessoa só
+  entra e permite;
+- **o Slack** (`https://mcp.slack.com/mcp`) não aceita registro automático. Ele pede um app da
+  própria pessoa: um app interno do workspace, com o uso do MCP aprovado pelo administrador. A
+  documentação do Slack aceita volta em `http://localhost` só para apps com o PKCE ligado.
+
+**Decisão.**
+- **O fluxo é o do SDK oficial do MCP (`auth`).** O hub não reimplementa a parte de OAuth. Um
+  provedor nosso (`mcp-oauth.ts`) diz onde guardar cada coisa. O SDK cuida de:
+  - a descoberta pelo próprio servidor (RFC 9728 e RFC 8414);
+  - o registro automático (RFC 7591), quando há;
+  - o PKCE S256 e o `resource` (RFC 8707);
+  - a escolha das permissões pedidas, pelo que o servidor anuncia.
+- **O hub confere o resto:**
+  - o `state` é de uso único e vale 10 minutos;
+  - na volta, o `iss` precisa ser o emissor descoberto (RFC 9207). Se não for, o hub recusa;
+  - o hub nunca abre o navegador sozinho. Se o login acaba no meio de uma etapa, o servidor passa
+    a "pede login" e a ferramenta explica como entrar de novo.
+- **A volta vem para o próprio hub:** `http://localhost:<porta>/oauth/mcp`, a porta fixa do app
+  (4321). É "localhost", e não 127.0.0.1, porque é o endereço que o Slack aceita.
+- **Tudo fica no cofre do sistema,** nunca na configuração nem na API:
+  - `mcp:<servidor>:acesso` (o token de acesso);
+  - `mcp:<servidor>:renovar` (o refresh token);
+  - `mcp:<servidor>:cliente` (o cliente registrado, ou o app da pessoa).
+  
+  A API só diz se o servidor pede login e se o app da pessoa está guardado. Essas entradas não
+  aparecem como "IA conectada".
+- **A renovação acontece antes de vencer,** quando faltam menos de 2 minutos, antes de conectar e
+  antes de cada uso. É uma renovação por vez por servidor: com rotação, reusar um refresh token
+  antigo derruba o login. Se o serviço recusar a renovação (`invalid_grant`), os tokens saem e o
+  servidor volta a pedir login. O cliente registrado fica.
+- **O app da pessoa não some sozinho.** O SDK apaga o cliente quando o serviço diz que ele não
+  vale (`invalid_client`). Para o cliente registrado pelo hub, tudo bem: ele se registra de novo.
+  O Client ID da pessoa fica guardado, e a mensagem do serviço aparece para ela conferir no app.
+- **O servidor é marcado `oauth` sozinho.** Um endereço que responde 401 fica cadastrado com
+  `oauth: true`, e o hub pede login. O primeiro contato vai sem login, para não registrar cliente
+  à toa. Os servidores prontos já entram marcados.
+- **Os limites de ferramentas subiram:** 30 por servidor e 60 no total. Antes eram 20 no total,
+  pouco para o Notion e o Slack juntos.
+- **No painel (Ferramentas › Servidores MCP de fora):**
+  - "Ligar com um clique" mostra **Notion** e **Slack**;
+  - o Notion abre o login direto;
+  - o Slack abre um quadro: o endereço de volta para cadastrar no app, "ligue o PKCE", o Client
+    ID e o Client Secret (este, opcional);
+  - cada servidor mostra "pede login" com **Entrar**, ou **Sair da conta**;
+  - o painel abre o login no navegador e espera a volta, conferindo a cada 2 segundos por até 5
+    minutos. Há um link para o caso de o navegador barrar a janela.
+- **Na página Conexões,** o diagnóstico diz "pede login" e aponta onde entrar. O "Testar" diz o
+  mesmo.
+- **As rotas:**
+  - `POST /api/mcp/adicionar`: aceita `oauth`, `cliente_id` e `cliente_segredo`, e devolve
+    `entrar` com a URL do login;
+  - `POST /api/mcp/entrar`, `/sair` e `/cliente`;
+  - `GET /oauth/mcp`: a volta do login;
+  - as ações só aceitam POST.
+
+**Alternativas descartadas.**
+- **Pedir que a pessoa cole um token:** o Notion e o Slack não dão um token de MCP para colar, e
+  o token venceria sem renovação.
+- **Um app do Slack do próprio hubagentes:** exigiria publicar no diretório do Slack (apps não
+  listados não usam o MCP) e um servidor nosso para guardar o segredo. Isso fere o "local-first"
+  (o mesmo motivo do Google na D63).
+- **Implementar o OAuth à mão,** como no Google (D45): o SDK do MCP já faz a descoberta, o
+  registro e a renovação, e acompanha a especificação.
+- **127.0.0.1 na volta:** é o que a RFC 8252 recomenda, mas o Slack documenta `localhost`.
+
+**Testes (5).** Um servidor OAuth e MCP de mentira em 127.0.0.1. Ele tem os metadados, o
+registro, um /authorize que volta com o código, um /token que confere o PKCE e troca o refresh
+token a cada renovação, e um /mcp que exige o token. Os testes cobrem:
+- **o registro automático:**
+  - sem login, o 401 marca `oauth`, e nada é registrado ainda;
+  - a URL leva o S256, o `resource`, o `scope` e o `state`;
+  - o `state` errado ou repetido é recusado;
+  - o hub usa o token;
+  - os tokens ficam no cofre e fora da configuração;
+  - remover o servidor apaga tudo;
+- **a renovação:**
+  - três pedidos juntos fazem uma renovação só;
+  - o refresh token novo é o usado;
+  - um refresh revogado faz o servidor pedir login de novo, e o cliente registrado fica;
+- **o app da pessoa:**
+  - sem ele, o hub explica;
+  - com ele, o segredo vai na troca;
+  - sair da conta mantém o app;
+- **o `iss` de outro servidor** é recusado, e o hub nem troca o código;
+- **pelo hub:**
+  - as rotas e o 405;
+  - a volta em `/oauth/mcp` liga o servidor, e a mesma volta de novo não vale;
+  - o "Login cancelado";
+  - Conexões mostra "pede login" e depois "conectada";
+  - nenhum token ou segredo aparece na API.
+
+Também conferido num navegador sem janela, num hub de teste: o cartão, o quadro do Slack com o
+endereço de volta, e Conexões.
+
+**Fica com o Gabriel:**
+- entrar no Notion de verdade (o registro automático e o login pela conta dele);
+- o Slack de verdade:
+  - criar o app interno e ligar o PKCE;
+  - cadastrar `http://localhost:4321/oauth/mcp`;
+  - pedir a aprovação do MCP ao administrador do workspace;
+  - conferir se o Slack aceita o app só com o Client ID (PKCE) ou se pede o Client Secret;
+  - conferir se precisa marcar os escopos de usuário no app.

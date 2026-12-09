@@ -202,7 +202,9 @@ export async function montarConexoes(op: OpcoesConexoes): Promise<Conexao[]> {
       permissoes: [s.confiavel ? "confiável: usa sem perguntar" : "pergunta a cada uso"],
       ferramentas: delas.map((f) => f.nomeOriginal),
       agentes: ["todos os agentes"],
-      diagnostico: !delas.length
+      diagnostico: op.mcp.precisaEntrar(s.nome)
+        ? { estado: "desconectada", motivo: `O ${s.nome} pede login: os agentes ainda não usam as ferramentas dele.`, fazer: "Clique em Entrar em Ferramentas › Servidores MCP de fora.", onde: "ferramentas" }
+        : !delas.length
         ? { estado: "desconectada", motivo: `O servidor ${s.nome} não respondeu com ferramentas.`, fazer: "Confira se ele está rodando (ou o endereço), e use Testar.", onde: "ferramentas" }
         : pedidos
           ? precisaAprovar(pedidos, s.nome)

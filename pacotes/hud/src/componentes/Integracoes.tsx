@@ -22,15 +22,17 @@ function useChamada<T>(inicial: string) {
   const [dados, setDados] = useState<T | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const chamar = async (caminho: string, corpo?: unknown) => {
+  /** Devolve a resposta (ou null, se falhou: o erro fica em `erro`). */
+  const chamar = async (caminho: string, corpo?: unknown): Promise<T | null> => {
     setOcupado(true);
     setErro(null);
     try {
-      setDados(await hub<T>(caminho, corpo));
-      return true;
+      const d = await hub<T>(caminho, corpo);
+      setDados(d);
+      return d;
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não deu certo.");
-      return false;
+      return null;
     } finally {
       setOcupado(false);
     }
@@ -39,7 +41,7 @@ function useChamada<T>(inicial: string) {
   useEffect(() => {
     void chamar(inicial);
   }, []);
-  return { dados, erro, ocupado, chamar };
+  return { dados, erro, ocupado, chamar, setDados };
 }
 
 /**
@@ -342,17 +344,99 @@ interface ServidorMcp {
   url?: string;
   confiavel: boolean;
   ferramentas: string[];
+  /** D81: o servidor pede login OAuth. */
+  oauth?: boolean;
+  precisa_entrar?: boolean;
+  /** O app da própria pessoa (Client ID) está guardado no cofre. */
+  cliente_proprio?: boolean;
 }
 
+/** D81: os servidores oficiais que entram com um clique (o Slack pede o app da pessoa). */
+interface ServidorPronto {
+  nome: string;
+  titulo: string;
+  url: string;
+  clienteProprio: boolean;
+}
+
+interface EstadoMcp {
+  servidores: ServidorMcp[];
+  /** O endereço de volta do login (o que se cadastra no app do Slack). */
+  retorno?: string;
+  prontos?: ServidorPronto[];
+  /** A URL do login, quando a ação pediu um. */
+  entrar?: string;
+}
+
+const GUIA_SLACK = "https://docs.slack.dev/ai/slack-mcp-server/";
+
 function ServidoresMcp() {
-  const { dados, erro, ocupado, chamar } = useChamada<{ servidores: ServidorMcp[] }>("/api/mcp");
+  const { dados, erro, ocupado, chamar, setDados } = useChamada<EstadoMcp>("/api/mcp");
   const [f, setF] = useState({ nome: "", tipo: "stdio" as "stdio" | "http", alvo: "", confiavel: false });
+  // D81: o login em andamento (a URL fica à mão, caso o navegador barre a janela).
+  const [esperando, setEsperando] = useState<{ nome: string; url: string } | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [appSlack, setAppSlack] = useState<{ aberto: boolean; id: string; segredo: string }>({ aberto: false, id: "", segredo: "" });
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+
+  /** Abre o login no navegador e espera a volta: confere a cada 2 s, por até 5 minutos. */
+  async function esperarLogin(nome: string, url: string) {
+    setAviso(null);
+    setEsperando({ nome, url });
+    window.open(url, "_blank", "noopener");
+    for (let i = 0; i < 150 && vivo.current; i++) {
+      await new Promise((pronto) => setTimeout(pronto, 2000));
+      const d = await hub<EstadoMcp>("/api/mcp").catch(() => null);
+      if (!vivo.current) return;
+      if (d) setDados(d);
+      if (d?.servidores.some((s) => s.nome === nome && !s.precisa_entrar)) {
+        setEsperando(null);
+        return;
+      }
+    }
+    if (vivo.current) {
+      setEsperando(null);
+      setAviso("O login não voltou. Clique em Entrar de novo.");
+    }
+  }
+  const seguir = (nome: string) => (d: EstadoMcp | null) => {
+    if (d?.entrar) void esperarLogin(nome, d.entrar);
+  };
+
   const adicionar = (e: FormEvent) => {
     e.preventDefault();
     const [comando, ...args] = f.alvo.trim().split(/\s+/);
     const corpo = f.tipo === "http" ? { nome: f.nome, tipo: "http", url: f.alvo.trim(), confiavel: f.confiavel } : { nome: f.nome, tipo: "stdio", comando, args, confiavel: f.confiavel };
-    void chamar("/api/mcp/adicionar", corpo).then((ok) => ok && setF({ nome: "", tipo: "stdio", alvo: "", confiavel: false }));
+    const nome = f.nome;
+    void chamar("/api/mcp/adicionar", corpo).then((d) => {
+      if (!d) return;
+      setF({ nome: "", tipo: "stdio", alvo: "", confiavel: false });
+      seguir(nome)(d);
+    });
   };
+  const ligar = (p: ServidorPronto, extra: Record<string, string> = {}) =>
+    void chamar("/api/mcp/adicionar", { nome: p.nome, tipo: "http", url: p.url, oauth: true, confiavel: false, ...extra }).then(seguir(p.nome));
+  const ligarSlack = (e: FormEvent) => {
+    e.preventDefault();
+    const slack = dados?.prontos?.find((p) => p.nome === "slack");
+    if (!slack) return;
+    void chamar("/api/mcp/adicionar", { nome: slack.nome, tipo: "http", url: slack.url, oauth: true, confiavel: false, cliente_id: appSlack.id.trim(), cliente_segredo: appSlack.segredo.trim() }).then((d) => {
+      if (!d) return;
+      setAppSlack({ aberto: false, id: "", segredo: "" });
+      seguir(slack.nome)(d);
+    });
+  };
+
+  const servidores = dados?.servidores ?? [];
+  const faltam = (dados?.prontos ?? []).filter((p) => !servidores.some((s) => s.nome === p.nome));
+  const pedeApp = (s: ServidorMcp) => !!dados?.prontos?.some((p) => p.nome === s.nome && p.clienteProprio) && !s.cliente_proprio;
+
   return (
     <details className="cartao ferramentas-pastas recolhivel" aria-label="Servidores MCP">
       <summary className="cartao-topo">
@@ -360,18 +444,84 @@ function ServidoresMcp() {
       </summary>
       <p className="dica">
         Ferramentas de outros servidores MCP (um banco, um calendário, um sistema da empresa) para os agentes. Cada uso pede a sua
-        permissão, a não ser que você marque o servidor como confiável.
+        permissão, a não ser que você marque o servidor como confiável. Quem pede login abre a página do serviço; o acesso fica no
+        cofre do sistema.
       </p>
-      {dados?.servidores.length ? (
+      {faltam.length ? (
+        <div className="mcp-prontos">
+          <span className="rotulo">Ligar com um clique</span>
+          {faltam.map((p) => (
+            <button
+              key={p.nome}
+              type="button"
+              className="botao botao-p"
+              disabled={ocupado || !!esperando}
+              onClick={() => (p.clienteProprio ? setAppSlack({ ...appSlack, aberto: !appSlack.aberto }) : ligar(p))}
+            >
+              {p.titulo}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {appSlack.aberto && (
+        <form className="mcp-app-proprio" onSubmit={ligarSlack} aria-label="App do Slack">
+          <p className="dica">
+            O Slack pede um app seu: crie um app interno no seu workspace e peça ao administrador para aprovar o uso do MCP. Em
+            OAuth &amp; Permissions, cadastre este endereço de volta e ligue o PKCE:
+          </p>
+          <code className="mcp-retorno">{dados?.retorno}</code>
+          <div className="form-integracao">
+            <label className="campo">
+              <span className="rotulo">Client ID (Basic Information)</span>
+              <input value={appSlack.id} onChange={(e) => setAppSlack({ ...appSlack, id: e.target.value })} autoComplete="off" />
+            </label>
+            <label className="campo">
+              <span className="rotulo">Client Secret (se o Slack pedir)</span>
+              <input type="password" value={appSlack.segredo} onChange={(e) => setAppSlack({ ...appSlack, segredo: e.target.value })} autoComplete="off" />
+            </label>
+            <button type="submit" className="botao botao-primario" disabled={ocupado || !appSlack.id.trim()}>
+              Entrar no Slack
+            </button>
+          </div>
+          <a className="link" href={GUIA_SLACK} target="_blank" rel="noreferrer">
+            Guia do Slack <ArrowUpRight size={12} />
+          </a>
+        </form>
+      )}
+      {servidores.length ? (
         <ul className="lista-pastas">
-          {dados.servidores.map((s) => (
+          {servidores.map((s) => (
             <li key={s.nome}>
               <strong>{s.nome}</strong>
               <code>{s.tipo === "http" ? s.url : [s.comando, ...(s.args ?? [])].join(" ")}</code>
-              <span className={cx("pilula", s.ferramentas.length ? "pilula-ok" : "pilula-aviso")}>
-                {s.ferramentas.length ? `${s.ferramentas.length} ferramenta${s.ferramentas.length > 1 ? "s" : ""}` : "fora do ar"}
-              </span>
+              {s.precisa_entrar ? (
+                <span className="pilula pilula-aviso">pede login</span>
+              ) : (
+                <span className={cx("pilula", s.ferramentas.length ? "pilula-ok" : "pilula-aviso")}>
+                  {s.ferramentas.length ? `${s.ferramentas.length} ferramenta${s.ferramentas.length > 1 ? "s" : ""}` : "fora do ar"}
+                </span>
+              )}
               {s.confiavel && <span className="pilula">confiável</span>}
+              {s.precisa_entrar &&
+                (pedeApp(s) ? (
+                  <button type="button" className="botao botao-p" disabled={ocupado} onClick={() => setAppSlack({ ...appSlack, aberto: true })}>
+                    Cadastrar o app
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="botao botao-primario botao-p"
+                    disabled={ocupado || !!esperando}
+                    onClick={() => void chamar("/api/mcp/entrar", { nome: s.nome }).then(seguir(s.nome))}
+                  >
+                    {esperando?.nome === s.nome ? "Esperando o login…" : "Entrar"}
+                  </button>
+                ))}
+              {s.oauth && !s.precisa_entrar && (
+                <button type="button" className="botao botao-fantasma botao-p" disabled={ocupado} onClick={() => void chamar("/api/mcp/sair", { nome: s.nome })}>
+                  Sair da conta
+                </button>
+              )}
               <button type="button" className="botao botao-fantasma botao-p" disabled={ocupado} onClick={() => void chamar("/api/mcp/remover", { nome: s.nome })}>
                 <Trash size={14} /> Remover
               </button>
@@ -379,6 +529,14 @@ function ServidoresMcp() {
           ))}
         </ul>
       ) : null}
+      {esperando && (
+        <p className="dica">
+          Termine o login na página que abriu.{" "}
+          <a className="link" href={esperando.url} target="_blank" rel="noreferrer">
+            Não abriu? Abra aqui.
+          </a>
+        </p>
+      )}
       <form className="form-integracao" onSubmit={adicionar}>
         <label className="campo campo-curto">
           <span className="rotulo">Nome</span>
@@ -403,7 +561,7 @@ function ServidoresMcp() {
           {ocupado ? "Conectando…" : "Adicionar"}
         </button>
       </form>
-      {erro && <p className="dica dica-aviso">{erro}</p>}
+      {(erro || aviso) && <p className="dica dica-aviso">{erro ?? aviso}</p>}
     </details>
   );
 }

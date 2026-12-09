@@ -24,10 +24,12 @@ export type OndeGuarda = "sistema" | "arquivo";
 /** D45: "google_cliente" é o segredo (opcional) do cliente OAuth do Google. */
 /** D64: "google_mcp" é o refresh token do Google da pessoa; "google_mcp_segredo", o segredo do cliente dela. */
 /** Etapa 13: "pacote:<id>:<credencial>" é uma credencial que a pessoa deu a uma integração instalada. */
-export type IdCofre = Provedor | "tavily" | "email" | "github_api" | "google_cliente" | "google_mcp" | "google_mcp_segredo" | `pacote:${string}`;
+export type IdCofre = Provedor | "tavily" | "email" | "github_api" | "google_cliente" | "google_mcp" | "google_mcp_segredo" | `pacote:${string}` | `mcp:${string}`;
 const SERVICOS = new Set(["tavily", "email", "github_api", "google_cliente", "google_mcp", "google_mcp_segredo"]);
 const DE_PACOTE = /^pacote:[a-z0-9.-]+:[a-z0-9_]+$/;
-const eIdCofre = (x: string): x is IdCofre => SERVICOS.has(x) || DE_PACOTE.test(x) || ProvedorMotor.safeParse(x).success;
+/** Etapa 20 (D81): o login OAuth de um servidor MCP de fora (tokens e cliente). */
+const DE_MCP = /^mcp:[a-z0-9_-]{1,24}:(acesso|renovar|cliente)$/;
+const eIdCofre = (x: string): x is IdCofre => SERVICOS.has(x) || DE_PACOTE.test(x) || DE_MCP.test(x) || ProvedorMotor.safeParse(x).success;
 
 /** Onde o cofre guarda a credencial `credencial` do pacote `pacote` (Etapa 13). */
 export const chaveDaCredencial = (pacote: string, credencial: string): IdCofre => `pacote:${pacote}:${credencial}`;
@@ -189,6 +191,6 @@ export function criarCofre(pasta: string, preferencia = process.env.HUBAGENTES_C
       gravarConexoes(lerConexoes().filter((c) => c.provedor !== provedor));
     },
 
-    conexoes: () => lerConexoes().filter((c): c is ConexaoIa & { provedor: Provedor } => !SERVICOS.has(c.provedor) && !DE_PACOTE.test(c.provedor)),
+    conexoes: () => lerConexoes().filter((c): c is ConexaoIa & { provedor: Provedor } => !SERVICOS.has(c.provedor) && !DE_PACOTE.test(c.provedor) && !DE_MCP.test(c.provedor)),
   };
 }

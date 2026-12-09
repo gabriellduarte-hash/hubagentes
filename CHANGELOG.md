@@ -52,6 +52,15 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     nem enviado), e o Hex, com uma IA que não fez nenhuma versão, entrega a melhor e diz por quê.
   - **A conversa mostra todas:** "versão 1 de 2", "versão 2 de 2", cada uma com a IA que fez, e a
     escolha do Hex. Só a versão escolhida segue para as próximas etapas.
+- **Notion e Slack com login (D81):**
+  - **Em Ferramentas › Servidores MCP de fora, "Ligar com um clique":** o Notion abre a página de
+    login dele; depois de permitir, os agentes já usam as ferramentas do Notion.
+  - **O Slack pede um app seu** (um app interno do workspace, com o MCP aprovado pelo
+    administrador). O painel mostra o endereço de volta para cadastrar no app e pede o Client ID.
+  - **Qualquer servidor MCP por endereço que peça login** passa a mostrar "pede login", com
+    Entrar e Sair da conta. Antes ele aparecia como "fora do ar".
+  - **O acesso fica no cofre do sistema** e se renova sozinho antes de vencer. Se o serviço
+    cortar o acesso, o servidor volta a pedir login, sem abrir nada sozinho.
 - **SDK e linha de comando para criar extensões (D80):**
   - **`hubagentes criar`** faz um agente, uma skill, uma ferramenta ou uma integração pelo modelo
     pronto, já válido e com textos de exemplo para trocar.

@@ -60,6 +60,7 @@ import { criarIa } from "./ia";
 import { clienteGoogleEmbutido, comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin, testarGoogle } from "./google";
 import { chamarGithub, type ContaEmail, enviarEmail, lerConfig, mudarConfig, testarContaEmail } from "./integracoes";
 import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
+import { criarOAuthMcp, SERVIDORES_PRONTOS } from "./mcp-oauth";
 import { gravarLimites, inicios, lerLimites } from "./limites";
 import { criarPermissoes, type Permissoes } from "./permissoes";
 import { montarDiagnostico } from "./diagnostico";
@@ -158,6 +159,15 @@ class ErroHttp extends Error {
   ) {
     super(mensagem);
   }
+}
+
+/** A página que o navegador mostra na volta de um login (Google, servidores MCP). */
+function paginaDeVolta(res: ServerResponse, titulo: string, texto: string, ok: boolean) {
+  res.writeHead(ok ? 200 : 400, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+  res.end(
+    `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hubagentes</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;line-height:1.5"><h1 style="font-size:1.3rem">${esc(titulo)}</h1><p>${esc(texto)}</p></body></html>`,
+  );
 }
 
 function enviarJson(res: ServerResponse, status: number, corpo: unknown) {
@@ -266,7 +276,10 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   // ── a IA da equipe: faz as etapas sozinha e avisa o painel do que está fazendo ──
   let esperaIa: NodeJS.Timeout | undefined;
   const permissoes = op.permissoes ?? criarPermissoes(op.armazem.pasta);
-  const mcp = criarClientesMcp(op.armazem.pasta);
+  // D81: o login OAuth dos servidores MCP de fora (Notion, Slack). A volta vem para o próprio hub;
+  // "localhost" (não 127.0.0.1) porque é o endereço que o Slack aceita para apps com PKCE.
+  const mcpOAuth = criarOAuthMcp({ cofre, retorno: () => `http://localhost:${porta}/oauth/mcp` });
+  const mcp = criarClientesMcp(op.armazem.pasta, { oauth: mcpOAuth });
   // D39: o Tool Gateway (as ferramentas do hub por MCP, um endereço por etapa) e o Claude Code da pessoa.
   const gateway = criarGateway(() => `http://127.0.0.1:${porta}`);
   // D45: logins do Google em andamento, pelo state (valem 10 minutos e são de uso único).
@@ -726,15 +739,26 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     return enviarJson(res, 200, estado());
   }
 
+  /** D81: a volta do login de um servidor MCP de fora (Notion, Slack). */
+  async function voltaDoMcp(url: URL, res: ServerResponse) {
+    const pagina = (titulo: string, texto: string, ok: boolean) => paginaDeVolta(res, titulo, texto, ok);
+    if (url.searchParams.get("error")) return pagina("Login cancelado", "O serviço não liberou o acesso. Volte ao hubagentes e tente de novo quando quiser.", false);
+    try {
+      const nome = await mcpOAuth.voltar(url.searchParams.get("state") ?? "", url.searchParams.get("code") ?? "", url.searchParams.get("iss"));
+      const titulo = (SERVIDORES_PRONTOS as Record<string, { titulo: string }>)[nome]?.titulo ?? nome;
+      const n = await mcp.depoisDoLogin(nome).catch(() => undefined);
+      avisarEmBreve();
+      return n === undefined
+        ? pagina("Quase lá", `Você entrou no ${titulo}, mas ele não respondeu com as ferramentas agora. Volte ao hubagentes e use Testar em Conexões.`, true)
+        : pagina("Pronto", `O ${titulo} está ligado ao hubagentes (${n === 1 ? "1 ferramenta" : `${n} ferramentas`}). Pode fechar esta aba e voltar.`, true);
+    } catch (erro) {
+      return pagina("Não deu certo", erro instanceof Error ? erro.message : String(erro), false);
+    }
+  }
+
   /** D64: a volta do login do Google (o cliente da pessoa). */
   async function voltaDoGoogleMcp(url: URL, res: ServerResponse) {
-    const pagina = (titulo: string, texto: string, ok: boolean) => {
-      res.writeHead(ok ? 200 : 400, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-      const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
-      res.end(
-        `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hubagentes</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;line-height:1.5"><h1 style="font-size:1.3rem">${esc(titulo)}</h1><p>${esc(texto)}</p></body></html>`,
-      );
-    };
+    const pagina = (titulo: string, texto: string, ok: boolean) => paginaDeVolta(res, titulo, texto, ok);
     const chave = url.searchParams.get("state") ?? "";
     const pendente = loginsGoogleMcp.get(chave);
     loginsGoogleMcp.delete(chave);
@@ -797,6 +821,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         detalhe = `O GitHub respondeu: conta ${eu.login ?? "?"}.`;
       } else if (id.startsWith("mcp:")) {
         const nome = id.slice(4);
+        if (mcp.precisaEntrar(nome)) throw new Error(`O ${nome} pede login: clique em Entrar em Ferramentas › Servidores MCP de fora.`);
         const delas = (await mcp.ferramentas()).filter((f) => f.servidor.nome === nome);
         if (!delas.length) throw new Error(`O servidor ${nome} não respondeu com ferramentas.`);
         detalhe = `${nome} respondeu: ${delas.map((f) => f.nomeOriginal).join(", ")}.`;
@@ -915,13 +940,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
 
   /** D45: a volta do login do Google. A página diz o que aconteceu; o painel percebe sozinho. */
   async function voltaDoGoogle(url: URL, res: ServerResponse) {
-    const pagina = (titulo: string, texto: string, ok: boolean) => {
-      res.writeHead(ok ? 200 : 400, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-      const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
-      res.end(
-        `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hubagentes</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;line-height:1.5"><h1 style="font-size:1.3rem">${esc(titulo)}</h1><p>${esc(texto)}</p></body></html>`,
-      );
-    };
+    const pagina = (titulo: string, texto: string, ok: boolean) => paginaDeVolta(res, titulo, texto, ok);
     const estado = url.searchParams.get("state") ?? "";
     const pendente = loginsGoogle.get(estado);
     loginsGoogle.delete(estado);
@@ -1061,15 +1080,51 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     }
 
     const acao = caminho.slice("/api/mcp".length);
+    if (acao !== "" && req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+    // D81: a URL do login, quando o servidor pede (o painel abre no navegador).
+    let entrar: string | undefined;
+    const cadastrado = (nome: string) => {
+      if (!mcp.servidores().some((s) => s.nome === nome)) throw new Error(`O servidor MCP ${nome || "(sem nome)"} não está cadastrado.`);
+    };
     if (acao === "/adicionar") {
       const servidor: ServidorMcp = {
         nome: texto("nome"),
         tipo: corpo.tipo === "http" ? "http" : "stdio",
         confiavel: corpo.confiavel === true,
-        ...(corpo.tipo === "http" ? { url: texto("url") } : { comando: texto("comando"), args: Array.isArray(corpo.args) ? (corpo.args as string[]).map(String) : [] }),
+        ...(corpo.tipo === "http"
+          ? { url: texto("url"), ...(corpo.oauth === true ? { oauth: true } : {}) }
+          : { comando: texto("comando"), args: Array.isArray(corpo.args) ? (corpo.args as string[]).map(String) : [] }),
       };
       try {
         await mcp.adicionar(servidor);
+        // O app da própria pessoa (o Slack pede): o Client ID e, sem PKCE, o segredo, no cofre.
+        if (servidor.tipo === "http" && texto("cliente_id")) {
+          mcpOAuth.configurarCliente(servidor.nome, texto("cliente_id"), texto("cliente_segredo"));
+          await mcp.sair(servidor.nome);
+        }
+        if (mcp.precisaEntrar(servidor.nome)) entrar = (await mcp.entrar(servidor.nome)).url;
+      } catch (erro) {
+        return falha(erro);
+      }
+    } else if (acao === "/entrar") {
+      try {
+        cadastrado(texto("nome"));
+        entrar = (await mcp.entrar(texto("nome"))).url;
+      } catch (erro) {
+        return falha(erro);
+      }
+    } else if (acao === "/sair") {
+      try {
+        cadastrado(texto("nome"));
+        await mcp.sair(texto("nome"));
+      } catch (erro) {
+        return falha(erro);
+      }
+    } else if (acao === "/cliente") {
+      try {
+        cadastrado(texto("nome"));
+        mcpOAuth.configurarCliente(texto("nome"), texto("cliente_id"), texto("cliente_segredo"));
+        await mcp.sair(texto("nome"));
       } catch (erro) {
         return falha(erro);
       }
@@ -1078,9 +1133,19 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     } else if (acao !== "" || req.method !== "GET") {
       throw new ErroHttp(404, "Não encontrado.");
     }
+    if (acao) avisarEmBreve();
     const ferramentas = await mcp.ferramentas().catch(() => []);
     return enviarJson(res, 200, {
-      servidores: mcp.servidores().map((s) => ({ ...s, ferramentas: ferramentas.filter((f) => f.servidor.nome === s.nome).map((f) => f.nomeOriginal) })),
+      // Tokens e segredos ficam no cofre: aqui só se diz se há login e se o cliente da pessoa está guardado.
+      servidores: mcp.servidores().map((s) => ({
+        ...s,
+        ferramentas: ferramentas.filter((f) => f.servidor.nome === s.nome).map((f) => f.nomeOriginal),
+        precisa_entrar: mcp.precisaEntrar(s.nome),
+        cliente_proprio: s.tipo === "http" && mcpOAuth.clienteGuardado(s.nome),
+      })),
+      retorno: mcpOAuth.retorno(),
+      prontos: Object.values(SERVIDORES_PRONTOS),
+      ...(entrar ? { entrar } : {}),
     });
   }
 
@@ -1202,6 +1267,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       }
       if (pathname === "/oauth/google" && req.method === "GET") return await voltaDoGoogle(new URL(req.url ?? "/", "http://localhost"), res);
       if (pathname === "/oauth/google-mcp" && req.method === "GET") return await voltaDoGoogleMcp(new URL(req.url ?? "/", "http://localhost"), res);
+      if (pathname === "/oauth/mcp" && req.method === "GET") return await voltaDoMcp(new URL(req.url ?? "/", "http://localhost"), res);
       if (pathname === "/api/anexos") {
         // O original de um arquivo anexado ao pedido (D35). O nome vem no cabeçalho X-Nome.
         if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
