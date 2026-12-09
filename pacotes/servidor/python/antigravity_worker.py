@@ -190,5 +190,16 @@ async def principal() -> int:
             return 1
 
 
+def utf8_com_o_hub() -> None:
+    """O hub manda e lê UTF-8. No Windows, a entrada e a saída de um processo filho seguem a página
+    de código do sistema (cp1252): sem isto, "padrão" e os acentos chegam trocados, e um caractere
+    fora dela ("→", emoji) derruba o worker ao escrever. O -I ignora PYTHONIOENCODING e
+    PYTHONUTF8, então o worker acerta isso por conta própria."""
+    for fluxo in (sys.stdin, sys.stdout, sys.stderr):
+        if fluxo is not None and hasattr(fluxo, "reconfigure"):
+            fluxo.reconfigure(encoding="utf-8")
+
+
 if __name__ == "__main__":
+    utf8_com_o_hub()
     sys.exit(asyncio.run(principal()))

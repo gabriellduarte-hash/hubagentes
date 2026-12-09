@@ -25,7 +25,7 @@ const WORKER = fileURLToPath(new URL("../python/antigravity_worker.py", import.m
 const CHAVE = "AIza-chave-de-teste-123";
 
 afterEach(() => {
-  for (const v of ["ANTIGRAVITY_FALSO_PYTHON", "ANTIGRAVITY_FALSO_REGISTRO", "ANTIGRAVITY_FALSO_ESPERA", "ANTIGRAVITY_FALSO_LER", "STUB_REGISTRO", "STUB_LENTO"]) delete process.env[v];
+  for (const v of ["ANTIGRAVITY_FALSO_PYTHON", "ANTIGRAVITY_FALSO_REGISTRO", "ANTIGRAVITY_FALSO_ESPERA", "ANTIGRAVITY_FALSO_LER", "STUB_REGISTRO", "STUB_LENTO", "PYTHONIOENCODING"]) delete process.env[v];
 });
 
 const registro = (arquivo: string) =>
@@ -258,6 +258,22 @@ describe.skipIf(!PYTHON)("Etapa 24: o worker em Python, contra um SDK de mentira
     expect(sumiu.retomada).toBe(false);
     expect(sumiu.sessao).not.toBe("f".repeat(32));
     expect(registro(arquivo).at(-1)).toEqual({ prompt: "Corrija." });
+  });
+
+  it("fala UTF-8 com o hub mesmo quando o sistema usa outra página de código (o Windows)", async () => {
+    // No Windows, a entrada e a saída de um processo filho seguem a página de código do sistema
+    // (cp1252). Aqui o Linux imita isso: sem o -I, o Python obedece ao PYTHONIOENCODING.
+    process.env.PYTHONIOENCODING = "cp1252";
+    const arquivo = join(pastaTemporaria(), "stub.jsonl");
+    process.env.STUB_REGISTRO = arquivo;
+    const { pasta } = agDoWorker();
+    const ag = criarAntigravity({ pasta, python: PYTHON!.filter((a) => a !== "-I"), worker: WORKER });
+    const { cpSync } = await import("node:fs");
+    cpSync(SDK, comSdk(pasta), { recursive: true });
+    // "→" e "✓" não existem no cp1252: sem UTF-8, o worker cairia ao devolver o texto.
+    const r = await ag.rodar({ chave: CHAVE, modelo: "padrão", instrucoes: "Você é o Patch.", pedido: "Ação → revisão ✓ já", cwd: pasta });
+    expect(r).toMatchObject({ texto: "Resposta final: Ação → revisão ✓ já", modelo: "gemini-4-hydrogen" });
+    expect(registro(arquivo)[0]).toMatchObject({ system_instructions: "Você é o Patch.", model: null });
   });
 
   it("parar cancela a resposta no SDK", async () => {
