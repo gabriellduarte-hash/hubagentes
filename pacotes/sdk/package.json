@@ -1,0 +1,23 @@
+{
+  "name": "@hubagentes/sdk",
+  "version": "0.2.0-beta.6",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "description": "SDK do hubagentes (Etapa 14): tipos, esquemas e validador da HPS, modelos prontos, o simulador do hub para testar pacotes, o .hubpkg e o ajudante de servidor MCP para o código de tools e integrações.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./servidor": "./modelo/hubagentes-mcp.mjs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "tipos": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@hubagentes/contratos": "0.2.0-beta.6",
+    "@hubagentes/nucleo": "0.2.0-beta.6",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "fflate": "0.8.3",
+    "zod": "4.6.7"
+  }
+}

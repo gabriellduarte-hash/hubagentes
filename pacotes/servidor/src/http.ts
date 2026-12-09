@@ -41,13 +41,14 @@ import type { AddressInfo } from "node:net";
 import { basename, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, emailDaSaida, ErroHub, ErroMotor, htmlParaImprimir, iasParaComparar, lerArquivo, nomeCurto, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, rotinasDasTarefas, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import type { PacotesNativos } from "@hubagentes/nucleo/node";
+import { criarCodigoDasExtensoes, type Isolamento } from "@hubagentes/sdk";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
 import { guardarAnexo, LIMITE_ANEXO } from "./anexos";
 import { type Armazem, FORMATO_DO_BANCO, type Mudanca } from "./armazem";
 import { curto } from "./caixa";
-import { type Cofre, criarCofre } from "./cofre";
+import { type Cofre, credencialDoCofre, criarCofre } from "./cofre";
 import { fixarEquipeDoHub } from "./equipe";
 import { type AcaoNoPacote, criarExtensoes, PrecisaDeConsentimento } from "./extensoes";
 import { criarServidorMcp } from "./ferramentas";
@@ -56,7 +57,6 @@ import { criarAntigravity } from "./antigravity";
 import { criarClaudeCode } from "./claude-code";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
 import { criarIa } from "./ia";
-import { criarCodigoDasExtensoes, type Isolamento } from "./isolado";
 import { clienteGoogleEmbutido, comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin, testarGoogle } from "./google";
 import { chamarGithub, type ContaEmail, enviarEmail, lerConfig, mudarConfig, testarContaEmail } from "./integracoes";
 import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
@@ -246,7 +246,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   // Etapa 13: o código das tools e integrações, cada uma num processo separado, com limites.
   const codigoDasExtensoes = criarCodigoDasExtensoes({
     pastaDados: op.armazem.pasta,
-    cofre,
+    credencial: credencialDoCofre(cofre),
     pacotes: () => extensoes.codigos(),
     ...(op.isolamento ? { isolamento: op.isolamento } : {}),
   });

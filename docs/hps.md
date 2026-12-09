@@ -9,6 +9,9 @@ hub roda num processo separado, com limites (Etapa 13, veja [Código](#código-e
 instalam pela página **Extensões**, de uma pasta ou de um arquivo `.hubpkg` (Etapa 12). Fluxos
 vêm depois (ver [`roteiro.md`](roteiro.md)).
 
+**Para começar um pacote**, use o SDK (Etapa 14): `hubagentes criar` faz a pasta pelo modelo
+pronto e `hubagentes testar` simula o hub. O passo a passo está em [`sdk.md`](sdk.md).
+
 ## Estrutura
 
 ```text
@@ -171,6 +174,10 @@ Sem pasta, o comando confere os 8 agentes e as 6 skills nativas. Com pasta (de a
 ferramenta ou integração), confere o pacote, a equipe com ele dentro e se cada skill pedida está
 instalada. Sai com código 1 e uma linha por problema quando algo falha.
 
+Para ver o pacote funcionando sem instalar, use `hubagentes testar` (Etapa 14): mostra as
+instruções que a IA recebe (agente), o que a skill entrega (skill) ou roda o código com as
+barreiras do hub e os casos de `testes/*.json` (ferramenta e integração). Ver [`sdk.md`](sdk.md#testar).
+
 ## Empacotar (Etapa 12)
 
 ```bash
@@ -178,10 +185,11 @@ node pacotes/servidor/bin/hubagentes.mjs empacotar caminho/do/pacote [--saida ar
 ```
 
 O comando confere o pacote (como o `validar`) e gera `<id>-<versão>.hubpkg`. Com `--chave`, o
-arquivo sai assinado. Para criar uma chave Ed25519:
+arquivo sai assinado. Para criar uma chave Ed25519 (Etapa 14; também serve a do
+`openssl genpkey -algorithm ed25519`):
 
 ```bash
-openssl genpkey -algorithm ed25519 -out chave.pem
+node pacotes/servidor/bin/hubagentes.mjs chave --saida chave.pem
 ```
 
 Guarde a chave: as versões seguintes do pacote precisam ser assinadas com ela (veja abaixo).
@@ -277,7 +285,9 @@ Uma **ferramenta** (`tool`) ou **integração** (`integration`, quando fala com 
 serviço de fora e precisa de credencial) traz código. O código é um **servidor MCP por stdio**
 em Node.js, sem nada do hub: qualquer servidor MCP serve, inclusive um escrito à mão (JSON-RPC,
 uma mensagem por linha). Exemplo completo, com as duas ferramentas e a credencial:
-[`exemplos/aviso-webhook/`](../exemplos/aviso-webhook/).
+[`exemplos/aviso-webhook/`](../exemplos/aviso-webhook/). O `hubagentes criar tool` e o
+`hubagentes criar integration` (Etapa 14) trazem o ajudante do SDK (`hubagentes-mcp.mjs`), que cuida
+do protocolo e confere a entrada; veja [`sdk.md`](sdk.md#escrever-o-código).
 
 ```text
 aviso-webhook/

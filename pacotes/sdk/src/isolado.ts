@@ -1,6 +1,7 @@
 /**
  * Etapa 13 (D79): o código dos pacotes tool e integration roda aqui, sempre fora do processo do
- * hub (arquitetura v0.3 §8.6 e §8.13). Cada pacote ativo é um servidor MCP por stdio, num
+ * hub (arquitetura v0.3 §8.6 e §8.13). Desde a Etapa 14 (D80), fica no SDK: o hub e o simulador
+ * (`hubagentes testar`) rodam o código do mesmo jeito, com as mesmas barreiras. Cada pacote ativo é um servidor MCP por stdio, num
  * processo Node separado, com:
  *
  * - **arquivos**: o modelo de permissões do Node (`--permission`): lê só a pasta do pacote e a
@@ -26,7 +27,6 @@ import { ErroHub, type Ferramenta } from "@hubagentes/nucleo";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
-import { type Cofre, chaveDaCredencial } from "./cofre";
 
 /** Um pacote com código ativo, como o gerenciador de extensões entrega. */
 export interface PacoteDeCodigoAtivo {
@@ -73,7 +73,11 @@ export interface CodigoDasExtensoes {
 export interface OpcoesCodigo {
   /** A pasta de dados do hub: cada pacote ganha `<dados>/pacotes/<id>/.dados`. */
   pastaDados: string;
-  cofre: Cofre;
+  /**
+   * O valor de uma credencial que a pessoa deu ao pacote (no hub, vem do cofre; no simulador do
+   * SDK, da linha de comando). Sem valor, a variável não vai para o processo.
+   */
+  credencial: (pacote: string, credencial: string) => string | undefined;
   pacotes: () => readonly PacoteDeCodigoAtivo[];
   /** O Node que roda o código (padrão: o do hub; no app, o Electron como Node). */
   node?: readonly string[];
@@ -181,7 +185,7 @@ export function criarCodigoDasExtensoes(op: OpcoesCodigo): CodigoDasExtensoes {
   const credenciais = (p: PacoteDeCodigoAtivo) => {
     const env: Record<string, string> = {};
     for (const c of p.definicao.credenciais) {
-      const valor = op.cofre.chave(chaveDaCredencial(p.id, c.id));
+      const valor = op.credencial(p.id, c.id);
       if (valor) env[c.variavel] = valor;
     }
     return env;
@@ -250,7 +254,12 @@ export function criarCodigoDasExtensoes(op: OpcoesCodigo): CodigoDasExtensoes {
     }
     const negado = /ERR_ACCESS_DENIED[^\n]*\n?[^\n]*/.exec(s)?.[0];
     if (negado) return `o código tentou algo fora do permitido e foi parado (${negado.replace(/\s+/g, " ").slice(0, 200)})`;
-    const ultima = s.trim().split("\n").filter(Boolean).at(-1);
+    // A última linha útil: sem a pilha ("at ..."), a marca "^" e a versão que o Node escreve no fim.
+    const ultima = s
+      .trim()
+      .split("\n")
+      .filter((l) => l.trim() && !/^\s+at\s/.test(l) && !/^\s*\^+\s*$/.test(l) && !/^Node\.js v\d/.test(l))
+      .at(-1);
     return ultima ? `o código parou: ${ultima.slice(0, 300)}` : "o código parou";
   }
 

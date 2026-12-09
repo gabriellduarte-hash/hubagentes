@@ -15,10 +15,10 @@ import { analisarPacoteDeCodigo, comecarRodada, type ContextoVida, receberEntrad
 import { arquivosDaPasta, carregarCatalogo } from "@hubagentes/nucleo/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Armazem } from "../src/armazem";
-import { chaveDaCredencial, criarCofre } from "../src/cofre";
+import { chaveDaCredencial, credencialDoCofre, criarCofre } from "../src/cofre";
 import { iniciarServidor, type ServidorHub } from "../src/http";
 import { criarIa } from "../src/ia";
-import { type CodigoDasExtensoes, criarCodigoDasExtensoes, idDaFerramentaDeExtensao, type PacoteDeCodigoAtivo, sondarIsolamento } from "../src/isolado";
+import { type CodigoDasExtensoes, criarCodigoDasExtensoes, idDaFerramentaDeExtensao, type PacoteDeCodigoAtivo, sondarIsolamento } from "@hubagentes/sdk";
 import { criarPermissoes } from "../src/permissoes";
 import { armazemDeTeste, catalogo, pastaTemporaria, TAREFA } from "./apoio";
 
@@ -136,7 +136,7 @@ describe("Etapa 13: o código num processo separado, com limites", () => {
   beforeAll(() => {
     process.env.SEGREDO_DO_HUB = "nao-pode-vazar";
     cofre.guardar(chaveDaCredencial(pacote.id, "token"), "abc-123");
-    codigo = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), cofre, pacotes: () => [pacote] });
+    codigo = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), credencial: credencialDoCofre(cofre), pacotes: () => [pacote] });
   });
   afterAll(async () => {
     delete process.env.SEGREDO_DO_HUB;
@@ -200,7 +200,7 @@ describe("Etapa 13: o código num processo separado, com limites", () => {
   it("com rede declarada, só os endereços da lista", async () => {
     const web = await webhookLocal();
     const comRede = { ...pacoteCurioso(["localhost"]), id: "com.teste.tool.curioso" };
-    const outro = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), cofre, pacotes: () => [comRede] });
+    const outro = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), credencial: credencialDoCofre(cofre), pacotes: () => [comRede] });
     try {
       await outro.ferramentas("cargo-x");
       expect(await outro.chamar(id("rede"), { url: `http://localhost:${web.porta}/ok` })).toBe("conectou 200");
@@ -214,7 +214,7 @@ describe("Etapa 13: o código num processo separado, com limites", () => {
 
   it("a ferramenta declarada funciona sem ter sido listada (pacote reinstalado no meio da etapa); a de pacote que saiu, não", async () => {
     let ativos = [pacote];
-    const outro = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), cofre, pacotes: () => ativos });
+    const outro = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), credencial: credencialDoCofre(cofre), pacotes: () => ativos });
     try {
       expect(outro.ferramenta(id("variavel"))).toMatchObject({ titulo: "variavel", acesso: "ler", pacote: { id: pacote.id } });
       expect(await outro.chamar(id("variavel"), { nome: "TESTE_TOKEN" })).toBe("abc-123");
@@ -228,7 +228,7 @@ describe("Etapa 13: o código num processo separado, com limites", () => {
   }, 20_000);
 
   it("sem o isolamento de arquivos, o hub não roda o código (e diz por quê)", async () => {
-    const semIsolar = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), cofre, pacotes: () => [pacote], isolamento: { arquivos: false, redeDoSistema: false } });
+    const semIsolar = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), credencial: credencialDoCofre(cofre), pacotes: () => [pacote], isolamento: { arquivos: false, redeDoSistema: false } });
     expect(await semIsolar.ferramentas("cargo-x")).toEqual([]);
     expect(semIsolar.problemas()[pacote.id]).toMatch(/não consegue isolar o código/);
   });
@@ -324,7 +324,7 @@ describe("Etapa 13: o agente usa a integração", () => {
     const pasta = copiaDoExemplo();
     const lido = analisarPacoteDeCodigo(arquivosDaPasta(pasta), pasta, { nativo: false });
     const pacote: PacoteDeCodigoAtivo = { id: ID_EXEMPLO, nome: lido.manifesto.name, versao: lido.manifesto.version, pasta, definicao: lido.definicao, cargos: [...catalogo.keys()] };
-    const extensoes = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), cofre, pacotes: () => [pacote] });
+    const extensoes = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), credencial: credencialDoCofre(cofre), pacotes: () => [pacote] });
     const ia = criarIa({ armazem, catalogo, cofre, permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), buscar, esperas: [0, 0], extensoes });
     await ia.conectar("groq", "gsk_x");
     let n = 0;

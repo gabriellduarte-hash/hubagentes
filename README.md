@@ -325,14 +325,18 @@ ficam em `pacotes/contratos`, sem depender do núcleo nem da interface.
   skills (próxima etapa).
 - Os agentes trabalham nas tarefas, seguindo o fluxo, como sempre.
 - Conferir pacotes: `node pacotes/servidor/bin/hubagentes.mjs validar [pasta]`.
-- Como criar um pacote: [`docs/hps.md`](docs/hps.md).
+- Criar e testar um pacote (agente, skill, ferramenta ou integração) com o SDK
+  (`pacotes/sdk`): `npm run hubagentes -- criar tool meu-pacote`, depois `testar` e
+  `empacotar`. O passo a passo está em [`docs/sdk.md`](docs/sdk.md); o formato, em
+  [`docs/hps.md`](docs/hps.md).
 
 ## Documentação e próximos passos
 
 - [`docs/arquitetura-v0.3.md`](docs/arquitetura-v0.3.md): a arquitetura atual (2026-11-27), o
   hub como plataforma de agentes extensível por pacotes. A v0.2
   ([`docs/arquitetura-v0.2.md`](docs/arquitetura-v0.2.md)) fica como histórico.
-- [`docs/hps.md`](docs/hps.md): o formato dos pacotes de agente, para quem for criar um.
+- [`docs/hps.md`](docs/hps.md): o formato dos pacotes, para quem for criar um.
+- [`docs/sdk.md`](docs/sdk.md): como criar, testar, assinar e instalar uma extensão com o SDK.
 - [`docs/roteiro.md`](docs/roteiro.md): o que já foi feito e as próximas etapas: depois do app
   desktop e da conexão fluida, as etapas 10 a 14 (pacotes, skills, gerenciador, código isolado, SDK).
 - [`docs/decisoes.md`](docs/decisoes.md): registro das decisões, com o porquê de cada uma.

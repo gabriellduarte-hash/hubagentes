@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Armazem } from "../src/armazem";
 import { criarExtensoes } from "../src/extensoes";
 import { iniciarServidor, type ServidorHub } from "../src/http";
-import { empacotar, lerHubpkg, sha256 } from "../src/hubpkg";
+import { empacotar, lerHubpkg, sha256 } from "@hubagentes/sdk";
 import { armazemDeTeste, pastaTemporaria } from "./apoio";
 
 const COMPAT = { hub: ">=0.1.0 <1.0.0" };

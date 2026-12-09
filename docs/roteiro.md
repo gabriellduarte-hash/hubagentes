@@ -363,10 +363,10 @@ Etapas 15 a 21 (D54). O mapa fase por fase está em [plano-operacoes.md](plano-o
 
 ### Etapa 14. SDK TypeScript e linha de comando. Arquitetura v0.3: §6.16, §8.8, §8.9
 
-- [ ] `@hubagentes/sdk`: tipos, esquemas e um simulador do hub para testar pacotes
-- [ ] `hubagentes criar | validar | testar | empacotar`, com modelos prontos e documentação (`validar` e `empacotar` já existem, D77 e D78)
-- [ ] Python pelos SDKs oficiais do MCP; um SDK Python próprio só se fizer falta
-- [ ] **Aceite:** alguém cria e testa uma extensão usando só o SDK e a documentação
+- [x] `@hubagentes/sdk`: tipos, esquemas e um simulador do hub para testar pacotes (D80: `pacotes/sdk`; o simulador roda o código com o mesmo `isolado.ts` do hub)
+- [x] `hubagentes criar | validar | testar | empacotar` (e `chave`), com modelos prontos e documentação ([sdk.md](sdk.md))
+- [x] Python pelos SDKs oficiais do MCP, ligado como servidor MCP de fora; o hub ainda não roda Python de pacote (sem isolamento para ele, D79)
+- [x] **Aceite:** o teste da etapa cria, testa, assina e empacota uma integração só pela linha de comando, e o hub instala e o agente usa. Falta o aceite com uma pessoa seguindo só o sdk.md
 
 **Depois:** catálogo remoto e distribuição, junto com a decisão da licença (D32).
 

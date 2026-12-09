@@ -119,7 +119,7 @@ import type { Gateway } from "./gateway";
 import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
 import type { AntigravityDoHub, DeteccaoAntigravity } from "./antigravity";
 import { lerLimites, limiteAtingido } from "./limites";
-import type { CodigoDasExtensoes } from "./isolado";
+import type { CodigoDasExtensoes } from "@hubagentes/sdk";
 import type { ClientesMcp } from "./mcp-cliente";
 import { type GoogleMcp, type ResponderAoGoogle, SERVICOS_GOOGLE, servicosDoCargo } from "./google-mcp";
 import type { Acao, Permissoes } from "./permissoes";

@@ -16,7 +16,8 @@
     "tipos": "npm run tipos --workspaces --if-present",
     "demo": "npm run demo -w @hubagentes/nucleo --",
     "app": "npm run build -w @hubagentes/hud && npm run app -w @hubagentes/desktop",
-    "versao": "node scripts/versao.mjs"
+    "versao": "node scripts/versao.mjs",
+    "hubagentes": "node pacotes/servidor/bin/hubagentes.mjs"
   },
   "engines": {
     "node": ">=24"

@@ -15,7 +15,7 @@
  * Empacotar é reproduzível: arquivos em ordem, data fixa e a mesma compressão; o mesmo pacote
  * dá sempre os mesmos bytes (e o mesmo hash).
  */
-import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { inflateRawSync } from "node:zlib";
@@ -82,6 +82,27 @@ export function impressaoDaChave(publicaBase64: string): string {
 
 // A chave Ed25519 crua vira SPKI (DER) com este prefixo fixo.
 const PREFIXO_SPKI_ED25519 = Buffer.from("302a300506032b6570032100", "hex");
+
+export interface ChaveNova {
+  /** A chave privada em PEM (PKCS#8): fica só com quem publica; nunca vai no pacote. */
+  privada: string;
+  /** A chave pública crua, em base64 (é o que vai no hubpkg.sig). */
+  publica: string;
+  /** Como a chave aparece no hub ("Assinado por ..."). */
+  impressao: string;
+}
+
+/**
+ * Etapa 14: uma chave Ed25519 nova para assinar pacotes, sem precisar do openssl
+ * (`hubagentes chave`). Quem instala vê a impressão; uma atualização assinada com outra chave é
+ * recusada (guarde a chave privada: sem ela, a próxima versão não atualiza a instalada).
+ */
+export function gerarChave(): ChaveNova {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const privada = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+  const publica = Buffer.from(publicKey.export({ format: "der", type: "spki" }).subarray(PREFIXO_SPKI_ED25519.length)).toString("base64");
+  return { privada, publica, impressao: impressaoDaChave(publica) };
+}
 
 interface EntradaDoZip {
   nome: string;
@@ -250,7 +271,8 @@ export interface Empacotado {
 /**
  * Empacota uma pasta de pacote num .hubpkg. Quem chama já validou o pacote (o hub valida de
  * novo ao instalar). Ficam de fora arquivos ocultos e outros .hubpkg. Com `chavePrivada` (PEM
- * Ed25519, como sai do `openssl genpkey -algorithm ed25519`), o pacote sai assinado.
+ * Ed25519, como sai do `hubagentes chave` ou do `openssl genpkey -algorithm ed25519`), o pacote
+ * sai assinado.
  */
 export function empacotar(pasta: string, opcoes: { chavePrivada?: string } = {}): Empacotado {
   const base = resolve(pasta);
@@ -294,7 +316,7 @@ export function empacotar(pasta: string, opcoes: { chavePrivada?: string } = {})
     } catch {
       throw new ErroHub("A chave para assinar não é uma chave privada PEM válida.");
     }
-    if (privada.asymmetricKeyType !== "ed25519") throw new ErroHub("A chave para assinar precisa ser Ed25519 (openssl genpkey -algorithm ed25519 -out chave.pem).");
+    if (privada.asymmetricKeyType !== "ed25519") throw new ErroHub("A chave para assinar precisa ser Ed25519. Para criar uma: hubagentes chave --saida chave.pem");
     const publica = createPublicKey(privada).export({ format: "der", type: "spki" }).subarray(PREFIXO_SPKI_ED25519.length);
     const assinatura: AssinaturaHubpkg = {
       algorithm: "ed25519",

@@ -32,6 +32,9 @@ const eIdCofre = (x: string): x is IdCofre => SERVICOS.has(x) || DE_PACOTE.test(
 /** Onde o cofre guarda a credencial `credencial` do pacote `pacote` (Etapa 13). */
 export const chaveDaCredencial = (pacote: string, credencial: string): IdCofre => `pacote:${pacote}:${credencial}`;
 
+/** Etapa 14: as credenciais dos pacotes, para o código das extensões (o SDK não vê o cofre). */
+export const credencialDoCofre = (cofre: Pick<Cofre, "chave">) => (pacote: string, credencial: string) => cofre.chave(chaveDaCredencial(pacote, credencial));
+
 export interface ConexaoIa {
   provedor: IdCofre;
   desde: string;

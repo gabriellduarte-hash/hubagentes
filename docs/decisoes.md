@@ -3811,3 +3811,113 @@ modo de quem está criando o pacote.
 
 **Fica com o Gabriel:** usar o exemplo com um webhook de verdade (o do Slack, por exemplo), e
 testar no Windows e no macOS, onde a rede fica só com a guarda dentro do processo.
+
+## D80. Etapa 14: o SDK e a linha de comando para criar pacotes (2026-12-08)
+
+**Contexto.** A arquitetura v0.3 pede um SDK (§8.8) com os contratos, um contexto limitado,
+eventos, cancelamento, configuração e um simulador do hub, e um CLI (§8.9) para criar, validar,
+testar e empacotar. O aceite do roteiro: alguém cria e testa uma extensão usando só o SDK e a
+documentação. O `validar` (D77) e o `empacotar` (D78) já existiam no servidor; o código dos pacotes
+rodava pelo `isolado.ts` do servidor (D79).
+
+**Decisão.**
+- **Um pacote novo no repositório, `@hubagentes/sdk` (`pacotes/sdk`):**
+  - os contratos da HPS (re-exportados, os mesmos do hub);
+  - `validarPastas` (o que o `validar` fazia no cli.ts);
+  - os modelos prontos (`criarPacote`);
+  - o simulador (`testarPacote`);
+  - o `.hubpkg`, com a assinatura e uma chave nova (`gerarChave`);
+  - o `isolado.ts` e o `hubpkg.ts`, que saíram do servidor.
+- **O hub e o simulador rodam o código do mesmo jeito.** O `isolado.ts` mudou para o SDK. No lugar
+  do cofre, ele recebe uma função `credencial(pacote, id)`: no hub, vem do cofre
+  (`credencialDoCofre`); no teste, da linha de comando. O servidor depende do SDK, nunca o
+  contrário. O SDK não depende do painel e não vê o banco, o cofre nem os arquivos do hub.
+- **O ajudante de servidor MCP (`hubagentes-mcp.mjs`)** é um arquivo só, sem dependências. O
+  `criar` copia para dentro de cada tool e integration, porque o código do pacote não tem
+  `node_modules` nem pode ler fora da pasta dele.
+  - Cuida do protocolo (initialize, tools/list, tools/call, ping, cancelamento) e confere a
+    entrada pelo esquema antes de chamar.
+  - Dá à ferramenta um contexto limitado: a pasta de dados, as credenciais declaradas, o sinal de
+    cancelamento, o andamento e o log.
+  - Transforma o retorno e os erros em resposta. O `ErroDaFerramenta` vai como está; os outros
+    erros saem como "Falhou: …".
+  - Manda o `console.log` para a saída de erro, porque a saída padrão é do protocolo.
+  - Também sai como `@hubagentes/sdk/servidor`, com os tipos em `.d.mts`.
+- **A linha de comando:**
+  - `criar <agent|skill|tool|integration> <nome>`, com `--publicador`, `--nome-publicador` e
+    `--personagem`. O publicador padrão é `dev.local`;
+  - `testar <pasta> [outras]`, com `--credencial id=valor` e `--rede endereço`. Com
+    `--credencial id`, sem valor, lê da variável do codigo.yaml (fica fora do histórico);
+  - `chave [--saida chave.pem]`, uma chave Ed25519 sem precisar do openssl. Não sobrescreve, e o
+    arquivo sai só para o dono (0600).
+  - Na raiz, `npm run hubagentes -- <comando>` vale a partir da pasta onde a pessoa está.
+- **Os modelos saem válidos,** sem avisos, e passam no `testar`:
+  - o agente tem uma capacidade `extensao.<nome>`, `ler_arquivo` e `listar_pasta`;
+  - a tool tem `contar_palavras` (ler) e `anotar` (escrever, na pasta de dados), com três casos;
+  - a integração tem `consultar` (GET com o token da pessoa), a rede `api.exemplo.com`, a
+    credencial `<NOME>_TOKEN` e dois casos que não usam a rede.
+- **O simulador (`testar`):**
+  - confere tudo como o `validar`;
+  - **agente:** monta a equipe e mostra as instruções que a IA recebe;
+  - **skill:** mostra o que o agente vê antes de carregar e o que o `usar_skill` devolve;
+  - **tool e integração:** roda o código com as barreiras do hub, numa pasta de dados temporária.
+    Confere cada ferramenta declarada e roda os casos de `testes/*.json`
+    (`{ ferramenta, entrada, espera: { contem, nao_contem, erro } }`). Sai com 1 se algo falha,
+    para servir num CI.
+- **A queda do código diz o erro de verdade.** Antes, aparecia a linha de versão que o Node
+  escreve no fim (vale para o hub também).
+- **Python: pelo SDK oficial do MCP, como servidor de fora.** O hub ainda não roda Python de
+  pacote, pelo motivo da D79: sem um modelo de permissões, não há as mesmas barreiras. Quem
+  escreve em Python usa o SDK oficial (`pip install "mcp[cli]"`) e liga em **Ferramentas >
+  Servidores MCP de fora**, como um programa seu, que pergunta a cada uso. Um SDK Python próprio
+  só se fizer falta. A versão 2 do SDK oficial renomeou `FastMCP` para `MCPServer`, e a própria
+  documentação diverge no caminho do import. Por isso o guia aponta o início rápido oficial, sem
+  copiar o código.
+- **O guia** é o [sdk.md](sdk.md): do zero ao pacote instalado, a escrita do código, os testes, a
+  assinatura, o Python, a API do SDK e os problemas comuns. O hps.md aponta para ele.
+
+**Alternativas descartadas.**
+- **Publicar o SDK no npm agora:** vai junto com o catálogo remoto e a licença (D32). Por
+  enquanto, o SDK vem com o repositório.
+- **Exigir o `@modelcontextprotocol/sdk` no código do pacote:** precisaria de `node_modules` ou de
+  um empacotador em todo pacote. O ajudante sem dependências resolve o caso comum, e quem quiser
+  o SDK oficial junta tudo num arquivo só.
+- **Um simulador separado do hub:** testaria outra coisa. O simulador usa o mesmo `isolado.ts`.
+
+**Ficou para depois.** O "Testar conexão" das integrações no painel (§8.9); o catálogo remoto e a
+distribuição; Python como pacote, quando houver isolamento para ele.
+
+**Testes.**
+- **SDK (15):**
+  - os quatro modelos válidos com a equipe nativa, sem avisos;
+  - nome, publicador reservado, pasta cheia e personagem repetido recusados;
+  - o simulador:
+    - a tool com os três casos;
+    - o caso que falha, a ferramenta que falta e o código que não liga;
+    - ler fora da pasta e passar do tempo, barrados no teste também;
+    - a integração sem credencial, com credencial mas fora da rede, liberada só no teste (o
+      serviço recebe o token), e a credencial não declarada;
+    - o agente com a skill de fora e as instruções;
+    - a skill e quem usa;
+    - o pacote inválido sem lançar;
+  - a chave nova assinando e o hub conferindo a mesma impressão;
+  - o ajudante:
+    - o protocolo e a versão negociada;
+    - a entrada conferida;
+    - o retorno e os erros;
+    - o andamento e o cancelamento sem resposta;
+    - os nomes de ferramenta.
+- **Servidor (2), o aceite pela linha de comando:**
+  - criar a integração, trocar o endereço, validar, testar com a credencial pela variável;
+  - um caso errado sai com 1;
+  - a chave e o `.hubpkg` assinado;
+  - no hub: o exame com a assinatura e o código, instalar com a confiança, a credencial no cofre,
+    quem usa;
+  - o agente chama, e o serviço recebe o token do cofre;
+  - a ajuda e os erros dos comandos.
+- As Etapas 12 e 13 continuam passando com o `isolado.ts` e o `hubpkg.ts` no SDK.
+
+**Fica com o Gabriel:**
+- criar uma extensão de verdade seguindo só o sdk.md, que é o aceite com uma pessoa;
+- testar no Windows (o `npm run hubagentes`, a chave e o `testar`);
+- decidir quando publicar o SDK no npm, junto com a licença.

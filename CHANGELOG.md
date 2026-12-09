@@ -52,6 +52,21 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     nem enviado), e o Hex, com uma IA que não fez nenhuma versão, entrega a melhor e diz por quê.
   - **A conversa mostra todas:** "versão 1 de 2", "versão 2 de 2", cada uma com a IA que fez, e a
     escolha do Hex. Só a versão escolhida segue para as próximas etapas.
+- **SDK e linha de comando para criar extensões (D80):**
+  - **`hubagentes criar`** faz um agente, uma skill, uma ferramenta ou uma integração pelo modelo
+    pronto, já válido e com textos de exemplo para trocar.
+  - **`hubagentes testar`** simula o hub sem instalar nada:
+    - de um agente, mostra as instruções que a IA recebe;
+    - de uma skill, o que o agente carrega;
+    - de uma ferramenta ou integração, roda o código com as mesmas barreiras do hub e confere os
+      casos de `testes/*.json`.
+  - **`hubagentes chave`** cria a chave para assinar pacotes, sem precisar do openssl.
+  - **O código das ferramentas fica mais simples:** o ajudante do SDK cuida do protocolo MCP e
+    confere a entrada. A ferramenta só descreve o que recebe e faz o trabalho.
+  - **Python:** escreva com o SDK oficial do MCP e ligue em Ferramentas > Servidores MCP de fora.
+  - **O guia** está em docs/sdk.md: do zero ao pacote instalado.
+  - **Quando o código de um pacote quebra ao ligar,** a página Extensões mostra o erro de verdade,
+    e não a versão do Node.
 - **Extensões com código: ferramentas e integrações (D79):**
   - **Instale uma ferramenta ou integração** pela página Extensões, como um agente ou uma skill.
     O código roda num processo separado, fora do hub, com limites: lê só a pasta dele, escreve

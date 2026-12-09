@@ -51,8 +51,7 @@ import {
 import { arquivosDaPasta, lerNativos, type PacotesNativos } from "@hubagentes/nucleo/node";
 import type { Armazem } from "./armazem";
 import { type Cofre, chaveDaCredencial } from "./cofre";
-import { ARQUIVO_DE_ASSINATURA, ARQUIVO_DE_HASHES, EXTENSAO_HUBPKG, type HubpkgLido, Integridade, lerHubpkg, sha256 } from "./hubpkg";
-import type { Isolamento, PacoteDeCodigoAtivo } from "./isolado";
+import { ARQUIVO_DE_ASSINATURA, ARQUIVO_DE_HASHES, EXTENSAO_HUBPKG, type HubpkgLido, Integridade, type Isolamento, lerHubpkg, type PacoteDeCodigoAtivo, sha256 } from "@hubagentes/sdk";
 
 export type TipoInstalavel = "agent" | "skill" | "tool" | "integration";
 export type OrigemDoPacote = "pasta" | "arquivo";

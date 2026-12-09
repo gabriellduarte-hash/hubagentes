@@ -5,53 +5,69 @@
  *   hubagentes mcp                     MCP por stdio (é o que Claude Code, Gemini CLI etc. iniciam)
  *   hubagentes importar <arquivo>      traz um espaço exportado pelo HUD (substitui o atual)
  *   hubagentes onde                    mostra onde os dados ficam
- *   hubagentes validar [pasta ...]     confere pacotes de agente (HPS) e a equipe (etapa 10)
- *   hubagentes empacotar <pasta>       gera o .hubpkg de um pacote (Etapa 12)
+ *
+ * Para quem cria pacotes (SDK, Etapa 14), sem tocar nos dados do hub:
+ *
+ *   hubagentes criar <tipo> <nome>     cria um pacote pelo modelo pronto
+ *   hubagentes validar [pasta ...]     confere pacotes (HPS) e a equipe
+ *   hubagentes testar <pasta>          simula o hub: instruções do agente, skill, código isolado
+ *   hubagentes empacotar <pasta>       gera o .hubpkg de um pacote
+ *   hubagentes chave                   cria uma chave Ed25519 para assinar pacotes
  *
  * Em "mcp", nada pode ser escrito na saída padrão: ela é o canal do protocolo.
  * Mensagens para gente vão para a saída de erro (stderr).
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temCodigo, validarEquipe } from "@hubagentes/contratos";
+import { analisarPlanta, canalDaVersao, ErroHub, Espaco, VERSAO } from "@hubagentes/nucleo";
+import { carregarCatalogo } from "@hubagentes/nucleo/node";
 import {
-  analisarPacoteDeCodigo,
-  analisarPlanta,
-  canalDaVersao,
-  ErroHub,
-  Espaco,
-  montarRegistroDeSkills,
-  type PacoteDeAgente,
-  type PacoteDeCodigo,
-  type PacoteDeSkill,
-  VERSAO,
-} from "@hubagentes/nucleo";
-import { capturarRegistros } from "./diagnostico";
-import {
-  arquivosDaPasta,
-  carregarCatalogo,
-  lerPacoteDeAgente,
-  lerPacoteDeSkill,
-  lerPacotesDeAgente,
-  lerPacotesDeSkill,
-  PASTA_AGENTES_NATIVOS,
-  PASTA_SKILLS_NATIVAS,
-} from "@hubagentes/nucleo/node";
+  criarPacote,
+  ehCodigo,
+  empacotar,
+  gerarChave,
+  type Linha,
+  lerPacoteDaPasta,
+  PUBLICADOR_PADRAO,
+  type ResultadoDoCaso,
+  TIPOS_DE_MODELO,
+  type TipoDeModelo,
+  testarPacote,
+  validarPastas,
+} from "@hubagentes/sdk";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { capturarRegistros } from "./diagnostico";
 import { Armazem, PASTA_PADRAO } from "./armazem";
 import { fixarEquipeDoHub } from "./equipe";
 import { criarExtensoes } from "./extensoes";
 import { criarServidorMcp } from "./ferramentas";
-import { empacotar } from "./hubpkg";
 import { pastaDeSaidasPadrao } from "./saidas";
 import { iniciarServidor } from "./http";
 
 const [comando = "ajuda", ...argumentos] = process.argv.slice(2);
-const opcao = (nome: string, padrao: string) => {
-  const i = argumentos.indexOf(`--${nome}`);
-  return i >= 0 && argumentos[i + 1] ? argumentos[i + 1]! : padrao;
-};
+
+// Os comandos do SDK pelo "npm run hubagentes -- ..." (que roda na raiz do repositório): as pastas
+// valem a partir de onde a pessoa estava.
+if (process.env.npm_lifecycle_event === "hubagentes" && process.env.INIT_CWD && ["criar", "validar", "testar", "empacotar", "chave"].includes(comando)) {
+  process.chdir(process.env.INIT_CWD);
+}
+
+/** As opções que levam um valor (--saida arquivo); as outras são só a chave (--ajuda). */
+const COM_VALOR = new Set(["porta", "dados", "saida", "chave", "pasta", "publicador", "nome-publicador", "personagem", "credencial", "rede"]);
+const posicionais: string[] = [];
+const opcoes = new Map<string, string[]>();
+for (let i = 0; i < argumentos.length; i++) {
+  const a = argumentos[i]!;
+  if (!a.startsWith("--")) {
+    posicionais.push(a);
+    continue;
+  }
+  const nome = a.slice(2);
+  const valor = COM_VALOR.has(nome) && i + 1 < argumentos.length ? argumentos[++i]! : "";
+  opcoes.set(nome, [...(opcoes.get(nome) ?? []), valor]);
+}
+const opcao = (nome: string, padrao: string) => opcoes.get(nome)?.at(-1) || padrao;
 
 const AJUDA = `hubagentes ${VERSAO}: painel de agentes de escritório
 
@@ -59,102 +75,139 @@ const AJUDA = `hubagentes ${VERSAO}: painel de agentes de escritório
   mcp                      MCP por stdio (para Claude Code, Gemini CLI, VS Code...)
   importar <arquivo.json>  traz um espaço exportado pelo HUD (substitui o atual)
   onde                     mostra onde os dados ficam
+  versao                   mostra a versão (e o canal: beta ou estável)
+
+Para criar pacotes (SDK; nada disso mexe nos dados do hub):
+
+  criar <tipo> <nome> [--pasta .] [--publicador com.empresa] [--nome-publicador "Empresa"]
+                           cria um pacote pelo modelo pronto: agent, skill, tool ou
+                           integration (agente: --personagem Nome)
   validar [pasta ...]      confere pacotes HPS 1.0 (agente, skill, tool, integração):
                            sem pasta, os nativos; com pasta, o pacote de fora junto
                            com a equipe nativa
+  testar <pasta> [outras pastas] [--credencial id=valor] [--rede endereço]
+                           simula o hub: agente, as instruções que a IA recebe;
+                           skill, o que o agente carrega; tool e integração, roda o
+                           código com as barreiras do hub e os casos de testes/*.json.
+                           --credencial id (sem =valor) lê da variável do codigo.yaml
   empacotar <pasta> [--saida arquivo.hubpkg] [--chave chave.pem]
                            confere o pacote e gera o .hubpkg para instalar em
                            Extensões; com --chave (Ed25519), sai assinado
-  versao                   mostra a versão (e o canal: beta ou estável)
+  chave [--saida chave.pem]
+                           cria uma chave Ed25519 para assinar pacotes
 
-Opção comum: --dados <pasta>  (padrão: ${PASTA_PADRAO})`;
+Opção comum: --dados <pasta>  (padrão: ${PASTA_PADRAO})
+Guia: docs/sdk.md`;
+
+const mostrarLinhas = (linhas: readonly Linha[]) => {
+  for (const l of linhas) {
+    console.log(`${l.ok ? "ok " : "ERRO"} ${l.texto}`);
+    for (const d of l.detalhes ?? []) console.log(`       ${d}`);
+  }
+};
 
 /**
- * Confere pacotes sem tocar nos dados: cada pacote de agente (manifesto, definição, permissões) e
- * de skill (manifesto e SKILL.md), a equipe inteira (papel, nome e capacidades únicos, D34) e as
- * skills que cada agente pede (Etapa 11). Sai com 1 se algo falhar.
+ * Confere pacotes sem tocar nos dados: cada pacote (manifesto, definição, permissões), a equipe
+ * inteira (papel, nome e capacidades únicos, D34) e as skills que cada agente pede (Etapa 11).
+ * Sai com 1 se algo falhar.
  */
 async function validar(pastas: string[]) {
-  let falhou = false;
-  const linha = (ok: boolean, texto: string) => console.log(`${ok ? "ok " : "ERRO"} ${texto}`);
-  const mostrarErro = (onde: string, erro: unknown) => {
-    falhou = true;
-    linha(false, onde);
-    for (const d of erro instanceof ErroHub ? erro.detalhes : [erro instanceof Error ? erro.message : String(erro)]) console.log(`       ${d}`);
-  };
-  const lidos: PacoteDeAgente[] = [];
-  const skills: PacoteDeSkill[] = [];
-  try {
-    lidos.push(...(await lerPacotesDeAgente(PASTA_AGENTES_NATIVOS, { nativo: true })));
-  } catch (erro) {
-    mostrarErro("agentes nativos", erro);
+  const v = await validarPastas(pastas);
+  mostrarLinhas(v.linhas);
+  if (!v.ok) process.exitCode = 1;
+}
+
+/** Etapa 14: cria um pacote pelo modelo pronto. */
+function criar() {
+  const [tipo, nome] = posicionais;
+  if (!tipo || !nome || !(TIPOS_DE_MODELO as readonly string[]).includes(tipo)) {
+    throw new Error(`Diga o tipo e o nome: hubagentes criar <${TIPOS_DE_MODELO.join(" | ")}> <nome> [--pasta .] [--publicador com.empresa]`);
   }
-  try {
-    skills.push(...(await lerPacotesDeSkill(PASTA_SKILLS_NATIVAS, { nativo: true })));
-  } catch (erro) {
-    mostrarErro("skills nativas", erro);
-  }
-  if (!pastas.length) for (const p of [...lidos, ...skills]) linha(true, `${p.manifesto.id} ${p.manifesto.version} (nativo)`);
-  for (const pasta of pastas) {
+  const publicador = opcao("publicador", "");
+  const r = criarPacote({
+    tipo: tipo as TipoDeModelo,
+    nome,
+    pasta: opcao("pasta", "."),
+    ...(publicador ? { publicador } : {}),
+    ...(opcao("nome-publicador", "") ? { nomeDoPublicador: opcao("nome-publicador", "") } : {}),
+    ...(opcao("personagem", "") ? { personagem: opcao("personagem", "") } : {}),
+  });
+  console.log(`ok  ${r.id}: ${r.arquivos.length} arquivo(s) em ${r.pasta}`);
+  for (const a of r.arquivos) console.log(`       ${a}`);
+  if (!publicador) console.log(`\nO publicador ficou ${PUBLICADOR_PADRAO}. Para publicar, use o seu domínio invertido: --publicador com.suaempresa.`);
+  console.log(`\nPróximos passos: troque os textos de exemplo e rode
+  hubagentes validar ${nome}
+  hubagentes testar ${nome}${tipo === "integration" ? " --credencial token=SEU_TOKEN" : ""}
+  hubagentes empacotar ${nome}`);
+}
+
+/** Etapa 14: o simulador do hub. Sai com 1 se algo falhar. */
+async function testar() {
+  const [pasta, ...outras] = posicionais;
+  if (!pasta) throw new Error("Diga a pasta do pacote: hubagentes testar <pasta> [--credencial id=valor] [--rede endereço]");
+  const credenciais: Record<string, string> = {};
+  for (const c of opcoes.get("credencial") ?? []) {
+    const i = c.indexOf("=");
+    const id = (i < 0 ? c : c.slice(0, i)).trim();
+    if (!id) continue;
+    if (i >= 0) {
+      credenciais[id] = c.slice(i + 1);
+      continue;
+    }
+    // Sem "=valor": da variável que o codigo.yaml declara (fica fora do histórico do terminal).
     try {
-      const tipo = tipoDoPacote(pasta);
       const p = lerPacoteDaPasta(pasta);
-      if (tipo === "skill") skills.push(p as PacoteDeSkill);
-      else if (tipo === "agent" || !tipo) lidos.push(p as PacoteDeAgente);
-      const codigo = "definicao" in p ? p.definicao : undefined;
-      linha(
-        true,
-        `${p.manifesto.id} ${p.manifesto.version}${codigo ? `: ${codigo.ferramentas.length} ferramenta(s), ${codigo.rede.length ? `rede para ${codigo.rede.join(", ")}` : "sem rede"}` : ""}`,
-      );
-      for (const a of p.avisos) console.log(`       aviso: ${a}`);
-    } catch (erro) {
-      mostrarErro(pasta, erro);
+      const variavel = ehCodigo(p) ? p.definicao.credenciais.find((x) => x.id === id)?.variavel : undefined;
+      if (variavel && process.env[variavel]) credenciais[id] = process.env[variavel]!;
+      else console.log(`aviso: --credencial ${id} sem valor, e a variável ${variavel ?? "(não declarada)"} está vazia`);
+    } catch {
+      // o testarPacote mostra o problema do pacote
     }
   }
-  const equipe = validarEquipe(lidos.map((p) => ({ pacote: p.manifesto.id, nativo: p.nativo, agente: p.agente })));
-  if (equipe.ok) linha(true, `equipe: ${lidos.length} agentes, cada um com papel, nome e capacidades próprios`);
-  else mostrarErro("equipe", new ErroHub("equipe", equipe.problemas));
-  try {
-    const registro = montarRegistroDeSkills(
-      skills,
-      lidos.map((p) => ({ cargo: p.agente.id, pacote: p.manifesto.id, skills: p.manifesto.dependencies.skills })),
-    );
-    const compartilhadas = [...registro.values()].filter((s) => s.cargos.length > 1).length;
-    linha(true, `skills: ${registro.size}, ${compartilhadas} usadas por mais de um agente; cada skill pedida está instalada`);
-  } catch (erro) {
-    mostrarErro("skills", erro);
+  const mostrarCaso = (c: ResultadoDoCaso) => {
+    console.log(`${c.ok ? "ok " : "ERRO"} caso: ${c.nome} (${c.ferramenta}, ${c.ms} ms)`);
+    if (!c.ok) {
+      console.log(`       ${c.problema}`);
+      if (c.resposta) console.log(`       ${c.erro ? "erro" : "resposta"}: ${c.resposta.replace(/\s+/g, " ").slice(0, 300)}`);
+    }
+  };
+  const r = await testarPacote(pasta, { outras, credenciais, redeExtra: (opcoes.get("rede") ?? []).filter(Boolean) });
+  mostrarLinhas(r.linhas);
+  if (r.casos.length) console.log(`\nCasos (testes/*.json):`);
+  for (const c of r.casos) mostrarCaso(c);
+  if (r.texto) {
+    const titulo = r.pacote?.tipo === "agent" ? "As instruções que a IA recebe (sem as regras da empresa nem a tarefa)" : "O que a ferramenta usar_skill devolve";
+    console.log(`\n--- ${titulo} ---\n${r.texto}\n---`);
   }
-  if (falhou) process.exitCode = 1;
+  const casos = r.casos.length ? `; casos: ${r.casos.filter((c) => c.ok).length} de ${r.casos.length}` : "";
+  console.log(`\n${r.ok ? "Tudo certo" : "Há problemas"}${r.pacote ? ` em ${r.pacote.id} ${r.pacote.versao}` : ""}${casos}.`);
+  if (!r.ok) process.exitCode = 1;
 }
 
-/** Lê e valida o pacote de uma pasta pelo tipo (agente, skill, tool ou integração). */
-function lerPacoteDaPasta(pasta: string): PacoteDeAgente | PacoteDeSkill | PacoteDeCodigo {
-  const tipo = tipoDoPacote(pasta);
-  if (tipo === "skill") return lerPacoteDeSkill(pasta, { nativo: false });
-  if (tipo && temCodigo(tipo)) return analisarPacoteDeCodigo(arquivosDaPasta(resolve(pasta)), pasta, { nativo: false });
-  return lerPacoteDeAgente(pasta, { nativo: false });
-}
+/** Etapa 14: uma chave Ed25519 para assinar pacotes (sem openssl). */
+function chave() {
+  const saida = resolve(opcao("saida", "chave.pem"));
+  if (existsSync(saida)) throw new Error(`${saida} já existe. Escolha outro nome com --saida (a chave antiga é a que assina as versões já publicadas).`);
+  const c = gerarChave();
+  writeFileSync(saida, c.privada, { mode: 0o600 });
+  console.log(`ok  chave Ed25519 em ${saida}
+    impressão: ${c.impressao} (é o que aparece no hub como "Assinado por")
 
-/** O tipo do pacote numa pasta, pelo manifesto (sem validar: quem valida é o leitor do tipo). */
-function tipoDoPacote(pasta: string): string | undefined {
-  try {
-    const dados = JSON.parse(readFileSync(join(pasta, "manifest.json"), "utf8")) as { type?: unknown };
-    return typeof dados.type === "string" ? dados.type : undefined;
-  } catch {
-    return undefined;
-  }
+Guarde a chave fora da pasta do pacote e não compartilhe. Assine com:
+  hubagentes empacotar <pasta> --chave ${opcao("saida", "chave.pem")}
+As próximas versões precisam da mesma chave: o hub recusa uma atualização assinada com outra.`);
 }
 
 /**
  * Etapa 12: confere o pacote (como o validar) e gera o .hubpkg. Não mexe nos dados do hub.
  */
 async function empacotarPasta() {
-  const pasta = argumentos.find((a, i) => !a.startsWith("--") && !["--saida", "--chave"].includes(argumentos[i - 1] ?? ""));
+  const pasta = posicionais[0];
   if (!pasta) throw new Error("Diga a pasta do pacote: hubagentes empacotar <pasta> [--saida arquivo.hubpkg] [--chave chave.pem]");
   const p = lerPacoteDaPasta(pasta);
   for (const a of p.avisos) console.log(`aviso: ${a}`);
   const caminhoDaChave = opcao("chave", "");
-  if (caminhoDaChave && !existsSync(caminhoDaChave)) throw new Error(`Não achei a chave ${caminhoDaChave}. Para criar uma: openssl genpkey -algorithm ed25519 -out chave.pem`);
+  if (caminhoDaChave && !existsSync(caminhoDaChave)) throw new Error(`Não achei a chave ${caminhoDaChave}. Para criar uma: hubagentes chave --saida ${caminhoDaChave}`);
   const r = empacotar(pasta, caminhoDaChave ? { chavePrivada: readFileSync(caminhoDaChave, "utf8") } : {});
   const saida = resolve(opcao("saida", r.nome));
   writeFileSync(saida, r.bytes);
@@ -169,8 +222,11 @@ async function principal() {
     console.log(`hubagentes ${VERSAO} (${canalDaVersao() === "beta" ? "beta" : "estável"})`);
     return;
   }
-  if (comando === "validar") return validar(argumentos.filter((a) => !a.startsWith("--")));
+  if (comando === "validar") return validar(posicionais);
   if (comando === "empacotar") return empacotarPasta();
+  if (comando === "criar") return criar();
+  if (comando === "testar") return testar();
+  if (comando === "chave") return chave();
   const armazem = new Armazem(opcao("dados", PASTA_PADRAO));
   switch (comando) {
     case "mcp": {
@@ -217,7 +273,7 @@ ${existsSync(pastaHud) ? "" : "\n  Atenção: o HUD não foi gerado. Rode npm ru
       return;
     }
     case "importar": {
-      const caminho = argumentos[0];
+      const caminho = posicionais[0];
       if (!caminho) throw new Error("Diga qual arquivo: hubagentes importar <arquivo.json>");
       const dados: unknown = JSON.parse(readFileSync(caminho, "utf8"));
       const espaco = Espaco.safeParse(dados);
@@ -243,5 +299,6 @@ ${existsSync(pastaHud) ? "" : "\n  Atenção: o HUD não foi gerado. Rode npm ru
 
 principal().catch((erro) => {
   console.error(erro instanceof Error ? erro.message : erro);
+  if (erro instanceof ErroHub) for (const d of erro.detalhes) console.error(`  ${d}`);
   process.exit(1);
 });
