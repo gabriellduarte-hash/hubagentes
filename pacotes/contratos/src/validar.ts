@@ -62,11 +62,17 @@ export function validarManifesto(dados: unknown, opcoes: OpcoesDeValidacao = {})
     }
     if (m.readme && !opcoes.existe(m.readme)) problemas.push(`manifest.json › readme: o arquivo ${m.readme} não está no pacote`);
   }
-  if (m.runtime.type !== "declarative") {
-    problemas.push(`manifest.json › runtime.type: "${m.runtime.type}" ainda não é aceito; o HPS 1.0 instala só pacotes declarativos (código fica para a etapa 13)`);
+  // Etapa 13: só tool e integration rodam código, e por enquanto só em Node.js (fora do hub).
+  const comCodigo = m.type === "tool" || m.type === "integration";
+  if (comCodigo && m.runtime.type === "declarative") {
+    problemas.push(`manifest.json › runtime.type: um pacote ${m.type} roda código; use "node"`);
+  } else if (comCodigo && m.runtime.type !== "node") {
+    problemas.push(`manifest.json › runtime.type: "${m.runtime.type}" ainda não é aceito; o hub roda o código dos pacotes só em Node.js`);
+  } else if (!comCodigo && m.runtime.type !== "declarative") {
+    problemas.push(`manifest.json › runtime.type: pacotes ${m.type} são declarativos (sem código); só tool e integration rodam código`);
   }
-  if (m.type !== "agent" && m.type !== "skill") {
-    avisos.push(`pacotes do tipo ${m.type} são reconhecidos, mas esta versão do hub ainda só instala agentes e skills`);
+  if (m.type === "workflow") {
+    avisos.push("pacotes do tipo workflow são reconhecidos, mas esta versão do hub ainda não instala fluxos");
   }
   return { ok: problemas.length === 0, problemas, avisos, valor: m };
 }

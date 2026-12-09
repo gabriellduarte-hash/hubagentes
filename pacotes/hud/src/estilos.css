@@ -9143,3 +9143,105 @@ ul.pacote-problemas {
     display: grid;
   }
 }
+
+/* ───────────────────────── Extensões com código (Etapa 13) ─────────────────────────
+   As barreiras na tela de consentimento, a caixa de confiança e, no cartão do pacote,
+   quem usa as ferramentas e as credenciais. */
+/* A ferramenta que pergunta a cada uso (escrever, enviar). */
+.etiqueta-pergunta {
+  background: color-mix(in oklab, var(--amarelo) 22%, transparent);
+  color: var(--texto);
+}
+
+.barreiras {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+
+.barreiras.erro {
+  color: var(--erro);
+}
+
+.confiar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklab, var(--amarelo) 45%, var(--borda-forte));
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--amarelo) 10%, transparent);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.confiar input {
+  margin-top: 2px;
+}
+
+.codigo-do-pacote {
+  display: grid;
+  gap: 8px;
+}
+
+.quem-usa {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.quem-usa legend {
+  margin-bottom: 4px;
+  color: var(--texto-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.quem-usa-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quem-usa-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 6px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 999px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.quem-usa-item.marcado {
+  border-color: color-mix(in oklab, var(--azul) 55%, var(--borda-forte));
+  background: color-mix(in oklab, var(--azul) 10%, transparent);
+}
+
+.quem-usa-item input {
+  margin: 0;
+}
+
+.credencial-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.credencial-linha .campo {
+  flex: 1;
+  min-width: 220px;
+}
+
+.credencial-linha .campo > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

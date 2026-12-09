@@ -1,0 +1,26 @@
+# A definição do código (HPS, Etapa 13): o arquivo que o hub roda e tudo o que o código pode fazer.
+# O hub só oferece aos agentes o que está declarado aqui, com estes títulos e descrições.
+principal: servidor.mjs
+
+ferramentas:
+  - nome: enviar_aviso
+    titulo: Enviar um aviso
+    descricao: Manda uma mensagem curta para o canal do webhook. Use para avisar a equipe de algo pronto ou urgente.
+    acesso: enviar # sai do hub: o hub pergunta a cada uso
+  - nome: ver_webhook
+    titulo: Ver o webhook
+    descricao: Diz para qual endereço os avisos vão, sem mostrar a parte secreta.
+    acesso: ler
+
+limites:
+  tempo_s: 15
+  memoria_mb: 64
+
+# Os endereços que o código usa. Para outro serviço, troque aqui (e o hub pede a aprovação de novo).
+rede:
+  - hooks.slack.com
+
+credenciais:
+  - id: webhook
+    rotulo: Endereço do webhook
+    variavel: AVISO_WEBHOOK_URL

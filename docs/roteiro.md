@@ -357,9 +357,9 @@ Etapas 15 a 21 (D54). O mapa fase por fase está em [plano-operacoes.md](plano-o
 
 ### Etapa 13. Código em processo isolado. Arquitetura v0.3: §8.6, §8.13
 
-- [ ] Ferramentas e integrações com código como servidores MCP em processo separado (reaproveita o cliente da etapa 8)
-- [ ] Limites de pastas, tempo e memória; rede negada quando possível; credencial só a declarada e aprovada; código de terceiros só com confiança explícita
-- [ ] Uma integração de exemplo feita fora do repositório
+- [x] Ferramentas e integrações com código como servidores MCP em processo separado (reaproveita o cliente da etapa 8) (D79)
+- [x] Limites de pastas, tempo e memória; rede negada quando possível; credencial só a declarada e aprovada; código de terceiros só com confiança explícita (D79: Node com `--permission`, `unshare -rn` no Linux sem rede declarada, guarda de rede no processo, cofre por pacote, caixa "Confio")
+- [x] Uma integração de exemplo feita fora do repositório (`exemplos/aviso-webhook`: um servidor MCP sem nada do hub)
 
 ### Etapa 14. SDK TypeScript e linha de comando. Arquitetura v0.3: §6.16, §8.8, §8.9
 

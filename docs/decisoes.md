@@ -3713,3 +3713,101 @@ Etapa 13.
 
 **Fica com o Gabriel:** instalar um pacote de verdade feito por outra pessoa, e decidir se o hub
 vai mostrar um publicador "verificado" quando houver um catálogo (§8.11, junto com a D32).
+
+## D79. Etapa 13: código em processo isolado (2026-12-08)
+
+**Contexto.** A arquitetura v0.3 manda rodar o código de terceiros fora do processo do hub
+(§8.6, §8.13), com limites de pastas, tempo e memória, rede negada quando possível, credencial só
+a declarada e aprovada, e confiança explícita. O roteiro pede uma integração de exemplo feita fora
+do repositório. A Etapa 12 já instala, versiona e pede consentimento; faltava rodar código.
+
+**Decisão.**
+- **O código é um servidor MCP por stdio, em Node.js** (`runtime.type: "node"`). O hub conversa
+  com ele pelo mesmo cliente MCP da etapa 8. Python fica para quando fizer falta: ele não tem um
+  modelo de permissões como o do Node, e prometer isolamento sem ter seria pior que não oferecer.
+  `python` e `mcp` no `runtime` são recusados com o motivo.
+- **A definição (`codigo.yaml`) declara tudo** e o hub só oferece o declarado: o arquivo
+  principal, as ferramentas (nome, título, descrição e acesso: `ler`, `escrever` ou `enviar`), os
+  limites (tempo por chamada, memória), a rede (nomes, com `*.` para subdomínios) e as credenciais
+  (só em `integration`, cada uma numa variável que não pode ser do sistema nem do hub). O
+  manifesto precisa pedir `code.run` e, conforme o uso, `network.web` e `credentials.use`.
+  - **Os agentes veem o título e a descrição da definição,** os que a pessoa aprovou, não os do
+    servidor (que poderiam mudar ou trazer instruções escondidas). Ferramentas do servidor fora
+    da definição ficam de fora.
+- **As barreiras (isolado.ts):**
+  - **arquivos:** o modelo de permissões do Node (`--permission`): lê a pasta do pacote e a pasta
+    de dados dele, escreve só nesta; sem `child_process`, workers e módulos nativos
+    (`process.binding` também é negado). Sem esse modelo, o hub não roda o código e diz por quê.
+    O Electron 45 do app desktop traz o Node 24, que tem o modelo;
+  - **memória:** `--max-old-space-size`. Passou, o Node aborta e o hub explica pela saída;
+  - **tempo:** por chamada. Passou, o processo é morto (SIGKILL) e a próxima chamada liga de novo;
+  - **rede:** sem rede declarada, no Linux o processo nasce sem rede (`unshare -rn`, sondado uma
+    vez). Em todo lugar, uma guarda carregada antes do código (`--import data:`) fecha TCP, TLS,
+    `fetch`, UDP e DNS para o que não está na lista; os métodos trocados ficam somente leitura.
+    A guarda é uma barreira do Node, não do sistema, e a tela diz qual das duas vale em cada
+    pacote ("conferido dentro do processo" ou "o sistema corta");
+  - **ambiente:** nada do hub. Só `HOME` e as pastas temporárias na pasta de dados do pacote,
+    `HUBAGENTES_PACOTE`, `HUBAGENTES_REDE` e as credenciais que a pessoa deu;
+  - **vida do processo:** liga quando um agente com acesso precisa das ferramentas e fecha depois
+    de 5 minutos parado, quando o pacote muda (versão, pasta, definição ou credencial) e quando o
+    hub fecha. Se o hub cair, a guarda faz o servidor sair quando a entrada fecha.
+- **O que a pessoa decide:**
+  - **confiança:** instalar ou ativar um pacote com código pede a caixa "Confio neste pacote"
+    (409 com `confianca: true`, como as permissões). Vale para as versões seguintes, até remover;
+  - **quem usa:** por padrão, os agentes que dependem do pacote (`dependencies.tools` ou
+    `integrations`); no cartão, a pessoa marca quem mais. Cliques seguidos viram um evento só;
+  - **credenciais:** digitadas no cartão; vão para o cofre (`pacote:<id>:<credencial>`), nunca
+    para o banco, a API ou o registro. Remover o pacote apaga;
+  - **cada uso:** `ler` roda sozinha; `escrever` e `enviar` perguntam sempre, com o que vai sair
+    (sem "sempre"). As ferramentas entram no serviço "Outros servidores MCP": em manual, todas
+    perguntam; bloqueado, nenhuma chega.
+- **Para a IA,** a ferramenta é `ext__<pacote>_<hash>__<ferramenta>` (até 64 caracteres) e chega
+  aos quatro adaptadores, inclusive o Codex e o Claude Code pelo Tool Gateway. Um pacote que não
+  liga fica de fora da etapa, marcado no cartão ("Ao rodar: …").
+- **Banco no formato 7:** a tabela `pacote_codigo` (confiança, quem usa, credenciais guardadas).
+- **O exemplo** (`exemplos/aviso-webhook`) é um servidor MCP escrito à mão, sem nada do hub:
+  "Enviar um aviso" (`enviar`) e "Ver o webhook" (`ler`), com a credencial do webhook.
+
+**Alternativas descartadas.**
+- **Rodar o código no processo do hub** (com `vm` ou similar): o `vm` do Node não é uma barreira
+  de segurança.
+- **Contêiner (Docker, Podman) ou sandbox do sistema (bwrap, sandbox-exec, AppContainer):** mais
+  forte, mas exige programas que a pessoa não tem, e cada sistema seria um caminho diferente. Fica
+  como evolução, com a mesma definição.
+- **Confiar só nas permissões do manifesto:** o roteiro pede confiança explícita para código de
+  terceiros. A caixa "Confio" é uma decisão a mais, de propósito.
+
+**Limites conhecidos (ditos na tela e no hps.md).** Fora do Linux, ou com rede declarada, a rede é
+contida pela guarda dentro do processo, não pelo sistema. CPU não tem cota (o tempo por chamada
+segura o código preso). Na pasta de desenvolvimento, o código relido roda sem nova confiança: é o
+modo de quem está criando o pacote.
+
+**Testes.**
+- **Servidor (16):**
+  - o contrato: o exemplo aceito; credencial em tool, variável do sistema, nome repetido, arquivo
+    que falta, runtime declarativo e python recusados;
+  - num processo de verdade:
+    - só o cargo escolhido recebe as ferramentas;
+    - lê a própria pasta e escreve na dele; `/etc`, escrever no pacote e rodar programas negados;
+    - o ambiente sem o segredo do hub, com a credencial dada;
+    - o tempo estourado mata e religa;
+    - a memória estourada é explicada;
+    - sem rede, nada conecta; com rede, só o endereço da lista;
+    - a ferramenta funciona sem ter sido listada (pacote reinstalado no meio da etapa);
+    - sem o isolamento de arquivos, o código não roda;
+  - no hub: o exame com o código, o 409 da confiança, a credencial no cofre e fora da API, quem
+    usa (com um evento só), desativar e ativar sem nova confiança, remover apagando a credencial;
+  - na etapa: enviar pergunta, mostra o texto e só manda depois do sim; negado, nada sai; ler
+    roda sozinha, e a credencial não aparece no registro.
+- **Contratos:** tool pede runtime node; fluxo ainda não se instala.
+- **No navegador** (29 conferências), num hub de teste com o Ollama falso e um webhook local:
+  - o exemplo de uma pasta, com o bloco do código e a caixa "Confio" que libera o botão;
+  - os 8 agentes marcados em "Quem usa";
+  - a credencial guardada no cofre, fora da página e da API;
+  - um pedido "avise a equipe": o cartão de permissão mostra o texto, o webhook só recebe depois
+    do Permitir, uma vez, e o uso fica no registro;
+  - os eventos, desativar e ativar sem nova confiança, remover apagando a credencial e sem
+    processo sobrando.
+
+**Fica com o Gabriel:** usar o exemplo com um webhook de verdade (o do Slack, por exemplo), e
+testar no Windows e no macOS, onde a rede fica só com a guarda dentro do processo.

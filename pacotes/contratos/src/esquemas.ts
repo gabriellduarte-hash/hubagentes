@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { Arquetipo } from "./agente";
+import { DefinicaoDeCodigo } from "./codigo";
 import { Manifesto } from "./manifesto";
 import { VERSAO_HPS } from "./versao";
 
@@ -24,6 +25,11 @@ export function gerarEsquemas(): Record<string, Record<string, unknown>> {
       Arquetipo,
       `Hub Package Specification ${VERSAO_HPS}: agent/agent.yaml`,
       "Definição de um agente: papel (id), personagem, instruções, limites, perguntas, capacidades exclusivas e ferramentas.",
+    ),
+    "code.schema.json": gerar(
+      DefinicaoDeCodigo,
+      `Hub Package Specification ${VERSAO_HPS}: a definição de uma tool ou integration`,
+      "O servidor MCP (Node.js) de um pacote com código: o arquivo principal, as ferramentas declaradas (com o acesso), os limites, a rede e as credenciais.",
     ),
   };
 }

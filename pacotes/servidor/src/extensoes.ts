@@ -16,12 +16,18 @@
  * - Remover apaga os arquivos do pacote e as permissões, nunca o trabalho: as tarefas, os
  *   resultados, o histórico e o agente na equipe (com a memória dele) ficam.
  * - Um pacote com defeito não derruba o hub: fica marcado com o problema e o resto carrega.
+ *
+ * Etapa 13 (D79): tools e integrations trazem código. Além das permissões, a pessoa confirma que
+ * confia no pacote (uma vez; vale para as versões seguintes), escolhe quais cargos recebem as
+ * ferramentas e digita as credenciais que a definição declarou (guardadas no cofre). Quem roda o
+ * código é o isolado.ts, num processo separado.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
   comparar,
+  temCodigo,
   lerVersao,
   type Manifesto,
   PERMISSOES,
@@ -32,30 +38,42 @@ import {
 } from "@hubagentes/contratos";
 import {
   analisarPacoteDeAgente,
+  analisarPacoteDeCodigo,
   analisarPacoteDeSkill,
   type Catalogo,
   ErroHub,
   montarEquipe,
   type PacoteDeAgente,
+  type PacoteDeCodigo,
   type PacoteDeSkill,
   substituirCatalogo,
 } from "@hubagentes/nucleo";
 import { arquivosDaPasta, lerNativos, type PacotesNativos } from "@hubagentes/nucleo/node";
 import type { Armazem } from "./armazem";
+import { type Cofre, chaveDaCredencial } from "./cofre";
 import { ARQUIVO_DE_ASSINATURA, ARQUIVO_DE_HASHES, EXTENSAO_HUBPKG, type HubpkgLido, Integridade, lerHubpkg, sha256 } from "./hubpkg";
+import type { Isolamento, PacoteDeCodigoAtivo } from "./isolado";
 
-export type TipoInstalavel = "agent" | "skill";
+export type TipoInstalavel = "agent" | "skill" | "tool" | "integration";
 export type OrigemDoPacote = "pasta" | "arquivo";
 export type EstadoDoPacote = "ativo" | "desativado" | "pendente" | "com_problema";
 export type AcaoNoPacote = "ativar" | "desativar" | "voltar" | "recarregar" | "remover";
 
-/** Pede o consentimento da pessoa: o pacote quer permissões que ela ainda não deu. */
+/**
+ * Pede o consentimento da pessoa: o pacote quer permissões que ela ainda não deu, ou roda código
+ * e ela ainda não disse que confia nele (Etapa 13).
+ */
 export class PrecisaDeConsentimento extends ErroHub {
   constructor(
     readonly id: string,
     readonly precisa: readonly Permissao[],
+    readonly confianca = false,
   ) {
-    super(`O pacote ${id} pede permissões que você ainda não aprovou: ${precisa.join(", ")}.`);
+    super(
+      precisa.length
+        ? `O pacote ${id} pede permissões que você ainda não aprovou: ${precisa.join(", ")}.`
+        : `O pacote ${id} roda código no seu computador: confirme que você confia nele.`,
+    );
   }
 }
 
@@ -71,6 +89,15 @@ interface LinhaPacote {
   chave: string | null;
   instalado_em: string;
   atualizado_em: string;
+}
+
+interface LinhaCodigo {
+  pacote_id: string;
+  confiado_em: string;
+  /** JSON com os cargos escolhidos; NULL = o padrão (os agentes que dependem do pacote). */
+  cargos: string | null;
+  /** JSON com as credenciais guardadas no cofre (para apagar ao remover). */
+  credenciais: string;
 }
 
 interface LinhaVersao {
@@ -89,6 +116,7 @@ interface Lido {
   manifesto: Manifesto;
   agente?: PacoteDeAgente | undefined;
   skill?: PacoteDeSkill | undefined;
+  codigo?: PacoteDeCodigo | undefined;
   avisos: string[];
 }
 
@@ -114,6 +142,20 @@ export interface PermissaoDoPacote {
   aprovada?: boolean;
 }
 
+/** Etapa 13: o que o código de um pacote declara e o que este computador garante. */
+export interface ResumoDoCodigo {
+  ferramentas: { nome: string; titulo: string; descricao: string; acesso: "ler" | "escrever" | "enviar" }[];
+  limites: { tempo_s: number; memoria_mb: number };
+  rede: string[];
+  credenciais: { id: string; rotulo: string; variavel: string; guardada?: boolean }[];
+  isolamento: {
+    /** Sem o modelo de permissões do Node, o código não roda. */
+    arquivos: boolean;
+    /** Quem segura a rede: o sistema (sem rede declarada, no Linux) ou a guarda dentro do processo. */
+    rede: "sistema" | "guarda";
+  };
+}
+
 /** O que a tela de consentimento mostra antes de instalar. */
 export interface Exame {
   ok: boolean;
@@ -128,6 +170,8 @@ export interface Exame {
     agente?: { cargo: string; nome: string; personagem: string } | undefined;
     skill?: { nome: string; descricao: string } | undefined;
   };
+  /** Etapa 13: tools e integrations. `confiado`: a pessoa já confia neste pacote (atualização). */
+  codigo?: (ResumoDoCodigo & { confiado: boolean }) | undefined;
   acao?: "instalar" | "atualizar" | "reinstalar";
   versao_atual?: string | undefined;
   permissoes: PermissaoDoPacote[];
@@ -161,6 +205,18 @@ export interface InfoDePacote {
   assinatura?: { chave: string } | undefined;
   agente?: { cargo: string; nome: string; personagem: string } | undefined;
   skill?: { nome: string } | undefined;
+  /** Etapa 13: o código, quem usa as ferramentas e as credenciais (só se estão guardadas). */
+  codigo?:
+    | (ResumoDoCodigo & {
+        confiado_em?: string | undefined;
+        /** Os cargos que recebem as ferramentas. */
+        cargos: string[];
+        /** A escolha é a padrão (os agentes que dependem do pacote)? */
+        cargos_padrao: boolean;
+        /** O último problema ao rodar o código, se houve. */
+        problema?: string | undefined;
+      })
+    | undefined;
   instalado_em: string;
   atualizado_em: string;
   eventos: { em: string; acao: string; versao?: string | undefined; texto: string }[];
@@ -176,7 +232,8 @@ export interface PacoteNativo {
 /** Os arquivos de um pacote ativo, para o painel montar a mesma equipe que o hub. */
 export interface ConteudoDePacote {
   id: string;
-  tipo: TipoInstalavel;
+  /** Só agentes e skills: os pacotes com código não mudam a equipe que o painel monta. */
+  tipo: "agent" | "skill";
   arquivos: Record<string, string>;
 }
 
@@ -188,6 +245,12 @@ export interface OpcoesExtensoes {
   nativos?: () => Promise<PacotesNativos> | PacotesNativos;
   /** Chamado depois de cada mudança (o servidor avisa o painel). */
   aoMudar?: () => void;
+  /** Etapa 13: onde ficam as credenciais dos pacotes com código. */
+  cofre?: Cofre;
+  /** Etapa 13: o que este computador garante ao rodar código (isolado.ts). */
+  isolamento?: () => Isolamento;
+  /** Etapa 13: o último problema ao rodar cada pacote com código. */
+  problemasDoCodigo?: () => Record<string, string>;
   agora?: () => Date;
 }
 
@@ -224,10 +287,14 @@ function lerPacote(arquivos: { ler(c: string): string | undefined; listar(): str
     const p = analisarPacoteDeSkill(arquivos, origem, { nativo: false });
     return { manifesto: p.manifesto, skill: p, avisos: p.avisos };
   }
+  if (typeof tipo === "string" && temCodigo(tipo)) {
+    const p = analisarPacoteDeCodigo(arquivos, origem, { nativo: false });
+    return { manifesto: p.manifesto, codigo: p, avisos: p.avisos };
+  }
   const m = validarManifesto(dados, { nativo: false });
-  throw new ErroHub(`${origem}: esta versão do hub instala só agentes e skills`, [
+  throw new ErroHub(`${origem}: esta versão do hub instala agentes, skills, tools e integrações`, [
     ...m.problemas,
-    ...(typeof tipo === "string" ? [`pacotes do tipo ${tipo} chegam com o código em processo isolado (Etapa 13)`] : []),
+    ...(typeof tipo === "string" ? [`pacotes do tipo ${tipo} ainda não se instalam`] : []),
   ]);
 }
 
@@ -261,9 +328,7 @@ function faltas(m: Manifesto, disponiveis: ReadonlyMap<string, string>): string[
     .map((d) =>
       d.instalada
         ? `precisa de ${d.id} na faixa ${d.faixa}, e a instalada é a ${d.instalada}`
-        : d.tipo === "tools" || d.tipo === "integrations"
-          ? `precisa de ${d.id} (${d.faixa}): tools e integrações chegam na Etapa 13`
-          : `precisa de ${d.id} (${d.faixa}), que não está instalado`,
+        : `precisa de ${d.id} (${d.faixa}), que não está instalado (ou está desativado)`,
     );
 }
 
@@ -322,7 +387,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
   const obterNativos = async () => (nativos ??= await (op.nativos?.() ?? lerNativos()));
 
   /** O estado da última carga: o que cada pacote instalado é agora. */
-  let lidos = new Map<string, { lido?: Lido; problemas: string[]; pendentes: Permissao[] }>();
+  let lidos = new Map<string, { lido?: Lido; problemas: string[]; pendentes: Permissao[]; confiar: boolean }>();
   let aceitos = new Set<string>();
   let disponiveis = new Map<string, string>();
   /** Alguma vez trocou o catálogo? Sem pacotes instalados, o catálogo do hub fica como veio. */
@@ -340,6 +405,11 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       .prepare("INSERT INTO meta (chave, valor) VALUES ('pacotes_rev', '1') ON CONFLICT(chave) DO UPDATE SET valor = CAST(CAST(valor AS INTEGER) + 1 AS TEXT)")
       .run();
   const revisao = () => Number((db.prepare("SELECT valor FROM meta WHERE chave = 'pacotes_rev'").get() as { valor: string } | undefined)?.valor ?? 0);
+  // Etapa 13: a confiança, quem usa as ferramentas e as credenciais de um pacote com código.
+  const codigoDe = (id: string) => db.prepare("SELECT * FROM pacote_codigo WHERE pacote_id = ?").get(id) as unknown as LinhaCodigo | undefined;
+  const confiado = (id: string) => codigoDe(id) !== undefined;
+  const credenciaisGuardadas = (id: string) => new Set(JSON.parse(codigoDe(id)?.credenciais ?? "[]") as string[]);
+  const nomeDoCargo = (cargo: string) => op.catalogo.get(cargo)?.personagem.nome ?? cargo;
 
   /** Lê um pacote instalado do disco. No .hubpkg extraído, confere os hashes de novo. */
   function lerInstalado(l: Pick<LinhaPacote, "id" | "origem" | "caminho">): Lido {
@@ -377,17 +447,18 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       return;
     }
     const nat = await obterNativos();
-    const novos = new Map<string, { lido?: Lido; problemas: string[]; pendentes: Permissao[] }>();
+    const novos = new Map<string, { lido?: Lido; problemas: string[]; pendentes: Permissao[]; confiar: boolean }>();
     const candidatos: Candidato[] = [];
     for (const l of todos) {
       try {
         const lido = lerInstalado(l);
         const dadas = aprovadas(l.id);
         const pendentes = permissoesPedidas(lido.manifesto).filter((p) => !dadas.has(p));
-        novos.set(l.id, { lido, problemas: [], pendentes });
-        if (l.estado === "ativo" && !pendentes.length) candidatos.push({ id: l.id, lido });
+        const confiar = !!lido.codigo && !confiado(l.id);
+        novos.set(l.id, { lido, problemas: [], pendentes, confiar });
+        if (l.estado === "ativo" && !pendentes.length && !confiar) candidatos.push({ id: l.id, lido });
       } catch (erro) {
-        novos.set(l.id, { problemas: detalhes(erro), pendentes: [] });
+        novos.set(l.id, { problemas: detalhes(erro), pendentes: [], confiar: false });
       }
     }
     const r = montar(nat, candidatos);
@@ -405,7 +476,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     for (const l of linhas()) {
       if (troca && l.id === troca.id) continue;
       const atual = lidos.get(l.id);
-      if (l.estado === "ativo" && atual?.lido && !atual.pendentes.length) lista.push({ id: l.id, lido: atual.lido });
+      if (l.estado === "ativo" && atual?.lido && !atual.pendentes.length && !atual.confiar) lista.push({ id: l.id, lido: atual.lido });
     }
     if (troca?.lido) lista.push({ id: troca.id, lido: troca.lido });
     return lista;
@@ -503,6 +574,12 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       skill: a.lido.skill ? { nome: a.lido.skill.cabecalho.name, descricao: a.lido.skill.cabecalho.description } : undefined,
     };
     exame.avisos.push(...a.lido.avisos);
+    if (a.lido.codigo) {
+      exame.codigo = { ...resumoDoCodigo(a.lido.codigo), confiado: linha(m.id) !== undefined && confiado(m.id) };
+      if (!exame.codigo.isolamento.arquivos) {
+        exame.avisos.push("Este computador não consegue isolar o código (o Node do hub não tem o modelo de permissões): o pacote instala, mas as ferramentas ficam paradas.");
+      }
+    }
     await obterNativos();
     if (nativos!.agentes.some((p) => p.manifesto.id === m.id) || nativos!.skills.some((p) => p.manifesto.id === m.id) || m.publisher.id === PUBLICADOR_NATIVO) {
       exame.problemas.push("Este é um pacote nativo do hub: ele já vem instalado e é protegido.");
@@ -545,6 +622,33 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     if (!exame.problemas.length) exame.problemas.push(...(await simular({ id: m.id, lido: a.lido })));
     exame.ok = exame.problemas.length === 0;
     return exame;
+  }
+
+  const isolamentoAgora = (): Isolamento => op.isolamento?.() ?? { arquivos: false, redeDoSistema: false };
+
+  function resumoDoCodigo(c: PacoteDeCodigo): ResumoDoCodigo {
+    const d = c.definicao;
+    const iso = isolamentoAgora();
+    return {
+      ferramentas: d.ferramentas.map((f) => ({ nome: f.nome, titulo: f.titulo, descricao: f.descricao, acesso: f.acesso })),
+      limites: { tempo_s: d.limites.tempo_s, memoria_mb: d.limites.memoria_mb },
+      rede: [...d.rede],
+      credenciais: d.credenciais.map((x) => ({ id: x.id, rotulo: x.rotulo, variavel: x.variavel })),
+      isolamento: { arquivos: iso.arquivos, rede: !d.rede.length && iso.redeDoSistema ? "sistema" : "guarda" },
+    };
+  }
+
+  /** Os cargos que recebem as ferramentas: os escolhidos, ou os agentes ativos que dependem do pacote. */
+  function cargosDe(id: string): { cargos: string[]; padrao: boolean } {
+    const c = codigoDe(id);
+    if (c?.cargos) return { cargos: (JSON.parse(c.cargos) as string[]).filter((x) => op.catalogo.has(x)), padrao: false };
+    const cargos = linhas()
+      .filter((o) => aceitos.has(o.id))
+      .flatMap((o) => {
+        const l = lidos.get(o.id)?.lido;
+        return l?.agente && (id in l.manifesto.dependencies.tools || id in l.manifesto.dependencies.integrations) ? [l.agente.agente.id] : [];
+      });
+    return { cargos, padrao: true };
   }
 
   const disponiveisAgora = () => {
@@ -598,12 +702,23 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     for (const tipo of TIPOS_DE_DEPENDENCIA) for (const [dep, faixa] of Object.entries(m.dependencies[tipo])) inserir.run(m.id, m.version, tipo, dep, faixa);
   }
 
-  /** Consentimento: tudo o que a versão pede precisa estar aprovado agora ou antes. */
-  function conferirConsentimento(id: string, pedidas: readonly Permissao[], dadasAgora: readonly string[] | undefined) {
+  /**
+   * Consentimento: tudo o que a versão pede precisa estar aprovado agora ou antes; e, se o pacote
+   * roda código, a pessoa confia nele (agora ou antes).
+   */
+  function conferirConsentimento(id: string, pedidas: readonly Permissao[], dadasAgora: readonly string[] | undefined, lido: Lido, confiar?: boolean) {
     const antes = linha(id) ? aprovadas(id) : new Set<Permissao>();
     const agoraDadas = new Set(dadasAgora ?? []);
     const faltam = pedidas.filter((p) => !antes.has(p) && !agoraDadas.has(p));
-    if (faltam.length) throw new PrecisaDeConsentimento(id, faltam);
+    const semConfianca = !!lido.codigo && !(linha(id) && confiado(id)) && !confiar;
+    if (faltam.length || semConfianca) throw new PrecisaDeConsentimento(id, faltam, semConfianca);
+  }
+
+  /** Guarda a confiança (uma vez por pacote; vale para as versões seguintes, até remover). */
+  function gravarConfianca(id: string, versao: string, lido: Lido) {
+    if (!lido.codigo || confiado(id)) return;
+    db.prepare("INSERT INTO pacote_codigo (pacote_id, confiado_em, cargos, credenciais) VALUES (?, ?, NULL, '[]')").run(id, agora());
+    registrar(id, "confiou", versao, "Você confirmou que confia no código deste pacote");
   }
 
   /** Extrai um .hubpkg conferido em <dados>/pacotes/<id>/<versão> (numa pasta temporária, depois troca). */
@@ -648,13 +763,13 @@ export function criarExtensoes(op: OpcoesExtensoes) {
   }
 
   /** Instala (ou atualiza) com as permissões que a pessoa aprovou na tela de consentimento. */
-  async function instalar(fonte: Fonte, permissoes?: readonly string[]): Promise<InfoDePacote> {
+  async function instalar(fonte: Fonte, permissoes?: readonly string[], confiar?: boolean): Promise<InfoDePacote> {
     await carregarSePreciso();
     const aberto = abrir(fonte);
     const exame = await examinarAberto(aberto);
     if (!exame.ok || !aberto.lido) throw new ErroHub(`Não dá para instalar ${exame.pacote?.nome ?? "este pacote"}`, exame.problemas);
     const m = aberto.lido.manifesto;
-    conferirConsentimento(m.id, permissoesPedidas(m), permissoes);
+    conferirConsentimento(m.id, permissoesPedidas(m), permissoes, aberto.lido, confiar);
     const atual = linha(m.id);
     const caminho = aberto.origem === "arquivo" ? extrairPacote(aberto.hubpkg!, m) : aberto.pasta!;
     const chave = aberto.origem === "arquivo" ? (aberto.hubpkg!.assinatura?.chave ?? null) : null;
@@ -679,6 +794,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       ).run(m.id, m.version, aberto.origem, caminho, aberto.hubpkg?.hash ?? null, chave, JSON.stringify(m.permissions), quando);
       gravarDependencias(m);
       gravarPermissoes(m.id, permissoesPedidas(m));
+      gravarConfianca(m.id, m.version, aberto.lido!);
       const acao = exame.acao === "atualizar" ? "atualizou" : exame.acao === "reinstalar" ? "reinstalou" : "instalou";
       const texto =
         exame.acao === "atualizar"
@@ -712,7 +828,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
   }
 
   /** Ativar, desativar, voltar à versão anterior, recarregar a pasta ou remover. */
-  async function agir(id: string, acao: AcaoNoPacote, permissoes?: readonly string[]): Promise<InfoDePacote | undefined> {
+  async function agir(id: string, acao: AcaoNoPacote, permissoes?: readonly string[], confiar?: boolean): Promise<InfoDePacote | undefined> {
     await carregarSePreciso();
     const l = exigirInstalado(id);
     switch (acao) {
@@ -729,12 +845,13 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       }
       case "ativar": {
         const lido = lerInstalado(l);
-        conferirConsentimento(id, permissoesPedidas(lido.manifesto), permissoes);
+        conferirConsentimento(id, permissoesPedidas(lido.manifesto), permissoes, lido, confiar);
         const problemas = await simular({ id, lido });
         if (problemas.length) throw new ErroHub("Não dá para ativar", problemas);
         op.armazem.emLote(() => {
           const novas = permissoesPedidas(lido.manifesto).filter((p) => !aprovadas(id).has(p));
           gravarPermissoes(id, permissoesPedidas(lido.manifesto));
+          gravarConfianca(id, l.versao, lido);
           db.prepare("UPDATE pacotes SET estado = 'ativo', atualizado_em = ? WHERE id = ?").run(agora(), id);
           registrar(id, "ativou", l.versao, novas.length ? `Ativado, com as permissões aprovadas: ${novas.join(", ")}` : "Ativado");
           subirRevisao();
@@ -744,7 +861,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       case "recarregar": {
         if (l.origem !== "pasta") throw new ErroHub("Só pacotes instalados de uma pasta se recarregam. Para um .hubpkg, instale a versão nova.");
         const lido = lerInstalado(l);
-        conferirConsentimento(id, permissoesPedidas(lido.manifesto), permissoes);
+        conferirConsentimento(id, permissoesPedidas(lido.manifesto), permissoes, lido, confiar);
         const problemas = await simular({ id, lido });
         if (problemas.length) throw new ErroHub("A pasta mudou e não fecha mais com a equipe", problemas);
         const m = lido.manifesto;
@@ -755,6 +872,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
           ).run(id, m.version, l.caminho, JSON.stringify(m.permissions), agora());
           gravarDependencias(m);
           gravarPermissoes(id, permissoesPedidas(m));
+          gravarConfianca(id, m.version, lido);
           registrar(id, "recarregou", m.version, m.version === l.versao ? "Recarregado da pasta" : `Recarregado da pasta: versão ${l.versao} → ${m.version}`);
           subirRevisao();
         });
@@ -765,7 +883,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
         const anterior = versaoAnterior(id, l.versao);
         if (!anterior) throw new ErroHub("Não há uma versão anterior guardada deste pacote.");
         const lido = lerInstalado({ id, origem: "arquivo", caminho: anterior.caminho });
-        conferirConsentimento(id, permissoesPedidas(lido.manifesto), permissoes);
+        conferirConsentimento(id, permissoesPedidas(lido.manifesto), permissoes, lido, confiar);
         const problemas = l.estado === "ativo" ? await simular({ id, lido }) : [];
         if (problemas.length) throw new ErroHub(`Não dá para voltar à ${anterior.versao}`, problemas);
         op.armazem.emLote(() => {
@@ -777,6 +895,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
             id,
           );
           gravarPermissoes(id, permissoesPedidas(lido.manifesto));
+          gravarConfianca(id, anterior.versao, lido);
           registrar(id, "voltou", anterior.versao, `Voltou da ${l.versao} para a ${anterior.versao}`);
           subirRevisao();
         });
@@ -787,14 +906,24 @@ export function criarExtensoes(op: OpcoesExtensoes) {
           const problemas = await simular({ id });
           if (problemas.length) throw new ErroHub("Remover quebraria outros pacotes", problemas);
         }
+        // Etapa 13: as credenciais que a pessoa deu ao pacote saem do cofre junto.
+        const credenciais = new Set([...credenciaisGuardadas(id), ...(lidos.get(id)?.lido?.codigo?.definicao.credenciais.map((c) => c.id) ?? [])]);
         op.armazem.emLote(() => {
-          for (const tabela of ["pacotes", "pacote_versoes", "pacote_dependencias", "pacote_permissoes"]) {
+          for (const tabela of ["pacotes", "pacote_versoes", "pacote_dependencias", "pacote_permissoes", "pacote_codigo"]) {
             db.prepare(`DELETE FROM ${tabela} WHERE ${tabela === "pacotes" ? "id" : "pacote_id"} = ?`).run(id);
           }
           registrar(id, "removeu", l.versao, "Removido. As tarefas, os resultados e o histórico ficaram.");
           subirRevisao();
         });
-        // Só os arquivos que o hub extraiu. A pasta de desenvolvimento é da pessoa: nunca se apaga.
+        for (const c of credenciais) {
+          try {
+            op.cofre?.apagar(chaveDaCredencial(id, c));
+          } catch {
+            // já não estava lá
+          }
+        }
+        // Só os arquivos que o hub extraiu (e a pasta de dados do código). A pasta de
+        // desenvolvimento é da pessoa: nunca se apaga.
         if (ID_SEGURO.test(id)) rmSync(join(pasta, id), { recursive: true, force: true });
         await depoisDeMudar();
         return undefined;
@@ -821,7 +950,13 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     const dadas = aprovadas(id);
     const ativo = aceitos.has(id);
     const situacao: EstadoDoPacote =
-      l.estado === "desativado" ? "desativado" : ativo ? "ativo" : estado?.pendentes.length && !estado.problemas.length ? "pendente" : "com_problema";
+      l.estado === "desativado"
+        ? "desativado"
+        : ativo
+          ? "ativo"
+          : (estado?.pendentes.length || estado?.confiar) && !estado.problemas.length
+            ? "pendente"
+            : "com_problema";
     const ag = estado?.lido?.agente?.agente;
     const dependentes = linhas()
       .filter((o) => o.id !== id && aceitos.has(o.id) && lidos.get(o.id)?.lido)
@@ -835,6 +970,21 @@ export function criarExtensoes(op: OpcoesExtensoes) {
         texto: string;
       }[]
     ).map((e) => ({ em: e.em, acao: e.acao, versao: e.versao ?? undefined, texto: e.texto }));
+    const cod = estado?.lido?.codigo;
+    let codigo: InfoDePacote["codigo"];
+    if (cod) {
+      const resumo = resumoDoCodigo(cod);
+      const guardadas = credenciaisGuardadas(id);
+      const uso = cargosDe(id);
+      codigo = {
+        ...resumo,
+        credenciais: resumo.credenciais.map((c) => ({ ...c, guardada: guardadas.has(c.id) })),
+        confiado_em: codigoDe(id)?.confiado_em,
+        cargos: uso.cargos,
+        cargos_padrao: uso.padrao,
+        problema: ativo ? op.problemasDoCodigo?.()[id] : undefined,
+      };
+    }
     return {
       id,
       nome: m?.name ?? l.nome,
@@ -858,10 +1008,84 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       assinatura: l.chave ? { chave: l.chave } : undefined,
       agente: ag ? { cargo: ag.id, nome: ag.nome, personagem: ag.personagem.nome } : undefined,
       skill: estado?.lido?.skill ? { nome: estado.lido.skill.cabecalho.name } : undefined,
+      codigo,
       instalado_em: l.instalado_em,
       atualizado_em: l.atualizado_em,
       eventos,
     };
+  }
+
+  /** Etapa 13: quais cargos recebem as ferramentas (null = o padrão). */
+  async function definirUso(id: string, cargos: readonly string[] | null): Promise<InfoDePacote> {
+    await carregarSePreciso();
+    const l = exigirInstalado(id);
+    if (!temCodigo(l.tipo)) throw new ErroHub("Só pacotes com código (tools e integrações) têm ferramentas para dar aos agentes.");
+    if (!confiado(id)) throw new ErroHub("Ative o pacote primeiro (e confirme que confia nele).");
+    const lista = cargos ? [...new Set(cargos)] : null;
+    const fora = (lista ?? []).filter((c) => !op.catalogo.has(c));
+    if (fora.length) throw new ErroHub(`Estes cargos não estão na equipe: ${fora.join(", ")}.`);
+    const texto = !lista
+      ? "Quem usa as ferramentas: o padrão (os agentes que dependem do pacote)"
+      : lista.length
+        ? `Quem usa as ferramentas: ${lista.map(nomeDoCargo).join(", ")}`
+        : "Nenhum agente usa as ferramentas agora";
+    op.armazem.emLote(() => {
+      db.prepare("UPDATE pacote_codigo SET cargos = ? WHERE pacote_id = ?").run(lista ? JSON.stringify(lista) : null, id);
+      // Marcar vários agentes em seguida vira um evento só (o último estado), não um por clique.
+      const ultimo = db.prepare("SELECT id, acao, em FROM eventos_pacote WHERE pacote_id = ? ORDER BY id DESC LIMIT 1").get(id) as
+        | { id: number; acao: string; em: string }
+        | undefined;
+      if (ultimo?.acao === "uso" && Date.parse(agora()) - Date.parse(ultimo.em) < 2 * 60_000) {
+        db.prepare("UPDATE eventos_pacote SET em = ?, texto = ? WHERE id = ?").run(agora(), texto, ultimo.id);
+      } else {
+        registrar(id, "uso", l.versao, texto);
+      }
+      subirRevisao();
+    });
+    await depoisDeMudar();
+    return info(id)!;
+  }
+
+  /** Etapa 13: guarda (ou apaga, com o valor vazio) uma credencial declarada, no cofre. */
+  async function guardarCredencial(id: string, credencial: string, valor: string): Promise<InfoDePacote> {
+    await carregarSePreciso();
+    const l = exigirInstalado(id);
+    const c = lidos.get(id)?.lido?.codigo?.definicao.credenciais.find((x) => x.id === credencial);
+    if (!c) throw new ErroHub(`O pacote ${id} não declara a credencial "${credencial}".`);
+    if (!op.cofre) throw new ErroHub("O cofre do hub não está disponível aqui.");
+    if (!confiado(id)) throw new ErroHub("Ative o pacote primeiro (e confirme que confia nele).");
+    const v = valor.trim();
+    if (v.length > 4000) throw new ErroHub("Essa credencial é longa demais (até 4000 caracteres).");
+    const guardadas = credenciaisGuardadas(id);
+    if (v) {
+      op.cofre.guardar(chaveDaCredencial(id, c.id), v);
+      guardadas.add(c.id);
+    } else {
+      op.cofre.apagar(chaveDaCredencial(id, c.id));
+      guardadas.delete(c.id);
+    }
+    op.armazem.emLote(() => {
+      db.prepare("UPDATE pacote_codigo SET credenciais = ? WHERE pacote_id = ?").run(JSON.stringify([...guardadas]), id);
+      registrar(id, "credencial", l.versao, v ? `Guardou "${c.rotulo}" no cofre` : `Apagou "${c.rotulo}" do cofre`);
+      subirRevisao();
+    });
+    await depoisDeMudar();
+    return info(id)!;
+  }
+
+  /** Etapa 13: os pacotes com código ativos, para o isolado.ts rodar. */
+  function codigos(): PacoteDeCodigoAtivo[] {
+    return linhas().flatMap((l) => {
+      const c = lidos.get(l.id)?.lido?.codigo;
+      if (!c || !aceitos.has(l.id)) return [];
+      let real: string;
+      try {
+        real = realpathSync(l.caminho);
+      } catch {
+        return [];
+      }
+      return [{ id: l.id, nome: c.manifesto.name, versao: c.manifesto.version, pasta: real, definicao: c.definicao, cargos: cargosDe(l.id).cargos }];
+    });
   }
 
   return {
@@ -885,7 +1109,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     async conteudo(): Promise<ConteudoDePacote[]> {
       await carregarSePreciso();
       return linhas()
-        .filter((l) => aceitos.has(l.id))
+        .filter((l) => aceitos.has(l.id) && (l.tipo === "agent" || l.tipo === "skill"))
         .map((l) => {
           const arquivos = arquivosDaPasta(realpathSync(l.caminho));
           const textos: Record<string, string> = {};
@@ -894,7 +1118,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
             const t = arquivos.ler(nome);
             if (t !== undefined) textos[nome] = t;
           }
-          return { id: l.id, tipo: l.tipo, arquivos: textos };
+          return { id: l.id, tipo: l.tipo as ConteudoDePacote["tipo"], arquivos: textos };
         });
     },
     async examinar(fonte: Fonte): Promise<Exame> {
@@ -908,6 +1132,9 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     descartar,
     instalar,
     agir,
+    definirUso,
+    guardarCredencial,
+    codigos,
     info,
     revisao,
     /** No processo MCP (stdio): relê quando outro processo mudou os pacotes. */

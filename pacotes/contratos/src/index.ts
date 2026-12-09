@@ -4,6 +4,7 @@
  * interface, para o hub, o painel e o SDK usarem o mesmo contrato.
  */
 export * from "./agente";
+export * from "./codigo";
 export * from "./esquemas";
 export * from "./manifesto";
 export * from "./permissoes";

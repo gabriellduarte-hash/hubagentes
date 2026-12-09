@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "principal": {
+      "type": "string"
+    },
+    "ferramentas": {
+      "minItems": 1,
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "titulo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "descricao": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "acesso": {
+            "type": "string",
+            "enum": [
+              "ler",
+              "escrever",
+              "enviar"
+            ]
+          }
+        },
+        "required": [
+          "nome",
+          "titulo",
+          "descricao",
+          "acesso"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "limites": {
+      "default": {
+        "tempo_s": 20,
+        "memoria_mb": 128
+      },
+      "type": "object",
+      "properties": {
+        "tempo_s": {
+          "default": 20,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "memoria_mb": {
+          "default": 128,
+          "type": "integer",
+          "minimum": 32,
+          "maximum": 1024
+        }
+      },
+      "additionalProperties": false
+    },
+    "rede": {
+      "default": [],
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 253,
+        "pattern": "^(\\*\\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$"
+      }
+    },
+    "credenciais": {
+      "default": [],
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,30}$"
+          },
+          "rotulo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "variavel": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,60}$"
+          }
+        },
+        "required": [
+          "id",
+          "rotulo",
+          "variavel"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "principal",
+    "ferramentas"
+  ],
+  "additionalProperties": false,
+  "title": "Hub Package Specification 1.0: a definição de uma tool ou integration",
+  "description": "O servidor MCP (Node.js) de um pacote com código: o arquivo principal, as ferramentas declaradas (com o acesso), os limites, a rede e as credenciais."
+}

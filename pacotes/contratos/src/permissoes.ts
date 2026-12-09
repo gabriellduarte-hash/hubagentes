@@ -17,6 +17,7 @@ export const PERMISSOES = {
   "python.run": "Rodar Python isolado",
   "mcp.external": "Usar ferramentas de servidores MCP de fora",
   "credentials.use": "Usar uma credencial do cofre, só a declarada",
+  "code.run": "Rodar o código do pacote num processo separado, com limites",
 } as const;
 
 export type Permissao = keyof typeof PERMISSOES;

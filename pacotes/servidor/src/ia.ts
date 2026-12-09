@@ -119,6 +119,7 @@ import type { Gateway } from "./gateway";
 import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
 import type { AntigravityDoHub, DeteccaoAntigravity } from "./antigravity";
 import { lerLimites, limiteAtingido } from "./limites";
+import type { CodigoDasExtensoes } from "./isolado";
 import type { ClientesMcp } from "./mcp-cliente";
 import { type GoogleMcp, type ResponderAoGoogle, SERVICOS_GOOGLE, servicosDoCargo } from "./google-mcp";
 import type { Acao, Permissoes } from "./permissoes";
@@ -251,6 +252,8 @@ export interface OpcoesIa {
   resolver?: (host: string) => Promise<{ address: string }[]>;
   /** Servidores MCP de fora, cujas ferramentas os agentes podem usar (etapa 8). */
   mcp?: ClientesMcp;
+  /** Etapa 13: o código das tools e integrações instaladas (isolado.ts), pelo cargo. */
+  extensoes?: CodigoDasExtensoes;
   /** D64: o Google da pessoa pelos servidores MCP oficiais (Gmail, Agenda, Drive). */
   google?: GoogleMcp;
   /** Envio de e-mail simulado nos testes. */
@@ -1131,6 +1134,47 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       };
 
       /**
+       * Etapa 13: uma ferramenta de extensão com código (roda isolada). Ler roda sozinho; escrever
+       * e enviar perguntam antes (com o que vai sair), como toda ferramenta no modo manual.
+       */
+      const usarExtensao = async (id: string, argumentos: Record<string, unknown>) => {
+        const f = op.extensoes?.ferramenta(id);
+        if (!f || !op.extensoes) throw new Error(`A ferramenta ${id} não está disponível agora.`);
+        const registro: { permissao?: PermissaoRegistrada } = {};
+        if (f.acesso !== "ler" || emManual(id)) {
+          const ok = await perguntarRegistrando(registro)({
+            ferramenta: id,
+            acao: f.acesso === "enviar" ? "enviar" : f.acesso === "escrever" ? "escrever" : "ler",
+            caminho: `extensão ${f.pacote.nome}`,
+            motivo: f.acesso === "enviar" ? `${f.titulo}: manda algo para fora do hub` : f.acesso === "escrever" ? `${f.titulo}: muda algo fora do hub` : `${f.titulo} (o serviço está em manual)`,
+            verbo: `usar "${f.titulo}":`,
+            sempre: null,
+            detalhe: JSON.stringify(argumentos, null, 2).slice(0, 4000),
+          });
+          if (!ok) {
+            registrarUso(`A pessoa não permitiu usar ${f.titulo} (extensão ${f.pacote.nome})`, { ferramenta: id, ok: false, permissao: registro.permissao });
+            throw new Error("A pessoa não permitiu usar essa ferramenta. Siga sem ela.");
+          }
+        }
+        const comPermissao = registro.permissao ? { permissao: registro.permissao } : {};
+        try {
+          const texto = await op.extensoes.chamar(id, argumentos, controle.signal);
+          registrarUso(`Usou ${f.titulo} (extensão ${f.pacote.nome})`, { ferramenta: id, ok: true, extensao: f.pacote.id, parametros: parametrosDoUso(argumentos), ...comPermissao });
+          return texto;
+        } catch (erro) {
+          if (!controle.signal.aborted) {
+            registrarUso(`${f.titulo} (extensão ${f.pacote.nome}) falhou: ${erro instanceof Error ? erro.message : String(erro)}`.slice(0, 400), {
+              ferramenta: id,
+              ok: false,
+              extensao: f.pacote.id,
+              ...comPermissao,
+            });
+          }
+          throw erro;
+        }
+      };
+
+      /**
        * D64: uma ferramenta do Google. Enviar pergunta antes no hub (como o enviar_email); o que o
        * Google pedir de aprovação (input_required) aparece na mesma caixa. Se a pessoa já aprovou o
        * envio no hub, o hub responde "permitir uma vez" ao Google por ela.
@@ -1260,6 +1304,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         if (id === "usar_skill") return usarSkill(argumentos);
         if (id.startsWith("google__")) return usarGoogle(id, argumentos);
         if (id.startsWith("mcp__")) return usarMcp(id, argumentos);
+        if (id.startsWith("ext__")) return usarExtensao(id, argumentos);
         return arquivo(id, argumentos);
       };
 
@@ -1378,6 +1423,10 @@ export function criarIa(op: OpcoesIa): IaDoHub {
 
       const fazer = async () => {
         const adaptador = adaptadorDe(motor.provedor);
+        // Etapa 13: as ferramentas das extensões com código que a pessoa deu a este cargo (liga os
+        // processos que faltam). Um pacote que não liga fica de fora, marcado na página Extensões.
+        const daExtensao = agente && op.extensoes ? await op.extensoes.ferramentas(agente.arquetipo).catch(() => []) : [];
+        const comExtensoes = daExtensao.length ? [...ferramentas, ...ferramentasDaEtapa(daExtensao.map((f) => f.ferramenta), modos, fora)] : ferramentas;
         // Codex e Claude Code (laço próprio): a etapa inteira numa vez, na pasta de trabalho.
         if (adaptador.capacidades.lacoProprio) {
           return adaptador.rodar({
@@ -1386,7 +1435,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             modelo: motor.modelo,
             instrucoes,
             pedido: pedidoDaEtapa,
-            ferramentas,
+            ferramentas: comExtensoes,
             executar,
             sinal,
             aoEvento,
@@ -1440,7 +1489,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         const tentados = [modelo];
         // Ferramentas de servidores MCP cadastrados (etapa 8), além das do cargo.
         const deFora = op.mcp && adaptador.capacidades.mcpDeFora ? ferramentasDaEtapa((await op.mcp.ferramentas().catch(() => [])).map((f) => f.ferramenta), modos, fora) : [];
-        const oferecidas = deFora.length ? [...ferramentas, ...deFora] : ferramentas;
+        const oferecidas = deFora.length ? [...comExtensoes, ...deFora] : comExtensoes;
         for (let vez = 1; ; vez++) {
           trabalho.vez = vez;
           try {

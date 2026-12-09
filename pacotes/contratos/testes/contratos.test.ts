@@ -105,7 +105,7 @@ describe("manifesto (HPS 1.0)", () => {
     expect(problemas(validarManifesto(manifesto({ permissions: ["files.read", "files.read"] })))).toMatch(/repetidas/);
     expect(problemas(validarManifesto(manifesto({ extra: true })))).toMatch(/extra/);
     expect(problemas(validarManifesto(manifesto({ entrypoint: {} })))).toMatch(/precisa de entrypoint\.definition/);
-    expect(problemas(validarManifesto(manifesto({ runtime: { type: "node" } })))).toMatch(/só pacotes declarativos/);
+    expect(problemas(validarManifesto(manifesto({ runtime: { type: "node" } })))).toMatch(/pacotes agent são declarativos/);
   });
 
   it("confere a compatibilidade com a versão do hub", () => {

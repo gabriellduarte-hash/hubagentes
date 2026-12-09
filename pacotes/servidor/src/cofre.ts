@@ -23,9 +23,14 @@ export type OndeGuarda = "sistema" | "arquivo";
 /** O que o cofre guarda: as IAs e os serviços das ferramentas (a busca na web, etapa 6). */
 /** D45: "google_cliente" é o segredo (opcional) do cliente OAuth do Google. */
 /** D64: "google_mcp" é o refresh token do Google da pessoa; "google_mcp_segredo", o segredo do cliente dela. */
-export type IdCofre = Provedor | "tavily" | "email" | "github_api" | "google_cliente" | "google_mcp" | "google_mcp_segredo";
+/** Etapa 13: "pacote:<id>:<credencial>" é uma credencial que a pessoa deu a uma integração instalada. */
+export type IdCofre = Provedor | "tavily" | "email" | "github_api" | "google_cliente" | "google_mcp" | "google_mcp_segredo" | `pacote:${string}`;
 const SERVICOS = new Set(["tavily", "email", "github_api", "google_cliente", "google_mcp", "google_mcp_segredo"]);
-const eIdCofre = (x: string): x is IdCofre => SERVICOS.has(x) || ProvedorMotor.safeParse(x).success;
+const DE_PACOTE = /^pacote:[a-z0-9.-]+:[a-z0-9_]+$/;
+const eIdCofre = (x: string): x is IdCofre => SERVICOS.has(x) || DE_PACOTE.test(x) || ProvedorMotor.safeParse(x).success;
+
+/** Onde o cofre guarda a credencial `credencial` do pacote `pacote` (Etapa 13). */
+export const chaveDaCredencial = (pacote: string, credencial: string): IdCofre => `pacote:${pacote}:${credencial}`;
 
 export interface ConexaoIa {
   provedor: IdCofre;
@@ -181,6 +186,6 @@ export function criarCofre(pasta: string, preferencia = process.env.HUBAGENTES_C
       gravarConexoes(lerConexoes().filter((c) => c.provedor !== provedor));
     },
 
-    conexoes: () => lerConexoes().filter((c): c is ConexaoIa & { provedor: Provedor } => !SERVICOS.has(c.provedor)),
+    conexoes: () => lerConexoes().filter((c): c is ConexaoIa & { provedor: Provedor } => !SERVICOS.has(c.provedor) && !DE_PACOTE.test(c.provedor)),
   };
 }

@@ -148,7 +148,13 @@ createServer(async (req, res) => {
       };
       return json(res, { model: corpo.model, choices: [{ message: { role: "assistant", content: JSON.stringify(roteiro) } }] });
     }
-    if (corpo.tools?.length && !resultados.length && (anexo || !etapa)) {
+    // Etapa 13: com a integração de aviso instalada, o "modelo" avisa a equipe pela ferramenta dela.
+    const aviso = corpo.tools?.find((t) => /^ext__.*__enviar_aviso$/.test(t.function.name));
+    if (aviso && etapa && /avise a equipe/i.test(pedido)) {
+      mensagem = resultados.length
+        ? { role: "assistant", content: `Avisei a equipe pelo webhook. A extensão respondeu: ${resultados[0]}` }
+        : { role: "assistant", content: null, tool_calls: [{ id: "a1", type: "function", function: { name: aviso.function.name, arguments: JSON.stringify({ texto: "O relatório de vendas saiu." }) } }] };
+    } else if (corpo.tools?.length && !resultados.length && (anexo || !etapa)) {
       // Como um modelo pequeno: tenta abrir o arquivo pelo nome (ou, no teste de conexão, chama a 1ª ferramenta).
       const nome = anexo ? "ler_arquivo" : corpo.tools[0].function.name;
       mensagem = { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: nome, arguments: JSON.stringify(anexo ? { caminho: anexo } : {}) } }] };

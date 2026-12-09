@@ -111,7 +111,7 @@ export {
 export { canalDaVersao, VERSAO } from "./versao";
 export { analisarArquetipo, analisarExecucao, analisarPlanta } from "./analisar";
 export { type Catalogo, criarCatalogo, substituirCatalogo } from "./catalogo";
-export { analisarPacoteDeAgente, type ArquivosDoPacote, montarEquipe, type PacoteDeAgente } from "./pacotes";
+export { analisarPacoteDeAgente, analisarPacoteDeCodigo, type ArquivosDoPacote, montarEquipe, type PacoteDeAgente, type PacoteDeCodigo } from "./pacotes";
 // Etapa 11: a página do agente mostra as permissões do pacote dele.
 export { PERMISSAO_DA_FERRAMENTA, PERMISSOES, type Permissao } from "@hubagentes/contratos";
 export {

@@ -137,6 +137,17 @@ export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: Data
       );
       CREATE INDEX IF NOT EXISTS eventos_pacote_id ON eventos_pacote (pacote_id, em);`),
   },
+  {
+    para: 7,
+    o_que: "os pacotes com código (Etapa 13): a confiança dada e quem usa as ferramentas",
+    fazer: (db) =>
+      db.exec(`CREATE TABLE IF NOT EXISTS pacote_codigo (
+        pacote_id TEXT PRIMARY KEY,
+        confiado_em TEXT NOT NULL,
+        cargos TEXT,
+        credenciais TEXT NOT NULL DEFAULT '[]'
+      );`),
+  },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
 const BACKUPS_GUARDADOS = 5;

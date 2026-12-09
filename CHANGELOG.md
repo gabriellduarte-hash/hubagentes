@@ -52,6 +52,21 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     nem enviado), e o Hex, com uma IA que não fez nenhuma versão, entrega a melhor e diz por quê.
   - **A conversa mostra todas:** "versão 1 de 2", "versão 2 de 2", cada uma com a IA que fez, e a
     escolha do Hex. Só a versão escolhida segue para as próximas etapas.
+- **Extensões com código: ferramentas e integrações (D79):**
+  - **Instale uma ferramenta ou integração** pela página Extensões, como um agente ou uma skill.
+    O código roda num processo separado, fora do hub, com limites: lê só a pasta dele, escreve
+    só na pasta de dados dele, não abre outros programas, tem tempo e memória contados, e a rede
+    fica só nos endereços que ele declarou (sem nenhum declarado, no Linux o sistema corta a rede).
+  - **Antes de instalar, você vê o código por fora:** as ferramentas que os agentes vão receber, os
+    limites, a rede, as credenciais e o que este computador garante. Instalar pede também a caixa
+    "Confio neste pacote".
+  - **No cartão do pacote:** escolha quais agentes usam as ferramentas e guarde as credenciais (vão
+    para o cofre do sistema; só esse pacote recebe; remover o pacote apaga).
+  - **Na tarefa:** ferramentas que só leem rodam sozinhas; as que mudam ou enviam algo perguntam a
+    cada uso, mostrando o que vai sair.
+  - **Para quem cria pacotes:** um servidor MCP em Node.js e um `codigo.yaml` que declara tudo; o
+    `hubagentes validar` confere. Exemplo completo em `exemplos/aviso-webhook` (avisos num canal
+    por webhook). O formato está em docs/hps.md.
 - **Extensões: agentes e skills de fora (D78):**
   - **Uma página nova, Extensões** (em Gestão): instale um agente ou uma skill de um arquivo
     `.hubpkg` ou, para quem está criando, de uma pasta.

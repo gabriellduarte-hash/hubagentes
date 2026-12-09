@@ -14,10 +14,22 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validarEquipe } from "@hubagentes/contratos";
-import { analisarPlanta, canalDaVersao, ErroHub, Espaco, montarRegistroDeSkills, type PacoteDeAgente, type PacoteDeSkill, VERSAO } from "@hubagentes/nucleo";
+import { temCodigo, validarEquipe } from "@hubagentes/contratos";
+import {
+  analisarPacoteDeCodigo,
+  analisarPlanta,
+  canalDaVersao,
+  ErroHub,
+  Espaco,
+  montarRegistroDeSkills,
+  type PacoteDeAgente,
+  type PacoteDeCodigo,
+  type PacoteDeSkill,
+  VERSAO,
+} from "@hubagentes/nucleo";
 import { capturarRegistros } from "./diagnostico";
 import {
+  arquivosDaPasta,
   carregarCatalogo,
   lerPacoteDeAgente,
   lerPacoteDeSkill,
@@ -47,8 +59,9 @@ const AJUDA = `hubagentes ${VERSAO}: painel de agentes de escritório
   mcp                      MCP por stdio (para Claude Code, Gemini CLI, VS Code...)
   importar <arquivo.json>  traz um espaço exportado pelo HUD (substitui o atual)
   onde                     mostra onde os dados ficam
-  validar [pasta ...]      confere pacotes de agente (HPS 1.0): sem pasta, os nativos;
-                           com pasta, o pacote de fora junto com a equipe nativa
+  validar [pasta ...]      confere pacotes HPS 1.0 (agente, skill, tool, integração):
+                           sem pasta, os nativos; com pasta, o pacote de fora junto
+                           com a equipe nativa
   empacotar <pasta> [--saida arquivo.hubpkg] [--chave chave.pem]
                            confere o pacote e gera o .hubpkg para instalar em
                            Extensões; com --chave (Ed25519), sai assinado
@@ -85,10 +98,14 @@ async function validar(pastas: string[]) {
   for (const pasta of pastas) {
     try {
       const tipo = tipoDoPacote(pasta);
-      const p = tipo === "skill" ? lerPacoteDeSkill(pasta, { nativo: false }) : lerPacoteDeAgente(pasta, { nativo: false });
+      const p = lerPacoteDaPasta(pasta);
       if (tipo === "skill") skills.push(p as PacoteDeSkill);
-      else lidos.push(p as PacoteDeAgente);
-      linha(true, `${p.manifesto.id} ${p.manifesto.version}`);
+      else if (tipo === "agent" || !tipo) lidos.push(p as PacoteDeAgente);
+      const codigo = "definicao" in p ? p.definicao : undefined;
+      linha(
+        true,
+        `${p.manifesto.id} ${p.manifesto.version}${codigo ? `: ${codigo.ferramentas.length} ferramenta(s), ${codigo.rede.length ? `rede para ${codigo.rede.join(", ")}` : "sem rede"}` : ""}`,
+      );
       for (const a of p.avisos) console.log(`       aviso: ${a}`);
     } catch (erro) {
       mostrarErro(pasta, erro);
@@ -110,6 +127,14 @@ async function validar(pastas: string[]) {
   if (falhou) process.exitCode = 1;
 }
 
+/** Lê e valida o pacote de uma pasta pelo tipo (agente, skill, tool ou integração). */
+function lerPacoteDaPasta(pasta: string): PacoteDeAgente | PacoteDeSkill | PacoteDeCodigo {
+  const tipo = tipoDoPacote(pasta);
+  if (tipo === "skill") return lerPacoteDeSkill(pasta, { nativo: false });
+  if (tipo && temCodigo(tipo)) return analisarPacoteDeCodigo(arquivosDaPasta(resolve(pasta)), pasta, { nativo: false });
+  return lerPacoteDeAgente(pasta, { nativo: false });
+}
+
 /** O tipo do pacote numa pasta, pelo manifesto (sem validar: quem valida é o leitor do tipo). */
 function tipoDoPacote(pasta: string): string | undefined {
   try {
@@ -126,8 +151,7 @@ function tipoDoPacote(pasta: string): string | undefined {
 async function empacotarPasta() {
   const pasta = argumentos.find((a, i) => !a.startsWith("--") && !["--saida", "--chave"].includes(argumentos[i - 1] ?? ""));
   if (!pasta) throw new Error("Diga a pasta do pacote: hubagentes empacotar <pasta> [--saida arquivo.hubpkg] [--chave chave.pem]");
-  const tipo = tipoDoPacote(pasta);
-  const p = tipo === "skill" ? lerPacoteDeSkill(pasta, { nativo: false }) : lerPacoteDeAgente(pasta, { nativo: false });
+  const p = lerPacoteDaPasta(pasta);
   for (const a of p.avisos) console.log(`aviso: ${a}`);
   const caminhoDaChave = opcao("chave", "");
   if (caminhoDaChave && !existsSync(caminhoDaChave)) throw new Error(`Não achei a chave ${caminhoDaChave}. Para criar uma: openssl genpkey -algorithm ed25519 -out chave.pem`);

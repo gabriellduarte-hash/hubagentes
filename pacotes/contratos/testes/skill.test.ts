@@ -25,9 +25,14 @@ describe("o pacote de skill", () => {
     expect(r.valor?.texto).toBe(TEXTO);
   });
 
-  it("o manifesto de skill não gera mais o aviso de tipo não instalado", () => {
+  it("o manifesto de skill não gera aviso; tool pede runtime node (Etapa 13); fluxo ainda não se instala", () => {
     expect(validarManifesto(manifesto()).avisos).toEqual([]);
-    expect(validarManifesto(manifesto({ type: "tool", id: "com.acme.tool.x", entrypoint: { definition: "x.json" } })).avisos[0]).toMatch(/só instala agentes e skills/);
+    const tool = validarManifesto(manifesto({ type: "tool", id: "com.acme.tool.x", entrypoint: { definition: "x.yaml" } }));
+    expect(tool.problemas.join("\n")).toMatch(/use "node"/);
+    const node = validarManifesto(manifesto({ type: "tool", id: "com.acme.tool.x", entrypoint: { definition: "x.yaml" }, runtime: { type: "node" } }));
+    expect(node.problemas).toEqual([]);
+    const fluxo = validarManifesto(manifesto({ type: "workflow", id: "com.acme.workflow.x", entrypoint: { definition: "x.yaml" } }));
+    expect(fluxo.avisos[0]).toMatch(/ainda não instala fluxos/);
   });
 
   it("recusa nome diferente do id, nome fora do formato, descrição vazia e texto vazio", () => {

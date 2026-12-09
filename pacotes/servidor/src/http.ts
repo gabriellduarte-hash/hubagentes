@@ -56,6 +56,7 @@ import { criarAntigravity } from "./antigravity";
 import { criarClaudeCode } from "./claude-code";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
 import { criarIa } from "./ia";
+import { criarCodigoDasExtensoes, type Isolamento } from "./isolado";
 import { clienteGoogleEmbutido, comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin, testarGoogle } from "./google";
 import { chamarGithub, type ContaEmail, enviarEmail, lerConfig, mudarConfig, testarContaEmail } from "./integracoes";
 import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
@@ -106,6 +107,8 @@ export interface OpcoesHttp {
    * instalados (padrão: as pastas do repositório; o app desktop passa as dele).
    */
   nativos?: () => Promise<PacotesNativos> | PacotesNativos;
+  /** Etapa 13, para os testes: finge o que o computador garante ao rodar o código dos pacotes. */
+  isolamento?: Isolamento;
 }
 
 /** O estado da atualização do app (D46), para o painel mostrar. */
@@ -225,15 +228,27 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     }
   };
   salvarPendentes();
+  const cofre = op.cofre ?? criarCofre(op.armazem.pasta);
   // Etapa 12: os pacotes que a pessoa instalou entram na equipe antes de tudo (um com defeito
   // fica marcado na página Extensões; o hub sobe do mesmo jeito).
   const extensoes = criarExtensoes({
     armazem: op.armazem,
     catalogo: op.catalogo,
     ...(op.nativos ? { nativos: op.nativos } : {}),
+    cofre,
+    isolamento: () => codigoDasExtensoes.isolamento(),
+    problemasDoCodigo: () => codigoDasExtensoes.problemas(),
     aoMudar: () => {
+      codigoDasExtensoes.sincronizar();
       for (const o of ouvintes) o.write(`event: pacotes\ndata: ${extensoes.revisao()}\n\n`);
     },
+  });
+  // Etapa 13: o código das tools e integrações, cada uma num processo separado, com limites.
+  const codigoDasExtensoes = criarCodigoDasExtensoes({
+    pastaDados: op.armazem.pasta,
+    cofre,
+    pacotes: () => extensoes.codigos(),
+    ...(op.isolamento ? { isolamento: op.isolamento } : {}),
   });
   try {
     await extensoes.carregar();
@@ -251,7 +266,6 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   // ── a IA da equipe: faz as etapas sozinha e avisa o painel do que está fazendo ──
   let esperaIa: NodeJS.Timeout | undefined;
   const permissoes = op.permissoes ?? criarPermissoes(op.armazem.pasta);
-  const cofre = op.cofre ?? criarCofre(op.armazem.pasta);
   const mcp = criarClientesMcp(op.armazem.pasta);
   // D39: o Tool Gateway (as ferramentas do hub por MCP, um endereço por etapa) e o Claude Code da pessoa.
   const gateway = criarGateway(() => `http://127.0.0.1:${porta}`);
@@ -269,6 +283,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   if (google.conta()) void google.atualizarFerramentas().catch((erro) => console.error("Google:", erro instanceof Error ? erro.message : erro));
   const ia = criarIa({
     mcp,
+    extensoes: codigoDasExtensoes,
     google,
     codex: criarCodex(),
     claudeCode: criarClaudeCode(),
@@ -424,18 +439,30 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         extensoes.descartar(texto(corpo.token));
         return enviarJson(res, 200, { ok: true });
       }
-      if (partes.length === 1 && partes[0] === "instalar") return enviarJson(res, 200, { pacote: await extensoes.instalar(fonte(), permissoesDadas) });
+      // Etapa 13: "confiar" é a caixa "confio neste código" da tela de consentimento.
+      const confiar = corpo.confiar === true;
+      if (partes.length === 1 && partes[0] === "instalar") return enviarJson(res, 200, { pacote: await extensoes.instalar(fonte(), permissoesDadas, confiar) });
       const acoes: readonly AcaoNoPacote[] = ["ativar", "desativar", "voltar", "recarregar", "remover"];
       if (partes.length === 2 && acoes.includes(partes[1] as AcaoNoPacote)) {
-        const pacote = await extensoes.agir(partes[0]!, partes[1] as AcaoNoPacote, permissoesDadas);
+        const pacote = await extensoes.agir(partes[0]!, partes[1] as AcaoNoPacote, permissoesDadas, confiar);
         return enviarJson(res, 200, { pacote: pacote ?? null });
+      }
+      // Etapa 13: quem usa as ferramentas (null = o padrão) e as credenciais (vazio apaga).
+      if (partes.length === 2 && partes[1] === "uso") {
+        const cargos = corpo.cargos === null ? null : Array.isArray(corpo.cargos) ? corpo.cargos.filter((c): c is string => typeof c === "string") : undefined;
+        if (cargos === undefined) throw new ErroHttp(400, "Diga os cargos (uma lista) ou null para o padrão.");
+        return enviarJson(res, 200, { pacote: await extensoes.definirUso(partes[0]!, cargos) });
+      }
+      if (partes.length === 2 && partes[1] === "credencial") {
+        if (!texto(corpo.credencial)) throw new ErroHttp(400, "Diga qual credencial.");
+        return enviarJson(res, 200, { pacote: await extensoes.guardarCredencial(partes[0]!, texto(corpo.credencial), texto(corpo.valor)) });
       }
       throw new ErroHttp(404, "Não encontrado.");
     } catch (erro) {
       if (erro instanceof ErroHttp) throw erro;
       // Falta o consentimento: o painel mostra o que é novo e pergunta.
       if (erro instanceof PrecisaDeConsentimento) {
-        return enviarJson(res, 409, { erro: erro.message, precisa: erro.precisa, id: erro.id });
+        return enviarJson(res, 409, { erro: erro.message, precisa: erro.precisa, id: erro.id, confianca: erro.confianca });
       }
       if (erro instanceof ErroHub) {
         return enviarJson(res, erro.message.includes("é nativo do hub") ? 403 : 400, { erro: erro.message.split("\n")[0], detalhes: erro.detalhes });
@@ -1332,6 +1359,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       clearTimeout(esperaIa);
       ia.parar();
       await mcp.fechar();
+      await codigoDasExtensoes.fechar();
       await google.fechar();
       clearInterval(batimento);
       clearTimeout(espera);

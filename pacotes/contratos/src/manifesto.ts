@@ -77,8 +77,8 @@ export const Manifesto = z
       })
       .default({ skills: {}, tools: {}, integrations: {}, agents: {} }),
     /**
-     * Como o pacote roda. 1.0 instala só o declarativo; código executável (node, python, mcp)
-     * fica para a etapa 13, sempre fora do processo do hub.
+     * Como o pacote roda. Agentes e skills são declarativos. Tools e integrations rodam código
+     * (Etapa 13): por enquanto só "node", sempre num processo separado, com limites.
      */
     runtime: z.strictObject({ type: z.enum(["declarative", "node", "python", "mcp"]) }).default({ type: "declarative" }),
     /** Permissões pedidas. Quem concede é o motor de permissões do hub. */

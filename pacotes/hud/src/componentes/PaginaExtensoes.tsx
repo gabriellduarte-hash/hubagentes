@@ -4,12 +4,16 @@
  * que o pacote pede antes de qualquer coisa; depois, ativar, desativar, recarregar a pasta,
  * voltar à versão anterior e remover (sem apagar o trabalho). Os nativos aparecem protegidos.
  *
+ * Etapa 13 (D79): tools e integrações trazem código. A tela mostra o que o código declara (as
+ * ferramentas, os limites, a rede, as credenciais) e o que este computador garante; instalar pede
+ * a confiança explícita. No cartão: quem usa as ferramentas e as credenciais (vão para o cofre).
+ *
  * Quem decide é o hub (POST /api/pacotes/...): esta página só mostra e pergunta.
  */
 import { PERMISSOES, type Permissao } from "@hubagentes/nucleo";
-import { BookOpen, CircleCheck, CircleX, FolderOpen, Puzzle, RefreshCw, RotateCcw, ShieldCheck, TriangleAlert, Upload } from "lucide-react";
+import { BookOpen, CircleCheck, CircleX, Cpu, FolderOpen, KeyRound, Puzzle, RefreshCw, RotateCcw, ShieldCheck, TriangleAlert, Upload } from "lucide-react";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { catalogo } from "../dados/catalogo";
+import { cargos, catalogo } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { carregarExtensoes } from "../estado/sincronia";
 import { Personagem } from "./Personagem";
@@ -32,6 +36,15 @@ interface PermissaoMostrada {
   aprovada?: boolean;
 }
 
+/** Etapa 13: o que o código declara e o que este computador garante. */
+interface ResumoDoCodigo {
+  ferramentas: { nome: string; titulo: string; descricao: string; acesso: "ler" | "escrever" | "enviar" }[];
+  limites: { tempo_s: number; memoria_mb: number };
+  rede: string[];
+  credenciais: { id: string; rotulo: string; variavel: string; guardada?: boolean }[];
+  isolamento: { arquivos: boolean; rede: "sistema" | "guarda" };
+}
+
 interface Exame {
   ok: boolean;
   fonte: { pasta: string } | { token: string; nome: string };
@@ -45,6 +58,7 @@ interface Exame {
     agente?: { cargo: string; nome: string; personagem: string };
     skill?: { nome: string; descricao: string };
   };
+  codigo?: ResumoDoCodigo & { confiado: boolean };
   acao?: "instalar" | "atualizar" | "reinstalar";
   versao_atual?: string;
   permissoes: PermissaoMostrada[];
@@ -57,7 +71,7 @@ interface Exame {
 interface Pacote {
   id: string;
   nome: string;
-  tipo: "agent" | "skill";
+  tipo: "agent" | "skill" | "tool" | "integration";
   versao: string;
   publicador: { id: string; nome: string };
   descricao?: string;
@@ -75,6 +89,7 @@ interface Pacote {
   assinatura?: { chave: string };
   agente?: { cargo: string; nome: string; personagem: string };
   skill?: { nome: string };
+  codigo?: ResumoDoCodigo & { confiado_em?: string; cargos: string[]; cargos_padrao: boolean; problema?: string };
   eventos: { em: string; acao: string; versao?: string; texto: string }[];
 }
 
@@ -92,7 +107,29 @@ const ESTADO: Record<Pacote["estado"], { rotulo: string; classe: string }> = {
   com_problema: { rotulo: "com problema", classe: "pilula-erro" },
 };
 
-const TIPO: Record<string, string> = { agent: "Agente", skill: "Skill" };
+const TIPO: Record<string, string> = { agent: "Agente", skill: "Skill", tool: "Ferramenta", integration: "Integração" };
+
+/** Como cada ferramenta de um pacote roda (Etapa 13). */
+const ACESSO: Record<ResumoDoCodigo["ferramentas"][number]["acesso"], string> = {
+  ler: "roda sozinha",
+  escrever: "pergunta a cada uso",
+  enviar: "pergunta a cada uso",
+};
+
+/** O que segura o código, em palavras (Etapa 13). */
+function barreiras(c: ResumoDoCodigo): string[] {
+  if (!c.isolamento.arquivos) return ["Este computador não consegue isolar o código: as ferramentas ficam paradas."];
+  return [
+    "Arquivos: lê só a pasta do pacote e escreve só na pasta de dados dele; não abre outros programas.",
+    `Tempo e memória: até ${c.limites.tempo_s} s por chamada e ${c.limites.memoria_mb} MB; passou, o hub para o processo.`,
+    c.rede.length
+      ? `Rede: só ${c.rede.join(", ")} (conferido dentro do processo do pacote).`
+      : c.isolamento.rede === "sistema"
+        ? "Rede: nenhuma; o sistema corta a rede do processo."
+        : "Rede: nenhuma; o hub bloqueia dentro do processo (neste sistema não dá para cortar a rede por fora).",
+    "Ambiente: nada do hub; só as credenciais que você der a este pacote.",
+  ];
+}
 
 const formatarData = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -124,7 +161,8 @@ export function PaginaExtensoes() {
   const [erro, setErro] = useState<string | null>(null);
   const [exame, setExame] = useState<Exame | null>(null);
   /** Uma ação que pede permissões novas (ativar, recarregar ou voltar). */
-  const [pedido, setPedido] = useState<{ id: string; nome: string; acao: Acao; precisa: Permissao[] } | null>(null);
+  const [pedido, setPedido] = useState<{ id: string; nome: string; acao: Acao; precisa: Permissao[]; confianca: boolean } | null>(null);
+  const [confiarNoPedido, setConfiarNoPedido] = useState(false);
   const [pasta, setPasta] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [removendo, setRemovendo] = useState<string | null>(null);
@@ -179,12 +217,12 @@ export function PaginaExtensoes() {
     setExame(null);
   }
 
-  async function instalar() {
+  async function instalar(confiar: boolean) {
     if (!exame?.pacote) return;
     setOcupado(true);
     try {
       const fonte = "token" in exame.fonte ? { token: exame.fonte.token } : { pasta: exame.fonte.pasta };
-      const r = await chamar("/instalar", { ...fonte, permissoes: exame.permissoes.map((p) => p.id) });
+      const r = await chamar("/instalar", { ...fonte, permissoes: exame.permissoes.map((p) => p.id), confiar });
       if (r.status !== 200) {
         acoes().avisar(mensagem(r.dados), "erro");
         return;
@@ -196,7 +234,9 @@ export function PaginaExtensoes() {
       acoes().avisar(
         p.agente
           ? `${p.agente.personagem} entrou na equipe como ${p.agente.nome}.`
-          : `${TIPO[p.tipo] ?? "Pacote"} ${p.nome} ${exame.acao === "atualizar" ? `atualizada para a ${p.versao}` : "instalada"}.`,
+          : exame.codigo
+            ? `${p.nome} ${exame.acao === "atualizar" ? `atualizado para a ${p.versao}` : "instalado"}. Escolha abaixo quem usa as ferramentas.`
+            : `${TIPO[p.tipo] ?? "Pacote"} ${p.nome} ${exame.acao === "atualizar" ? `atualizada para a ${p.versao}` : "instalada"}.`,
         "ok",
       );
     } finally {
@@ -204,12 +244,13 @@ export function PaginaExtensoes() {
     }
   }
 
-  async function agir(p: Pick<Pacote, "id" | "nome">, acao: Acao, permissoes?: Permissao[]) {
+  async function agir(p: Pick<Pacote, "id" | "nome">, acao: Acao, permissoes?: Permissao[], confiar?: boolean) {
     setOcupado(true);
     try {
-      const r = await chamar(`/${encodeURIComponent(p.id)}/${acao}`, permissoes ? { permissoes } : {});
+      const r = await chamar(`/${encodeURIComponent(p.id)}/${acao}`, { ...(permissoes ? { permissoes } : {}), ...(confiar ? { confiar } : {}) });
       if (r.status === 409 && Array.isArray(r.dados.precisa)) {
-        setPedido({ id: p.id, nome: p.nome, acao, precisa: r.dados.precisa as Permissao[] });
+        setConfiarNoPedido(false);
+        setPedido({ id: p.id, nome: p.nome, acao, precisa: r.dados.precisa as Permissao[], confianca: r.dados.confianca === true });
         return;
       }
       if (r.status !== 200) {
@@ -238,11 +279,11 @@ export function PaginaExtensoes() {
     <div className="pagina pagina-extensoes">
       <header className="pagina-topo">
         <div>
-          <span className="sobretitulo">Agentes e skills de fora</span>
+          <span className="sobretitulo">Pacotes de fora</span>
           <h1>Extensões</h1>
           <p className="dica">
-            Instale agentes e skills feitos fora da equipe nativa. Antes de instalar, você vê o que o pacote pede; nada fica ativo sem a sua
-            aprovação, e uma versão nova que pedir mais pergunta de novo.
+            Instale agentes, skills, ferramentas e integrações feitos fora da equipe nativa. Antes de instalar, você vê o que o pacote pede;
+            nada fica ativo sem a sua aprovação, e uma versão nova que pedir mais pergunta de novo.
           </p>
         </div>
         <button type="button" className="botao botao-fantasma botao-p" onClick={() => void ler()}>
@@ -260,7 +301,7 @@ export function PaginaExtensoes() {
           )}
 
           {exame ? (
-            <Consentimento exame={exame} ocupado={ocupado} aoInstalar={() => void instalar()} aoCancelar={() => void cancelarExame()} />
+            <Consentimento exame={exame} ocupado={ocupado} aoInstalar={(confiar) => void instalar(confiar)} aoCancelar={() => void cancelarExame()} />
           ) : (
             <section className="cartao instalar-pacote" aria-label="Instalar">
               <h2 className="secao-titulo">Instalar</h2>
@@ -280,7 +321,8 @@ export function PaginaExtensoes() {
                 </button>
               </form>
               <p className="dica">
-                Para criar: uma pasta com <code>manifest.json</code> e a definição do agente (ou o <code>SKILL.md</code>);{" "}
+                Para criar: uma pasta com <code>manifest.json</code> e a definição do agente (ou o <code>SKILL.md</code>, ou o código de uma
+                ferramenta ou integração);{" "}
                 <code>hubagentes validar &lt;pasta&gt;</code> confere e <code>hubagentes empacotar &lt;pasta&gt;</code> gera o .hubpkg.
               </p>
             </section>
@@ -292,21 +334,35 @@ export function PaginaExtensoes() {
                 <ShieldCheck size={18} />
                 <div>
                   <span className="sobretitulo">Antes de continuar</span>
-                  <h2>{pedido.nome} pede permissões novas</h2>
+                  <h2>{pedido.precisa.length ? `${pedido.nome} pede permissões novas` : `${pedido.nome} roda código no seu computador`}</h2>
                 </div>
               </header>
-              <ul className="pedidos-do-pacote">
-                {pedido.precisa.map((p) => (
-                  <li key={p}>
-                    <span>{PERMISSOES[p]}</span>
-                    <code>{p}</code>
-                    <span className="etiqueta-ia etiqueta-nova">nova</span>
-                  </li>
-                ))}
-              </ul>
+              {pedido.precisa.length > 0 && (
+                <ul className="pedidos-do-pacote">
+                  {pedido.precisa.map((p) => (
+                    <li key={p}>
+                      <span>{PERMISSOES[p]}</span>
+                      <code>{p}</code>
+                      <span className="etiqueta-ia etiqueta-nova">nova</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {pedido.confianca && (
+                <label className="confiar">
+                  <input type="checkbox" checked={confiarNoPedido} onChange={(e) => setConfiarNoPedido(e.target.checked)} />
+                  <span>Confio neste pacote: o código dele vai rodar no meu computador, com os limites que o hub põe.</span>
+                </label>
+              )}
               <div className="acoes-linha">
-                <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void agir(pedido, pedido.acao, pedido.precisa)}>
-                  Permitir e {pedido.acao === "voltar" ? "voltar" : pedido.acao}
+                <button
+                  type="button"
+                  className="botao botao-primario"
+                  disabled={ocupado || (pedido.confianca && !confiarNoPedido)}
+                  onClick={() => void agir(pedido, pedido.acao, pedido.precisa, pedido.confianca)}
+                >
+                  {pedido.precisa.length ? "Permitir e " : "Confiar e "}
+                  {pedido.acao === "voltar" ? "voltar" : pedido.acao}
                 </button>
                 <button type="button" className="botao botao-fantasma" onClick={() => setPedido(null)}>
                   Cancelar
@@ -327,7 +383,9 @@ export function PaginaExtensoes() {
                   {lista.pacotes.map((p) => (
                     <li key={p.id} className="pacote" data-estado={p.estado}>
                       <div className="pacote-topo">
-                        <span className="avatar">{p.agente ? <Personagem cargo={p.agente.cargo} tamanho={26} /> : <BookOpen size={16} />}</span>
+                        <span className="avatar">
+                          {p.agente ? <Personagem cargo={p.agente.cargo} tamanho={26} /> : p.codigo ? <Cpu size={16} /> : <BookOpen size={16} />}
+                        </span>
                         <span className="pacote-nome">
                           <strong>{p.agente ? `${p.agente.personagem} · ${p.nome}` : p.nome}</strong>
                           <small>
@@ -348,9 +406,11 @@ export function PaginaExtensoes() {
                       )}
                       {p.estado === "pendente" && (
                         <p className="dica">
-                          Pede {p.pendentes.map((x) => PERMISSOES[x].toLowerCase()).join("; ")}. Ative para ver e aprovar.
+                          {p.pendentes.length ? `Pede ${p.pendentes.map((x) => PERMISSOES[x].toLowerCase()).join("; ")}. ` : ""}
+                          {p.codigo && !p.codigo.confiado_em ? "Roda código: falta você confirmar que confia nele. " : ""}Ative para ver e aprovar.
                         </p>
                       )}
+                      {p.codigo && <CodigoDoPacote pacote={p} aoMudar={() => void ler()} />}
                       <small className="dica pacote-detalhes">
                         Permissões:{" "}
                         {p.permissoes.length ? p.permissoes.map((x) => x.texto.toLowerCase()).join("; ") : "nenhuma"}
@@ -437,11 +497,13 @@ export function PaginaExtensoes() {
 }
 
 /** A tela de consentimento: o que é o pacote, o que pede, de quem depende e se dá para instalar. */
-function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: () => void; aoCancelar: () => void }) {
+function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: (confiar: boolean) => void; aoCancelar: () => void }) {
   const { exame } = props;
   const p = exame.pacote;
   const novas = exame.permissoes.filter((x) => x.nova).length;
   const verbo = exame.acao === "atualizar" ? "atualizar" : "instalar";
+  const [confiar, setConfiar] = useState(false);
+  const precisaConfiar = !!exame.codigo && !exame.codigo.confiado;
   return (
     <section className="cartao consentimento" aria-label="Conferir antes de instalar">
       <header className="consentimento-topo">
@@ -494,6 +556,35 @@ function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: () =
             O hub continua decidindo cada uso: pastas, envios e comandos seguem as regras de Ferramentas e Conexões. Instalar não dá acesso a
             nada além disto.
           </p>
+          {exame.codigo && (
+            <>
+              <h3 className="secao-titulo">O código</h3>
+              <p className="dica">Roda num processo separado, fora do hub, e só faz o que está declarado:</p>
+              <ul className={cx("barreiras", !exame.codigo.isolamento.arquivos && "erro")}>
+                {barreiras(exame.codigo).map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+              <h3 className="secao-titulo">Ferramentas que os agentes recebem</h3>
+              <ul className="pedidos-do-pacote">
+                {exame.codigo.ferramentas.map((f) => (
+                  <li key={f.nome}>
+                    <span className={cx("etiqueta-ia", f.acesso !== "ler" && "etiqueta-pergunta")}>{ACESSO[f.acesso]}</span>
+                    <span>
+                      <strong>{f.titulo}</strong>: {f.descricao}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {exame.codigo.credenciais.length > 0 && (
+                <p className="dica">
+                  <KeyRound size={12} /> Pede {exame.codigo.credenciais.map((c) => c.rotulo).join(", ")}: você digita depois de instalar; fica no cofre do
+                  sistema e só este pacote recebe.
+                </p>
+              )}
+              <p className="dica">Depois de instalar, você escolhe quais agentes recebem as ferramentas.</p>
+            </>
+          )}
           {exame.dependencias.length > 0 && (
             <>
               <h3 className="secao-titulo">Depende de</h3>
@@ -540,8 +631,21 @@ function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: () =
           ))}
         </ul>
       )}
+      {precisaConfiar && exame.ok && (
+        <label className="confiar">
+          <input type="checkbox" checked={confiar} onChange={(e) => setConfiar(e.target.checked)} />
+          <span>
+            Confio em {p?.publicador.nome ?? "quem fez este pacote"}: o código vai rodar no meu computador, com os limites acima.
+          </span>
+        </label>
+      )}
       <div className="acoes-linha">
-        <button type="button" className="botao botao-primario" disabled={!exame.ok || props.ocupado} onClick={props.aoInstalar}>
+        <button
+          type="button"
+          className="botao botao-primario"
+          disabled={!exame.ok || props.ocupado || (precisaConfiar && !confiar)}
+          onClick={() => props.aoInstalar(confiar)}
+        >
           {novas ? `Permitir e ${verbo}` : verbo === "atualizar" ? "Atualizar" : "Instalar"}
         </button>
         <button type="button" className="botao botao-fantasma" onClick={props.aoCancelar}>
@@ -549,5 +653,126 @@ function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: () =
         </button>
       </div>
     </section>
+  );
+}
+
+/**
+ * Etapa 13: o código de um pacote instalado. As ferramentas, quem usa (os cargos da equipe) e as
+ * credenciais (o valor vai direto para o cofre do hub; a página só sabe se está guardada).
+ */
+function CodigoDoPacote(props: { pacote: Pacote; aoMudar: () => void }) {
+  const p = props.pacote;
+  const c = p.codigo!;
+  const acoes = useLoja.getState;
+  const [ocupado, setOcupado] = useState(false);
+  const [valores, setValores] = useState<Record<string, string>>({});
+  const confiado = !!c.confiado_em;
+
+  async function mandar(caminho: string, corpo: unknown, feito: string) {
+    setOcupado(true);
+    try {
+      const r = await chamar(`/${encodeURIComponent(p.id)}/${caminho}`, corpo);
+      if (r.status !== 200) {
+        acoes().avisar(mensagem(r.dados), "erro");
+        return false;
+      }
+      acoes().avisar(feito, "ok");
+      props.aoMudar();
+      return true;
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const alternar = (cargo: string) => {
+    const lista = c.cargos.includes(cargo) ? c.cargos.filter((x) => x !== cargo) : [...c.cargos, cargo];
+    const nome = catalogo.get(cargo)?.personagem.nome ?? cargo;
+    void mandar("uso", { cargos: lista }, c.cargos.includes(cargo) ? `${nome} não usa mais ${p.nome}.` : `${nome} agora usa ${p.nome}.`);
+  };
+
+  async function guardar(id: string, rotulo: string, apagar = false) {
+    const valor = apagar ? "" : (valores[id] ?? "").trim();
+    if (!apagar && !valor) return;
+    if (await mandar("credencial", { credencial: id, valor }, apagar ? `${rotulo} apagado do cofre.` : `${rotulo} guardado no cofre.`)) {
+      setValores((v) => ({ ...v, [id]: "" }));
+    }
+  }
+
+  return (
+    <div className="codigo-do-pacote">
+      <small className="dica">
+        Ferramentas: {c.ferramentas.map((f) => `${f.titulo} (${ACESSO[f.acesso]})`).join("; ")}. Limites: {c.limites.tempo_s} s, {c.limites.memoria_mb} MB
+        {c.rede.length ? `; rede só para ${c.rede.join(", ")}` : "; sem rede"}.
+      </small>
+      {!c.isolamento.arquivos && (
+        <p className="erro-linha">
+          <TriangleAlert size={12} /> Este computador não consegue isolar o código: as ferramentas ficam paradas.
+        </p>
+      )}
+      {c.problema && (
+        <p className="erro-linha">
+          <TriangleAlert size={12} /> Ao rodar: {c.problema}
+        </p>
+      )}
+      {confiado && (
+        <>
+          <fieldset className="quem-usa" disabled={ocupado}>
+            <legend>Quem usa as ferramentas</legend>
+            <div className="quem-usa-lista">
+              {cargos.map((a) => (
+                <label key={a.id} className={cx("quem-usa-item", c.cargos.includes(a.id) && "marcado")}>
+                  <input type="checkbox" checked={c.cargos.includes(a.id)} onChange={() => alternar(a.id)} />
+                  <Personagem cargo={a.id} tamanho={18} /> {a.personagem.nome}
+                </label>
+              ))}
+            </div>
+            <small className="dica">
+              {c.cargos.length === 0
+                ? "Ninguém usa ainda: marque quem pode usar."
+                : c.cargos_padrao
+                  ? "O padrão: os agentes que dependem deste pacote."
+                  : "Escolhido por você."}{" "}
+              {!c.cargos_padrao && (
+                <button type="button" className="link" onClick={() => void mandar("uso", { cargos: null }, `${p.nome}: quem usa voltou ao padrão.`)}>
+                  Voltar ao padrão
+                </button>
+              )}
+            </small>
+          </fieldset>
+          {c.credenciais.map((x) => (
+            <form
+              key={x.id}
+              className="credencial-linha"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void guardar(x.id, x.rotulo);
+              }}
+            >
+              <label className="campo">
+                <span>
+                  <KeyRound size={12} /> {x.rotulo} {x.guardada ? <span className="pilula pilula-ok">guardado no cofre</span> : <span className="pilula pilula-aviso">falta</span>}
+                </span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={valores[x.id] ?? ""}
+                  onChange={(e) => setValores((v) => ({ ...v, [x.id]: e.target.value }))}
+                  placeholder={x.guardada ? "Digite para trocar" : "Cole aqui"}
+                  aria-label={x.rotulo}
+                />
+              </label>
+              <button type="submit" className="botao botao-p" disabled={ocupado || !(valores[x.id] ?? "").trim()}>
+                Guardar
+              </button>
+              {x.guardada && (
+                <button type="button" className="botao botao-p botao-fantasma" disabled={ocupado} onClick={() => void guardar(x.id, x.rotulo, true)}>
+                  Apagar
+                </button>
+              )}
+            </form>
+          ))}
+        </>
+      )}
+    </div>
   );
 }

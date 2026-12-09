@@ -1,0 +1,23 @@
+{
+  "$schema": "../../pacotes/contratos/esquemas/manifest.schema.json",
+  "schema_version": "1.0",
+  "id": "dev.exemplo.integration.aviso-webhook",
+  "name": "Aviso por webhook",
+  "version": "1.0.0",
+  "type": "integration",
+  "description": "Manda avisos curtos para um canal por webhook (como o Incoming Webhook do Slack). Exemplo de integração com código para o hubagentes.",
+  "publisher": {
+    "id": "dev.exemplo",
+    "name": "Exemplo"
+  },
+  "compatibility": {
+    "hub": ">=0.1.0 <1.0.0"
+  },
+  "entrypoint": {
+    "definition": "codigo.yaml"
+  },
+  "runtime": {
+    "type": "node"
+  },
+  "permissions": ["code.run", "network.web", "credentials.use"]
+}

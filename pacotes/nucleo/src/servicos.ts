@@ -26,7 +26,7 @@ export const SERVICOS: Readonly<Record<Servico, { nome: string; descricao: strin
   drive: { nome: "Drive", descricao: "Ler e criar arquivos no Google Drive." },
   terminal: { nome: "Terminal", descricao: "Rodar comandos no computador (testes, scripts)." },
   git: { nome: "Git e GitHub", descricao: "Commits, branches, issues e PRs." },
-  mcp: { nome: "Outros servidores MCP", descricao: "Ferramentas dos servidores MCP que você cadastrou." },
+  mcp: { nome: "Outros servidores MCP", descricao: "Ferramentas dos servidores MCP que você cadastrou e das extensões com código." },
   colegas: { nome: "Ajuda de colegas", descricao: "Um agente chama outro da equipe no meio da etapa." },
 };
 
@@ -65,7 +65,8 @@ export function servicoDaFerramenta(id: string): Servico | undefined {
   if (id.startsWith("google__gmail__")) return "email";
   if (id.startsWith("google__agenda__")) return "agenda";
   if (id.startsWith("google__drive__")) return "drive";
-  if (id.startsWith("mcp__")) return "mcp";
+  // Etapa 13: as ferramentas das extensões com código também são servidores MCP.
+  if (id.startsWith("mcp__") || id.startsWith("ext__")) return "mcp";
   return POR_FERRAMENTA[id];
 }
 

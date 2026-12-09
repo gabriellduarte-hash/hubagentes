@@ -3,10 +3,11 @@
 Como criar um pacote de agente para o hubagentes. Vale para os agentes nativos e para os de
 fora: o mesmo formato, o mesmo validador (D34).
 
-Nesta versão, o hub lê pacotes de **agente declarativo** e de **skill** (Etapa 11): sem código,
-só dados e instruções. Eles se instalam pela página **Extensões**, de uma pasta ou de um arquivo
-`.hubpkg` (Etapa 12). Ferramentas com código, integrações e fluxos vêm nas próximas etapas (ver
-[`roteiro.md`](roteiro.md)).
+Nesta versão, o hub lê pacotes de **agente declarativo** e de **skill** (Etapa 11), sem código, e
+pacotes de **ferramenta** (`tool`) e **integração** (`integration`) com código em Node.js, que o
+hub roda num processo separado, com limites (Etapa 13, veja [Código](#código-etapa-13)). Todos se
+instalam pela página **Extensões**, de uma pasta ou de um arquivo `.hubpkg` (Etapa 12). Fluxos
+vêm depois (ver [`roteiro.md`](roteiro.md)).
 
 ## Estrutura
 
@@ -47,13 +48,13 @@ Exemplos completos: os 8 nativos em [`agentes-nativos/`](../agentes-nativos/).
 | `schema_version` | `"1.0"` (versiona o formato, não o pacote) |
 | `id` | `<publisher.id>.<type>.<nome>`, minúsculas, números e hífen. Nunca muda entre versões. No agente, `<nome>` é o papel |
 | `version` | Semantic Versioning (`1.0.0`, `1.1.0-beta.1`) |
-| `type` | `agent` ou `skill` (nesta versão, os que o hub instala) |
+| `type` | `agent`, `skill`, `tool` ou `integration` (`workflow` ainda não se instala) |
 | `publisher.id` | Domínio invertido (`com.acme`). `com.hubagentes` é só dos nativos |
 | `compatibility.hub` | Faixa de versão do hub: `>=`, `>`, `<=`, `<`, `^`, `~`, `*`, `\|\|` |
-| `entrypoint.definition` | Caminho do `agent.yaml` (no agente) |
+| `entrypoint.definition` | Caminho do `agent.yaml` (no agente) ou da definição do código (na tool e na integração) |
 | `entrypoint.skill` | Caminho do `SKILL.md` (na skill) |
 | `dependencies` | Mapas `id → faixa` (`{"com.acme.skill.x": "^1.0.0"}`) |
-| `runtime.type` | `declarative` (código chega na etapa 13) |
+| `runtime.type` | `declarative` (agente e skill) ou `node` (tool e integração). `python` e `mcp` ainda não |
 | `permissions` | Pedidos, não concessões. Veja a tabela abaixo |
 
 Caminhos são sempre relativos e dentro do pacote: sem `/` no começo, `..`, `\` ou letra de
@@ -97,7 +98,10 @@ agente usa. Quem concede é o motor de permissões do hub.
 | `github.api` | `github` |
 | `python.run` | `python` (prevista) |
 | `artifacts.create`, `agents.delegate` | Básicas: todo agente cria resultados e pode pedir ajuda a um colega |
-| `mcp.external`, `credentials.use` | Reservadas para as próximas etapas |
+| `code.run` | Tool e integração: o código do pacote roda num processo separado, com limites (Etapa 13) |
+| `network.web` | Também na tool e na integração que declaram `rede` |
+| `credentials.use` | Integração que declara `credenciais` |
+| `mcp.external` | Reservada |
 
 ## Agentes únicos
 
@@ -163,9 +167,9 @@ As 6 nativas ficam em [`skills-nativas/`](../skills-nativas/).
 node pacotes/servidor/bin/hubagentes.mjs validar caminho/do/pacote
 ```
 
-Sem pasta, o comando confere os 8 agentes e as 6 skills nativas. Com pasta (de agente ou de
-skill), confere o pacote, a equipe com ele dentro e se cada skill pedida está instalada. Sai com
-código 1 e uma linha por problema quando algo falha.
+Sem pasta, o comando confere os 8 agentes e as 6 skills nativas. Com pasta (de agente, skill,
+ferramenta ou integração), confere o pacote, a equipe com ele dentro e se cada skill pedida está
+instalada. Sai com código 1 e uma linha por problema quando algo falha.
 
 ## Empacotar (Etapa 12)
 
@@ -243,7 +247,8 @@ Nada fica ativo sem a aprovação. O manifesto só pede: quem decide cada uso co
 **Regras do gerenciador:**
 
 - **Dependências por faixa de versão.** O pacote só entra se o que ele pede está instalado
-  (nativo ou não) numa versão que serve. Tools e integrações chegam na Etapa 13.
+  (nativo ou não) e ativo numa versão que serve. Um agente pode depender de uma tool ou
+  integração (`dependencies.tools`, `dependencies.integrations`).
 - **A equipe continua única.** Papel, nome de personagem e capacidade não podem repetir os de
   outro agente, nativo ou não. Nome de skill também não.
 - **Atualizar** pede só o que é novo. Uma versão (ou uma pasta relida) que pede mais fica parada
@@ -265,3 +270,65 @@ Nada fica ativo sem a aprovação. O manifesto só pede: quem decide cada uso co
 O que acontece com cada pacote (instalou, aprovou, atualizou, voltou, desativou, removeu) fica no
 banco, e a página mostra os últimos eventos.
 
+
+## Código (Etapa 13)
+
+Uma **ferramenta** (`tool`) ou **integração** (`integration`, quando fala com uma conta ou
+serviço de fora e precisa de credencial) traz código. O código é um **servidor MCP por stdio**
+em Node.js, sem nada do hub: qualquer servidor MCP serve, inclusive um escrito à mão (JSON-RPC,
+uma mensagem por linha). Exemplo completo, com as duas ferramentas e a credencial:
+[`exemplos/aviso-webhook/`](../exemplos/aviso-webhook/).
+
+```text
+aviso-webhook/
+├── manifest.json   type "integration", runtime "node", entrypoint.definition "codigo.yaml"
+├── codigo.yaml     o que o hub roda e tudo o que o código pode fazer
+└── servidor.mjs    o servidor MCP
+```
+
+```yaml
+principal: servidor.mjs        # o arquivo que o hub roda (.mjs, .cjs ou .js, dentro do pacote)
+ferramentas:                   # o que os agentes recebem; outras que o servidor tiver ficam de fora
+  - nome: enviar_aviso         # o nome da ferramenta no servidor MCP
+    titulo: Enviar um aviso
+    descricao: Manda uma mensagem curta para o canal do webhook.
+    acesso: enviar             # ler | escrever | enviar
+limites:                       # opcional
+  tempo_s: 15                  # por chamada (padrão 20, até 120)
+  memoria_mb: 64               # (padrão 128, até 1024)
+rede:                          # os endereços que o código usa (nome, ou *.dominio); sem a lista, sem rede
+  - hooks.slack.com
+credenciais:                   # só na integração
+  - id: webhook
+    rotulo: Endereço do webhook
+    variavel: AVISO_WEBHOOK_URL   # a variável de ambiente que o código lê
+```
+
+O manifesto pede `code.run`; com `rede`, também `network.web`; com `credenciais`, também
+`credentials.use`. O validador recusa o que falta e avisa o que sobra.
+
+**Como o hub roda o código.** Cada pacote ativo é um processo Node separado:
+
+| Limite | Como |
+|---|---|
+| Arquivos | O modelo de permissões do Node (`--permission`): lê só a pasta do pacote e a pasta de dados dele (`<dados>/pacotes/<id>/.dados`, que é o `HOME` do processo); escreve só nesta. Sem outros programas, workers ou módulos nativos. Sem esse modelo no Node do hub, o código não roda |
+| Tempo | Cada chamada tem o limite da definição; passou, o processo é morto (a próxima chamada liga de novo) |
+| Memória | `--max-old-space-size`; passou, o processo para e o hub diz por quê |
+| Rede | Sem `rede`, no Linux o sistema corta a rede do processo (`unshare -rn`). Em todo lugar, uma guarda carregada antes do código só deixa conectar (TCP, TLS, `fetch`, DNS) nos endereços declarados. A guarda roda dentro do processo do pacote: é uma barreira do Node, não do sistema, e a tela diz qual das duas vale |
+| Ambiente | Nada do ambiente do hub. Só `HOME`, as pastas temporárias, `HUBAGENTES_PACOTE`, `HUBAGENTES_REDE` (a lista declarada) e as credenciais que a pessoa deu, cada uma na variável declarada |
+
+**O que a pessoa decide.**
+
+- **Confiança.** Instalar (ou ativar) um pacote com código pede, além das permissões, a caixa
+  "Confio neste pacote". Vale para as versões seguintes, até remover.
+- **Quem usa.** Por padrão, as ferramentas vão para os agentes que dependem do pacote. No cartão
+  do pacote, a pessoa marca quem mais (ou quem não) recebe.
+- **Credenciais.** A pessoa digita no cartão do pacote; o valor vai para o cofre do sistema (o
+  mesmo das chaves das IAs) e só este pacote recebe. Remover o pacote apaga as credenciais dele.
+- **Cada uso.** `ler` roda sozinha. `escrever` e `enviar` perguntam a cada uso, mostrando o que
+  vai sair. Com o serviço "Outros servidores MCP" em manual numa tarefa, toda ferramenta de
+  extensão pergunta; bloqueado, nenhuma chega ao agente.
+
+Para os agentes, a ferramenta aparece como `ext__<pacote>__<ferramenta>`, com o título e a
+descrição da definição (os que a pessoa viu ao instalar), não os do servidor. Um pacote que não
+liga não segura a etapa: fica de fora, com o problema marcado na página Extensões.

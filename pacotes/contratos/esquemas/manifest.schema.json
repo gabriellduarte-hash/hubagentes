@@ -180,7 +180,8 @@
           "agents.delegate",
           "python.run",
           "mcp.external",
-          "credentials.use"
+          "credentials.use",
+          "code.run"
         ]
       }
     },
