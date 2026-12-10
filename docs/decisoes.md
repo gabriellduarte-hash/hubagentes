@@ -4071,3 +4071,30 @@ custo.
   - gatilhos além do horário;
   - os nomes "Tarefa" e "Rotina" e o nome do app;
   - a ordem das etapas.
+
+## D83. A v0.5: a ordem, as IAs principais, o nome HUD de Criação e "Tarefas" (2026-12-09)
+
+**Contexto.** As respostas do Gabriel às questões em aberto do D82, no mesmo dia.
+
+**Decisão.**
+- **Toda a implementação primeiro,** da Etapa 32 à 40. Depois vêm as ferramentas e as conexões, a
+  começar pelo Google.
+- **As IAs principais são o Codex, o Claude Code e o Antigravity,** pela facilidade de instalar e
+  conectar. Elas aparecem primeiro no primeiro uso e na escolha automática. O Claude pela API e o
+  Ollama continuam como alternativas.
+- **O nome que a pessoa vê passa a ser HUD de Criação.**
+  - O nome técnico fica por enquanto: o `appId`, o `productName` e o executável do instalador, a
+    pasta de dados, as variáveis `HUBAGENTES_*`, a linha de comando e os pacotes `@hubagentes/*`.
+  - Trocar o nome técnico quebraria a atualização de quem já instalou e separaria os dados. Isso
+    fica para uma migração planejada, se ele quiser.
+- **O termo continua sendo Tarefas** (no espírito do Getting Things Done). A tarefa que repete é
+  agendada ou tem um gatilho. A Etapa 38 junta a tarefa agendada e as Operações (D60) numa só:
+  "tarefas que começam sozinhas".
+- **Correções no plano** (achadas ao reler as decisões antigas):
+  - os gatilhos de arquivo, commit, outra tarefa e limite já existem (D60). Faltam só o e-mail
+    novo e o webhook;
+  - o contexto do projeto já existe na pasta `.hubagentes/` (D55, D56). A v0.5 completa o contexto
+    das tarefas sem projeto e não escreve `AGENTS.md` nem `CLAUDE.md` na pasta da pessoa;
+  - o "Registro da etapa" e a marca do e-mail já enviado na retomada já existem (D57).
+- **O Hermes Agent** (Nous Research) entra como comparação no plano (§9). Vale trazer a entrega
+  do resultado onde a pessoa está e as skills que vêm do uso. Não vale trazer um agente próprio.

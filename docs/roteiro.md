@@ -499,7 +499,8 @@ O plano está em [plano-v0.5.md](plano-v0.5.md), com o exemplo que guia tudo (a 
 - [ ] Cada etapa do fluxo vira uma parte (objetivo, instruções, IA, ferramentas); as tarefas migram sozinhas
 - [ ] Saem Equipe, a página do agente, os personagens e o "@Agente"; entra a página IAs
 - [ ] Tom, regras e assinatura viram preferências gerais; os agentes nativos viram receitas do planejador
-- [ ] Sem pacotes do tipo agente nem `hubagentes criar agente`; README e docs sem agentes
+- [ ] Sem pacotes do tipo agente nem `hubagentes criar agente`; as Operações sem agente dono
+- [ ] O nome que aparece vira HUD de Criação (D83); README e docs sem agentes
 
 ### Etapa 33. A rede de segurança
 
@@ -518,17 +519,18 @@ O plano está em [plano-v0.5.md](plano-v0.5.md), com o exemplo que guia tudo (a 
 
 ### Etapa 36. O que falta, resolvido no plano
 
-- [ ] Conferir cada necessidade antes do plano; "Conectar" dentro do plano; o Google Planilhas
+- [ ] Conferir cada necessidade antes do plano; "Conectar" dentro do plano (o Google Planilhas fica para depois)
 
 ### Etapa 37. O planejador novo e a tela simples
 
-- [ ] Poucas perguntas; o plano em frases curtas; aprovar só com risco; Tarefa e Rotina
-- [ ] O arquivo de contexto do processo; o primeiro uso até uma IA funcionando
+- [ ] Poucas perguntas; o plano em frases curtas; aprovar só com risco; tudo é Tarefa
+- [ ] O contexto de uma tarefa sem projeto; o primeiro uso até uma IA funcionando (Codex, Claude Code, Antigravity)
 
-### Etapa 38. Rotinas
+### Etapa 38. Tarefas que começam sozinhas
 
+- [ ] O horário e os gatilhos das Operações (D60) dentro da própria tarefa
 - [ ] O plano aprovado como modelo; horário perdido e execução sobreposta; fuso e horário de verão
-- [ ] O aviso de pronto com a entrega e o histórico simples da rotina
+- [ ] O aviso de pronto com a entrega e o histórico simples
 
 ### Etapa 39. A conferência
 

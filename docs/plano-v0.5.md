@@ -107,7 +107,7 @@ insights".
 
    Quem faz cada parte aparece num detalhe pequeno, que se muda falando ("use o Claude nos
    insights").
-4. **Um botão: "Agendar".** Aqui a pessoa aprova porque é uma rotina, que roda sem ninguém olhando.
+4. **Um botão: "Agendar".** Aqui a pessoa aprova porque é uma tarefa que repete, sem ninguém olhando.
    Numa tarefa de uma vez e sem risco, o hub já começa.
 5. **Toda segunda chega um aviso** "O report da semana está pronto", com o PDF. Se algo falhar, o
    aviso diz o quê e o que fazer.
@@ -119,7 +119,7 @@ insights".
   calculados. A conferência checa que todo número do texto está nos dados.
 - **A IA dos insights recebe a tabela pronta,** e não a planilha inteira.
 - **O PDF sai do HTML,** pelo Chromium do app (D53).
-- **Cada segunda é uma execução da mesma rotina,** com o plano aprovado como modelo.
+- **Cada segunda é uma execução da mesma tarefa,** com o plano aprovado como modelo.
 
 ### O que falta hoje para esse exemplo
 
@@ -127,7 +127,7 @@ insights".
 |---|---|---|
 | Planilha do computador | O hub lê .xlsx e .csv (`leitura.ts`, `dados.ts`) | Ler a mesma planilha da pasta a cada execução, e não só como anexo |
 | Planilha do Google | As ferramentas do Google são Gmail, Agenda e Drive (D63) | Ler o Google Planilhas. E o login do Google pede hoje um cliente criado pela própria pessoa (§7) |
-| Calcular | A consulta de dados com SQL (D29) | Usar dentro da rotina, nos dados da planilha |
+| Calcular | A consulta de dados com SQL (D29) | Usar dentro da tarefa agendada, nos dados da planilha |
 | Gráficos | Nenhuma ferramenta | Uma ferramenta de gráfico do hub, em SVG, sem instalar nada |
 | Apresentação em PDF | PDF de um documento (D53) | Um formato de apresentação: páginas em paisagem, um gráfico por página |
 | Agendar pelo texto | Existe (D37) | Nada |
@@ -139,13 +139,13 @@ insights".
 2. **O plano em frases curtas,** sem palavra técnica: nada de MCP, token, sandbox, worktree ou nome
    de modelo.
 3. **Aprovar só quando há risco:** enviar algo para fora, gastar com IA paga, apagar, conectar uma
-   conta nova ou criar uma rotina. No resto, o trabalho começa direto, com a cópia dos arquivos e o
+   conta nova ou agendar uma tarefa. No resto, o trabalho começa direto, com a cópia dos arquivos e o
    "Desfazer" como rede de segurança (§5.6).
 4. **O que falta aparece dentro do plano,** com o botão que resolve.
 5. **A entrega vem primeiro.** O caminho (cartões, IAs, ferramentas) fica recolhido.
 6. **Mudar é falando:** "faça às 9h", "use o Gemini", "mande também para a Ana".
-7. **Os nomes que a pessoa vê:** **Tarefa** (uma vez) e **Rotina** (repete). "Processo", "atividade"
-   e "etapa" ficam por dentro.
+7. **Tudo é Tarefa,** no espírito do Getting Things Done. Uma tarefa começa por você, por um
+   horário (agendada) ou por um gatilho. "Processo", "atividade" e "etapa" ficam por dentro.
 
 ## 5. Como funciona por baixo
 
@@ -191,14 +191,23 @@ instalar.
 
 ### 5.4 O contexto compartilhado
 
-Cada processo tem um arquivo de contexto **na pasta dele**, e não na pasta do seu projeto. O arquivo
-tem:
-- o pedido e o plano aprovado;
-- as decisões;
-- o que cada parte entregou.
+**Isto já existe, nos projetos.**
+- A pasta `.hubagentes/` do projeto guarda a visão geral, o `ESTADO_ATUAL.md`, as convenções e as
+  decisões (D55, D56).
+- Cada etapa recebe esses documentos como uma nota nas instruções, dentro do orçamento de cada IA
+  (D58).
+- A IA não escreve nesses documentos direto: o hub grava, e as propostas esperam a pessoa (D56).
 
-O hub escreve esse arquivo, e as IAs leem com os nomes que já procuram: `AGENTS.md` para o Codex e
-`CLAUDE.md` para o Claude Code. O estado de verdade continua no banco do hub.
+**Falta:**
+- **uma tarefa sem projeto também ter contexto:** o pedido, o plano aprovado e o que cada parte
+  entregou, numa nota do mesmo jeito;
+- **a nota chegar às IAs com ferramentas próprias** pelo caminho das instruções. Para o Claude
+  Code, é o `--append-system-prompt`; para o Codex e o Antigravity, as instruções da sessão.
+
+**Fica de fora:** o hub não escreve `AGENTS.md` nem `CLAUDE.md` na pasta da pessoa. Esses arquivos
+são dela, e o hub sobrescreveria o que ela escreveu.
+
+O estado de verdade continua no banco do hub.
 
 ### 5.5 A conferência
 
@@ -209,7 +218,9 @@ O hub escreve esse arquivo, e as IAs leem com os nomes que já procuram: `AGENTS
 - os testes passam;
 - o envio foi confirmado.
 
-**O relatório da IA vale só para o que não dá para medir:** as decisões e o que faltou.
+**O relatório da IA vale só para o que não dá para medir:** as decisões e o que faltou. Ele já
+existe como o "Registro da etapa" (Mudou, Arquivos, Testes, Pendências; D57). Na v0.5, o hub
+confere os itens Arquivos e Testes com o diff e com a própria execução dos testes.
 
 **Outra IA revisa** quando o pedido pede, ou quando a parte é um texto importante.
 
@@ -218,10 +229,14 @@ O hub escreve esse arquivo, e as IAs leem com os nomes que já procuram: `AGENTS
 - **Cópia dos arquivos:** antes de cada parte que mexe em arquivos, o hub faz uma cópia (numa pasta
   com Git, um commit). Depois mostra o que mudou e oferece o "Desfazer".
 - **Envios para fora sem repetição** (e-mail, publicar, criar evento):
-  - cada envio tem uma chave;
-  - se a resposta não veio, o hub confere antes de tentar de novo;
-  - na dúvida, pergunta.
-- **Rotinas:** a primeira execução pede as permissões. As seguintes usam as mesmas, e o que for novo
+  - **o que já existe:** ao retomar uma etapa, o e-mail que já saiu vem marcado para não sair de
+    novo (D57);
+  - **o que falta:**
+    - a mesma proteção na troca de IA (D68), no "Tentar de novo" e em todos os envios, e não só no
+      e-mail;
+    - cada envio ter uma chave;
+    - se a resposta não veio, o hub conferir antes de tentar de novo e, na dúvida, perguntar.
+- **Tarefas agendadas:** a primeira execução pede as permissões. As seguintes usam as mesmas, e o que for novo
   pergunta de novo (D55).
 - **Conteúdo de fora pode tentar enganar a IA** (e-mails, páginas da web). Mesmo com as ferramentas
   próprias liberadas, os envios passam sempre pela política do hub.
@@ -231,7 +246,7 @@ O hub escreve esse arquivo, e as IAs leem com os nomes que já procuram: `AGENTS
 - **Rust e Tauri.**
 - **O histórico de eventos completo,** com 15 tabelas e 14 estados. O banco de hoje (transações,
   migrações e cópias) e o registro bastam. Entram só as tabelas que as etapas pedirem, como os
-  envios e as execuções da rotina.
+  envios e as execuções da tarefa agendada.
 - **"Checkpoint" do raciocínio da IA.** O que se recupera de verdade é:
   - a sessão da própria IA (D73);
   - os arquivos, pela cópia do §5.6;
@@ -261,7 +276,9 @@ núcleo, 34 no servidor).
 - [ ] Tom, regras e assinatura viram preferências gerais
 - [ ] Os textos dos agentes nativos viram receitas internas do planejador
 - [ ] Pacotes do tipo agente: o hub avisa e não instala. O `hubagentes criar agente` sai do SDK
-- [ ] README, docs e textos do app sem agentes
+- [ ] As Operações (D60) deixam de ter um agente como dono
+- [ ] O nome que aparece passa a ser **HUD de Criação** (§8). README, docs e textos do app sem
+      agentes
 
 **Pronto quando:** as tarefas de antes rodam igual e nenhuma tela fala de agente.
 
@@ -295,9 +312,9 @@ aparece no cartão.
 ### Etapa 36. O que falta, resolvido no plano
 
 - [ ] Conferir cada necessidade antes de mostrar o plano (§5.3)
-- [ ] "Conectar" dentro do plano: Google, Notion, Slack, e-mail
-- [ ] O Google Planilhas (depende da decisão 1 do §8)
+- [ ] "Conectar" dentro do plano: Notion, Slack, e-mail e o Google como está hoje
 - [ ] Quando não há solução, dizer o que falta e o caminho
+- [ ] O Google Planilhas e o Google com um clique ficam para depois da implementação (§8)
 
 **Pronto quando:** pedir algo que usa uma conta não conectada leva ao botão certo, sem sair do
 plano.
@@ -307,21 +324,27 @@ plano.
 - [ ] Poucas perguntas, juntas, e só o que impede o plano
 - [ ] O plano em frases curtas, mudado falando, com "quem faz" num detalhe
 - [ ] Aprovar só quando há risco (§4)
-- [ ] Tarefa e Rotina. A entrega primeiro, o caminho recolhido
-- [ ] O arquivo de contexto do processo (§5.4)
+- [ ] Tudo é Tarefa (agendada ou por gatilho quando repete). A entrega primeiro, o caminho recolhido
+- [ ] O contexto de uma tarefa sem projeto, e a nota de contexto nas IAs com ferramentas próprias (§5.4)
 - [ ] O primeiro uso revisto, até uma IA funcionando (§7, risco 1)
 
 **Pronto quando:** o pedido do exemplo vira o plano do §3 com no máximo três perguntas.
 
-### Etapa 38. Rotinas
+### Etapa 38. Tarefas que começam sozinhas
 
+Hoje existem duas coisas: a tarefa agendada e as Operações, com os gatilhos de arquivo novo numa
+pasta, commit, outra tarefa que terminou e limite de falhas (D60). Na v0.5 as duas viram uma só:
+**uma tarefa que começa por um horário ou por um gatilho.**
+
+- [ ] O horário e os gatilhos das Operações dentro da própria tarefa (a página Operações vira uma
+      lista das tarefas que começam sozinhas)
 - [ ] O plano aprovado vira o modelo, e cada execução segue o modelo
 - [ ] Horário perdido: rodar, pular ou perguntar (hoje roda uma vez)
 - [ ] A execução anterior ainda rodando: esperar ou pular
 - [ ] Fuso e horário de verão explícitos
-- [ ] O aviso de pronto, com a entrega, e o histórico simples da rotina (cada segunda, o que saiu)
+- [ ] O aviso de pronto, com a entrega, e o histórico simples (cada segunda, o que saiu)
 
-**Pronto quando:** a rotina do exemplo roda quatro segundas seguidas (no teste, com o relógio
+**Pronto quando:** a tarefa do exemplo roda quatro segundas seguidas (no teste, com o relógio
 adiantado) sem pedir nada depois da primeira.
 
 ### Etapa 39. A conferência
@@ -341,7 +364,9 @@ adiantado) sem pedir nada depois da primeira.
 
 ### Mais tarde
 
-- Gatilhos além do horário: um e-mail novo, um arquivo numa pasta, um webhook.
+- Gatilhos novos: um e-mail novo e um webhook. Arquivo numa pasta, commit e outra tarefa já existem (D60).
+- Entregar o resultado onde a pessoa está (Slack, e-mail), como faz o Hermes Agent (§9).
+- O Google Planilhas e o Google com um clique (§8).
 - Uma IA cria a extensão que falta pelo SDK, e você revisa antes de instalar.
 - Pastas separadas para partes em paralelo que escrevem nas mesmas coisas (worktrees, para código).
 - O Antigravity com as ferramentas próprias.
@@ -366,15 +391,15 @@ adiantado) sem pedir nada depois da primeira.
    - **o tom por papel:** vira preferência geral;
    - **as permissões padrão por papel:** passam a ser por tarefa e por parte;
    - **os pacotes de agentes de terceiros:** deixam de existir.
-4. **Uma combinação pede cuidado:** rotina sem ninguém olhando, IA com as ferramentas próprias e
-   conteúdo de fora. O §5.6 trata disso, e as rotinas começam pedindo as permissões.
+4. **Uma combinação pede cuidado:** tarefa agendada sem ninguém olhando, IA com as ferramentas próprias e
+   conteúdo de fora. O §5.6 trata disso, e as tarefas agendadas começam pedindo as permissões.
 5. **A IA erra números.** Por isso calcular e desenhar ficam com o hub, e a conferência checa o
    texto.
 6. **A Etapa 32 é grande.** Ela mexe em boa parte do código e dos cerca de 760 testes. Vai em
    partes, com os testes passando a cada commit.
-7. **Custo:** uma rotina com IA paga gasta toda semana.
+7. **Custo:** uma tarefa agendada com IA paga gasta toda semana.
    - Antes de agendar, o plano mostra a estimativa, a partir do que o Desempenho já mediu.
-   - Cada rotina tem um teto de gasto.
+   - Cada tarefa agendada tem um teto de gasto.
 
 ## 8. Decisões
 
@@ -385,20 +410,65 @@ adiantado) sem pedir nada depois da primeira.
 - As ferramentas próprias da IA vêm primeiro, e o hub entrega o que falta.
 - O hub resolve as conexões e autorizações que faltam, ou criamos a solução.
 - Para a pessoa de escritório: simples na frente, complexo por baixo.
+- **Toda a implementação primeiro (32 → 40).** Depois, as ferramentas e conexões, a começar pelo
+  Google.
+- **As IAs principais são o Codex, o Claude Code e o Antigravity,** pela facilidade de instalar e
+  conectar. São as primeiras do primeiro uso e da escolha automática. O Claude pela API e o Ollama
+  continuam funcionando, como alternativas.
+- **O nome passa a ser HUD de Criação.**
+  - Muda o nome que a pessoa vê: o app, a janela, as telas e os documentos.
+  - O nome técnico fica por enquanto, porque trocar quebraria a atualização de quem já instalou e
+    separaria os dados: o identificador do instalador, a pasta de dados, as variáveis
+    `HUBAGENTES_*`, a linha de comando `hubagentes` e os pacotes `@hubagentes/*`.
+- **O termo continua sendo Tarefas,** no espírito do Getting Things Done. A que repete é uma tarefa
+  agendada ou com gatilho.
 
 ### Seguindo as recomendações (dá para mudar)
 
 - A base fica TypeScript, Electron e SQLite.
-- O arquivo de contexto fica na pasta do processo, e não na do projeto.
+- O contexto continua na pasta `.hubagentes/` do projeto (D55, D56). Uma tarefa sem projeto ganha
+  o contexto dela no hub. O hub não escreve `AGENTS.md` nem `CLAUDE.md` na pasta da pessoa.
 - Aprovar só quando há risco.
 
-### Em aberto
+### Em aberto (depois da implementação)
 
 1. **O Google para quem não é técnico:** pedir ao Google a verificação de um cliente do hub (com
    tempo e custo), ou seguir com o cliente da própria pessoa e com os arquivos do computador?
-2. **Gatilhos além do horário:** quando entram, e qual vem primeiro?
-3. **Os nomes:** "Tarefa" e "Rotina" servem? E o nome do app, "hubagentes", sem os agentes?
-4. **A ordem:**
-   - 32 → 40, como está (recomendado);
-   - ou o exemplo do §3 antes, com os agentes ainda lá. Isso entrega antes, mas parte do trabalho
-     teria de ser refeita na Etapa 32.
+2. **Os gatilhos novos** (e-mail novo, webhook): quando entram, e qual vem primeiro?
+3. **O nome técnico:** trocar também `hubagentes` (instalador, pasta de dados, linha de comando),
+   com uma migração que leve os dados e a atualização junto?
+
+## 9. O Hermes Agent, para comparar
+
+O Gabriel achou um projeto parecido com o que o hub quer ser, mas com outro escopo: o Hermes Agent,
+da Nous Research. É um agente de código aberto (licença MIT), lançado em 2026. Pelas fontes
+consultadas em 2026-12-09:
+- **é um agente só,** que roda o próprio laço com o modelo que a pessoa escolher (pela conta da Nous,
+  pelo OpenRouter ou por um endereço próprio);
+- **tem um agendador** em que a pessoa descreve o trabalho em texto: relatório diário, auditoria
+  semanal…;
+- **entrega o resultado onde a pessoa está:** Telegram, Discord, Slack, WhatsApp ou o terminal;
+- **guarda memória e skills** entre as conversas.
+
+**A diferença para o HUD de Criação:**
+
+| | Hermes Agent | HUD de Criação |
+|---|---|---|
+| Quem trabalha | O próprio Hermes, com um modelo pela API | O Codex, o Claude Code e o Antigravity da pessoa, cada um com as ferramentas dele |
+| Várias IAs | Troca o modelo do agente | Divide a tarefa e põe uma IA em cada parte |
+| Onde se usa | Terminal e aplicativos de mensagem | Um app para a pessoa de escritório |
+| Conexões | As do Hermes | Um lugar só, que serve a todas as IAs |
+
+**O que vale trazer:**
+- **a entrega onde a pessoa está:** o aviso de pronto da Etapa 38 também por Slack ou e-mail
+  ("Mais tarde");
+- **descrever o agendamento em texto:** o hub já faz isso (D37);
+- **as skills que vêm do uso:** uma tarefa que deu certo vira um passo a passo reaproveitável. Fica
+  para depois.
+
+**O que não vale trazer:** ser um agente próprio. O hub coordena os agentes que a pessoa já tem.
+
+Fontes:
+- [Hermes Agent, site oficial](https://hermes-agent.nousresearch.com/)
+- [Documentação](https://hermes-agent.nousresearch.com/docs)
+- [Agendamento (resumo da documentação)](https://www.greptile.com/grepository/nousresearch/hermes-agent/docs/scheduled-automation)
