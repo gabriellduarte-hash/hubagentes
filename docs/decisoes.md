@@ -4031,3 +4031,43 @@ endereço de volta, e Conexões.
   - pedir a aprovação do MCP ao administrador do workspace;
   - conferir se o Slack aceita o app só com o Client ID (PKCE) ou se pede o Client Secret;
   - conferir se precisa marcar os escopos de usuário no app.
+
+## D82. A v0.5: o hub sem agentes, coordenando as IAs (2026-12-09)
+
+**Contexto.** O Gabriel achou que o processo dos agentes pede configuração demais e limita as IAs.
+O código confirma a segunda parte: o Claude Code roda sem as ferramentas próprias
+(`--tools ""`), e o Antigravity, com as embutidas desligadas. Ele trouxe dois documentos feitos com
+o GPT:
+- "Redirecionamento Arquitetural: de Agentes Especializados para Processos Orquestrados";
+- "HUD — Process Persistence & Continuity Protocol v0.2".
+
+A avaliação crítica deles está em [plano-v0.5.md](plano-v0.5.md): uns 70% do primeiro já existem no
+hub com outro nome, e o segundo propõe uma reescrita (Rust e Tauri) e uma estrutura (histórico de
+eventos completo, checkpoints do raciocínio da IA, trocas no meio de uma parte) que não pagam o
+custo.
+
+**Decisão do Gabriel.**
+- **Os agentes saem:** personagens, cargos, equipe, "@Agente" e a página do agente.
+- **O hub coordena as IAs:**
+  - entende o pedido;
+  - divide o trabalho em partes, quando precisa, e escolhe a IA de cada parte;
+  - conecta o que falta;
+  - agenda, acompanha e entrega.
+- **A ferramenta própria da IA vem primeiro.** O hub entrega o que ela não tem, e resolve a conexão,
+  a autorização ou a ferramenta que falta, ou criamos a solução.
+- **O público é a pessoa de escritório:** simples na frente, processos complexos por baixo. O
+  exemplo que guia o plano é a planilha de vendas → gráficos → apresentação em PDF, toda segunda.
+
+**Seguindo as recomendações (dá para mudar).**
+- A base fica TypeScript, Electron e SQLite (como na v0.4).
+- O arquivo de contexto do processo fica na pasta do processo, e não na pasta do projeto.
+- O hub pede aprovação só quando há risco: envio para fora, custo, apagar, conta nova, rotina.
+
+**Consequências.**
+- As Etapas 32 a 40 no [roteiro.md](roteiro.md), com a ordem e o "pronto quando" de cada uma no
+  plano.
+- Em aberto:
+  - o Google para quem não é técnico (um cliente do hub verificado, ou o cliente da própria pessoa);
+  - gatilhos além do horário;
+  - os nomes "Tarefa" e "Rotina" e o nome do app;
+  - a ordem das etapas.

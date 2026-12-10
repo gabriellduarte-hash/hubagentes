@@ -489,6 +489,55 @@ automática da Etapa 26.
 
 - [x] Um card por operação, com os estados do §7, atualizado no lugar
 
+## v0.5: o hub sem agentes, coordenando as IAs (D82)
+
+O plano está em [plano-v0.5.md](plano-v0.5.md), com o exemplo que guia tudo (a planilha de vendas
+→ gráficos → apresentação em PDF, toda segunda) e o "pronto quando" de cada etapa.
+
+### Etapa 32. Sem agentes
+
+- [ ] Cada etapa do fluxo vira uma parte (objetivo, instruções, IA, ferramentas); as tarefas migram sozinhas
+- [ ] Saem Equipe, a página do agente, os personagens e o "@Agente"; entra a página IAs
+- [ ] Tom, regras e assinatura viram preferências gerais; os agentes nativos viram receitas do planejador
+- [ ] Sem pacotes do tipo agente nem `hubagentes criar agente`; README e docs sem agentes
+
+### Etapa 33. A rede de segurança
+
+- [ ] Cópia antes de cada parte que mexe em arquivos, o que mudou e "Desfazer"
+- [ ] Envios sem repetição e o estado "não sei se foi", começando pelo e-mail
+
+### Etapa 34. Cada IA com as ferramentas dela
+
+- [ ] A tabela do que cada IA tem, usada na escolha e nas instruções
+- [ ] O Claude Code com as ferramentas próprias e a permissão no cartão do hub
+
+### Etapa 35. Ferramentas de escritório do hub
+
+- [ ] Gráfico em SVG a partir de uma tabela; relatório e apresentação em PDF
+- [ ] Ler uma planilha (do computador ou do Drive) a cada execução e calcular nela
+
+### Etapa 36. O que falta, resolvido no plano
+
+- [ ] Conferir cada necessidade antes do plano; "Conectar" dentro do plano; o Google Planilhas
+
+### Etapa 37. O planejador novo e a tela simples
+
+- [ ] Poucas perguntas; o plano em frases curtas; aprovar só com risco; Tarefa e Rotina
+- [ ] O arquivo de contexto do processo; o primeiro uso até uma IA funcionando
+
+### Etapa 38. Rotinas
+
+- [ ] O plano aprovado como modelo; horário perdido e execução sobreposta; fuso e horário de verão
+- [ ] O aviso de pronto com a entrega e o histórico simples da rotina
+
+### Etapa 39. A conferência
+
+- [ ] Critérios de pronto e números do texto conferidos pelo hub; revisão por outra IA quando vale a pena
+
+### Etapa 40. O exemplo de ponta a ponta
+
+- [ ] O exemplo do plano num teste e numa versão para o Gabriel testar
+
 ## Pausado: nuvem (D21)
 
 - **Supabase (D12).** Login, tabelas do espaço e das vidas com RLS por usuário, sincronia
@@ -507,4 +556,3 @@ automática da Etapa 26.
 - Python isolado (Pyodide) para estatística que o SQL não faz (D29)
 - Automação de navegador (Playwright) e e-mail Outlook com OAuth (D31)
 - Memória de longo prazo, versão para macOS
-- Personagens reservados para papéis novos: Bloop, Echo, Flux, Wisp, Rune, Mote
