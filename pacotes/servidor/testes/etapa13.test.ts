@@ -61,7 +61,7 @@ const ferramentas = {
   variavel: async (a) => process.env[a.nome] ?? "(vazia)",
   casa: async () => (fs.writeFileSync(process.env.HOME + "/nota.txt", "guardado"), fs.readFileSync(process.env.HOME + "/nota.txt", "utf8")),
   travar: async () => { for (;;) {} },
-  memoria: async () => { const l = []; for (;;) l.push(new Array(1e6).fill(Math.random())); },
+  memoria: async () => { const l = []; for (;;) l.push(new Array(4e6).fill(Math.random())); },
   rede: async (a) => "conectou " + (await fetch(a.url)).status,
 };
 const escrever = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\\n");

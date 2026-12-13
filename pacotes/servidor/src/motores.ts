@@ -29,6 +29,7 @@ import {
   type Ferramenta,
   PROVEDORES,
   paraOModelo,
+  pedidoDaPropria,
   type Provedor,
   type ResultadoAgente,
   rodarAgente,
@@ -38,7 +39,7 @@ import {
 import type { AntigravityDoHub } from "./antigravity";
 import type { ClaudeCodeDoHub } from "./claude-code";
 import type { CodexDoHub, PedidoDoCodex } from "./codex";
-import type { Gateway } from "./gateway";
+import type { DecisaoDoHub, Gateway, PedidoDoMotor } from "./gateway";
 
 export interface EntradaDoMotor {
   provedor: Provedor;
@@ -65,6 +66,10 @@ export interface EntradaDoMotor {
   perguntar?: ((pedido: PedidoDoCodex, desistiu: AbortSignal) => Promise<boolean>) | undefined;
   /** Codex, Etapa 30: o quanto ele pode fazer sem perguntar. */
   cautela?: { aprovacao: "on-request" | "untrusted"; sandbox: "workspace-write" | "read-only" } | undefined;
+  /** Etapa 34, Claude Code: as ferramentas próprias ligadas (Read, Edit, Bash...) e as outras pastas liberadas. */
+  proprias?: { ferramentas: readonly string[]; pastas: readonly string[] } | undefined;
+  /** Etapa 34: a decisão do hub para cada pedido de permissão das ferramentas próprias. */
+  decidirPropria?: ((pedido: PedidoDoMotor) => Promise<DecisaoDoHub>) | undefined;
 }
 
 export interface SaidaDoMotor extends ResultadoAgente {
@@ -75,7 +80,7 @@ export interface SaidaDoMotor extends ResultadoAgente {
 export interface MotorDeExecucao {
   adaptador: AdaptadorDeIa;
   /** Etapa 23: o que este adaptador faz (as que dependem do modelo ficam em `capacidadesDaIa`). */
-  capacidades: Omit<CapacidadesDoMotor, "imagem" | "contexto">;
+  capacidades: Omit<CapacidadesDoMotor, "imagem" | "contexto" | "proprias">;
   /** Como as ferramentas do hub chegam ao modelo: no formato do próprio motor, ou pelo Tool Gateway (MCP). */
   ferramentas: "nativas" | "gateway";
   rodar(entrada: EntradaDoMotor): Promise<SaidaDoMotor>;
@@ -362,9 +367,13 @@ export function motorCodex(codex: CodexDoHub | undefined): MotorDeExecucao {
 }
 
 /**
- * O Claude Code faz a etapa com o laço dele (D39). As ferramentas são só as do hub, por um
- * endereço MCP desta etapa (o Tool Gateway): passam pela mesma caixa de permissão e entram no
- * registro como as das outras IAs. Com `retomar`, continua a sessão de antes (`--resume`).
+ * O Claude Code faz a etapa com o laço dele (D39). As ferramentas do hub chegam por um endereço MCP
+ * desta etapa (o Tool Gateway): passam pela mesma caixa de permissão e entram no registro como as
+ * das outras IAs. Com `retomar`, continua a sessão de antes (`--resume`).
+ *
+ * Etapa 34: com `proprias`, ele usa as ferramentas dele (editar, rodar comandos, web), e cada
+ * pedido de permissão vem para o hub pela ferramenta `permissao` do mesmo endereço. Cada uso vira
+ * um cartão na conversa (`ferramenta_propria`).
  */
 export function motorClaudeCode(claudeCode: ClaudeCodeDoHub | undefined, gateway: Gateway | undefined): MotorDeExecucao {
   return comFim("claude_code", "gateway", async (e) => {
@@ -372,7 +381,9 @@ export function motorClaudeCode(claudeCode: ClaudeCodeDoHub | undefined, gateway
     const usos: UsoDeFerramenta[] = [];
     let sessao: SessaoDoMotor | undefined;
     e.aoEvento?.({ tipo: "pensando" });
-    const aberto = e.ferramentas.length ? gateway?.abrir(e.ferramentas, comEventosDeFerramenta(e, usos)) : undefined;
+    const comProprias = !!(e.proprias?.ferramentas.length && e.decidirPropria);
+    const aberto = e.ferramentas.length || comProprias ? gateway?.abrir(e.ferramentas, comEventosDeFerramenta(e, usos), comProprias ? e.decidirPropria : undefined) : undefined;
+    const pedidas = new Map<string, { nome: string; entrada: Record<string, unknown> }>();
     try {
       const r = await claudeCode.rodar({
         instrucoes: e.instrucoes,
@@ -381,7 +392,22 @@ export function motorClaudeCode(claudeCode: ClaudeCodeDoHub | undefined, gateway
         modelo: e.modelo,
         sinal: e.sinal,
         aoTexto: (pedaco) => e.aoEvento?.({ tipo: "texto", pedaco }),
-        gateway: aberto ? { url: aberto.url, ferramentas: e.ferramentas.map((f) => f.id) } : undefined,
+        gateway: aberto ? { url: aberto.url, ferramentas: e.ferramentas.map((f) => f.id), permissao: comProprias } : undefined,
+        ...(aberto && comProprias ? { proprias: e.proprias } : {}),
+        aoFerramenta: (u) => {
+          if (u.fase === "pedida") {
+            pedidas.set(u.id, { nome: u.nome, entrada: u.entrada });
+            const p = pedidoDaPropria(u.nome, u.entrada);
+            if (p) e.aoEvento?.({ tipo: "ferramenta_pedida", ferramenta: p.equivalente, argumentos: p.alvo ? { caminho: p.alvo } : {} });
+            return;
+          }
+          const p = pedidas.get(u.id);
+          if (!p) return;
+          pedidas.delete(u.id);
+          e.aoEvento?.({ tipo: "ferramenta_feita", ferramenta: pedidoDaPropria(p.nome, p.entrada)?.equivalente ?? p.nome, ok: u.ok });
+          e.aoEvento?.({ tipo: "ferramenta_propria", ferramenta: p.nome, argumentos: p.entrada, ok: u.ok, resultado: u.resultado });
+          usos.push({ ferramenta: p.nome, argumentos: p.entrada, resultado: u.resultado.slice(0, 500), ok: u.ok });
+        },
         retomar: e.retomar,
         aoSessao: (id, retomada) => {
           sessao = { id, retomada };

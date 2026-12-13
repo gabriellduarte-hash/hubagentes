@@ -9,7 +9,18 @@
  *     --output-format stream-json --verbose --include-partial-messages
  *                                     eventos em linhas: text_delta (o texto chegando) e result
  *     --append-system-prompt-file     quem o agente é (as instruções do hub)
- *     --tools ""                      sem as ferramentas próprias (terminal, editar...)
+ *     --tools ""                      sem as ferramentas próprias, quando o hub não as liga
+ *     --tools Read,Edit,Bash,...      Etapa 34: as próprias que a parte pode usar, com:
+ *       --add-dir <pastas>            as outras pastas liberadas (a primeira é a de trabalho)
+ *       --permission-mode default --permission-prompt-tool mcp__hubagentes__permissao
+ *                                     cada pedido de permissão vai para o hub, que decide pelas
+ *                                     mesmas regras das ferramentas dele (e pergunta no cartão)
+ *       --settings {"permissions":{"ask":[...]}}
+ *                                     todo uso das próprias pergunta (ao hub), até as leituras
+ *                                     nas pastas de trabalho e os comandos só de leitura
+ *       --restricted                  (2.1.248+) sem os arquivos de configuração da pessoa (o
+ *                                     --settings acima continua valendo): quem
+ *                                     decide é o hub; as ferramentas ficam nas pastas liberadas
  *     --strict-mcp-config --mcp-config {...}
  *                                     só o servidor MCP da etapa (o Tool Gateway do hub)
  *     --allowedTools mcp__hubagentes__<id>,...
@@ -31,7 +42,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { ErroMotor, PROVEDORES, pedidoAoRetomar } from "@hubagentes/nucleo";
-import { NOME_NO_MOTOR } from "./gateway";
+import { NOME_NO_MOTOR, PERMISSAO_NO_GATEWAY } from "./gateway";
 import { comandoParaRodar, encerrarProcesso } from "./programas";
 
 export interface ContaClaudeCode {
@@ -48,14 +59,37 @@ export interface RodadaClaudeCode {
   modelo?: string | undefined;
   sinal?: AbortSignal | undefined;
   aoTexto?: ((pedaco: string) => void) | undefined;
-  /** O Tool Gateway da etapa: o endereço e os ids das ferramentas liberadas. */
-  gateway?: { url: string; ferramentas: readonly string[] } | undefined;
+  /** O Tool Gateway da etapa: o endereço e os ids das ferramentas liberadas (`permissao`: tem a de permissão). */
+  gateway?: { url: string; ferramentas: readonly string[]; permissao?: boolean | undefined } | undefined;
+  /** Etapa 34: as ferramentas próprias que o hub liga (Read, Edit, Bash...) e as outras pastas liberadas. */
+  proprias?: { ferramentas: readonly string[]; pastas: readonly string[] } | undefined;
+  /** Etapa 34: cada ferramenta própria pedida e o resultado dela (para a conversa). */
+  aoFerramenta?: ((uso: UsoNoClaudeCode) => void) | undefined;
   /** Etapa 23: a sessão de uma tentativa anterior desta etapa, para continuar a conversa. */
   retomar?: string | undefined;
   /** Sem sessão gravada (o teste de conexão: nada fica no histórico do Claude Code). */
   semSessao?: boolean | undefined;
   /** Etapa 23: a sessão da etapa, assim que começa (`retomada`: é a de antes). */
   aoSessao?: ((id: string, retomada: boolean) => void) | undefined;
+}
+
+/** Etapa 34: uma ferramenta própria do Claude Code, quando ele pede e quando volta o resultado. */
+export type UsoNoClaudeCode =
+  | { fase: "pedida"; id: string; nome: string; entrada: Record<string, unknown> }
+  | { fase: "feita"; id: string; ok: boolean; resultado: string };
+
+/** A partir desta versão existe o `--restricted`. */
+const VERSAO_DO_RESTRITO = [2, 1, 248] as const;
+
+/** "2.1.331 (Claude Code)" tem o `--restricted`? */
+export function temRestrito(versao: string | undefined): boolean {
+  const partes = /(\d+)\.(\d+)\.(\d+)/.exec(versao ?? "")?.slice(1).map(Number);
+  if (!partes) return false;
+  for (const [i, minimo] of VERSAO_DO_RESTRITO.entries()) {
+    const parte = partes[i] ?? 0;
+    if (parte !== minimo) return parte > minimo;
+  }
+  return true;
 }
 
 /** A sessão de uma rodada: um id novo, ou o de antes para continuar. */
@@ -123,7 +157,9 @@ const ajudaLogin = {
 };
 
 /** Os argumentos da etapa (fora daqui só para os testes conferirem). */
-export function argumentosDaEtapa(op: RodadaClaudeCode, arquivoDasInstrucoes: string, sessao?: SessaoDaRodada): string[] {
+export function argumentosDaEtapa(op: RodadaClaudeCode, arquivoDasInstrucoes: string, sessao?: SessaoDaRodada, opcoes: { restrito?: boolean } = {}): string[] {
+  // Etapa 34: as próprias só com a permissão pelo hub (sem ela, o Claude Code decidiria sozinho).
+  const proprias = op.proprias?.ferramentas.length && op.gateway?.permissao ? op.proprias : undefined;
   const args = [
     "-p",
     "--output-format",
@@ -133,27 +169,36 @@ export function argumentosDaEtapa(op: RodadaClaudeCode, arquivoDasInstrucoes: st
     "--append-system-prompt-file",
     arquivoDasInstrucoes,
     "--tools",
-    "",
+    proprias ? proprias.ferramentas.join(",") : "",
     "--strict-mcp-config",
     ...(sessao ? [sessao.retomar ? "--resume" : "--session-id", sessao.id] : ["--no-session-persistence"]),
     "--max-turns",
     "30",
   ];
-  if (op.gateway && op.gateway.ferramentas.length) {
-    args.push(
-      "--mcp-config",
-      JSON.stringify({ mcpServers: { [NOME_NO_MOTOR]: { type: "http", url: op.gateway.url } } }),
-      "--allowedTools",
-      op.gateway.ferramentas.map((id) => `mcp__${NOME_NO_MOTOR}__${id}`).join(","),
-    );
+  if (proprias) {
+    if (opcoes.restrito) args.push("--restricted");
+    args.push("--permission-mode", "default", "--permission-prompt-tool", `mcp__${NOME_NO_MOTOR}__${PERMISSAO_NO_GATEWAY}`);
+    // Sozinho, o Claude Code lê nas pastas de trabalho e roda alguns comandos (ls, cat, git status)
+    // sem perguntar. Com "ask" para cada ferramenta própria, todo uso passa pelo hub, que decide
+    // pelas regras da pessoa (o .env, um atalho para fora, o modo manual) e só pergunta quando precisa.
+    // "ask" vale antes do "allow" das configurações da pessoa.
+    args.push("--settings", JSON.stringify({ permissions: { ask: proprias.ferramentas } }));
+    if (proprias.pastas.length) args.push("--add-dir", ...proprias.pastas);
+  }
+  if (op.gateway && (op.gateway.ferramentas.length || proprias)) {
+    args.push("--mcp-config", JSON.stringify({ mcpServers: { [NOME_NO_MOTOR]: { type: "http", url: op.gateway.url } } }));
+    if (op.gateway.ferramentas.length) args.push("--allowedTools", op.gateway.ferramentas.map((id) => `mcp__${NOME_NO_MOTOR}__${id}`).join(","));
   }
   if (op.modelo && op.modelo !== "padrão") args.push("--model", op.modelo);
   return args;
 }
 
+type Bloco = { type?: string; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; content?: unknown; is_error?: boolean };
+
 type Evento = {
   type?: string;
   subtype?: string;
+  message?: { content?: Bloco[] | string };
   event?: { delta?: { type?: string; text?: string } };
   result?: string;
   is_error?: boolean;
@@ -162,9 +207,29 @@ type Evento = {
   modelUsage?: Record<string, unknown>;
 };
 
+/** O texto de um tool_result (uma string ou uma lista de blocos). */
+function textoDoResultado(conteudo: unknown): string {
+  if (typeof conteudo === "string") return conteudo;
+  if (Array.isArray(conteudo)) {
+    return conteudo
+      .map((c) => (c && typeof c === "object" && typeof (c as { text?: unknown }).text === "string" ? (c as { text: string }).text : ""))
+      .filter(Boolean)
+      .join("\n");
+  }
+  return "";
+}
+
 export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCodeDoHub {
-  function rodarUmaVez(op: RodadaClaudeCode, sessao: SessaoDaRodada | undefined): Promise<ResultadoClaudeCode> {
+  /** A versão instalada (uma vez por hub): decide o `--restricted`. */
+  let versao: Promise<string | undefined> | undefined;
+  const versaoInstalada = () =>
+    (versao ??= executar(comando, ["--version"]).then(
+      (r) => (r.codigo === 0 ? r.saida.trim() : undefined),
+      () => undefined,
+    ));
+  async function rodarUmaVez(op: RodadaClaudeCode, sessao: SessaoDaRodada | undefined): Promise<ResultadoClaudeCode> {
     const inicio = Date.now();
+    const restrito = op.proprias?.ferramentas.length ? temRestrito(await versaoInstalada()) : false;
     // As instruções vão num arquivo (um argumento grande demais quebra no Linux); some no fim.
     const pasta = mkdtempSync(join(tmpdir(), "hubagentes-claude-"));
     const arquivo = join(pasta, "instrucoes.md");
@@ -174,7 +239,7 @@ export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCode
 
     return new Promise((pronto, falhar) => {
       const [programa, ...antes] = comandoParaRodar(comando);
-      const filho = spawn(programa!, [...antes, ...argumentosDaEtapa(op, arquivo, sessao)], { cwd: op.cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      const filho = spawn(programa!, [...antes, ...argumentosDaEtapa(op, arquivo, sessao, { restrito })], { cwd: op.cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       let final: Evento | undefined;
       let erroTexto = "";
       let terminou = false;
@@ -209,6 +274,16 @@ export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCode
         }
         if (ev.type === "stream_event" && ev.event?.delta?.type === "text_delta" && ev.event.delta.text) op.aoTexto?.(ev.event.delta.text);
         if (ev.type === "result") final = ev;
+        // Etapa 34: as ferramentas próprias (as do hub, mcp__..., o hub já registra).
+        if (op.aoFerramenta && Array.isArray(ev.message?.content)) {
+          for (const b of ev.message.content) {
+            if (ev.type === "assistant" && b.type === "tool_use" && b.id && b.name && !b.name.startsWith("mcp__")) {
+              op.aoFerramenta({ fase: "pedida", id: b.id, nome: b.name, entrada: b.input ?? {} });
+            } else if (ev.type === "user" && b.type === "tool_result" && b.tool_use_id) {
+              op.aoFerramenta({ fase: "feita", id: b.tool_use_id, ok: b.is_error !== true, resultado: textoDoResultado(b.content) });
+            }
+          }
+        }
       });
       filho.on("close", (codigo) => {
         op.sinal?.removeEventListener("abort", parar);

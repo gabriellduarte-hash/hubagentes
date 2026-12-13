@@ -52,7 +52,7 @@ describe("Etapa 23: as capacidades declaradas", () => {
     expect(motorDeChat.capacidades).toMatchObject({ streaming: true, ferramentas: true, retomar: false, lacoProprio: false, ajudaColegas: true, mcpDeFora: true });
     expect(motorClaude().capacidades).toMatchObject({ retomar: false, lacoProprio: false, ajudaColegas: true });
     expect(motorCodex(undefined).capacidades).toMatchObject({ retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: true });
-    expect(motorClaudeCode(undefined, undefined)).toMatchObject({ adaptador: "claude_code", ferramentas: "gateway", capacidades: { retomar: true, lacoProprio: true, aprovacoesProprias: false } });
+    expect(motorClaudeCode(undefined, undefined)).toMatchObject({ adaptador: "claude_code", ferramentas: "gateway", capacidades: { retomar: true, lacoProprio: true, aprovacoesProprias: true } });
   });
 });
 

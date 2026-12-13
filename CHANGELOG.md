@@ -29,6 +29,15 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     IA, nem pelo "Enviar agora" depois de a IA ter enviado. A IA fica sabendo que já saiu e segue.
   - **"Não sei se saiu":** se a conexão cair no meio do envio, o hub não tenta sozinho. Você confere
     na caixa de saída e escolhe entre "Enviar de novo" e "Já saiu, não enviar".
+- **Cada IA com as ferramentas dela (D86):**
+  - **O Claude Code usa as ferramentas dele** para ler, editar, rodar comandos e pesquisar, na
+    pasta da parte e nas outras pastas liberadas. Cada pedido de permissão passa pelo hub, que
+    decide pelas suas regras e, quando precisa, pergunta no cartão da conversa. Commit, push,
+    apagar pastas e `sudo` sempre perguntam, com o comando à vista.
+  - **Cada uso aparece na conversa** como os das ferramentas do hub ("Editou README.md" com o que
+    mudou, "Rodou `npm test`" com a saída).
+  - **Na escolha da IA,** numa parte de código, conta a IA que edita e roda comandos sozinha.
+  - **Com um serviço em manual,** a parte usa as ferramentas do hub, e cada uso espera você.
 
 ## 0.2.0-beta.8 (2026-12-09)
 

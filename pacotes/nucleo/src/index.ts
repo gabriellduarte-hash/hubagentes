@@ -340,6 +340,9 @@ export {
   type AdaptadorDeIa,
   adaptadorDaIa,
   CAPACIDADES_DOS_ADAPTADORES,
+  FERRAMENTAS_PROPRIAS,
+  NOMES_DAS_PROPRIAS,
+  type FerramentaPropria,
   type CapacidadesDoMotor,
   capacidadesDaIa,
   capacidadesQueFaltam,
@@ -430,3 +433,11 @@ export {
   separarEscolha,
   tarefaDaEscolha,
 } from "./variasIas";
+export {
+  comandoArriscado,
+  DO_HUB_POR_PROPRIA,
+  FERRAMENTAS_DO_CLAUDE_CODE,
+  type PedidoProprio,
+  pedidoDaPropria,
+  usoDaPropria,
+} from "./proprias";

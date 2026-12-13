@@ -94,7 +94,9 @@ import {
   type ModoDaTarefa,
   type PermissaoDeTroca,
   ferramentasDaEtapa,
+  type ModosEfetivos,
   modosDosServicos,
+  type Servico,
   motivoDeFora,
   servicoDaFerramenta,
   SERVICOS,
@@ -104,6 +106,10 @@ import {
   mudancaNoTrabalho,
   type SessaoDoMotor,
   textoDaRetomada,
+  DO_HUB_POR_PROPRIA,
+  FERRAMENTAS_DO_CLAUDE_CODE,
+  pedidoDaPropria,
+  usoDaPropria,
 } from "@hubagentes/nucleo";
 import { z } from "zod";
 import { caminhoDoAnexo } from "./anexos";
@@ -114,7 +120,7 @@ import type { Cofre, ConexaoIa } from "./cofre";
 import { type ContaEmail, type enviarEmail, lerConfig } from "./integracoes";
 import type { CodexDoHub, ContaCodex } from "./codex";
 import type { ClaudeCodeDoHub, ContaClaudeCode } from "./claude-code";
-import type { Gateway } from "./gateway";
+import type { DecisaoDoHub, Gateway, PedidoDoMotor } from "./gateway";
 import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
 import type { AntigravityDoHub, DeteccaoAntigravity } from "./antigravity";
 import { lerLimites, limiteAtingido } from "./limites";
@@ -125,7 +131,7 @@ import type { Acao, Permissoes } from "./permissoes";
 import { atualizarProjeto, type ProjetoDaEtapa, projetoDaEtapa } from "./projetos";
 import { achadosParaOModelo, buscarNoHistorico } from "./historico";
 import { mkdirSync } from "node:fs";
-import { basename, dirname, join, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { salvarConclusoes } from "./saidas";
 import { type Comparacoes, criarComparacoes } from "./comparacao";
 import { arquivos as nArquivos, type CopiaDaPasta, type Copias, criarCopias, type FotoDaPasta } from "./copias";
@@ -867,6 +873,10 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         const servico = servicoDaFerramenta(id);
         return !!servico && modos[servico].modo === "manual";
       };
+      // Etapa 34 (§5.2): o Claude Code usa as ferramentas dele para arquivos, comandos e web, e o hub
+      // entrega só o que ele não tem (o e-mail, o Google, o projeto, as extensões...).
+      const proprias = propriasDaEtapa(motor.provedor, ferramentas.map((f) => f.id), modos);
+      const ferramentasDoMotor = proprias ? ferramentas.filter((f) => !proprias.doHub.has(f.id)) : ferramentas;
       // Os anexos do pedido (D35): o texto está no material; o original, guardado pelo hub.
       const anexos = anexosDaExecucao(vida, execucaoId).flatMap((a) => {
         const caminho = caminhoDoAnexo(op.armazem.pasta, a.id, a.nome);
@@ -918,7 +928,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         janela,
         orcamentoDe(janela, estimarTokens(JSON.stringify(ferramentas.map(paraOModelo)))),
       );
-      const instrucoes = pacote.sistema;
+      const instrucoes = proprias ? `${pacote.sistema}\n\n${notaDasProprias(proprias)}` : pacote.sistema;
       const pedidoDaEtapa = pacote.pedido;
       // Etapa 21: a passagem entre IAs, sempre pelo hub. Quando a etapa anterior foi feita por outra
       // IA, a conversa registra o que passou (o pedido, as entregas e o contexto).
@@ -1448,10 +1458,72 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         }
       };
 
+      /**
+       * Etapa 34: um pedido de permissão do Claude Code (as ferramentas dele). O hub decide pelas
+       * mesmas regras das ferramentas dele: o modo do serviço na tarefa (bloqueado nega, manual
+       * pergunta), o motor de permissões da pasta (pode, pergunta ou nega) e os comandos que sempre
+       * perguntam (commit, push, apagar tudo). Quando pergunta, o pedido aparece no cartão.
+       */
+      const decisoesProprias = new Map<string, PermissaoRegistrada>();
+      const chaveDaPropria = (nome: string, entrada: Record<string, unknown>) => JSON.stringify([nome, entrada]);
+      const decidirPropria = async ({ ferramenta: nome, entrada }: PedidoDoMotor): Promise<DecisaoDoHub> => {
+        const p = pedidoDaPropria(nome, entrada);
+        if (!p || !proprias?.ferramentas.includes(nome)) return { ok: false, motivo: `O HUD de Criação não liberou ${nome} nesta etapa.` };
+        const servico = p.servico;
+        const modo = modos[servico].modo;
+        if (modo === "bloqueado") {
+          registrarUso(`${SERVICOS[servico].nome} está bloqueado nesta tarefa: o hub negou ${nome}.`, { ferramenta: p.equivalente, ok: false, bloqueada: true });
+          return { ok: false, motivo: `${SERVICOS[servico].nome} está bloqueado nesta tarefa. Siga sem isso.` };
+        }
+        const registro: { permissao?: PermissaoRegistrada } = {};
+        const perguntarAqui = (acao: PedidoDePermissao["acao"], caminho: string, motivo: string) =>
+          perguntarRegistrando(registro)({
+            ferramenta: p.equivalente,
+            acao,
+            caminho,
+            motivo,
+            verbo: p.verbo,
+            ...(p.detalhe ? { detalhe: p.detalhe } : {}),
+            // Comando e Git: só "Permitir" e "Negar" (cada comando é um).
+            ...(servico === "terminal" || servico === "git" ? { sempre: null } : {}),
+          });
+        let ok: boolean;
+        if (servico === "web") {
+          const alvo = p.alvo ?? "";
+          ok = modo === "manual" ? await perguntarAqui("ler", alvo, `${SERVICOS.web.nome} está em manual nesta tarefa: cada uso espera você`) : true;
+        } else {
+          const cwd = pastaDoCodex();
+          const caminho = op.permissoes.resolver(p.alvo ? (isAbsolute(p.alvo) ? p.alvo : join(cwd, p.alvo)) : cwd);
+          const d = p.semprePergunta ? { tipo: "pedir" as const, motivo: `o comando ${p.semprePergunta}` } : permissoesNoModo(p.equivalente).decidir(p.acao, caminho);
+          if (d.tipo === "negar") return { ok: false, motivo: `Não é permitido usar ${curto(caminho, op.permissoes.casa)}: ${d.motivo}.` };
+          ok = d.tipo === "permitir" || (await perguntarAqui(p.acao, caminho, d.motivo));
+        }
+        if (registro.permissao) decisoesProprias.set(chaveDaPropria(nome, entrada), registro.permissao);
+        return ok ? { ok: true } : { ok: false, motivo: "A pessoa não permitiu. Siga sem isso e diga o que faltou." };
+      };
+
       // Etapa 23: tudo o que a IA faz chega numa lista única de eventos, igual para as quatro.
       // O texto chegando vai para a tela com avisos espaçados (não um por pedaço).
       let ultimoAviso = 0;
       const aoEvento = (ev: EventoDoMotor) => {
+        if (ev.tipo === "ferramenta_propria") {
+          // Etapa 34: o que o Claude Code fez com as ferramentas dele vira um cartão, como as do hub.
+          usouFerramenta = true;
+          const u = usoDaPropria(ev.ferramenta, ev.argumentos, { ok: ev.ok, resultado: ev.resultado });
+          const permissao = decisoesProprias.get(chaveDaPropria(ev.ferramenta, ev.argumentos));
+          if (u) {
+            registrarUso(u.resumo, {
+              ferramenta: u.equivalente,
+              propria: ev.ferramenta,
+              ok: ev.ok,
+              via: viaDoMotor(motor.provedor, motor.modelo),
+              ...(u.alvo ? { caminho: curto(u.alvo, op.permissoes.casa) } : {}),
+              ...(u.saida ? { saida: u.saida } : {}),
+              ...(permissao ? { permissao } : {}),
+            });
+          }
+          return;
+        }
         if (ev.tipo === "sessao") {
           trabalho.sessao = { id: ev.id, retomada: ev.retomada };
           lembrarSessao(chaveDaSessao, motor.provedor, ev.id);
@@ -1475,7 +1547,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         // Etapa 13: as ferramentas das extensões com código que a pessoa deu a esta receita (liga os
         // processos que faltam). Um pacote que não liga fica de fora, marcado na página Extensões.
         const daExtensao = op.extensoes ? await op.extensoes.ferramentas(etapa.parte.receita).catch(() => []) : [];
-        const comExtensoes = daExtensao.length ? [...ferramentas, ...ferramentasDaEtapa(daExtensao.map((f) => f.ferramenta), modos, fora)] : ferramentas;
+        const comExtensoes = daExtensao.length ? [...ferramentasDoMotor, ...ferramentasDaEtapa(daExtensao.map((f) => f.ferramenta), modos, fora)] : ferramentasDoMotor;
         // Codex e Claude Code (laço próprio): a etapa inteira numa vez, na pasta de trabalho.
         if (adaptador.capacidades.lacoProprio) {
           return adaptador.rodar({
@@ -1490,6 +1562,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             aoEvento,
             retomar,
             cwd: pastaDoCodex(),
+            ...(proprias ? { proprias: { ferramentas: proprias.ferramentas, pastas: proprias.pastas }, decidirPropria } : {}),
             // Etapa 30: com o terminal fora do automático, todo comando do Codex pergunta; com os
             // arquivos bloqueados, ele só lê.
             cautela: {
@@ -1843,6 +1916,60 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   }
 
   /** Onde o Codex trabalha: o projeto de código autorizado, outra pasta autorizada, ou uma pasta do hub. */
+  /**
+   * Etapa 34: as ferramentas próprias do Claude Code nesta parte, pelas do hub que ela teria (as
+   * mesmas regras: a receita, os modos da tarefa e as ferramentas desligadas na parte). Arquivos e
+   * comandos só com pasta liberada; só leitura quando a parte não salva nem edita. `doHub`: as do
+   * hub que ficam de fora (o Claude Code faz o mesmo com as dele).
+   */
+  function propriasDaEtapa(
+    provedor: Provedor,
+    ids: readonly string[],
+    modos: ModosEfetivos,
+  ): { ferramentas: string[]; pastas: string[]; cwd: string; doHub: Set<string> } | undefined {
+    if (adaptadorDaIa(provedor) !== "claude_code") return undefined;
+    const tem = new Set(ids);
+    const pastas = op.permissoes.pastas();
+    const ferramentas: string[] = [];
+    const doHub = new Set<string>();
+    // Um serviço em manual fica com as ferramentas do hub: lá cada uso espera a pessoa, sem depender
+    // de o Claude Code mandar todo pedido ao hub (o "ask" de claude-code.ts).
+    const manual = (s: Servico) => modos[s].modo === "manual";
+    if (pastas.length && !manual("arquivos") && DO_HUB_POR_PROPRIA.arquivos.some((id) => tem.has(id))) {
+      const escreve = tem.has("salvar_arquivo") || tem.has("editar_codigo");
+      ferramentas.push(...(escreve ? FERRAMENTAS_DO_CLAUDE_CODE.arquivos : ["Read", "Glob", "Grep"]));
+      for (const id of DO_HUB_POR_PROPRIA.arquivos) doHub.add(id);
+    }
+    if (pastas.length && !manual("terminal") && !manual("git") && tem.has("terminal")) {
+      ferramentas.push(...FERRAMENTAS_DO_CLAUDE_CODE.terminal);
+      for (const id of DO_HUB_POR_PROPRIA.terminal) doHub.add(id);
+    }
+    if (!manual("web") && DO_HUB_POR_PROPRIA.web.some((id) => tem.has(id))) {
+      ferramentas.push(...FERRAMENTAS_DO_CLAUDE_CODE.web);
+      for (const id of DO_HUB_POR_PROPRIA.web) doHub.add(id);
+    }
+    if (!ferramentas.length) return undefined;
+    const cwd = pastaDoCodex();
+    return { ferramentas, pastas: pastas.map((p) => p.caminho).filter((c) => c !== cwd), cwd, doHub };
+  }
+
+  /** Etapa 34: o que a IA lê nas instruções sobre as ferramentas dela e as do hub. */
+  function notaDasProprias(p: { ferramentas: readonly string[]; pastas: readonly string[]; cwd: string }): string {
+    const casa = op.permissoes.casa;
+    const temArquivos = p.ferramentas.includes("Read");
+    const lista = [temArquivos && "arquivos", p.ferramentas.includes("Bash") && "comandos", p.ferramentas.includes("WebSearch") && "web"].filter(Boolean) as string[];
+    const oQue = lista.length > 1 ? `${lista.slice(0, -1).join(", ")} e ${lista.at(-1)}` : lista[0];
+    return [
+      "## Ferramentas nesta etapa",
+      `Para ${oQue}, use as suas próprias ferramentas (${p.ferramentas.join(", ")}).`,
+      ...(temArquivos || p.ferramentas.includes("Bash")
+        ? [`Você trabalha em ${curto(p.cwd, casa)}${p.pastas.length ? `; também pode usar ${p.pastas.map((x) => curto(x, casa)).join(", ")}` : ""}.`]
+        : []),
+      "Cada pedido de permissão vai para o HUD de Criação, que decide pelas regras da pessoa ou pergunta a ela. Se negar, siga sem isso e diga o que faltou.",
+      "As ferramentas do hub (mcp__hubagentes__...) são para o que você não tem: e-mail, Google, o projeto, as extensões. Não use a ferramenta mcp__hubagentes__permissao.",
+    ].join("\n");
+  }
+
   function pastaDoCodex(): string {
     const pastas = op.permissoes.pastas();
     const escolhida = pastas.find((p) => p.codigo) ?? pastas[0];

@@ -149,7 +149,8 @@ export function cartaoDoUso(evento: Pick<Evento, "id" | "em" | "texto" | "dados"
     tipo: tipoDaOperacao(ferramenta, comando),
     estado,
     ferramenta,
-    nome: nomeDaOperacao(ferramenta),
+    // Etapa 34: o uso de uma ferramenta própria da IA (o Edit do Claude Code) diz qual foi.
+    nome: texto(dados.propria) ? `${nomeDaOperacao(ferramenta)} · ${dados.propria as string} (da própria IA)` : nomeDaOperacao(ferramenta),
     resumo: primeira,
     detalhes,
     alvo: texto(dados.caminho),

@@ -507,10 +507,10 @@ O plano está em [plano-v0.5.md](plano-v0.5.md), com o exemplo que guia tudo (a 
 - [x] Cópia antes de cada parte que mexe em arquivos, o que mudou e "Desfazer"
 - [x] Envios sem repetição e o estado "não sei se foi", começando pelo e-mail
 
-### Etapa 34. Cada IA com as ferramentas dela
+### Etapa 34. Cada IA com as ferramentas dela (D86)
 
-- [ ] A tabela do que cada IA tem, usada na escolha e nas instruções
-- [ ] O Claude Code com as ferramentas próprias e a permissão no cartão do hub
+- [x] A tabela do que cada IA tem, usada na escolha e nas instruções
+- [x] O Claude Code com as ferramentas próprias e a permissão no cartão do hub
 
 ### Etapa 35. Ferramentas de escritório do hub
 

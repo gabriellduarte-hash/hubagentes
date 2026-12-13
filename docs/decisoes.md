@@ -4204,3 +4204,75 @@ custa mais que um clique.
 - Um link simbólico que a parte mudou não volta com o "Desfazer": fica como está, e a nota diz.
 - O estado "incerto" do SMTP depende do erro que o servidor devolve: uma queda antes do envelope
   conta como "falhou" (pode tentar de novo), e depois dele, como "incerto".
+
+## D86. Etapa 34: cada IA com as ferramentas dela (2026-12-13)
+
+**Contexto.** A Etapa 34 do plano da v0.5 (§5.2): a ferramenta própria da IA primeiro, a do hub
+para o que falta. O "pronto quando" é "o Claude Code edita e roda comandos na pasta da parte, e
+cada pedido de permissão aparece no cartão". Estas são as escolhas feitas na implementação.
+
+**Decisão.**
+- **A tabela (§5.2) fica no núcleo** (`FERRAMENTAS_PROPRIAS`), com o que o hub de fato liga:
+  - Claude Code: arquivos, comandos e web;
+  - Codex: arquivos e comandos;
+  - Antigravity, Claude pela API e as IAs de chat: nenhuma.
+  
+  O Antigravity tem as dele, mas segue com as do hub até conferirmos as políticas do SDK. A tabela
+  entra:
+  - na descrição da IA ("ferramentas próprias: arquivos e comandos");
+  - na escolha: numa etapa de código, quem edita e roda comandos sozinho ganha um ponto, e o motivo
+    diz isso;
+  - nas instruções do Claude Code: uma seção "Ferramentas nesta etapa" diz o que é dele e o que é
+    do hub.
+- **O Claude Code com as próprias.** Quando a parte tem ferramentas de arquivo, terminal ou web, o
+  hub liga as equivalentes dele:
+  - `Read`, `Glob` e `Grep` sempre; `Edit`, `MultiEdit`, `Write` e `NotebookEdit` só se a parte
+    salva ou edita;
+  - `Bash` se a parte tem terminal;
+  - `WebFetch` e `WebSearch` se a parte pesquisa.
+  
+  Arquivos e comandos só valem com uma pasta liberada. A pasta da parte é a de trabalho (a de
+  código, ou a primeira); as outras liberadas entram com `--add-dir`. As do hub que fazem o mesmo
+  não vão para a etapa.
+- **Todo pedido de permissão vai para o hub.** O hub usa:
+  - `--permission-mode default` e `--permission-prompt-tool` (uma ferramenta interna do Tool
+    Gateway);
+  - `--settings` com uma regra "ask" para cada ferramenta própria, porque sozinho o Claude Code lê
+    nas pastas de trabalho e roda comandos só de leitura sem perguntar;
+  - `--restricted` a partir da 2.1.248, que ignora as configurações da pessoa mas mantém o
+    `--settings`.
+  
+  O hub decide como nas ferramentas dele:
+  - o modo do serviço na tarefa (bloqueado nega);
+  - o motor de permissões da pasta (fora das pastas pergunta, `.env` pergunta, pasta protegida
+    nega);
+  - uma lista de comandos que sempre perguntam, com o comando à vista e sem "sempre permitir":
+    commit, push, reset e outros que mexem no histórico do Git, `rm -r`/`rm -f`, `sudo`, publicar
+    um pacote ou PR, e `curl | sh`.
+  
+  Um comando com `git` segue o modo do serviço Git. Quando o hub pergunta, o pedido aparece no
+  cartão (o trecho que muda ou o comando nos detalhes), e a resposta volta ao Claude Code.
+- **Um serviço em manual fica com as ferramentas do hub.** No manual, cada uso espera a pessoa, e o
+  hub não depende de o Claude Code seguir a regra "ask" para isso.
+- **Cada uso vira um cartão** igual ao da ferramenta equivalente do hub: "Leu README.md", "Editou
+  README.md" com o diff, "Rodou `npm test`" com a saída. O campo "Ferramenta" do cartão diz qual
+  foi (por exemplo, "Editar código · Edit (da própria IA)").
+- **O Codex continua com as ferramentas de arquivo do hub** além das dele: a caixa de areia dele vale
+  só para a pasta da parte, e as do hub alcançam as outras pastas liberadas (D50).
+- **As conexões são do hub, para todas as IAs** (e-mail, Google, Notion, Slack, o projeto, as
+  extensões), pelo Tool Gateway no Claude Code e pelas ferramentas do hub nas outras.
+
+**Por quê.** As ferramentas do Claude Code foram feitas para ele e trabalham melhor nele do que as
+do hub. Mandar cada pedido ao hub mantém uma regra só para todas as IAs, e a conversa continua
+mostrando tudo o que foi feito.
+
+**Limites conhecidos.**
+- Os nomes dos campos do pedido à ferramenta de permissão não estão na parte da documentação que
+  lemos. O hub aceita `tool_name` ou `toolName`, e `input` ou `tool_input`, e responde `allow` com a
+  entrada ou `deny` com o motivo. Falta um teste com o Claude Code de verdade, que só se faz com a
+  conta da pessoa.
+- Comandos encadeados (`npm test && git push`) são decididos pelo comando inteiro: se algum pedaço
+  está na lista dos que sempre perguntam, pergunta.
+- O `Bash` roda na pasta da parte. Um comando pode mexer fora dela (o hub não lê o que o comando
+  faz por dentro), mas só depois de a pasta e o comando passarem pelas regras acima.
+

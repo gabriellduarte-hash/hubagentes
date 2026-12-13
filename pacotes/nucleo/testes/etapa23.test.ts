@@ -25,7 +25,9 @@ describe("Etapa 23: o contrato da v0.4 (núcleo)", () => {
 
   it("as capacidades: as do adaptador, mais a imagem e a janela do modelo", () => {
     expect(capacidadesDaIa("codex")).toMatchObject({ retomar: true, lacoProprio: true, ajudaColegas: false, aprovacoesProprias: true, imagem: true, contexto: 200_000 });
-    expect(capacidadesDaIa("claude_code")).toMatchObject({ retomar: true, lacoProprio: true, aprovacoesProprias: false });
+    expect(capacidadesDaIa("claude_code")).toMatchObject({ retomar: true, lacoProprio: true, aprovacoesProprias: true, proprias: ["arquivos", "terminal", "web"] });
+    expect(capacidadesDaIa("codex").proprias).toEqual(["arquivos", "terminal"]);
+    expect(capacidadesDaIa("claude").proprias).toEqual([]);
     expect(capacidadesDaIa("gemini")).toMatchObject({ retomar: false, ajudaColegas: true, mcpDeFora: true, imagem: true });
     // Nas IAs em que depende do modelo, o hub não conta com imagem.
     expect(capacidadesDaIa("groq").imagem).toBe(false);
@@ -42,6 +44,7 @@ describe("Etapa 23: o contrato da v0.4 (núcleo)", () => {
       "trabalha sozinho, com as próprias ferramentas",
       "pede aprovação dos comandos dela",
       "entende imagens",
+      "ferramentas próprias: arquivos e comandos",
       "janela de 200 mil tokens",
     ]);
     expect(capacidadesQueFaltam(codex, { ajudaColegas: true, ferramentas: true })).toEqual(["ajudaColegas"]);

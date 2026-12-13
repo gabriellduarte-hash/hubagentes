@@ -131,11 +131,13 @@ conta, os modelos que treinam com os dados.
 na primeira pasta autorizada). Quando o Codex quer rodar um comando ou mudar arquivos, o pedido
 aparece na mesma caixa de permissão da conversa.
 
-**Claude Code (D39).** O hub roda o Claude Code da pessoa, sem modificação, no modo sem tela.
-Ele não recebe as ferramentas próprias (terminal, editar arquivos): só as da parte, por um
-endereço MCP do hub aberto só durante a etapa (o Tool Gateway). Assim, cada uso passa pela mesma
-caixa de permissão e entra na conversa como o das outras IAs. Quem for distribuir o hub com o
-Claude Code precisa aceitar os Termos Comerciais da Anthropic; cada pessoa usa a própria conta.
+**Claude Code (D39, D86).** O hub roda o Claude Code da pessoa, sem modificação, no modo sem tela.
+Para arquivos, comandos e web, ele usa as ferramentas dele (ler, editar, terminal), na pasta da
+parte e nas outras pastas liberadas. Todo pedido de permissão vai para o hub, que decide pelas
+mesmas regras das ferramentas dele e, quando precisa, pergunta no cartão da conversa. O resto (o
+e-mail, o Google, o projeto, as extensões) chega por um endereço MCP do hub aberto só durante a
+etapa (o Tool Gateway). Cada uso entra na conversa como o das outras IAs. Quem for distribuir o hub
+com o Claude Code precisa aceitar os Termos Comerciais da Anthropic; cada pessoa usa a própria conta.
 
 **Como o hub divide o trabalho (D38).** Em "Avançado":
 - quantas partes rodam ao mesmo tempo em cada tipo de IA (computador 1, nuvem 3, assinatura 1);

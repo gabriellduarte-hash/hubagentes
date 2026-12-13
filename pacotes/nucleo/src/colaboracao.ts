@@ -132,11 +132,15 @@ export function sugerirIa(
     // Material longo numa IA de janela pequena é um problema, não só "menos pontos".
     const pequena = nec.contextoLongo && cap.contexto < 32_000;
     const doHistorico = pesoDoHistorico(historico?.[provedor], nec);
-    const pontos = pedidas.reduce((n, k) => n + (pesos[k] ?? 0), 0) - (pequena ? 5 : 0) + doHistorico.pontos;
+    // Etapa 34 (§5.2): numa etapa de código, quem edita e roda comandos com as próprias ferramentas vale um ponto a mais.
+    const sozinha = nec.codigo && cap.proprias.includes("arquivos") && cap.proprias.includes("terminal") ? 1 : 0;
+    const pontos = pedidas.reduce((n, k) => n + (pesos[k] ?? 0), 0) - (pequena ? 5 : 0) + doHistorico.pontos + sozinha;
     if (melhor && pontos <= melhor.pontos) continue;
     const fortes = pedidas.filter((k) => (pesos[k] ?? 0) >= 2).map((k) => MOTIVOS[k]);
-    const motivo = fortes.length ? fortes.join(" e ") : "a que está conectada";
-    melhor = { provedor, pontos, motivo: doHistorico.motivo ? `${motivo}; ${doHistorico.motivo}` : motivo };
+    const motivos = [fortes.length ? fortes.join(" e ") : "a que está conectada"];
+    if (sozinha) motivos.push("edita e roda comandos com as próprias ferramentas");
+    if (doHistorico.motivo) motivos.push(doHistorico.motivo);
+    melhor = { provedor, pontos, motivo: motivos.join("; ") };
   }
   return melhor;
 }

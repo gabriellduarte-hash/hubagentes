@@ -41,7 +41,7 @@ describe("Etapa 27: a permissão para trocar de IA", () => {
 describe("Etapa 27: a escolha da IA pelo hub", () => {
   it("a IA da equipe sai na frente; outra só ganha quando combina claramente mais", () => {
     // Código com a Groq na equipe e o Codex conectado: vai o Codex.
-    expect(escolherIa(DEV, ["groq", "codex"], { preferida: "groq", de: "groq" })).toMatchObject({ provedor: "codex", motivo: "usa ferramentas e código" });
+    expect(escolherIa(DEV, ["groq", "codex"], { preferida: "groq", de: "groq" })).toMatchObject({ provedor: "codex", motivo: "usa ferramentas e código; edita e roda comandos com as próprias ferramentas" });
     // Com o Claude Code na equipe, ele mesmo programa bem: fica.
     expect(escolherIa(DEV, ["claude_code", "codex"], { preferida: "claude_code", de: "claude_code" })?.provedor).toBe("claude_code");
     // O assistente com a Groq: fica a da equipe.

@@ -42,6 +42,8 @@ export type EventoDoMotor =
   /** O modelo pediu uma ferramenta do hub (a permissão vem depois, no hub). */
   | { tipo: "ferramenta_pedida"; ferramenta: string; argumentos: Record<string, unknown> }
   | { tipo: "ferramenta_feita"; ferramenta: string; ok: boolean }
+  /** Etapa 34: a IA usou uma ferramenta dela mesma (editar, rodar um comando): o hub registra na conversa. */
+  | { tipo: "ferramenta_propria"; ferramenta: string; argumentos: Record<string, unknown>; ok: boolean; resultado?: string | undefined }
   /** O próprio motor pede aprovação para um comando ou para mudar arquivos (o Codex): vai para a caixa do hub. */
   | { tipo: "aprovacao"; acao: "comando" | "arquivos"; motivo: string }
   | { tipo: "uso"; modelo: string; entrada: number; saida: number }
@@ -103,9 +105,14 @@ export interface CapacidadesDoMotor {
   imagem: boolean;
   /** A janela de contexto do modelo, em tokens. */
   contexto: number;
+  /** Etapa 34 (§5.2): as ferramentas que a IA traz (arquivos, comandos, web). As do hub cobrem o resto. */
+  proprias: readonly FerramentaPropria[];
 }
 
-type DoAdaptador = Omit<CapacidadesDoMotor, "imagem" | "contexto">;
+/** Etapa 34: o que uma IA faz com as ferramentas dela mesma, sem as do hub. */
+export type FerramentaPropria = "arquivos" | "terminal" | "web";
+
+type DoAdaptador = Omit<CapacidadesDoMotor, "imagem" | "contexto" | "proprias">;
 
 /** As capacidades de cada adaptador (as que não dependem do modelo). */
 export const CAPACIDADES_DOS_ADAPTADORES: Readonly<Record<AdaptadorDeIa, DoAdaptador>> = {
@@ -114,17 +121,37 @@ export const CAPACIDADES_DOS_ADAPTADORES: Readonly<Record<AdaptadorDeIa, DoAdapt
   // Codex: continua o thread enquanto o Codex do hub está aberto (o thread não fica gravado).
   codex: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: true },
   // Claude Code: a conversa fica no histórico do próprio Claude Code (`--session-id`, `--resume`).
-  claude_code: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: false },
+  // Etapa 34: os pedidos de permissão dele vão para a caixa do hub (`--permission-prompt-tool`).
+  claude_code: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: true },
   // Antigravity (Etapa 24): o SDK do Google num worker Python; a conversa fica na pasta do hub (`conversation_id`).
   antigravity: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: false },
 };
+
+/**
+ * Etapa 34, a tabela do §5.2: as ferramentas próprias de cada adaptador.
+ * - Codex: arquivos e comandos, no sandbox da pasta da parte (fora dela, pede ao hub);
+ * - Claude Code: arquivos, comandos e web, em todas as pastas liberadas, com cada permissão no hub;
+ * - Antigravity: continua com as do hub até as políticas do SDK serem conferidas;
+ * - o resto (APIs e Ollama): nenhuma, usam as do hub.
+ */
+export const FERRAMENTAS_PROPRIAS: Readonly<Record<AdaptadorDeIa, readonly FerramentaPropria[]>> = {
+  chat: [],
+  claude: [],
+  codex: ["arquivos", "terminal"],
+  claude_code: ["arquivos", "terminal", "web"],
+  antigravity: [],
+};
+
+/** "arquivos, comandos e web". */
+export const NOMES_DAS_PROPRIAS: Readonly<Record<FerramentaPropria, string>> = { arquivos: "arquivos", terminal: "comandos", web: "web" };
 
 /** As IAs cujos modelos entendem imagens. Nas outras, depende do modelo: o hub não conta com isso. */
 const COM_IMAGEM: ReadonlySet<Provedor> = new Set<Provedor>(["claude", "claude_code", "codex", "openai", "gemini", "antigravity"]);
 
 /** As capacidades de uma IA no hub: as do adaptador, mais o que vem do modelo. */
 export function capacidadesDaIa(provedor: Provedor): CapacidadesDoMotor {
-  return { ...CAPACIDADES_DOS_ADAPTADORES[adaptadorDaIa(provedor)], imagem: COM_IMAGEM.has(provedor), contexto: janelaDoModelo(provedor) };
+  const adaptador = adaptadorDaIa(provedor);
+  return { ...CAPACIDADES_DOS_ADAPTADORES[adaptador], imagem: COM_IMAGEM.has(provedor), contexto: janelaDoModelo(provedor), proprias: FERRAMENTAS_PROPRIAS[adaptador] };
 }
 
 /** Os nomes das capacidades, como a tela e as recusas dizem. */
@@ -152,8 +179,12 @@ export function textoDaJanela(tokens: number): string {
 /** As capacidades que a IA tem, em palavras, na ordem da tela (a janela no fim). */
 export function descreverCapacidades(c: CapacidadesDoMotor): string[] {
   const ordem: (keyof typeof NOMES_DAS_CAPACIDADES)[] = ["streaming", "ferramentas", "interromper", "retomar", "lacoProprio", "aprovacoesProprias", "ajudaColegas", "mcpDeFora", "imagem"];
-  return [...ordem.filter((k) => c[k]).map((k) => NOMES_DAS_CAPACIDADES[k]), `janela de ${textoDaJanela(c.contexto)}`];
+  const proprias = c.proprias.length ? [`ferramentas próprias: ${listaEmPalavras(c.proprias.map((p) => NOMES_DAS_PROPRIAS[p]))}`] : [];
+  return [...ordem.filter((k) => c[k]).map((k) => NOMES_DAS_CAPACIDADES[k]), ...proprias, `janela de ${textoDaJanela(c.contexto)}`];
 }
+
+/** "a", "a e b", "a, b e c". */
+const listaEmPalavras = (itens: readonly string[]) => (itens.length <= 1 ? (itens[0] ?? "") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`);
 
 /** O que a IA não cumpre do que foi pedido (vazio: cumpre tudo). */
 export function capacidadesQueFaltam(c: CapacidadesDoMotor, pedidas: Partial<Record<keyof DoAdaptador | "imagem", boolean>>): (keyof DoAdaptador | "imagem")[] {

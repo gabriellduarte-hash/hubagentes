@@ -292,11 +292,11 @@ núcleo, 34 no servidor).
 - uma parte que estraga um arquivo se desfaz com um clique;
 - um e-mail não sai duas vezes, nem com "Tentar de novo".
 
-### Etapa 34. Cada IA com as ferramentas dela
+### Etapa 34. Cada IA com as ferramentas dela (feita, D86)
 
-- [ ] A tabela do que cada IA tem (§5.2), usada na escolha da IA e nas instruções
-- [ ] O Claude Code com as ferramentas próprias e os pedidos de permissão no cartão do hub
-- [ ] O hub entrega só o que a IA não tem. As conexões, para todas
+- [x] A tabela do que cada IA tem (§5.2), usada na escolha da IA e nas instruções
+- [x] O Claude Code com as ferramentas próprias e os pedidos de permissão no cartão do hub
+- [x] O hub entrega só o que a IA não tem. As conexões, para todas
 
 **Pronto quando:** o Claude Code edita e roda comandos na pasta da parte, e cada pedido de permissão
 aparece no cartão.
