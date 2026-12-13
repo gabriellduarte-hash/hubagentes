@@ -109,7 +109,7 @@ import { z } from "zod";
 import { caminhoDoAnexo } from "./anexos";
 import { criarBaixador, detectarOllama, type EstadoOllama } from "./ollama";
 import type { Armazem } from "./armazem";
-import { curto, executarFerramenta, type PedidoDePermissao } from "./caixa";
+import { curto, executarFerramenta, type PedidoDePermissao, perguntaDaDuvida } from "./caixa";
 import type { Cofre, ConexaoIa } from "./cofre";
 import { type ContaEmail, type enviarEmail, lerConfig } from "./integracoes";
 import type { CodexDoHub, ContaCodex } from "./codex";
@@ -125,9 +125,11 @@ import type { Acao, Permissoes } from "./permissoes";
 import { atualizarProjeto, type ProjetoDaEtapa, projetoDaEtapa } from "./projetos";
 import { achadosParaOModelo, buscarNoHistorico } from "./historico";
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { salvarConclusoes } from "./saidas";
 import { type Comparacoes, criarComparacoes } from "./comparacao";
+import { arquivos as nArquivos, type CopiaDaPasta, type Copias, criarCopias, type FotoDaPasta } from "./copias";
+import { enviarComCuidado, frasesDoNaoEnvio } from "./envios";
 
 /**
  * D53: sobre o que a ferramenta da vez trabalha, para o HUD mostrar como num chat ("Pesquisando
@@ -260,6 +262,8 @@ export interface OpcoesIa {
   criarTransporte?: Parameters<typeof enviarEmail>[3];
   /** D53: imprimir HTML em PDF (o app desktop dá; fora dele, salvar .pdf avisa). */
   gerarPdf?: ((html: string) => Promise<Uint8Array>) | undefined;
+  /** Etapa 33: a cópia das pastas antes de cada parte que escreve (o "Desfazer"). */
+  copias?: Copias;
   /** O Codex instalado pela pessoa (o plano do ChatGPT), rodando como motor. */
   codex?: CodexDoHub;
   /** O Claude Code instalado e logado pela pessoa (o plano do Claude), rodando como motor (D39). */
@@ -343,6 +347,9 @@ const dormir = (ms: number, sinal: AbortSignal) =>
     sinal.addEventListener("abort", () => (clearTimeout(t), falha(sinal.reason)), { once: true });
   });
 
+/** Etapa 33: as ferramentas do hub que escrevem nas pastas da pessoa (a parte que tem uma ganha a cópia). */
+const FERRAMENTAS_QUE_ESCREVEM = ["salvar_arquivo", "editar_codigo", "terminal", "git"];
+
 export function criarIa(op: OpcoesIa): IaDoHub {
   const buscar = op.buscar ?? fetch;
   const agora = op.agora ?? (() => new Date());
@@ -357,6 +364,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   const trocas = new Map<string, { tentativa: number; para: Motor; tentadas: Provedor[]; motivo: string }>();
   /** As notas de troca já escritas (uma por etapa, tentativa e IA), para não repetir a cada volta. */
   const avisadas = new Set<string>();
+  /** Etapa 33: a cópia das pastas antes de cada parte que escreve. */
+  const copias = op.copias ?? criarCopias({ dados: op.armazem.pasta });
   /**
    * Etapa 27: as IAs que a pessoa permitiu numa execução (a que muda dados ou custo). As outras
    * etapas da mesma execução usam sem perguntar de novo.
@@ -1186,7 +1195,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         const lista = (x: unknown) => (Array.isArray(x) ? x : typeof x === "string" ? [x] : []).filter((v): v is string => typeof v === "string");
         const para = [...lista(argumentos.to), ...lista(argumentos.cc), ...lista(argumentos.bcc)].join(", ");
         let aprovadoNoHub = false;
-        if (f.categoria === "envio" || f.categoria === "destrutiva") {
+        const detalheDoEnvio = [typeof argumentos.subject === "string" ? `Assunto: ${argumentos.subject}` : "", typeof argumentos.body === "string" ? argumentos.body : JSON.stringify(argumentos, null, 2)]
+          .filter(Boolean)
+          .join("\n\n")
+          .slice(0, 4000);
+        const aprovar = async () => {
           const estranhos = emailsNoTexto(para).filter((d) => !pedidoDaPessoa.includes(d) && !enviosAprovados.includes(d));
           const ok = await pergunta({
             ferramenta: id,
@@ -1195,18 +1208,16 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             motivo: f.categoria === "envio" ? `uma mensagem sai em seu nome pelo ${servico}` : `muda algo no seu ${servico}`,
             verbo: f.categoria === "envio" ? `enviar pelo ${servico} para` : `mudar no ${servico}`,
             sempre: null,
-            detalhe: [typeof argumentos.subject === "string" ? `Assunto: ${argumentos.subject}` : "", typeof argumentos.body === "string" ? argumentos.body : JSON.stringify(argumentos, null, 2)]
-              .filter(Boolean)
-              .join("\n\n")
-              .slice(0, 4000),
+            detalhe: detalheDoEnvio,
             ...(estranhos.length ? { alerta: `${estranhos.join(", ")} não aparece no pedido. Confira o destinatário antes de permitir.` } : {}),
           });
-          if (!ok) {
-            registrarUso(`A pessoa não aprovou: ${f.nome}${para ? ` para ${para}` : ""}`, { ferramenta: id, ok: false, ...(registro.permissao ? { permissao: registro.permissao } : {}) });
-            throw new Error("A pessoa não aprovou. Entregue o texto no resultado (ou como rascunho, com create_draft).");
-          }
-          aprovadoNoHub = true;
-        }
+          if (!ok) registrarUso(`A pessoa não aprovou: ${f.nome}${para ? ` para ${para}` : ""}`, { ferramenta: id, ok: false, ...(registro.permissao ? { permissao: registro.permissao } : {}) });
+          aprovadoNoHub = ok;
+          return ok;
+        };
+        const naoAprovou = () => new Error("A pessoa não aprovou. Entregue o texto no resultado (ou como rascunho, com create_draft).");
+        let negou = false;
+        if (f.categoria === "destrutiva" && !(await aprovar())) throw naoAprovou();
         const responder: ResponderAoGoogle = async (pedido) => {
           const umaVez = pedido.opcoes.find((o) => o.valor === "ALLOW_ONCE");
           const sempre = pedido.opcoes.find((o) => o.valor.startsWith("ALLOW_") && o.valor !== "ALLOW_ONCE");
@@ -1226,9 +1237,48 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           if (!ok) return pedido.opcoes.find((o) => o.valor === "DENY_ONCE")?.valor;
           return (lembrou && sempre ? sempre : (umaVez ?? sempre))?.valor;
         };
-        try {
-          const r = await op.google.chamar(id, argumentos, responder);
+        const chamar = async () => {
+          const r = await op.google!.chamar(id, argumentos, responder);
           if (r.erro) throw new Error(r.texto.slice(0, 600) || "O Google recusou.");
+          return r;
+        };
+        try {
+          let r: Awaited<ReturnType<typeof chamar>>;
+          if (f.categoria === "envio") {
+            // Etapa 33: o envio pelo Gmail também sai uma vez só (a chave é a mesma do enviar_email).
+            const assunto =
+              typeof argumentos.subject === "string"
+                ? argumentos.subject
+                : `${f.nomeOriginal} ${String(argumentos.messageId ?? argumentos.message_id ?? argumentos.threadId ?? argumentos.thread_id ?? JSON.stringify(argumentos).slice(0, 200))}`;
+            const oQue = `a mensagem${typeof argumentos.subject === "string" ? ` "${argumentos.subject}"` : ""} para ${para || servico}`;
+            const fim = await enviarComCuidado(
+              op.armazem,
+              {
+                tarefa_id: tarefa.id,
+                execucao_id: execucaoId,
+                no_id: etapa.no_id,
+                tipo: f.nomeOriginal === "send_message" ? "email" : `${f.servico}:${f.nomeOriginal}`,
+                destinos: emailsNoTexto(para).length ? emailsNoTexto(para) : [para || servico],
+                assunto,
+                resumo: oQue,
+              },
+              chamar,
+              { aprovar, naDuvida: (envio) => pergunta(perguntaDaDuvida(id, para || servico, envio, detalheDoEnvio)).then((ok) => ((aprovadoNoHub = ok), ok)) },
+            );
+            if (fim.situacao === "negado") {
+              negou = true;
+              throw naoAprovou();
+            }
+            if (fim.situacao !== "enviado") {
+              const frases = frasesDoNaoEnvio(fim, oQue);
+              enviouEmail = true; // saiu antes, nesta execução: dizer "enviei" não é inventar
+              registrarUso(frases.resumo, { ferramenta: id, ok: true, ...(registro.permissao ? { permissao: registro.permissao } : {}) });
+              return frases.paraModelo;
+            }
+            r = fim.resultado;
+          } else {
+            r = await chamar();
+          }
           registrarUso(f.categoria === "envio" ? `Enviou pelo ${servico} para ${para || "?"}` : `Usou o ${servico}: ${f.nomeOriginal}`, {
             ferramenta: id,
             ok: true,
@@ -1238,7 +1288,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           if (f.categoria === "envio") enviouEmail = true;
           return r.texto;
         } catch (erro) {
-          if (!controle.signal.aborted) {
+          if (!controle.signal.aborted && !negou) {
             registrarUso(`${servico} (${f.nomeOriginal}) falhou: ${erro instanceof Error ? erro.message : String(erro)}`.slice(0, 400), {
               ferramenta: id,
               ok: false,
@@ -1339,6 +1389,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             emailsDoPedido: [...new Set([...pedidoDaPessoa, ...enviosAprovados])],
             enviosAprovados,
             perguntar: perguntarRegistrando(registro),
+            envios: { registro: op.armazem, tarefa_id: tarefa.id, execucao_id: execucaoId, no_id: etapa.no_id },
             web: { chaveBusca: () => op.cofre.chave("tavily"), buscar, ...(op.resolver ? { resolver: op.resolver } : {}) },
             ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
             projeto: noProjeto && {
@@ -1585,8 +1636,16 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         });
       };
 
+      // Etapa 33: antes de a parte começar, a cópia das pastas em que ela pode escrever; no fim (com
+      // qualquer resultado), o que mudou vai para a conversa, com o "Desfazer".
+      const fotos = fotografarAntes(tarefa.id, execucaoId, etapa, pastasQueAParteMexe(ferramentas.map((f) => f.id), motor.provedor, modos.arquivos.modo));
       return (
-        fazer()
+        fotos
+          .then(() => {
+            // Parou (ou o hub desligou) enquanto a cópia era feita: a IA nem começa.
+            if (controle.signal.aborted) throw new DOMException("parou", "AbortError");
+            return fazer();
+          })
           .then((resposta) => {
             usar(resposta.modelo, resposta.tokens.entrada, resposta.tokens.saida, resposta.ms, resposta.usos.length, true);
             if (controle.signal.aborted) return paradaPelaPessoa();
@@ -1694,6 +1753,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           })
           .finally(() => {
             if (trabalhos.get(chaveEtapa)?.controle === controle) trabalhos.delete(chaveEtapa);
+            void registrarMudancas(tarefa.id, execucaoId, etapa, fotos);
             avisar();
             // Abriu uma vaga nesta IA: a próxima etapa da fila pode começar (D38).
             setTimeout(() => {
@@ -1705,6 +1765,80 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             }, 0);
           })
       );
+    }
+  }
+
+  /**
+   * Etapa 33: as pastas em que a parte pode escrever. Pelas ferramentas do hub, as pastas
+   * autorizadas com escrita (ou de código); o Codex escreve sozinho na pasta de trabalho dele. Com
+   * os arquivos bloqueados na tarefa, nenhuma. Uma pasta dentro de outra da lista fica com a de fora.
+   */
+  function pastasQueAParteMexe(ferramentas: readonly string[], provedor: Provedor, arquivos: string): string[] {
+    if (arquivos === "bloqueado") return [];
+    const autorizadas = op.permissoes.pastas();
+    const escreve = ferramentas.some((f) => FERRAMENTAS_QUE_ESCREVEM.includes(f));
+    const todas = [
+      ...new Set([
+        ...(escreve ? autorizadas.filter((p) => p.escrita || p.codigo).map((p) => p.caminho) : []),
+        ...(adaptadorDaIa(provedor) === "codex" && autorizadas.length ? [pastaDoCodex()] : []),
+      ]),
+    ];
+    const igual = (a: string, b: string) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+    const dentro = (p: string, de: string) => (process.platform === "win32" ? p.toLowerCase() : p).startsWith((process.platform === "win32" ? de.toLowerCase() : de) + sep);
+    return todas.filter((p) => !todas.some((q) => !igual(p, q) && dentro(p, q)));
+  }
+
+  /** Etapa 33: a foto de cada pasta, antes da parte. Sem cópia (sem Git, pasta grande), a conversa diz uma vez. */
+  async function fotografarAntes(tarefaId: string, execucaoId: string, etapa: Etapa, pastas: readonly string[]): Promise<FotoDaPasta[]> {
+    const fotos: FotoDaPasta[] = [];
+    for (const pasta of pastas) {
+      try {
+        fotos.push(await copias.fotografar(pasta, `antes de "${etapa.parte.titulo}"`));
+      } catch (erro) {
+        const motivo = erro instanceof Error ? erro.message : String(erro);
+        const marca = `copia#${execucaoId}#${pasta}#${motivo}`;
+        if (avisadas.has(marca)) continue;
+        avisadas.add(marca);
+        notaDaEtapa(tarefaId, execucaoId, etapa.no_id, `Sem cópia de ${basename(pasta) || pasta} antes de "${etapa.parte.titulo}": ${motivo}. O que esta parte mudar ali não terá o "Desfazer".`, {
+          sem_copia: motivo,
+        });
+      }
+    }
+    return fotos;
+  }
+
+  /** Etapa 33: depois da parte, compara com as fotos e, se algo mudou, a conversa mostra (com o "Desfazer"). */
+  async function registrarMudancas(tarefaId: string, execucaoId: string, etapa: Etapa, fotos: Promise<FotoDaPasta[]>) {
+    const antes = await fotos.catch(() => [] as FotoDaPasta[]);
+    const mudadas: CopiaDaPasta[] = [];
+    for (const foto of antes) {
+      try {
+        const c = await copias.comparar(foto, `depois de "${etapa.parte.titulo}"`);
+        if (c.total) mudadas.push(c);
+      } catch (erro) {
+        console.error("Cópia:", erro instanceof Error ? erro.message : erro);
+      }
+    }
+    if (!mudadas.length) return;
+    const total = mudadas.reduce((n, c) => n + c.total, 0);
+    const onde = mudadas.length === 1 ? ` em ${basename(mudadas[0]!.pasta) || mudadas[0]!.pasta}` : ` em ${mudadas.length} pastas`;
+    notaDaEtapa(tarefaId, execucaoId, etapa.no_id, `"${etapa.parte.titulo}" mudou ${nArquivos(total)}${onde}. Dá para desfazer.`, {
+      copia: { id: novoId(), total, pastas: mudadas },
+    });
+  }
+
+  /** Uma nota na linha da parte, na execução dela (mesmo se a execução já terminou). */
+  function notaDaEtapa(tarefaId: string, execucaoId: string, noId: string, texto: string, dados: Record<string, unknown>) {
+    try {
+      op.armazem.transacao((atual) => {
+        const t = atual.espaco.tarefas.find((x) => x.id === tarefaId);
+        const v = atual.vidas[tarefaId];
+        if (!t || !v) return { resultado: undefined };
+        const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
+        return { vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", texto, { execucao_id: execucaoId, no_id: noId, dados }) }, resultado: undefined };
+      });
+    } catch (erro) {
+      console.error("Nota:", erro instanceof Error ? erro.message : erro);
     }
   }
 

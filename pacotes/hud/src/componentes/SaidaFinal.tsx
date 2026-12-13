@@ -220,7 +220,8 @@ export function EnviarPorEmail({
   const modo = useMotores((s) => s.modo);
   const pelaConta = useEnvioPeloHub() && !!onde;
   const [conectando, setConectando] = useState(false);
-  const [envio, setEnvio] = useState<{ tom: "ok" | "erro" | "indo"; texto: string } | null>(null);
+  // Etapa 33: "duvida" = a conexão caiu no meio da outra vez; a pessoa confere e decide.
+  const [envio, setEnvio] = useState<{ tom: "ok" | "erro" | "indo" | "duvida"; texto: string } | null>(null);
   const [deNovo, setDeNovo] = useState(false);
   const feito = envio?.tom === "ok" ? [{ para: para.trim() }] : enviados;
   // D53: anexar em PDF (o app imprime). Já vem marcado quando o pedido fala em PDF.
@@ -230,17 +231,32 @@ export function EnviarPorEmail({
   const [emPdf, setEmPdf] = useState(() => /\bpdf\b/i.test(pedido ?? ""));
   const comoPdf = podePdf && emPdf;
 
-  async function enviarAgora() {
+  /**
+   * Etapa 33: o hub não manda o mesmo resultado duas vezes para os mesmos endereços. "Enviar de
+   * novo…" é a pessoa pedindo (força); na dúvida, ela escolhe entre enviar de novo e "já saiu".
+   */
+  async function enviarAgora(como: { forcar?: boolean; ja_saiu?: boolean } = {}) {
     if (!onde) return;
-    setEnvio({ tom: "indo", texto: "Enviando…" });
+    setEnvio({ tom: "indo", texto: como.ja_saiu ? "Registrando…" : "Enviando…" });
     const r = await fetch("/api/email/enviar-saida", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tarefa: onde.tarefaId, execucao_id: onde.execucaoId, no_id: saida.no_id, para: para.trim(), pdf: comoPdf }),
+      body: JSON.stringify({
+        tarefa: onde.tarefaId,
+        execucao_id: onde.execucaoId,
+        no_id: saida.no_id,
+        para: para.trim(),
+        pdf: comoPdf,
+        ...(como.forcar || deNovo ? { forcar: true } : {}),
+        ...(como.ja_saiu ? { ja_saiu: true } : {}),
+      }),
     }).catch(() => undefined);
-    const dados = (await r?.json().catch(() => ({}))) as { erro?: string } | undefined;
+    const dados = (await r?.json().catch(() => ({}))) as { erro?: string; ja_enviado?: boolean; incerto?: boolean } | undefined;
     setDeNovo(false);
-    setEnvio(r?.ok ? { tom: "ok", texto: `Enviado para ${para.trim()}.` } : { tom: "erro", texto: dados?.erro ?? "O hub não respondeu." });
+    if (r?.ok) return setEnvio({ tom: "ok", texto: como.ja_saiu ? "Registrado: o hub não enviou de novo." : `Enviado para ${para.trim()}.` });
+    if (dados?.ja_enviado) return setEnvio({ tom: "ok", texto: dados.erro ?? "Este e-mail já saiu." });
+    if (dados?.incerto) return setEnvio({ tom: "duvida", texto: dados.erro ?? "Não dá para saber se este e-mail saiu." });
+    setEnvio({ tom: "erro", texto: dados?.erro ?? "O hub não respondeu." });
   }
   const enderecos = para.split(/[,;\s]+/).filter(Boolean);
   const pronto = enderecos.length > 0 && enderecos.every((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
@@ -300,12 +316,23 @@ export function EnviarPorEmail({
         <span className="rotulo-mono">Enviar por e-mail</span>
       )}
       <div className="enviar-email-linha">
-        <input type="email" multiple placeholder="para@email.com" value={para} onChange={(e) => setPara(e.target.value)} aria-label="Enviar para" />
+        <input
+          type="email"
+          multiple
+          placeholder="para@email.com"
+          value={para}
+          onChange={(e) => {
+            setPara(e.target.value);
+            // Outro endereço é outro envio: a dúvida era sobre o de antes.
+            if (envio?.tom === "duvida") setEnvio(null);
+          }}
+          aria-label="Enviar para"
+        />
         {pelaConta ? (
           <button
             type="button"
             className={divergente ? "botao botao-p" : "botao botao-primario botao-p"}
-            disabled={!pacote || envio?.tom === "indo"}
+            disabled={!pacote || envio?.tom === "indo" || envio?.tom === "duvida"}
             onClick={() => void enviarAgora()}
           >
             <Send size={13} /> {envio?.tom === "indo" ? "Enviando…" : divergente ? "Enviar mesmo assim" : "Enviar agora"}
@@ -356,7 +383,23 @@ export function EnviarPorEmail({
           {anexo ? ` · Anexo: ${anexo}` : " · Sem anexo (o resultado vai no corpo)"}
         </small>
       )}
-      {envio && <small className={envio.tom === "erro" ? "dica dica-aviso" : "dica"}>{envio.texto}</small>}
+      {envio?.tom === "duvida" ? (
+        <div className="permissao-alerta enviar-email-duvida" role="alert">
+          <p>
+            <TriangleAlert size={14} /> {envio.texto}
+          </p>
+          <div className="acoes-balao">
+            <button type="button" className="botao botao-p" onClick={() => void enviarAgora({ forcar: true })}>
+              <Send size={13} /> Enviar de novo
+            </button>
+            <button type="button" className="botao botao-p" onClick={() => void enviarAgora({ ja_saiu: true })}>
+              <Check size={13} /> Já saiu, não enviar
+            </button>
+          </div>
+        </div>
+      ) : (
+        envio && <small className={envio.tom === "erro" ? "dica dica-aviso" : "dica"}>{envio.texto}</small>
+      )}
       {!pelaConta && !conectando && (
         <small className="dica">
           {modo === "hub"

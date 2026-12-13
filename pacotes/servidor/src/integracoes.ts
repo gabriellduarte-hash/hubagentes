@@ -11,6 +11,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import nodemailer from "nodemailer";
 import { enviarPeloGmail, lerCredencialGoogle } from "./google";
+import { ErroDeEnvioIncerto, smtpIncerto } from "./envios";
 
 // ───────────── config.json (deste computador) ─────────────
 
@@ -112,7 +113,10 @@ export async function enviarEmail(conta: ContaEmail, senha: string, m: Mensagem,
     });
     return r.messageId ?? "enviado";
   } catch (erro) {
-    throw erroDeEmail(erro);
+    const e = erroDeEmail(erro);
+    // Etapa 33: a conexão caiu com a mensagem já saindo? Não dá para saber se chegou ao servidor.
+    if (smtpIncerto(erro)) throw new ErroDeEnvioIncerto(`A conexão com o servidor de e-mail caiu no meio do envio: não dá para saber se o e-mail saiu. (${e.message})`);
+    throw e;
   }
 }
 

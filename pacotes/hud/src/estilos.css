@@ -4453,6 +4453,69 @@ p.revisao-volta {
   margin-top: 3px;
 }
 
+/* Etapa 33: o que a parte mudou nas pastas, com o "Desfazer". */
+.nota-copia .acoes-balao {
+  margin-left: 19px;
+}
+
+.nota-copia-lista {
+  margin-left: 19px;
+}
+
+.nota-copia-lista summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.nota-copia-lista ul {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nota-copia-lista li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nota-copia-lista code {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nota-copia-tipo {
+  flex: none;
+  min-width: 52px;
+  font-family: var(--fonte-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.nota-copia-criado {
+  color: var(--ok);
+}
+
+.nota-copia-apagado {
+  color: var(--erro);
+}
+
+.enviar-email-duvida {
+  display: grid;
+  gap: 8px;
+}
+
+.enviar-email-duvida p {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}
+
 .revisao-decisao {
   display: grid;
   gap: 8px;

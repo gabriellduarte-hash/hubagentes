@@ -502,10 +502,10 @@ O plano está em [plano-v0.5.md](plano-v0.5.md), com o exemplo que guia tudo (a 
 - [x] Sem pacotes do tipo agente nem `hubagentes criar agente`; as Operações sem agente dono
 - [x] O nome que aparece vira HUD de Criação (D83); README e docs sem agentes
 
-### Etapa 33. A rede de segurança
+### Etapa 33. A rede de segurança (D85)
 
-- [ ] Cópia antes de cada parte que mexe em arquivos, o que mudou e "Desfazer"
-- [ ] Envios sem repetição e o estado "não sei se foi", começando pelo e-mail
+- [x] Cópia antes de cada parte que mexe em arquivos, o que mudou e "Desfazer"
+- [x] Envios sem repetição e o estado "não sei se foi", começando pelo e-mail
 
 ### Etapa 34. Cada IA com as ferramentas dela
 

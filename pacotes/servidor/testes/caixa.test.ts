@@ -101,6 +101,16 @@ function abrirExecucao(armazem: Armazem) {
 
 const eventos = (armazem: Armazem, tipo: string) => armazem.retrato().vidas[TAREFA.id]!.eventos.filter((e) => e.tipo === tipo);
 
+/** Espera a pergunta aparecer (antes da parte, o hub faz a cópia das pastas: leva um instante). */
+async function pedidoAberto(ia: ReturnType<typeof montar>["ia"]) {
+  for (let i = 0; i < 300; i++) {
+    const pedido = Object.values(ia.estado().pedidos)[0];
+    if (pedido) return pedido;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  return undefined;
+}
+
 describe("a parte com ferramentas no hub (etapa 3)", () => {
   it("a parte olha a pasta, lê a planilha, salva um .docx e entrega; cada uso vira uma linha da conversa", async () => {
     const buscar = modeloComRoteiro(
@@ -134,8 +144,7 @@ describe("a parte com ferramentas no hub (etapa 3)", () => {
     await ia.conectar("groq", "gsk_x");
     abrirExecucao(armazem);
     const [promessa] = ia.rodar();
-    await new Promise((r) => setTimeout(r, 20));
-    const [pedido] = Object.values(ia.estado().pedidos);
+    const pedido = await pedidoAberto(ia);
     expect(pedido).toMatchObject({ ferramenta: "salvar_arquivo", acao: "escrever", parte: "Separar e resumir os e-mails" });
     expect(Object.values(ia.estado().trabalhos)[0]?.fase).toBe("permissao");
     expect(readFileSync(join(trabalho, "resumo.md"), "utf8")).toBe("antigo");
@@ -159,8 +168,7 @@ describe("a parte com ferramentas no hub (etapa 3)", () => {
     await ia.conectar("groq", "gsk_x");
     abrirExecucao(armazem);
     const [promessa] = ia.rodar();
-    await new Promise((r) => setTimeout(r, 20));
-    const [pedido] = Object.values(ia.estado().pedidos);
+    const pedido = await pedidoAberto(ia);
     expect(pedido?.caminho).toBe(join("~", "fora", "planilha.csv")); // o cofre nem chegou a perguntar (no Windows, com \)
     ia.responder(TAREFA.id, pedido!.id, false);
     await promessa;
@@ -178,8 +186,7 @@ describe("a parte com ferramentas no hub (etapa 3)", () => {
     await ia.conectar("groq", "gsk_x");
     abrirExecucao(armazem);
     const [promessa] = ia.rodar();
-    await new Promise((r) => setTimeout(r, 20));
-    const [pedido] = Object.values(ia.estado().pedidos);
+    const pedido = await pedidoAberto(ia);
     ia.responder(TAREFA.id, pedido!.id, true, true);
     await promessa;
     expect(existsSync(join(casa, ".hubagentes", "permissoes.json"))).toBe(true);

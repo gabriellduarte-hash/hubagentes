@@ -34,12 +34,13 @@
  * Segurança: só responde a Host localhost/127.0.0.1 na porta certa (contra "DNS rebinding")
  * e recusa requisições vindas de páginas de outra origem.
  */
+import { type Copias, criarCopias } from "./copias";
 import { randomUUID } from "node:crypto";
-import { existsSync, type FSWatcher, readFileSync, statSync, watch } from "node:fs";
+import { existsSync, type FSWatcher, readFileSync, realpathSync, statSync, watch } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, extname, isAbsolute, join, resolve, sep } from "node:path";
-import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, emailDaSaida, ErroHub, ErroMotor, htmlParaImprimir, iasParaComparar, lerArquivo, nomeCurto, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, rotinasDasTarefas, tipoDeIa, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, emailDaSaida, emailsNoTexto, ErroHub, ErroMotor, htmlParaImprimir, iasParaComparar, lerArquivo, nomeCurto, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, rotinasDasTarefas, tipoDeIa, tituloDaParte, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import type { PacotesNativos } from "@hubagentes/nucleo/node";
 import { criarCodigoDasExtensoes, type Isolamento } from "@hubagentes/sdk";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -72,8 +73,11 @@ import { criarOperador, tarefasDaOperacao } from "./operacoes";
 import { auditoria, montarConexoes, registroDeFerramentas } from "./conexoes";
 import { criarGoogleMcp } from "./google-mcp";
 import { acharProjeto, criarProjeto, decidirProposta, listarDocumentos, removerProjeto, renomearProjeto } from "./projetos";
+import { confirmarEnvio, consultarEnvio, enviarUmaVez, ErroDeEnvioIncerto, quandoFoi } from "./envios";
 
 export interface OpcoesHttp {
+  /** Etapa 33: a cópia das pastas (os testes trocam o Git). */
+  copias?: Copias;
   armazem: Armazem;
   catalogo: Catalogo;
   /** 0 = qualquer porta livre (útil em testes). */
@@ -269,6 +273,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   // ── as IAs: fazem as etapas sozinhas e avisam o painel do que estão fazendo ──
   let esperaIa: NodeJS.Timeout | undefined;
   const permissoes = op.permissoes ?? criarPermissoes(op.armazem.pasta);
+  /** Etapa 33: os "Desfazer" em andamento (dois cliques seguidos não desfazem duas vezes). */
+  const desfazendo = new Set<string>();
   // D81: o login OAuth dos servidores MCP de fora (Notion, Slack). A volta vem para o próprio hub;
   // "localhost" (não 127.0.0.1) porque é o endereço que o Slack aceita para apps com PKCE.
   const mcpOAuth = criarOAuthMcp({ cofre, retorno: () => `http://localhost:${porta}/oauth/mcp` });
@@ -287,7 +293,10 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   const google = criarGoogleMcp({ pasta: op.armazem.pasta, cofre, ...(op.buscar ? { buscar: op.buscar } : {}), ...(op.enderecosGoogle ? { enderecos: op.enderecosGoogle } : {}) });
   const loginsGoogleMcp = new Map<string, LoginPendente>();
   if (google.conta()) void google.atualizarFerramentas().catch((erro) => console.error("Google:", erro instanceof Error ? erro.message : erro));
+  // Etapa 33: a cópia das pastas antes de cada parte que escreve (a mesma para a IA e o "Desfazer").
+  const copias = op.copias ?? criarCopias({ dados: op.armazem.pasta });
   const ia = criarIa({
+    copias,
     mcp,
     extensoes: codigoDasExtensoes,
     google,
@@ -1031,17 +1040,50 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         }
         const montado = saida && tarefa ? emailDaSaida(saida, tarefa.nome, texto("para"), pedido, { anexo }) : undefined;
         if (!montado || !texto("para")) return falha(new Error("Não achei o resultado para mandar."));
-        try {
-          await enviarEmail(c, senha, { ...montado.email, anexos: montado.anexos.map((a) => ({ nome: a.nome, dados: a.dados, tipo: a.tipo })) }, op.criarTransporte, op.buscar);
-          telemetria.registrar("envio", { resultado: "enviado", conta: c.tipo === "google" ? "google" : "smtp" });
-        } catch (erro) {
-          telemetria.registrar("envio", { resultado: "falhou", conta: c.tipo === "google" ? "google" : "smtp" });
-          return falha(erro);
+        // Etapa 33: o mesmo resultado não sai duas vezes para os mesmos endereços (nem com dois cliques,
+        // nem se a IA já mandou na execução). "Enviar de novo…" é a pessoa pedindo: força.
+        const destinos = emailsNoTexto(texto("para"));
+        const dadosDoEnvio = {
+          tarefa_id: tarefa!.id,
+          execucao_id: texto("execucao_id"),
+          no_id: texto("no_id"),
+          tipo: "email",
+          destinos: destinos.length ? destinos : [texto("para")],
+          assunto: montado.email.assunto,
+          resumo: `"${montado.email.assunto}" para ${texto("para")}`,
+        };
+        const jaSaiu = corpo.ja_saiu === true;
+        if (jaSaiu) {
+          confirmarEnvio(op.armazem, dadosDoEnvio);
+        } else {
+          const antes = corpo.forcar === true ? undefined : consultarEnvio(op.armazem, dadosDoEnvio);
+          if (antes?.situacao === "ja_enviado") {
+            return enviarJson(res, 409, { erro: `Este e-mail já saiu para ${texto("para")} ${quandoFoi(antes.envio.atualizado_em)}.`, ja_enviado: true });
+          }
+          if (antes?.situacao === "esta_saindo") return enviarJson(res, 409, { erro: "Este e-mail está saindo agora: espere um pouco.", ja_enviado: true });
+          if (antes?.situacao === "incerto") {
+            return enviarJson(res, 409, { erro: `Não dá para saber se este e-mail saiu da outra vez (${antes.envio.detalhe ?? "a conexão caiu no meio"}). Confira na sua caixa de saída.`, incerto: true });
+          }
+          try {
+            await enviarUmaVez(
+              op.armazem,
+              dadosDoEnvio,
+              () => enviarEmail(c, senha, { ...montado.email, anexos: montado.anexos.map((a) => ({ nome: a.nome, dados: a.dados, tipo: a.tipo })) }, op.criarTransporte, op.buscar),
+              { forcar: corpo.forcar === true },
+            );
+            telemetria.registrar("envio", { resultado: "enviado", conta: c.tipo === "google" ? "google" : "smtp" });
+          } catch (erro) {
+            telemetria.registrar("envio", { resultado: "falhou", conta: c.tipo === "google" ? "google" : "smtp" });
+            if (erro instanceof ErroDeEnvioIncerto) return enviarJson(res, 409, { erro: `${erro.message} Confira na sua caixa de saída.`, incerto: true });
+            return falha(erro);
+          }
         }
         op.armazem.transacao((atual) => {
           const t = atual.espaco.tarefas.find((x) => x.id === tarefa!.id)!;
           const ctx = { agora: new Date(), novoId: () => randomUUID(), catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
-          const nota = `E-mail "${montado.email.assunto}" enviado para ${texto("para")}${montado.anexos.length ? ", com o anexo" : ""}.`;
+          const nota = jaSaiu
+            ? `Você conferiu: o e-mail "${montado.email.assunto}" para ${texto("para")} já tinha saído. O hub não enviou de novo.`
+            : `E-mail "${montado.email.assunto}" enviado para ${texto("para")}${montado.anexos.length ? ", com o anexo" : ""}.`;
           // D44: o envio fica registrado com a execução e o resultado, para o painel não oferecer de novo.
           const envio = { execucao_id: texto("execucao_id"), no_id: texto("no_id"), para: texto("para") };
           return { vidas: { [t.id]: registrarNaTarefa(atual.vidas[t.id] ?? vidaNova(), ctx, "nota", nota, { dados: { envio } }) }, resultado: undefined };
@@ -1337,6 +1379,69 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       }
       if (pathname.startsWith("/api/email") || pathname.startsWith("/api/github") || pathname.startsWith("/api/mcp")) {
         return await tratarIntegracoes(pathname, req, res);
+      }
+      if (pathname === "/api/copias/desfazer") {
+        // Etapa 33: o "Desfazer" do que uma parte mudou nas pastas (o clique da pessoa é a decisão).
+        if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+        const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
+        const tarefaId = typeof corpo.tarefa === "string" ? corpo.tarefa : "";
+        const copiaId = typeof corpo.copia === "string" ? corpo.copia : "";
+        const r = op.armazem.retrato();
+        const vida = r.vidas[tarefaId];
+        const nota = vida?.eventos.find((e) => e.tipo === "nota" && (e.dados?.copia as { id?: unknown } | undefined)?.id === copiaId);
+        if (!vida || !nota || !copiaId) throw new ErroHttp(404, "Não achei essa cópia.");
+        if (desfazendo.has(copiaId) || vida.eventos.some((e) => e.tipo === "nota" && e.dados?.desfeita === copiaId)) throw new ErroHttp(409, "Estas mudanças já foram desfeitas.");
+        desfazendo.add(copiaId);
+        try {
+          const copia = nota.dados!.copia as { pastas: { pasta: string; antes: string; depois: string }[] };
+          const real = (c: string) => {
+            try {
+              return realpathSync(c);
+            } catch {
+              return c;
+            }
+          };
+          const autorizadas = permissoes.pastas().map((p) => real(p.caminho));
+          const mesma = (a: string, b: string) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+          const liberada = (pasta: string) => autorizadas.some((a) => mesma(a, pasta) || (process.platform === "win32" ? pasta.toLowerCase() : pasta).startsWith((process.platform === "win32" ? a.toLowerCase() : a) + sep));
+          let desfeitos = 0;
+          const mantidos: { arquivo: string; motivo: string }[] = [];
+          for (const p of copia.pastas ?? []) {
+            if (!liberada(p.pasta)) {
+              mantidos.push({ arquivo: p.pasta, motivo: "a pasta não está mais autorizada (Ferramentas)" });
+              continue;
+            }
+            try {
+              const feito = await copias.desfazer(p);
+              desfeitos += feito.desfeitos.length;
+              mantidos.push(...feito.mantidos.map((m) => ({ ...m, arquivo: join(p.pasta, m.arquivo) })));
+            } catch (erro) {
+              mantidos.push({ arquivo: p.pasta, motivo: erro instanceof Error ? erro.message : String(erro) });
+            }
+          }
+          const tarefa = r.espaco.tarefas.find((t) => t.id === tarefaId);
+          const no = tarefa?.fluxo.nos.find((n) => n.id === nota.no_id);
+          const titulo = no?.tipo === "parte" ? tituloDaParte(no, op.catalogo.get(no.receita)) : "a parte";
+          const voltaram = desfeitos === 1 ? "1 arquivo voltou como estava" : `${desfeitos.toLocaleString("pt-BR")} arquivos voltaram como estavam`;
+          const ficaram = mantidos.length
+            ? ` ${mantidos.length === 1 ? "Ficou como está" : "Ficaram como estão"}: ${mantidos.slice(0, 5).map((m) => `${basename(m.arquivo)} (${m.motivo})`).join("; ")}${mantidos.length > 5 ? `; e mais ${mantidos.length - 5}` : ""}.`
+            : "";
+          op.armazem.transacao((atual) => {
+            const t = atual.espaco.tarefas.find((x) => x.id === tarefaId);
+            const v = atual.vidas[tarefaId];
+            if (!t || !v) return { resultado: undefined };
+            const ctx = { agora: new Date(), novoId: () => randomUUID(), catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
+            const texto = `Você desfez o que "${titulo}" mudou: ${voltaram}.${ficaram}`;
+            return {
+              vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", texto, { ...(nota.execucao_id ? { execucao_id: nota.execucao_id } : {}), ...(nota.no_id ? { no_id: nota.no_id } : {}), dados: { desfeita: copiaId, desfeitos, mantidos: mantidos.slice(0, 20) } }) },
+              resultado: undefined,
+            };
+          });
+          avisarEmBreve();
+          return enviarJson(res, 200, { desfeitos, mantidos });
+        } finally {
+          desfazendo.delete(copiaId);
+        }
       }
       if (pathname === "/api/desempenho") {
         // D40: como as IAs e as tarefas estão indo (consumo de cada chamada + a conversa das tarefas).

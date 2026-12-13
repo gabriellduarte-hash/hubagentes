@@ -26,6 +26,7 @@ import {
   Maximize2,
   Reply,
   Send,
+  Undo2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -37,6 +38,7 @@ import { fazendoAgora, fraseViva, iaFazSozinha, type PedidoPermissao, type Traba
 import { ListaDeCartoes, resumoDosCartoes } from "./CartoesDeOperacao";
 import { nomeCurto, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import { IconeDaReceita } from "./IconeDaReceita";
+import { copiaDaNota, NotaDaCopia } from "./NotaDaCopia";
 import { PreviaInstrucoes } from "./PreviaInstrucoes";
 import { type DadosSaida, SaidaFinal } from "./SaidaFinal";
 import { abrirArquivoSalvo, useVisualizador } from "../visualizador/Visualizador";
@@ -133,6 +135,12 @@ function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; pedi
   const { titulo, apoio } = textos(a, props.pedido);
   const tempo = a.inicio && (a.fim || a.status === "trabalhando") ? duracao(a.inicio, a.fim ?? props.agora) : undefined;
   const temCorpo = !!props.children;
+  // Etapa 33: com a linha fechada, o aviso de que a parte mudou arquivos (e dá para desfazer).
+  const desfeitas = new Set(a.eventos.map((e) => e.dados?.desfeita).filter((x): x is string => typeof x === "string"));
+  const aDesfazer = a.eventos.reduce((n, e) => {
+    const c = e.tipo === "nota" ? copiaDaNota(e) : undefined;
+    return c && !desfeitas.has(c.id) ? n + c.total : n;
+  }, 0);
   return (
     <li className={cx("atividade", `atividade-${a.status}`, ativa && "atividade-ativa")} style={corDaReceita(a.receita)}>
       <button
@@ -158,6 +166,11 @@ function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; pedi
             </span>
           )}
           {a.tentativa > 1 && <span className="via">tentativa {a.tentativa}</span>}
+          {aDesfazer > 0 && !aberta && (
+            <span className="via" title="Abra para ver os arquivos e, se quiser, desfazer">
+              {aDesfazer === 1 ? "1 arquivo mudou" : `${aDesfazer.toLocaleString("pt-BR")} arquivos mudaram`}
+            </span>
+          )}
           {tempo && <time>{tempo}</time>}
           <span className="atividade-status" title={ROTULO_STATUS[a.status]}>
             {ICONE_STATUS[a.status]}
@@ -502,8 +515,8 @@ export function BlocoExecucao(props: {
           </p>
         )}
         <div className="acoes-balao">
-          <button type="button" className="botao botao-primario botao-p" onClick={() => responder(true)}>
-            Permitir
+          <button type="button" className={pedido.rotulos ? "botao botao-p" : "botao botao-primario botao-p"} onClick={() => responder(true)}>
+            {pedido.rotulos?.sim ?? "Permitir"}
           </button>
           {pedido.sempre !== undefined
             ? pedido.sempre && (
@@ -517,8 +530,8 @@ export function BlocoExecucao(props: {
                   Sempre nesta pasta
                 </button>
               )}
-          <button type="button" className="botao botao-perigo botao-p" onClick={() => responder(false)}>
-            Negar
+          <button type="button" className={pedido.rotulos ? "botao botao-p" : "botao botao-perigo botao-p"} onClick={() => responder(false)}>
+            {pedido.rotulos?.nao ?? "Negar"}
           </button>
         </div>
       </>
@@ -734,6 +747,11 @@ export function BlocoExecucao(props: {
         const usos = a.eventos.filter((e) => e.tipo === "ferramenta");
         // Etapa 27: o que o hub decidiu na etapa (a troca de IA, a retomada), na ordem.
         const notasDaEtapa = a.eventos.filter((e) => e.tipo === "nota");
+        // Etapa 33: o que a parte mudou nas pastas (com o "Desfazer") vem depois da entrega.
+        const daCopia = (e: (typeof notasDaEtapa)[number]) => !!copiaDaNota(e) || typeof e.dados?.desfeita === "string";
+        const notasAntes = notasDaEtapa.filter((e) => !daCopia(e));
+        const notasDaCopia = notasDaEtapa.filter(daCopia);
+        const desfeitas = new Set(notasDaCopia.map((e) => e.dados?.desfeita).filter((x): x is string => typeof x === "string"));
         // Etapa 22: entregas, devoluções da revisão e decisões da pessoa, na ordem em que aconteceram.
         const historia = a.eventos.filter((e) => e.tipo === "entrega" || e.tipo === "ajuste" || e.tipo === "aprovado");
         const segurada = bloco.aberta && props.aprovacoes.includes(a.noId) ? a.eventos.findLast((e) => e.tipo === "aprovacao_pedida") : undefined;
@@ -745,7 +763,7 @@ export function BlocoExecucao(props: {
         if (!entregas.length && !usos.length && !ativaParte && !aqui && !notasDaEtapa.length) return null;
         return (
           <>
-            {notasDaEtapa.map((e) => (
+            {notasAntes.map((e) => (
               <p key={e.id} className="revisao-volta nota-da-etapa">
                 <ArrowLeftRight size={13} /> {e.texto}
               </p>
@@ -809,6 +827,15 @@ export function BlocoExecucao(props: {
                 <TextoLongo texto={e.texto} linhas={5} markdown />
                 {e.dados?.registro ? <RegistroDaEntrega registro={e.dados.registro as RegistroDaEtapa} /> : null}
               </div>
+              ),
+            )}
+            {notasDaCopia.map((e) =>
+              copiaDaNota(e) ? (
+                <NotaDaCopia key={e.id} tarefaId={tarefa.id} evento={e} desfeita={desfeitas.has(copiaDaNota(e)!.id)} />
+              ) : (
+                <p key={e.id} className="revisao-volta nota-da-etapa">
+                  <Undo2 size={13} /> {e.texto}
+                </p>
               ),
             )}
             {segurada && <DecisaoDaRevisao pedido={segurada} aoAprovar={() => acoes().aprovar(tarefa.id, a.noId)} aoResponder={() => props.aoPedirAjuste(a.noId)} aoParar={() => acoes().pararNaRevisao(tarefa.id, a.noId)} />}

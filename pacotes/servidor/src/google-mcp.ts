@@ -22,6 +22,7 @@ import { z } from "zod";
 import type { Cofre } from "./cofre";
 import { type ClienteGoogle, comecarLogin, type LoginPendente, revogarGoogle, terminarLogin, tokenDeAcesso } from "./google";
 import { lerConfig, mudarConfig } from "./integracoes";
+import { ErroDeEnvioIncerto } from "./envios";
 
 
 type Buscar = typeof fetch;
@@ -256,7 +257,15 @@ export function criarGoogleMcp(op: OpcoesGoogleMcp) {
       const c = await clienteMcp(f.servico);
       let params: Record<string, unknown> = { name: f.nomeOriginal, arguments: argumentos, _meta: CAPACIDADES };
       for (let vez = 0; vez < 3; vez++) {
-        const r = (await c.request({ method: "tools/call", params } as never, QUALQUER)) as Record<string, unknown>;
+        let r: Record<string, unknown>;
+        try {
+          r = (await c.request({ method: "tools/call", params } as never, QUALQUER)) as Record<string, unknown>;
+        } catch (erro) {
+          // Etapa 33: o pedido de envio já foi; sem resposta, não dá para saber se a mensagem saiu.
+          if (f.categoria !== "envio") throw erro;
+          const motivo = erro instanceof Error ? erro.message : String(erro);
+          throw new ErroDeEnvioIncerto(`A conexão com o Google caiu no meio do envio: não dá para saber se saiu. (${motivo.slice(0, 200)})`);
+        }
         if (r.resultType !== "input_required") return { texto: textoDoResultado(r), erro: r.isError === true };
         const pedidos = (r.inputRequests ?? {}) as Record<string, { params?: Record<string, unknown> } & Record<string, unknown>>;
         const [chave, pedido] = Object.entries(pedidos)[0] ?? [];

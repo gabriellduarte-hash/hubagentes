@@ -20,6 +20,15 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     para as Preferências, as partes e as tarefas. As conversas ficam inteiras.
   - **As skills instaladas valem para todas as partes.** Pacotes de agente não se instalam mais:
     o hub explica como transformar o que o agente sabia numa skill ou numa ferramenta.
+- **A rede de segurança (D85):**
+  - **"Desfazer" o que uma parte mudou:** antes de cada parte que pode mudar arquivos, o hub guarda
+    uma cópia das pastas liberadas para escrita (com o Git do computador, sem tocar no Git da
+    pasta). No fim, a conversa mostra os arquivos novos, mudados e apagados, com o "Desfazer". O que
+    você mudou depois fica como está.
+  - **Um e-mail não sai duas vezes na mesma execução:** nem com "Tentar de novo", nem trocando de
+    IA, nem pelo "Enviar agora" depois de a IA ter enviado. A IA fica sabendo que já saiu e segue.
+  - **"Não sei se saiu":** se a conexão cair no meio do envio, o hub não tenta sozinho. Você confere
+    na caixa de saída e escolhe entre "Enviar de novo" e "Já saiu, não enviar".
 
 ## 0.2.0-beta.8 (2026-12-09)
 

@@ -94,6 +94,8 @@ export interface PedidoPermissao {
   verbo?: string;
   /** D64: o rótulo do "sempre"; null = sem o botão; sem nada = "Sempre nesta pasta". */
   sempre?: string | null;
+  /** Etapa 33: os rótulos dos botões, quando "Permitir" e "Negar" não dizem o que acontece. */
+  rotulos?: { sim: string; nao: string };
   desde: string;
 }
 

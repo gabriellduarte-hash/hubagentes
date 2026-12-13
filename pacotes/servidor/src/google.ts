@@ -13,6 +13,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
+import { ErroDeEnvioIncerto } from "./envios";
 
 export const GOOGLE = {
   autorizar: process.env.HUBAGENTES_GOOGLE_AUTH_URL ?? "https://accounts.google.com/o/oauth2/v2/auth",
@@ -220,8 +221,10 @@ export async function enviarPeloGmail(cliente: ClienteGoogle, credencial: Creden
       signal: AbortSignal.timeout(60_000),
     });
   } catch {
-    throw new Error("Não deu para falar com o Gmail: confira a internet.");
+    // Etapa 33: a mensagem pode ter chegado ao Gmail antes de a conexão cair.
+    throw new ErroDeEnvioIncerto("A conexão com o Gmail caiu no meio do envio: não dá para saber se o e-mail saiu.");
   }
+  if (r.status >= 500) throw new ErroDeEnvioIncerto(`O Gmail respondeu com um erro dele (${r.status}) no meio do envio: não dá para saber se o e-mail saiu.`);
   if (r.status === 401) {
     acessos.delete(credencial.refresh);
     throw new Error("O Gmail recusou o acesso: entre com o Google de novo (Ferramentas > E-mail).");

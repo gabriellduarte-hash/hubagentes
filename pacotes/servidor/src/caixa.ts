@@ -15,6 +15,7 @@ import { chamarGithub, type ContaEmail, enviarEmail, previaDoEmail } from "./int
 import { consultarDados, montarBanco, tabelasDoArquivo } from "./dados";
 import type { Acao, Permissoes } from "./permissoes";
 import { buscarNaWeb, lerPagina } from "./web";
+import { type Envio, enviarComCuidado, frasesDoNaoEnvio, type RegistroDeEnvios } from "./envios";
 
 export interface PedidoDePermissao {
   ferramenta: string;
@@ -31,6 +32,8 @@ export interface PedidoDePermissao {
   sempre?: string | null;
   /** D64: chamado quando a pessoa escolhe o "sempre" (no lugar de autorizar a pasta). */
   aoLembrar?: () => void;
+  /** Etapa 33: os rótulos dos botões, quando "Permitir" e "Negar" não dizem o que acontece. */
+  rotulos?: { sim: string; nao: string };
 }
 
 export interface ContextoCaixa {
@@ -69,6 +72,11 @@ export interface ContextoCaixa {
   projeto?: { atualizar(args: ArgsDoProjeto): Feito; buscar?(consulta: string): Feito } | undefined;
   /** Pergunta à pessoa e espera a resposta (a etapa fica parada). true = pode. */
   perguntar(pedido: PedidoDePermissao): Promise<boolean>;
+  /**
+   * Etapa 33: onde ficam os envios desta etapa (a chave de cada um), para nada sair duas vezes na
+   * mesma execução. Sem isto (testes, comparação de IAs), o envio sai direto.
+   */
+  envios?: { registro: RegistroDeEnvios; tarefa_id: string; execucao_id: string; no_id: string } | undefined;
 }
 
 export interface ArgsDoProjeto {
@@ -340,22 +348,52 @@ async function mandarEmail(ctx: ContextoCaixa, a: { para: string; assunto: strin
   // aprovou estes endereços ao agendar (e esta execução é a do agendamento).
   const aprovados = (ctx.enviosAprovados ?? []).map((x) => x.toLowerCase());
   const jaAprovado = destinos.length > 0 && destinos.every((d) => aprovados.includes(d));
-  const ok =
+  const aprovar = async () =>
     jaAprovado ||
     (await ctx.perguntar({
-    ferramenta: "enviar_email",
-    acao: "enviar",
-    caminho: a.para,
-    motivo: "um e-mail sai em seu nome",
-    detalhe: previaDoEmail(mensagem),
-    ...(alerta ? { alerta } : {}),
+      ferramenta: "enviar_email",
+      acao: "enviar",
+      caminho: a.para,
+      motivo: "um e-mail sai em seu nome",
+      detalhe: previaDoEmail(mensagem),
+      ...(alerta ? { alerta } : {}),
     }));
-  if (!ok) throw new Error("A pessoa não aprovou o envio. Entregue o e-mail como rascunho.");
-  await enviarEmail(conta.conta, conta.senha, mensagem, ctx.integracoes?.criarTransporte, ctx.integracoes?.buscar);
-  return {
+  const enviar = () => enviarEmail(conta.conta, conta.senha, mensagem, ctx.integracoes?.criarTransporte, ctx.integracoes?.buscar);
+  const feito: Feito = {
     caminho: a.para,
     paraModelo: `E-mail enviado para ${a.para}.`,
     resumo: `Enviou o e-mail "${a.assunto}" para ${a.para}${anexos.length ? ` (${anexos.length} anexo${anexos.length > 1 ? "s" : ""})` : ""}${jaAprovado ? ", como você aprovou ao agendar" : ""}`,
+  };
+  const negado = () => new Error("A pessoa não aprovou o envio. Entregue o e-mail como rascunho.");
+  if (!ctx.envios) {
+    if (!(await aprovar())) throw negado();
+    await enviar();
+    return feito;
+  }
+  // Etapa 33: uma vez só por execução, destinatários e assunto (mesmo com "Tentar de novo" ou outra IA).
+  const { registro, ...onde } = ctx.envios;
+  const dados = { ...onde, tipo: "email", destinos: destinos.length ? destinos : [a.para], assunto: a.assunto, resumo: `"${a.assunto}" para ${a.para}` };
+  const fim = await enviarComCuidado(registro, dados, enviar, {
+    aprovar,
+    // Na dúvida, o hub não tenta sozinho: a pessoa confere na caixa de saída e decide.
+    naDuvida: (envio) => ctx.perguntar(perguntaDaDuvida("enviar_email", a.para, envio, previaDoEmail(mensagem))),
+  });
+  if (fim.situacao === "negado") throw negado();
+  if (fim.situacao !== "enviado") return { caminho: a.para, ...frasesDoNaoEnvio(fim, `o e-mail "${a.assunto}" para ${a.para}`) };
+  return feito;
+}
+
+/** Etapa 33: a pergunta de quando não dá para saber se o envio saiu da outra vez. */
+export function perguntaDaDuvida(ferramenta: string, para: string, envio: Envio, detalhe: string): PedidoDePermissao {
+  return {
+    ferramenta,
+    acao: "enviar",
+    caminho: para,
+    motivo: `não dá para saber se isto saiu da outra vez (${envio.detalhe ?? "a conexão caiu no meio"}). Confira na sua caixa de saída antes de decidir`,
+    verbo: "enviar de novo para",
+    detalhe,
+    sempre: null,
+    rotulos: { sim: "Enviar de novo", nao: "Já saiu, não enviar" },
   };
 }
 

@@ -28,6 +28,14 @@ usa.
   pasta de dados do hubagentes (`antigravity`), para uma etapa refeita continuar de onde parou. A
   chave do Gemini sai do cofre só para o Antigravity, na hora da etapa.
 
+- **As cópias das suas pastas (o "Desfazer"):** antes de cada parte que pode mudar arquivos, o
+  hubagentes guarda uma cópia das pastas que você liberou para escrita, na pasta de dados
+  (`copias`), feita com o Git do computador. Ficam fora o que o `.gitignore` da pasta ignora,
+  `node_modules` e afins, arquivos acima de 10 MB e repositórios dentro da pasta. Cada pasta guarda
+  as últimas 200 cópias. Apagar `copias` apaga as cópias e o "Desfazer" das execuções de antes.
+- **Os envios:** para nada sair duas vezes, o hubagentes anota cada envio (destinatários, assunto e
+  se saiu), no mesmo banco das tarefas. O texto da mensagem não entra nessa anotação.
+
 Você apaga tudo apagando essas pastas e as credenciais "hubagentes" do cofre do sistema.
 
 ## O que sai do computador, e para onde

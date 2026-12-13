@@ -4144,3 +4144,63 @@ o Gabriel conferir.
 **Por quê.** O "pronto quando" da etapa: as tarefas de antes rodam igual e nenhuma tela fala de
 agente. A migração no JSON cru (antes de validar) serve para os três caminhos: o banco do hub, o
 que ficou no navegador e um arquivo importado.
+
+## D85. Etapa 33: a rede de segurança (2026-12-13)
+
+**Contexto.** A Etapa 33 do plano da v0.5: o "pronto quando" é "uma parte que estraga um arquivo
+se desfaz com um clique" e "um e-mail não sai duas vezes, nem com 'Tentar de novo'". Estas são as
+escolhas feitas na implementação.
+
+**Decisão.**
+- **A cópia das pastas é um repositório Git "sombra" por pasta,** dentro da pasta de dados do hub
+  (`copias/<hash>.git`), com a pasta da pessoa como área de trabalho:
+  - nada é escrito na pasta da pessoa nem no Git dela, se ela tiver um. O hub usa só os comandos
+    internos do Git (`write-tree`, `commit-tree`), que não rodam hooks e não assinam;
+  - os bytes ficam exatos: o repositório sombra desliga fim de linha, filtros e LFS;
+  - ficam de fora o que o `.gitignore` da pasta ignora, `node_modules` e afins, arquivos acima de
+    10 MB e repositórios dentro da pasta. Pasta com mais de 20 mil arquivos, ou que demora mais de
+    um minuto: sem cópia, e a conversa diz por quê ("O que esta parte mudar ali não terá o
+    Desfazer");
+  - cada pasta guarda as últimas 200 cópias, e o Git apaga o que ficou sem uso.
+- **Quais pastas:** as autorizadas para escrita (ou código) quando a parte recebe uma ferramenta
+  que escreve (salvar, editar código, terminal, Git), mais a pasta de trabalho do Codex. Uma pasta
+  dentro de outra entra uma vez só. Com os arquivos bloqueados na tarefa, nenhuma.
+- **Depois da parte** (com qualquer resultado: entregue, falhou ou parada), o hub compara e, se algo
+  mudou, a conversa ganha uma nota na linha da parte, com a lista (as primeiras 50 mudanças) e o
+  "Desfazer". Com a linha fechada, aparece "N arquivos mudaram".
+- **O "Desfazer" volta só o que ainda está como a parte deixou.** O que mudou depois (a pessoa
+  editou, outra parte mexeu) fica, e a nota diz quais e por quê. O arquivo criado pela parte sai, e
+  as pastas que ficaram vazias também. Só nas pastas ainda autorizadas. Um clique, uma vez: o
+  segundo responde que já foi desfeito.
+- **Os envios ganham uma chave:** a execução, o tipo, os destinatários (sem ordem e sem maiúsculas)
+  e o assunto. O estado fica no banco (`envios`): enviando, enviado, incerto ou falhou.
+  - **Enviado:** não sai de novo na mesma execução. Vale para o "Tentar de novo", a troca de IA, a
+    IA que reescreve o texto, as outras partes e o hub reiniciado. A IA recebe "já saiu" e segue, e
+    a pergunta de permissão nem aparece. O aviso de "disse que enviou e não enviou" (D36) entende
+    que o envio de antes conta.
+  - **Incerto:** a conexão caiu depois de a mensagem começar a sair (no SMTP, depois do envelope;
+    na API do Gmail, sem resposta ou erro 5xx; no Gmail conectado por MCP, sem resposta), ou o hub
+    fechou no meio do envio. O hub não tenta sozinho: a pergunta mostra a mensagem com "Enviar de
+    novo" e "Já saiu, não enviar", no lugar da aprovação de sempre.
+  - **Falhou** antes de sair (senha, destinatário recusado, servidor fora do ar): pode tentar de
+    novo.
+  - **Numa execução nova** (o agendamento da semana seguinte, outro pedido), a chave é outra.
+- **O "Enviar agora" do resultado usa a mesma chave.** Se o e-mail já saiu (pelo botão ou pela IA),
+  responde "já saiu às HH:MM". Na dúvida, mostra os mesmos dois botões. O "Enviar de novo…" depois
+  de enviado é a pessoa pedindo, então força.
+- **O envio pelo Gmail conectado (MCP)** usa a mesma chave que o `enviar_email` quando é
+  `send_message`: o mesmo e-mail pelos dois caminhos sai uma vez.
+
+**Por quê.** Uma cópia feita pelo Git cuida de arquivos grandes, binários e muitos arquivos sem
+reinventar nada, e o repositório sombra mantém a pasta da pessoa intocada. A chave do envio não usa
+o texto porque a IA reescreve a mensagem a cada tentativa; destinatários e assunto bastam para dizer
+"é o mesmo e-mail". Na dúvida, perguntar é melhor que adivinhar: um e-mail repetido para um cliente
+custa mais que um clique.
+
+**Limites conhecidos.**
+- Sem o Git instalado, não há cópia (a conversa avisa). No Windows, o instalador ainda não traz o
+  Git.
+- Duas partes em paralelo na mesma pasta: cada uma vê também o que a outra mudou no mesmo intervalo.
+- Um link simbólico que a parte mudou não volta com o "Desfazer": fica como está, e a nota diz.
+- O estado "incerto" do SMTP depende do erro que o servidor devolve: uma queda antes do envelope
+  conta como "falhou" (pode tentar de novo), e depois dele, como "incerto".

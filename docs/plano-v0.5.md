@@ -282,11 +282,11 @@ núcleo, 34 no servidor).
 
 **Pronto quando:** as tarefas de antes rodam igual e nenhuma tela fala de agente.
 
-### Etapa 33. A rede de segurança
+### Etapa 33. A rede de segurança (feita, D85)
 
-- [ ] Cópia antes de cada parte que mexe em arquivos (commit numa pasta com Git), o que mudou e o
+- [x] Cópia antes de cada parte que mexe em arquivos (commit numa pasta com Git), o que mudou e o
       "Desfazer"
-- [ ] Envios com proteção contra repetição e o estado "não sei se foi", começando pelo e-mail
+- [x] Envios com proteção contra repetição e o estado "não sei se foi", começando pelo e-mail
 
 **Pronto quando:**
 - uma parte que estraga um arquivo se desfaz com um clique;

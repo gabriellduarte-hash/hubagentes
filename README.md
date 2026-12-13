@@ -50,6 +50,14 @@ Com o hub ligado, os dados ficam em `~/.hubagentes/espaco.db`, um banco SQLite (
 atualiza ao vivo quando a IA age, e os horários disparam pelo servidor mesmo com o navegador fechado.
 Aberto sem o hub (`npm run hud`, modo de desenvolvimento), o painel funciona só no navegador.
 
+**A rede de segurança (Etapa 33):** antes de cada parte que pode mudar arquivos, o hub guarda uma
+cópia das pastas em que ela escreve, em `~/.hubagentes/copias` (um repositório Git por pasta, feito
+com o Git do computador, sem tocar no Git da pasta). No fim, a conversa mostra o que mudou, com o
+"Desfazer": volta o que ainda está como a parte deixou e mantém o que mudou depois. Cada envio para
+fora (por enquanto, o e-mail) tem uma chave (execução, destinatários e assunto) e não sai duas vezes
+na mesma execução, nem com "Tentar de novo". Se a conexão cair no meio, o hub não tenta sozinho: você
+confere e escolhe entre "Enviar de novo" e "Já saiu".
+
 ## Pedido direto, anexos e e-mail
 
 O jeito mais rápido de usar: na página inicial, escreva o pedido ("revise este contrato") ou

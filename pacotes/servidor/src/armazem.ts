@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Envio } from "./envios";
 import {
   agentesAntigos,
   type Caderno,
@@ -187,6 +188,26 @@ export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: Data
       );`),
   },
   { para: 8, o_que: "D82: sem agentes (os ajustes vão para o caderno, os blocos viram partes)", fazer: tirarAgentes },
+  {
+    para: 9,
+    o_que: "Etapa 33: os envios para fora, cada um com a chave e o estado (não sai duas vezes)",
+    fazer: (db) =>
+      db.exec(`CREATE TABLE IF NOT EXISTS envios (
+        chave TEXT PRIMARY KEY,
+        tarefa_id TEXT,
+        execucao_id TEXT,
+        no_id TEXT,
+        tipo TEXT NOT NULL,
+        destino TEXT NOT NULL,
+        resumo TEXT NOT NULL,
+        estado TEXT NOT NULL,
+        processo TEXT NOT NULL,
+        criado_em TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL,
+        detalhe TEXT
+      );
+      CREATE INDEX IF NOT EXISTS envios_execucao ON envios (execucao_id);`),
+  },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
 const BACKUPS_GUARDADOS = 5;
@@ -633,6 +654,40 @@ export class Armazem {
       this.definirRevisao(rev);
       return this.retratoDe(novo);
     });
+  }
+
+  // ─── envios (Etapa 33) ───
+
+  /** O envio com esta chave (o e-mail desta execução para estes destinatários, com este assunto). */
+  lerEnvio(chave: string): Envio | undefined {
+    const linha = this.db.prepare("SELECT * FROM envios WHERE chave = ?").get(chave) as Record<string, string | null> | undefined;
+    if (!linha) return undefined;
+    const opcional = (k: string) => (linha[k] ? { [k]: linha[k] } : {});
+    return {
+      chave: linha.chave!,
+      ...opcional("tarefa_id"),
+      ...opcional("execucao_id"),
+      ...opcional("no_id"),
+      tipo: linha.tipo!,
+      destino: linha.destino!,
+      resumo: linha.resumo!,
+      estado: linha.estado as Envio["estado"],
+      processo: linha.processo!,
+      criado_em: linha.criado_em!,
+      atualizado_em: linha.atualizado_em!,
+      ...opcional("detalhe"),
+    } as Envio;
+  }
+
+  gravarEnvio(e: Envio) {
+    this.db
+      .prepare(
+        `INSERT INTO envios (chave, tarefa_id, execucao_id, no_id, tipo, destino, resumo, estado, processo, criado_em, atualizado_em, detalhe)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(chave) DO UPDATE SET estado = excluded.estado, processo = excluded.processo, atualizado_em = excluded.atualizado_em,
+           detalhe = excluded.detalhe, resumo = excluded.resumo, no_id = COALESCE(excluded.no_id, envios.no_id)`,
+      )
+      .run(e.chave, e.tarefa_id ?? null, e.execucao_id ?? null, e.no_id ?? null, e.tipo, e.destino, e.resumo, e.estado, e.processo, e.criado_em, e.atualizado_em, e.detalhe ?? null);
   }
 
   // ─── consumo (etapa 4) ───
