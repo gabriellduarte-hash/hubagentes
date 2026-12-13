@@ -1,6 +1,6 @@
 /**
  * Etapa 15 (D54, D55): os projetos. Um projeto é uma pasta do computador; o que se sabe dele fica
- * em `.hubagentes/`, em arquivos .md que qualquer editor abre. Os agentes das tarefas do projeto
+ * em `.hubagentes/`, em arquivos .md que qualquer editor abre. As IAs das tarefas do projeto
  * leem essa pasta antes de trabalhar e registram nela (o estado na hora; o resto vira proposta
  * que a pessoa aceita ou descarta aqui).
  *
@@ -10,7 +10,7 @@ import { type AndamentoDoProjeto, andamentoDoProjeto, lerPropriedades, type Proj
 import { Check, FileText, FolderOpen, FolderPlus, MessagesSquare, Pencil, Plus, RefreshCw, Search, Trash, TriangleAlert, X } from "lucide-react";
 import { type FormEvent, Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { cargos } from "../dados/catalogo";
+import { catalogo, nomeDoTrabalho } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { useVisualizador } from "../visualizador/Visualizador";
 import { PedidoRapido } from "./PedidoRapido";
@@ -63,10 +63,8 @@ async function abrirDocumento(doc: Pick<DocumentoDoProjeto, "absoluto" | "titulo
   }
 }
 
-const nomeDoAutor = (id: string) => {
-  const agente = useLoja.getState().agentes.find((a) => a.id === id);
-  return agente?.nome ?? cargos.find((c) => c.id === id)?.personagem.nome ?? id;
-};
+/** Quem propôs: a IA de uma parte (pelo tipo de trabalho). D82: sem nomes de agente. */
+const nomeDoAutor = (id: string) => (catalogo.has(id) ? `A IA (${nomeDoTrabalho(id).toLowerCase()})` : "A IA");
 
 const oQueAProposta = (p: PropostaDoProjeto) =>
   p.documento.startsWith("decisoes/")
@@ -115,7 +113,7 @@ function NovoProjeto({ aoCriar }: { aoCriar: (p: Projeto) => void }) {
         </div>
       </div>
       <p className="dica">
-        A pasta passa a ser autorizada para os agentes (ler e criar arquivos). O hub cria nela a <code>.hubagentes/</code> com o
+        A pasta passa a ser autorizada para as IAs (ler e criar arquivos). O hub cria nela a <code>.hubagentes/</code> com o
         PROJETO.md, o ESTADO_ATUAL.md e o CONVENCOES.md; se ela já existir, os arquivos ficam como estão.
       </p>
       {erro && (
@@ -144,13 +142,13 @@ export function PaginaProjetos() {
           <h1>Projetos</h1>
           <p className="dica">
             Um projeto é uma pasta do computador. O que se sabe dele fica em <code>.hubagentes/</code>, em arquivos .md que qualquer
-            editor abre, e os agentes das tarefas do projeto leem antes de trabalhar.
+            editor abre, e as IAs das tarefas do projeto leem antes de trabalhar.
           </p>
         </div>
       </header>
 
       {conexao === "local" ? (
-        <p className="cartao dica">Projetos precisam do hub, que mexe nas pastas do computador: abra pelo app do hubagentes (ou npm run hub).</p>
+        <p className="cartao dica">Projetos precisam do hub, que mexe nas pastas do computador: abra pelo app do HUD de Criação (ou npm run hub).</p>
       ) : (
         <div className="pilha">
           {projetos.length > 0 && (
@@ -202,9 +200,9 @@ function Propostas({ projeto, aoDecidir }: { projeto: Projeto; aoDecidir: () => 
   }
 
   return (
-    <section className="secao-projeto" aria-label="Propostas dos agentes">
+    <section className="secao-projeto" aria-label="Propostas das IAs">
       <h2 className="secao-titulo">
-        Propostas dos agentes <span>{projeto.propostas.length}</span>
+        Propostas das IAs <span>{projeto.propostas.length}</span>
       </h2>
       <p className="dica">Os documentos oficiais (a visão geral, as convenções e as decisões) só mudam quando você aceita.</p>
       <ul className="lista-linhas lista-propostas">
@@ -532,7 +530,7 @@ export function PaginaProjeto({ id }: { id: string }) {
 
       {!existe && (
         <p className="cartao erro-linha" role="alert">
-          <TriangleAlert size={14} /> A pasta do projeto não foi encontrada: ela foi movida ou apagada? Os agentes trabalham sem a pasta de conhecimento até ela voltar.
+          <TriangleAlert size={14} /> A pasta do projeto não foi encontrada: ela foi movida ou apagada? As IAs trabalham sem a pasta de conhecimento até ela voltar.
         </p>
       )}
 

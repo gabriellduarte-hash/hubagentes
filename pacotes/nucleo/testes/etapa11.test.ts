@@ -1,14 +1,12 @@
 /**
- * Etapa 11: as skills (SKILL.md) e o que o agente vê delas. O aceite da v0.3: uma skill instalada
- * e usada por dois agentes.
+ * Etapa 11: as skills (SKILL.md) e o que a IA de cada parte vê delas. O aceite da v0.3: uma skill
+ * instalada e usada por duas receitas. (D82: sem o ajuste de skills por agente.)
  */
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  type Agente,
-  ajustarSkill,
   analisarPacoteDeSkill,
   ErroHub,
   iniciarExecucao,
@@ -16,13 +14,12 @@ import {
   montarInstrucoes,
   proximaEtapa,
   separarCabecalho,
-  skillsDoAgente,
+  skillsDaReceita,
   textoDaSkill,
 } from "../src/index";
 import { lerPacoteDeSkill, lerPacotesDeAgente, lerPacotesDeSkill, PASTA_AGENTES_NATIVOS, PASTA_SKILLS_NATIVAS } from "../src/node";
 import { catalogo, papelaria } from "./apoio";
 
-const agente = (arquetipo: string, skills?: Agente["skills"]): Agente => ({ id: arquetipo, arquetipo, nome: "X", tom: {}, respostas: {}, regras: [], ...(skills ? { skills } : {}) });
 
 describe("Etapa 11: o SKILL.md", () => {
   it("separa o cabeçalho do texto (com BOM e fim de linha do Windows)", () => {
@@ -61,7 +58,7 @@ describe("Etapa 11: o SKILL.md", () => {
 });
 
 describe("Etapa 11: as skills nativas", () => {
-  it("6 skills, todo agente nativo tem ao menos uma, e várias servem a mais de um agente", () => {
+  it("6 skills, toda receita nativa tem ao menos uma, e várias servem a mais de uma receita", () => {
     const skills = catalogo.skills!;
     expect([...skills.keys()].sort()).toEqual([
       "conferencia-de-numeros",
@@ -71,8 +68,8 @@ describe("Etapa 11: as skills nativas", () => {
       "resumo-executivo",
       "revisao-de-texto",
     ]);
-    for (const cargo of catalogo.keys()) expect(skillsDoAgente(catalogo, agente(cargo)).length, cargo).toBeGreaterThan(0);
-    // O aceite da v0.3: a mesma skill usada por dois (ou mais) agentes.
+    for (const receita of catalogo.keys()) expect(skillsDaReceita(catalogo, receita).length, receita).toBeGreaterThan(0);
+    // O aceite da v0.3: a mesma skill usada por duas (ou mais) receitas.
     expect(skills.get("resumo-executivo")?.cargos).toEqual(expect.arrayContaining(["assistente-geral", "analista-dados", "estrategista"]));
     expect(skills.get("pesquisa-com-fontes")?.cargos).toHaveLength(3);
     expect(skills.get("email-profissional")?.arquivos).toHaveProperty(["modelos.md"]);
@@ -111,25 +108,17 @@ describe("Etapa 11: as skills nativas", () => {
     );
     const equipe = montarEquipe(pedem, [...nativas, deFora]);
     expect(equipe.skills?.get("funil-de-vendas")).toMatchObject({ nativa: false, cargos: ["analista-dados", "estrategista"] });
-    expect(skillsDoAgente(equipe, agente("estrategista")).map((s) => s.nome)).toContain("funil-de-vendas");
+    expect(skillsDaReceita(equipe, "estrategista").map((s) => s.nome)).toContain("funil-de-vendas");
     // Sem a skill instalada, a equipe não monta.
     expect(() => montarEquipe(pedem, nativas)).toThrow(ErroHub);
   });
 });
 
-describe("Etapa 11: as skills de cada agente", () => {
-  it("as do cargo, menos as desligadas, mais as ligadas; o ajuste guarda só a diferença", () => {
-    const nix = agente("assistente-geral");
-    expect(skillsDoAgente(catalogo, nix).map((s) => s.nome)).toEqual(["email-profissional", "resumo-executivo"]);
-    const semEmail = ajustarSkill(catalogo, nix, "email-profissional", false);
-    expect(semEmail).toEqual({ fora: ["email-profissional"] });
-    const comRevisao = ajustarSkill(catalogo, { ...nix, skills: semEmail }, "revisao-de-texto", true);
-    expect(comRevisao).toEqual({ fora: ["email-profissional"], extras: ["revisao-de-texto"] });
-    expect(skillsDoAgente(catalogo, { ...nix, skills: comRevisao }).map((s) => s.nome)).toEqual(["resumo-executivo", "revisao-de-texto"]);
-    // Voltar ao do cargo apaga o ajuste.
-    expect(ajustarSkill(catalogo, { ...nix, skills: semEmail }, "email-profissional", true)).toBeUndefined();
-    // Uma skill que saiu do hub some sem erro.
-    expect(skillsDoAgente(catalogo, agente("pesquisador", { extras: ["nao-existe"] })).map((s) => s.nome)).toEqual(["pesquisa-com-fontes"]);
+describe("Etapa 11: as skills de cada receita", () => {
+  it("as nativas da receita, mais as instaladas de fora (valem para todas)", () => {
+    expect(skillsDaReceita(catalogo, "assistente-geral").map((s) => s.nome)).toEqual(["email-profissional", "resumo-executivo"]);
+    expect(skillsDaReceita(catalogo, "pesquisador").map((s) => s.nome)).toEqual(["pesquisa-com-fontes"]);
+    expect(skillsDaReceita(catalogo, "nao-existe")).toEqual([]);
   });
 
   it("o texto da skill: o passo a passo, um arquivo de apoio, e o que fazer quando o arquivo não existe", () => {
@@ -141,17 +130,17 @@ describe("Etapa 11: as skills de cada agente", () => {
   });
 
   it("as instruções listam as skills (nome e quando usar), não o texto", () => {
-    const skills = skillsDoAgente(catalogo, agente("pesquisador"));
-    const m = montarInstrucoes(catalogo.get("pesquisador")!, agente("pesquisador"), papelaria.caderno, skills);
+    const skills = skillsDaReceita(catalogo, "pesquisador");
+    const m = montarInstrucoes(catalogo.get("pesquisador")!, papelaria.caderno, skills);
     expect(m.texto).toContain("## Suas skills");
     expect(m.texto).toContain("chame a ferramenta usar_skill com o nome");
     expect(m.texto).toContain("- pesquisa-com-fontes: Pesquisar fatos");
     expect(m.texto).not.toContain("Abra a página antes de usar a informação");
     // Sem skills, sem a seção.
-    expect(montarInstrucoes(catalogo.get("pesquisador")!, agente("pesquisador"), papelaria.caderno).texto).not.toContain("Suas skills");
+    expect(montarInstrucoes(catalogo.get("pesquisador")!, papelaria.caderno).texto).not.toContain("Suas skills");
   });
 
-  it("na execução, as instruções da etapa trazem as skills do agente", () => {
+  it("na execução, as instruções da etapa trazem as skills da receita", () => {
     let ex = iniciarExecucao(papelaria, { emails: "e-mails" }, catalogo, { id: "t", agora: "2026-12-08T10:00:00.000Z" });
     const r = proximaEtapa(ex, catalogo);
     ex = r.execucao;

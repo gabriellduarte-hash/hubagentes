@@ -1,35 +1,39 @@
 /**
- * Máquina de execução. Não chama IA nenhuma: só sabe qual é a próxima tarefa, guarda o
- * que cada agente entregou e para nas aprovações. Quem faz o trabalho é a IA anfitriã
- * (Claude, Gemini, ChatGPT...) chamando, em laço:
+ * Máquina de execução. Não chama IA nenhuma: só sabe qual é a próxima parte do trabalho, guarda o
+ * que cada parte entregou e para nas aprovações. Quem faz o trabalho é a IA de cada parte
+ * (Codex, Claude Code, Antigravity...), em laço:
  *
- *   proximaEtapa → (a IA trabalha como aquele agente) → entregar → proximaEtapa → ...
+ *   proximaEtapa → (a IA faz aquela parte) → entregar → proximaEtapa → ...
  *
  * Todas as funções são puras: recebem uma Execucao e devolvem outra, sem alterar a original.
  * Isso deixa o estado fácil de salvar, testar e retomar em outro chat ou em outra IA.
  */
 import type { Catalogo } from "./catalogo";
 import { descendentes, mapearLigacoes, nomeDoNo, validarPlanta } from "./compilador";
-import type { Execucao, No, Passo, Planta, Roteiro, StatusPasso } from "./esquema";
+import type { Execucao, No, NoParte, Passo, Planta, Roteiro, StatusPasso } from "./esquema";
 import { ErroHub } from "./erros";
-import { tarefaDoBloco } from "./equipe";
 import type { Formato } from "./formatos";
 import { type EntradaRecebida, montarInstrucoes, montarPedido, type TextoMontado } from "./montador";
 import { partesDoNo, versaoPossivel } from "./orquestracao";
-import { skillsDoAgente } from "./skills";
+import { instrucoesDaParte, tituloDaParte } from "./receitas";
+import { skillsDaReceita } from "./skills";
 import { origemDaVersao } from "./variasIas";
 
-/** Uma etapa: o que um agente precisa fazer agora, com as instruções montadas. */
+/** Uma etapa: o que uma parte do trabalho precisa fazer agora, com as instruções montadas. */
 export interface Etapa {
   no_id: string;
   /** 1 na primeira vez; sobe a cada ajuste pedido. */
   tentativa: number;
-  agente: { id: string; nome: string; cargo: string; icone: string };
-  /** O que o agente faz nesta etapa: a instrução do bloco ou o trabalho de sempre do cargo. */
+  /**
+   * A parte: o título para a tela e a receita interna que ela segue (id, nome e ícone da
+   * receita, para o histórico e o desempenho; a pessoa vê o título).
+   */
+  parte: { id: string; titulo: string; receita: string; nome: string; icone: string };
+  /** O que a parte faz: as instruções dela ou o trabalho de sempre da receita. */
   tarefa: string;
-  /** true quando o bloco não tem instrução específica (vale o trabalho de sempre). */
+  /** true quando a parte não tem instrução específica (vale o trabalho de sempre). */
   padrao: boolean;
-  /** Quem o agente é (estável entre tarefas). */
+  /** Como trabalhar (a receita, o caderno e os limites; estável entre tarefas). */
   instrucoes: TextoMontado;
   /** O que fazer agora, com o material recebido. */
   pedido: TextoMontado;
@@ -66,8 +70,8 @@ export interface Situacao {
 }
 
 /**
- * Em que formato a entrega de um agente vai parar: segue as ligações passando por
- * aprovações até chegar a uma saída. Se chega a outro agente, não há formato a pedir.
+ * Em que formato a entrega de uma parte vai parar: segue as ligações passando por
+ * aprovações até chegar a uma saída. Se chega a outra parte, não há formato a pedir.
  */
 export function formatoDaEntrega(planta: Pick<Planta, "fluxo">, noId: string): Formato | undefined {
   const nos = new Map(planta.fluxo.nos.map((n) => [n.id, n]));
@@ -105,23 +109,19 @@ function contexto(ex: Execucao, catalogo?: Catalogo) {
   };
   const antes = (id: string) => antecessores.get(id) ?? [];
 
-  const cargoDe = (agenteId: string) => {
-    const agente = planta.agentes.find((a) => a.id === agenteId);
-    if (!agente) throw new ErroHub(`O agente "${agenteId}" não está na equipe.`);
-    const arquetipo = catalogo?.get(agente.arquetipo);
-    if (catalogo && !arquetipo) throw new ErroHub(`O cargo "${agente.arquetipo}" não está no catálogo.`);
-    return { agente, arquetipo };
+  const receitaDe = (n: NoParte) => {
+    const receita = catalogo?.get(n.receita);
+    if (catalogo && !receita) throw new ErroHub(`A receita "${n.receita}" não está no catálogo.`);
+    return receita;
   };
 
   /** Rótulo de quem produziu o conteúdo do bloco `id`. */
   const origemDe = (id: string): string => {
     const n = no(id);
     switch (n.tipo) {
-      case "agente": {
-        const { agente, arquetipo } = cargoDe(n.agente_id);
-        // Etapa 26: a versão diz qual é e com que IA foi feita (o Hex precisa saber para escolher).
-        return origemDaVersao(arquetipo ? `${agente.nome} (${arquetipo.nome})` : agente.nome, n);
-      }
+      case "parte":
+        // Etapa 26: a versão diz qual é e com que IA foi feita (quem escolhe precisa saber).
+        return origemDaVersao(tituloDaParte(n, catalogo?.get(n.receita)), n);
       case "aprovacao": {
         const [origem] = antes(id);
         return origem ? `${origemDe(origem)}, aprovado por você` : n.rotulo;
@@ -136,62 +136,58 @@ function contexto(ex: Execucao, catalogo?: Catalogo) {
 
   const etapa = (id: string): Etapa => {
     const n = no(id);
-    if (n.tipo !== "agente") throw new ErroHub(`"${nomeDoNo(n, planta)}" não é um agente.`);
-    const { agente, arquetipo } = cargoDe(n.agente_id);
-    if (!arquetipo) throw new ErroHub("O catálogo de cargos é necessário para montar a tarefa.");
+    if (n.tipo !== "parte") throw new ErroHub(`"${nomeDoNo(n, catalogo)}" não é uma parte do trabalho.`);
+    const receita = receitaDe(n);
+    if (!receita) throw new ErroHub("O catálogo de receitas é necessário para montar a tarefa.");
     const p = passo(id);
+    const tarefa = instrucoesDaParte(n, receita);
     return {
       no_id: id,
       tentativa: p.entregas + 1,
-      agente: { id: agente.id, nome: agente.nome, cargo: arquetipo.nome, icone: arquetipo.icone },
-      tarefa: tarefaDoBloco(n, arquetipo),
-      padrao: !n.tarefa.trim(),
-      instrucoes: montarInstrucoes(arquetipo, agente, planta.caderno, catalogo ? skillsDoAgente(catalogo, agente) : []),
+      parte: { id, titulo: tituloDaParte(n, receita), receita: receita.id, nome: receita.nome, icone: receita.icone },
+      tarefa,
+      padrao: !n.instrucoes.trim(),
+      instrucoes: montarInstrucoes(receita, planta.caderno, catalogo ? skillsDaReceita(catalogo, receita.id) : []),
       pedido: montarPedido({
-        tarefa: tarefaDoBloco(n, arquetipo),
+        tarefa,
         entradas: entradasPara(id),
         ajustes: p.ajustes,
         anterior: p.anterior,
-        checklist: arquetipo.checklist,
+        checklist: receita.checklist,
         formato: formatoDaEntrega(planta, id),
         roteiro: ex.roteiro,
         conversa: ex.conversa,
-        // D38: no fluxo da equipe, cada bloco faz só a etapa dele do roteiro.
+        // D38: com o trabalho dividido, cada parte faz só a etapa dela do roteiro.
         // Etapa 26: a versão faz a mesma parte do bloco de origem.
         partes: ex.roteiro ? partesDoNo(ex.roteiro, n.versao_de?.de ?? id) : undefined,
         // D44: quem envia o e-mail sozinho é quem tem a ferramenta (desde a D50, também no Codex,
         // que recebe as ferramentas do hub). Os outros entregam, e o hub envia com a confirmação.
-        envia: arquetipo.ferramentas.includes("enviar_email"),
-        quem: (cargo) => {
-          const a = planta.agentes.find((x) => x.arquetipo === cargo);
-          const c = catalogo?.get(cargo);
-          return a ? (c ? `${a.nome} (${c.nome})` : a.nome) : (c ? `${c.personagem.nome} (${c.nome})` : cargo);
-        },
+        envia: receita.ferramentas.includes("enviar_email"),
       }),
     };
   };
 
   const pedidoAprovacao = (id: string): PedidoAprovacao => {
     // Etapa 22: a revisão segurada espera a pessoa com o texto dela mesma (as notas).
-    if (no(id).tipo === "agente") {
-      return { no_id: id, rotulo: nomeDoNo(no(id), planta), de: origemDe(id), conteudo: passo(id).resultado ?? "" };
+    if (no(id).tipo === "parte") {
+      return { no_id: id, rotulo: nomeDoNo(no(id), catalogo), de: origemDe(id), conteudo: passo(id).resultado ?? "" };
     }
     const [origem] = antes(id);
     return {
       no_id: id,
-      rotulo: nomeDoNo(no(id), planta),
+      rotulo: nomeDoNo(no(id), catalogo),
       de: origem ? origemDe(origem) : "",
       conteudo: origem ? (passo(origem).resultado ?? "") : "",
     };
   };
 
   /**
-   * Etapa 22: quem fez o trabalho que a revisão `id` confere: os agentes antes dela que nenhum
-   * outro agente antes dela usou (os últimos a mexer no material).
+   * Etapa 22: quem fez o trabalho que a revisão `id` confere: as partes antes dela que nenhuma
+   * outra parte antes dela usou (as últimas a mexer no material).
    */
   const produtores = (id: string): string[] => {
-    const agentes = antes(id).filter((a) => no(a).tipo === "agente");
-    return agentes.filter((a) => !agentes.some((b) => b !== a && antes(b).includes(a)));
+    const partes = antes(id).filter((a) => no(a).tipo === "parte");
+    return partes.filter((a) => !partes.some((b) => b !== a && antes(b).includes(a)));
   };
 
   return { planta, no, passo, antes, sucessores, entradasPara, etapa, pedidoAprovacao, produtores, origemDe };
@@ -247,7 +243,7 @@ export function iniciarExecucao(
   if (vazias.length) {
     throw new ErroHub(
       "Preencha as entradas antes de executar.",
-      vazias.map((n) => `"${nomeDoNo(n, planta)}" está vazia`),
+      vazias.map((n) => `"${nomeDoNo(n)}" está vazia`),
     );
   }
 
@@ -260,7 +256,7 @@ export function iniciarExecucao(
   }
 
   return {
-    versao: 1,
+    versao: 2,
     id: opcoes.id ?? crypto.randomUUID(),
     iniciada_em: opcoes.agora ?? new Date().toISOString(),
     estado: "em_andamento",
@@ -300,7 +296,7 @@ export function proximaEtapa(execucao: Execucao, catalogo: Catalogo): { execucao
 
     const p = ctx.passo(pronto);
     const n = ctx.no(pronto);
-    if (n.tipo === "agente") {
+    if (n.tipo === "parte") {
       p.status = "em_andamento";
       ocupadas++;
     } else if (n.tipo === "aprovacao") {
@@ -334,7 +330,7 @@ export function etapasEmAndamento(execucao: Execucao, catalogo: Catalogo): Etapa
   return execucao.ordem.filter((id) => ctx.passo(id).status === "em_andamento").map(ctx.etapa);
 }
 
-/** Registra o que o agente produziu na etapa em andamento. */
+/** Registra o que a parte produziu na etapa em andamento. */
 export function entregar(execucao: Execucao, noId: string, resultado: string): Execucao {
   exigirEmAndamento(execucao);
   const ex = structuredClone(execucao);
@@ -342,7 +338,7 @@ export function entregar(execucao: Execucao, noId: string, resultado: string): E
   const p = ctx.passo(noId);
   if (p.status !== "em_andamento") {
     throw new ErroHub(
-      `Não há etapa em andamento em "${nomeDoNo(ctx.no(noId), ex.planta)}". ` +
+      `Não há etapa em andamento em "${nomeDoNo(ctx.no(noId))}". ` +
         "Ela pode ter sido reiniciada por um ajuste. Peça a próxima etapa.",
     );
   }
@@ -374,8 +370,8 @@ export function devolverPelaRevisao(
   const ex = structuredClone(execucao);
   const ctx = contexto(ex);
   const revisao = ctx.passo(noId);
-  if (ctx.no(noId).tipo !== "agente" || (revisao.status !== "concluido" && revisao.status !== "aguardando_aprovacao")) {
-    throw new ErroHub(`"${nomeDoNo(ctx.no(noId), ex.planta)}" não tem revisão para devolver.`);
+  if (ctx.no(noId).tipo !== "parte" || (revisao.status !== "concluido" && revisao.status !== "aguardando_aprovacao")) {
+    throw new ErroHub(`"${nomeDoNo(ctx.no(noId))}" não tem revisão para devolver.`);
   }
   const voltas = (revisao.voltas ?? 0) + (contar ? 1 : 0);
   const produtores = ctx.produtores(noId);
@@ -401,8 +397,8 @@ export function segurarRevisao(execucao: Execucao, noId: string): Execucao {
   const ex = structuredClone(execucao);
   const ctx = contexto(ex);
   const p = ctx.passo(noId);
-  if (ctx.no(noId).tipo !== "agente" || p.status !== "concluido") {
-    throw new ErroHub(`"${nomeDoNo(ctx.no(noId), ex.planta)}" não tem revisão entregue para segurar.`);
+  if (ctx.no(noId).tipo !== "parte" || p.status !== "concluido") {
+    throw new ErroHub(`"${nomeDoNo(ctx.no(noId))}" não tem revisão entregue para segurar.`);
   }
   p.status = "aguardando_aprovacao";
   return ex;
@@ -414,10 +410,10 @@ export const NAO_SEGUIU = "Não enviado: você decidiu parar depois da revisão.
 /**
  * Decisão do usuário numa aprovação.
  * - "aprovar": o conteúdo segue adiante.
- * - "ajustar": o agente refaz com o comentário; tudo que dependia dele volta a pendente,
+ * - "ajustar": a parte refaz com o comentário; tudo que dependia dele volta a pendente,
  *   inclusive ramos que já tinham usado a versão antiga.
  *
- * Etapa 22, na revisão segurada (um agente esperando a pessoa):
+ * Etapa 22, na revisão segurada (uma parte esperando a pessoa):
  * - "aprovar": segue com a versão que a revisão disse que pode sair (ou, sem ela, o trabalho como está);
  * - "ajustar": a resposta da pessoa volta para quem fez o trabalho (como `devolverPelaRevisao`);
  * - "encerrar": não segue: o que vinha depois (o envio) fica como não enviado.
@@ -433,9 +429,9 @@ export function decidir(
   const ctx = contexto(ex);
   const n = ctx.no(noId);
   const p = ctx.passo(noId);
-  if (n.tipo === "agente" && p.status === "aguardando_aprovacao") {
+  if (n.tipo === "parte" && p.status === "aguardando_aprovacao") {
     if (decisao === "ajustar") {
-      if (!comentario.trim()) throw new ErroHub("Diga o que falta para a equipe refazer.");
+      if (!comentario.trim()) throw new ErroHub("Diga o que falta para refazer.");
       return devolverPelaRevisao(ex, noId, comentario.trim(), false);
     }
     // O melhor material que há: a versão que a revisão disse que pode sair, ou o trabalho como está.
@@ -461,10 +457,10 @@ export function decidir(
   }
   if (decisao === "encerrar") throw new ErroHub("Parar sem enviar só vale para a revisão que está esperando você.");
   if (n.tipo !== "aprovacao" || p.status !== "aguardando_aprovacao") {
-    throw new ErroHub(`"${nomeDoNo(n, ex.planta)}" não está esperando aprovação.`);
+    throw new ErroHub(`"${nomeDoNo(n)}" não está esperando aprovação.`);
   }
   const [origem] = ctx.antes(noId);
-  if (!origem) throw new ErroHub(`A aprovação "${n.rotulo}" não está ligada a nenhum agente.`);
+  if (!origem) throw new ErroHub(`A aprovação "${n.rotulo}" não está ligada a nenhuma parte do trabalho.`);
   const anterior = ctx.passo(origem);
 
   if (decisao === "aprovar") {
@@ -474,7 +470,7 @@ export function decidir(
   }
 
   const motivo = comentario.trim();
-  if (!motivo) throw new ErroHub("Diga o que precisa mudar para o agente refazer.");
+  if (!motivo) throw new ErroHub("Diga o que precisa mudar para refazer.");
   for (const id of descendentes(origem, ctx.sucessores)) {
     const d = ctx.passo(id);
     d.status = "pendente";
@@ -499,6 +495,6 @@ export function situacao(execucao: Execucao): Situacao[] {
   return execucao.ordem.map((id) => {
     const n = ctx.no(id);
     const p = ctx.passo(id);
-    return { no_id: id, tipo: n.tipo, nome: nomeDoNo(n, execucao.planta), status: p.status, entregas: p.entregas };
+    return { no_id: id, tipo: n.tipo, nome: nomeDoNo(n), status: p.status, entregas: p.entregas };
   });
 }

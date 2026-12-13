@@ -1,22 +1,23 @@
 /**
- * Etapa 12 (D78): a página Extensões. Agentes e skills de fora da equipe nativa: instalar de um
+ * Etapa 12 (D78): a página Extensões. Skills, ferramentas e integrações de fora: instalar de um
  * arquivo .hubpkg ou de uma pasta (para quem está criando um pacote), com uma tela que mostra o
  * que o pacote pede antes de qualquer coisa; depois, ativar, desativar, recarregar a pasta,
  * voltar à versão anterior e remover (sem apagar o trabalho). Os nativos aparecem protegidos.
  *
  * Etapa 13 (D79): tools e integrações trazem código. A tela mostra o que o código declara (as
  * ferramentas, os limites, a rede, as credenciais) e o que este computador garante; instalar pede
- * a confiança explícita. No cartão: quem usa as ferramentas e as credenciais (vão para o cofre).
+ * a confiança explícita. No cartão: que tipos de trabalho usam as ferramentas e as credenciais (vão
+ * para o cofre). D82: pacotes de agente não se instalam mais (o hub recusa).
  *
  * Quem decide é o hub (POST /api/pacotes/...): esta página só mostra e pergunta.
  */
 import { PERMISSOES, type Permissao } from "@hubagentes/nucleo";
 import { BookOpen, CircleCheck, CircleX, Cpu, FolderOpen, KeyRound, Puzzle, RefreshCw, RotateCcw, ShieldCheck, TriangleAlert, Upload } from "lucide-react";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { cargos, catalogo } from "../dados/catalogo";
+import { nomeDoTrabalho, receitas } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { carregarExtensoes } from "../estado/sincronia";
-import { Personagem } from "./Personagem";
+import { IconeDaReceita } from "./IconeDaReceita";
 import { cx } from "./util";
 
 type Acao = "ativar" | "desativar" | "voltar" | "recarregar" | "remover";
@@ -55,7 +56,6 @@ interface Exame {
     versao: string;
     publicador: { id: string; nome: string };
     descricao?: string;
-    agente?: { cargo: string; nome: string; personagem: string };
     skill?: { nome: string; descricao: string };
   };
   codigo?: ResumoDoCodigo & { confiado: boolean };
@@ -87,7 +87,6 @@ interface Pacote {
   dependencias: Dependencia[];
   dependentes: string[];
   assinatura?: { chave: string };
-  agente?: { cargo: string; nome: string; personagem: string };
   skill?: { nome: string };
   codigo?: ResumoDoCodigo & { confiado_em?: string; cargos: string[]; cargos_padrao: boolean; problema?: string };
   eventos: { em: string; acao: string; versao?: string; texto: string }[];
@@ -107,7 +106,7 @@ const ESTADO: Record<Pacote["estado"], { rotulo: string; classe: string }> = {
   com_problema: { rotulo: "com problema", classe: "pilula-erro" },
 };
 
-const TIPO: Record<string, string> = { agent: "Agente", skill: "Skill", tool: "Ferramenta", integration: "Integração" };
+const TIPO: Record<string, string> = { agent: "Pacote antigo (sem uso)", skill: "Skill", tool: "Ferramenta", integration: "Integração" };
 
 /** Como cada ferramenta de um pacote roda (Etapa 13). */
 const ACESSO: Record<ResumoDoCodigo["ferramentas"][number]["acesso"], string> = {
@@ -179,7 +178,7 @@ export function PaginaExtensoes() {
     }
   }, []);
 
-  // Relê quando a equipe muda (também quando outra janela instala ou remove).
+  // Relê quando os pacotes mudam (também quando outra janela instala ou remove).
   useEffect(() => {
     if (conexao !== "local") void ler();
   }, [ler, conexao, versaoDoCatalogo]);
@@ -232,11 +231,9 @@ export function PaginaExtensoes() {
       setPasta("");
       await carregarExtensoes();
       acoes().avisar(
-        p.agente
-          ? `${p.agente.personagem} entrou na equipe como ${p.agente.nome}.`
-          : exame.codigo
-            ? `${p.nome} ${exame.acao === "atualizar" ? `atualizado para a ${p.versao}` : "instalado"}. Escolha abaixo quem usa as ferramentas.`
-            : `${TIPO[p.tipo] ?? "Pacote"} ${p.nome} ${exame.acao === "atualizar" ? `atualizada para a ${p.versao}` : "instalada"}.`,
+        exame.codigo
+          ? `${p.nome} ${exame.acao === "atualizar" ? `atualizado para a ${p.versao}` : "instalado"}. Escolha abaixo que tipos de trabalho usam as ferramentas.`
+          : `${TIPO[p.tipo] ?? "Pacote"} ${p.nome} ${exame.acao === "atualizar" ? `atualizada para a ${p.versao}` : "instalada"}.`,
         "ok",
       );
     } finally {
@@ -267,12 +264,6 @@ export function PaginaExtensoes() {
     }
   }
 
-  function abrirAgente(cargo: string) {
-    const id = acoes().chamar(cargo);
-    if (id) acoes().navegar({ pagina: "agente", id });
-  }
-
-  const nativosAgentes = lista?.nativos.filter((n) => n.tipo === "agent") ?? [];
   const nativasSkills = lista?.nativos.filter((n) => n.tipo === "skill") ?? [];
 
   return (
@@ -282,7 +273,7 @@ export function PaginaExtensoes() {
           <span className="sobretitulo">Pacotes de fora</span>
           <h1>Extensões</h1>
           <p className="dica">
-            Instale agentes, skills, ferramentas e integrações feitos fora da equipe nativa. Antes de instalar, você vê o que o pacote pede;
+            Instale skills, ferramentas e integrações feitas fora do hub. Antes de instalar, você vê o que o pacote pede;
             nada fica ativo sem a sua aprovação, e uma versão nova que pedir mais pergunta de novo.
           </p>
         </div>
@@ -291,7 +282,7 @@ export function PaginaExtensoes() {
         </button>
       </header>
       {conexao === "local" ? (
-        <p className="cartao dica">As extensões ficam no hub: abra pelo app do hubagentes (ou npm run hub).</p>
+        <p className="cartao dica">As extensões ficam no hub: abra pelo app do HUD de Criação (ou npm run hub).</p>
       ) : (
         <div className="pilha">
           {erro && (
@@ -314,15 +305,15 @@ export function PaginaExtensoes() {
               <form className="linha-pasta" onSubmit={(e) => void conferirPasta(e)}>
                 <label className="campo">
                   <span>Ou uma pasta, para quem está criando um pacote (desenvolvimento)</span>
-                  <input value={pasta} onChange={(e) => setPasta(e.target.value)} placeholder="/home/voce/meu-agente" spellCheck={false} />
+                  <input value={pasta} onChange={(e) => setPasta(e.target.value)} placeholder="/home/voce/minha-skill" spellCheck={false} />
                 </label>
                 <button type="submit" className="botao" disabled={ocupado || !pasta.trim()}>
                   <FolderOpen size={14} /> Conferir
                 </button>
               </form>
               <p className="dica">
-                Para criar: uma pasta com <code>manifest.json</code> e a definição do agente (ou o <code>SKILL.md</code>, ou o código de uma
-                ferramenta ou integração);{" "}
+                Para criar: uma pasta com <code>manifest.json</code> e o <code>SKILL.md</code> (ou o código de uma ferramenta ou
+                integração);{" "}
                 <code>hubagentes validar &lt;pasta&gt;</code> confere e <code>hubagentes empacotar &lt;pasta&gt;</code> gera o .hubpkg.
               </p>
             </section>
@@ -377,17 +368,17 @@ export function PaginaExtensoes() {
                 Instaladas <span>{lista.pacotes.length}</span>
               </h2>
               {lista.pacotes.length === 0 ? (
-                <p className="dica">Nada instalado ainda. A equipe nativa continua completa.</p>
+                <p className="dica">Nada instalado ainda. O hub já vem com o que precisa.</p>
               ) : (
                 <ul className="lista-pacotes">
                   {lista.pacotes.map((p) => (
                     <li key={p.id} className="pacote" data-estado={p.estado}>
                       <div className="pacote-topo">
                         <span className="avatar">
-                          {p.agente ? <Personagem cargo={p.agente.cargo} tamanho={26} /> : p.codigo ? <Cpu size={16} /> : <BookOpen size={16} />}
+                          {p.codigo ? <Cpu size={16} /> : <BookOpen size={16} />}
                         </span>
                         <span className="pacote-nome">
-                          <strong>{p.agente ? `${p.agente.personagem} · ${p.nome}` : p.nome}</strong>
+                          <strong>{p.nome}</strong>
                           <small>
                             {TIPO[p.tipo]} · versão {p.versao} · {p.publicador.nome} · {p.origem === "pasta" ? `pasta ${p.pasta}` : "arquivo .hubpkg"}
                             {p.assinatura ? ` · assinado (${p.assinatura.chave})` : ""}
@@ -418,11 +409,6 @@ export function PaginaExtensoes() {
                         {p.dependentes.length > 0 && <> · usado por {p.dependentes.join(", ")}</>}
                       </small>
                       <div className="acoes-linha">
-                        {p.agente && p.estado === "ativo" && catalogo.has(p.agente.cargo) && (
-                          <button type="button" className="botao botao-p" onClick={() => abrirAgente(p.agente!.cargo)}>
-                            Página de {p.agente.personagem}
-                          </button>
-                        )}
                         {p.estado === "ativo" ? (
                           <button type="button" className="botao botao-p" disabled={ocupado} onClick={() => void agir(p, "desativar")}>
                             Desativar
@@ -485,7 +471,6 @@ export function PaginaExtensoes() {
                 <Puzzle size={14} /> Nativos do hub <span className="dica">{lista.nativos.length} · protegidos: não se desativam nem se removem</span>
               </summary>
               <div className="nativos-corpo">
-                <p className="dica">Agentes: {nativosAgentes.map((n) => `${n.nome} ${n.versao}`).join(", ")}.</p>
                 <p className="dica">Skills: {nativasSkills.map((n) => `${n.nome} ${n.versao}`).join(", ")}.</p>
               </div>
             </details>
@@ -507,7 +492,7 @@ function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: (con
   return (
     <section className="cartao consentimento" aria-label="Conferir antes de instalar">
       <header className="consentimento-topo">
-        <span className="avatar">{p?.agente ? <Personagem cargo={p.agente.cargo} tamanho={26} /> : <Puzzle size={16} />}</span>
+        <span className="avatar"><Puzzle size={16} /></span>
         <div>
           <span className="sobretitulo">
             {exame.acao === "atualizar"
@@ -525,11 +510,6 @@ function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: (con
         </div>
       </header>
       {p?.descricao && <p>{p.descricao}</p>}
-      {p?.agente && (
-        <p>
-          Entra na equipe como <strong>{p.agente.personagem}</strong>, {p.agente.nome}.
-        </p>
-      )}
       {p?.skill && (
         <p>
           Skill <code>{p.skill.nome}</code>: {p.skill.descricao}
@@ -565,7 +545,7 @@ function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: (con
                   <li key={x}>{x}</li>
                 ))}
               </ul>
-              <h3 className="secao-titulo">Ferramentas que os agentes recebem</h3>
+              <h3 className="secao-titulo">Ferramentas que as IAs recebem</h3>
               <ul className="pedidos-do-pacote">
                 {exame.codigo.ferramentas.map((f) => (
                   <li key={f.nome}>
@@ -582,7 +562,7 @@ function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: (con
                   sistema e só este pacote recebe.
                 </p>
               )}
-              <p className="dica">Depois de instalar, você escolhe quais agentes recebem as ferramentas.</p>
+              <p className="dica">Depois de instalar, você escolhe que tipos de trabalho recebem as ferramentas.</p>
             </>
           )}
           {exame.dependencias.length > 0 && (
@@ -657,7 +637,7 @@ function Consentimento(props: { exame: Exame; ocupado: boolean; aoInstalar: (con
 }
 
 /**
- * Etapa 13: o código de um pacote instalado. As ferramentas, quem usa (os cargos da equipe) e as
+ * Etapa 13: o código de um pacote instalado. As ferramentas, quem usa (os tipos de trabalho) e as
  * credenciais (o valor vai direto para o cofre do hub; a página só sabe se está guardada).
  */
 function CodigoDoPacote(props: { pacote: Pacote; aoMudar: () => void }) {
@@ -686,8 +666,8 @@ function CodigoDoPacote(props: { pacote: Pacote; aoMudar: () => void }) {
 
   const alternar = (cargo: string) => {
     const lista = c.cargos.includes(cargo) ? c.cargos.filter((x) => x !== cargo) : [...c.cargos, cargo];
-    const nome = catalogo.get(cargo)?.personagem.nome ?? cargo;
-    void mandar("uso", { cargos: lista }, c.cargos.includes(cargo) ? `${nome} não usa mais ${p.nome}.` : `${nome} agora usa ${p.nome}.`);
+    const nome = nomeDoTrabalho(cargo);
+    void mandar("uso", { cargos: lista }, c.cargos.includes(cargo) ? `${nome}: não usa mais ${p.nome}.` : `${nome}: agora usa ${p.nome}.`);
   };
 
   async function guardar(id: string, rotulo: string, apagar = false) {
@@ -717,20 +697,20 @@ function CodigoDoPacote(props: { pacote: Pacote; aoMudar: () => void }) {
       {confiado && (
         <>
           <fieldset className="quem-usa" disabled={ocupado}>
-            <legend>Quem usa as ferramentas</legend>
+            <legend>Que tipos de trabalho usam as ferramentas</legend>
             <div className="quem-usa-lista">
-              {cargos.map((a) => (
+              {receitas.map((a) => (
                 <label key={a.id} className={cx("quem-usa-item", c.cargos.includes(a.id) && "marcado")}>
                   <input type="checkbox" checked={c.cargos.includes(a.id)} onChange={() => alternar(a.id)} />
-                  <Personagem cargo={a.id} tamanho={18} /> {a.personagem.nome}
+                  <IconeDaReceita receita={a.id} tamanho={14} /> {nomeDoTrabalho(a.id)}
                 </label>
               ))}
             </div>
             <small className="dica">
               {c.cargos.length === 0
-                ? "Ninguém usa ainda: marque quem pode usar."
+                ? "Nenhum usa ainda: marque os que podem usar."
                 : c.cargos_padrao
-                  ? "O padrão: os agentes que dependem deste pacote."
+                  ? "O padrão: os tipos de trabalho que dependem deste pacote."
                   : "Escolhido por você."}{" "}
               {!c.cargos_padrao && (
                 <button type="button" className="link" onClick={() => void mandar("uso", { cargos: null }, `${p.nome}: quem usa voltou ao padrão.`)}>

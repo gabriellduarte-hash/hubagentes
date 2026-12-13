@@ -28,6 +28,6 @@ export const pastaTemporaria = () => realpathSync.native(mkdtempSync(join(tmpdir
 /** Armazém numa pasta temporária, já com o espaço da papelaria e uma tarefa. */
 export function armazemDeTeste(): Armazem {
   const armazem = new Armazem(pastaTemporaria());
-  armazem.substituir({ versao: 2, caderno: planta.caderno, agentes: planta.agentes, tarefas: [TAREFA] });
+  armazem.substituir({ versao: 2, caderno: planta.caderno, tarefas: [TAREFA] });
   return armazem;
 }

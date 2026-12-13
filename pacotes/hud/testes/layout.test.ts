@@ -1,6 +1,6 @@
 /**
  * Etapa 28: o novo layout. O que o cabeçalho, o painel da direita, a barra de status e a Agenda
- * calculam: a ordem do plano, quem faz com qual IA, o que espera você, os arquivos e as próximas
+ * calculam: a ordem do plano, cada parte com qual IA, o que espera você, os arquivos e as próximas
  * execuções.
  */
 import { chaveDaEtapa, etapaAtual, type Evento } from "@hubagentes/nucleo";
@@ -9,13 +9,13 @@ import { resumoDoStatus } from "../src/componentes/BarraDeStatus";
 import { proximasDaSemana } from "../src/componentes/PaginaAgenda";
 import { arquivosDaTarefa } from "../src/componentes/PainelDaTarefa";
 import { catalogo } from "../src/dados/catalogo";
-import { membrosDaTarefa, ordemDoFluxo, pendenciasDaTarefa } from "../src/estado/equipeDaTarefa";
+import { ordemDoFluxo, partesDaTarefa, pendenciasDaTarefa } from "../src/estado/partesDaTarefa";
 import { useLoja } from "../src/estado/loja";
 import { rotaDoEndereco } from "../src/estado/rota";
 import type { Falha, PedidoPermissao } from "../src/motores/conexoes";
 
 const inicial = useLoja.getState();
-beforeEach(() => useLoja.setState({ ...inicial, agentes: [], tarefas: [], vidas: {} }, true));
+beforeEach(() => useLoja.setState({ ...inicial, tarefas: [], vidas: {} }, true));
 
 const loja = () => useLoja.getState();
 const tarefa = () => loja().tarefas[0]!;
@@ -25,7 +25,7 @@ function entregarTudo() {
   for (let i = 0; i < 10; i++) {
     const etapa = etapaAtual(vida(), catalogo);
     if (!etapa) return;
-    loja().enviar(tarefa().id, "entrega", `Entrega de ${etapa.agente.nome}`);
+    loja().enviar(tarefa().id, "entrega", `Entrega de ${etapa.parte.titulo}`);
   }
 }
 
@@ -55,24 +55,25 @@ describe("o plano no painel", () => {
   });
 });
 
-describe("quem faz com qual IA (cabeçalho e painel)", () => {
-  it("sem nenhuma IA conectada, ninguém tem IA; com a IA da equipe conectada, todos vão com ela", () => {
+describe("cada parte com qual IA (cabeçalho e painel)", () => {
+  it("sem nenhuma IA conectada, nenhuma parte tem IA; com a IA principal conectada, todas vão com ela", () => {
     loja().carregarExemplo();
-    const nomes = [...new Set(tarefa().nos.flatMap((n) => (n.data.tipo === "agente" ? [n.data.agente_id] : [])))];
-    let membros = membrosDaTarefa(tarefa(), loja().agentes, loja().caderno, { modo: "hub", conexoes: {} });
-    expect(membros.map((m) => m.agente.id)).toEqual(nomes);
-    expect(membros.every((m) => m.ia === "sem IA")).toBe(true);
+    const nos = tarefa().nos.flatMap((n) => (n.data.tipo === "parte" ? [n.id] : []));
+    let partes = partesDaTarefa(tarefa(), loja().caderno, { modo: "hub", conexoes: {} });
+    expect(partes.map((p) => p.no)).toEqual(nos);
+    expect(partes[0]!.titulo).toBe("Separar e resumir os e-mails");
+    expect(partes.every((p) => p.ia === "sem IA")).toBe(true);
 
     const caderno = { ...loja().caderno, motor_padrao: { provedor: "gemini" as const, modelo: "gemini-x" } };
-    membros = membrosDaTarefa(tarefa(), loja().agentes, caderno, { modo: "hub", conexoes: { gemini: {} } });
-    expect(membros.every((m) => m.ia === "Gemini" && m.provedor === "gemini" && !m.permissao)).toBe(true);
-    expect(membros[0]!.autonomia).toBe("assistido");
+    partes = partesDaTarefa(tarefa(), caderno, { modo: "hub", conexoes: { gemini: {} } });
+    expect(partes.every((p) => p.ia === "Gemini" && p.provedor === "gemini" && !p.permissao)).toBe(true);
+    expect(partes[0]!.autonomia).toBe("assistido");
   });
 
   it("só no navegador, sem IA conectada, a etapa é à mão", () => {
     loja().carregarExemplo();
-    const membros = membrosDaTarefa(tarefa(), loja().agentes, loja().caderno, { modo: "navegador", conexoes: {} });
-    expect(membros.every((m) => m.ia === "à mão")).toBe(true);
+    const partes = partesDaTarefa(tarefa(), loja().caderno, { modo: "navegador", conexoes: {} });
+    expect(partes.every((p) => p.ia === "à mão")).toBe(true);
   });
 });
 
@@ -87,13 +88,13 @@ describe("o que espera você (cabeçalho, painel e barra de status)", () => {
     entregarTudo();
     expect(pendenciasDaTarefa(tarefa(), vida(), {}, {})).toMatchObject({ material: false, aprovacoes: ["revisar"], total: 1 });
 
-    const pedido = { id: "p1", tarefaId: id, noId: "triagem", agente: "Dot", ferramenta: "ler_arquivo", acao: "ler", caminho: "~/x.txt", motivo: "", desde: "" } as PedidoPermissao;
+    const pedido = { id: "p1", tarefaId: id, noId: "triagem", parte: "Separar e resumir os e-mails", ferramenta: "ler_arquivo", acao: "ler", caminho: "~/x.txt", motivo: "", desde: "" } as PedidoPermissao;
     const troca = { noId: "triagem", tentativa: 1, provedor: "ollama", tipo: "config", mensagem: "…", alternativa: { provedor: "gemini", permissao: "dados", motivo: "" } } as Falha;
     const deOutra = { ...troca, noId: "x" };
     const p = pendenciasDaTarefa(tarefa(), vida(), { [chaveDaEtapa(id, "triagem")]: pedido }, { [chaveDaEtapa(id, "triagem")]: troca, [chaveDaEtapa("outra", "x")]: deOutra });
     expect(p).toMatchObject({ pedidos: [pedido], trocas: [troca], total: 3 });
 
-    const r = resumoDoStatus(loja().tarefas, loja().vidas, loja().agentes, { [chaveDaEtapa(id, "triagem")]: pedido }, {});
+    const r = resumoDoStatus(loja().tarefas, loja().vidas, { [chaveDaEtapa(id, "triagem")]: pedido }, {});
     expect(r.esperando).toEqual([{ tarefa: tarefa(), total: 2 }]);
     expect(r.executando).toEqual([]);
   });
@@ -103,11 +104,11 @@ describe("o que espera você (cabeçalho, painel e barra de status)", () => {
     const id = tarefa().id;
     loja().executar(id);
     loja().enviar(id, "entrada", "1) Colégio: 200 cadernos.");
-    let r = resumoDoStatus(loja().tarefas, loja().vidas, loja().agentes, {}, {});
+    let r = resumoDoStatus(loja().tarefas, loja().vidas, {}, {});
     expect(r.executando.map((t) => t.id)).toEqual([id]);
     // Uma IA falhou sem alternativa: a etapa está parada, não "executando".
     const falha = { noId: "triagem", tentativa: 1, provedor: "groq", tipo: "cota", mensagem: "limite" } as Falha;
-    r = resumoDoStatus(loja().tarefas, loja().vidas, loja().agentes, {}, { [chaveDaEtapa(id, "triagem")]: falha });
+    r = resumoDoStatus(loja().tarefas, loja().vidas, {}, { [chaveDaEtapa(id, "triagem")]: falha });
     expect(r).toMatchObject({ executando: [], paradas: [tarefa()] });
   });
 });
@@ -140,8 +141,8 @@ describe("os arquivos da tarefa", () => {
   });
 });
 
-describe("o exemplo não desconecta a equipe", () => {
-  it("num espaço sem empresa, o caderno do exemplo entra, mas a IA da equipe e a política ficam", () => {
+describe("o exemplo não desconecta as IAs", () => {
+  it("num espaço sem empresa, o caderno do exemplo entra, mas a IA principal e a política ficam", () => {
     const motor = { provedor: "ollama" as const, modelo: "qwen3:4b" };
     useLoja.setState({ caderno: { ...loja().caderno, empresa: "", motor_padrao: motor, politica: { conversa_execucoes: 3 } as never } });
     loja().carregarExemplo();

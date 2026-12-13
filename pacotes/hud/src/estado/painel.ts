@@ -6,16 +6,17 @@
 import { create } from "zustand";
 import { armazenamento } from "./armazenamento";
 
-export type AbaDoPainel = "detalhes" | "plano" | "agentes" | "ferramentas" | "arquivos" | "atividade" | "permissoes";
+export type AbaDoPainel = "detalhes" | "plano" | "partes" | "ferramentas" | "arquivos" | "atividade" | "permissoes";
 
-export const ABAS_DO_PAINEL: readonly AbaDoPainel[] = ["detalhes", "plano", "agentes", "ferramentas", "arquivos", "atividade", "permissoes"];
+export const ABAS_DO_PAINEL: readonly AbaDoPainel[] = ["detalhes", "plano", "partes", "ferramentas", "arquivos", "atividade", "permissoes"];
 
 /** A mesma chave do botão "Detalhes" de antes: quem já tinha aberto continua com o painel aberto. */
 const ABERTO = "hubagentes:conversa-detalhes";
 const ABA = "hubagentes:painel-aba";
 
 function abaLembrada(): AbaDoPainel {
-  const lida = armazenamento.ler(ABA);
+  // D82: a aba "agentes" virou "partes".
+  const lida = armazenamento.ler(ABA) === "agentes" ? "partes" : armazenamento.ler(ABA);
   return ABAS_DO_PAINEL.includes(lida as AbaDoPainel) ? (lida as AbaDoPainel) : "detalhes";
 }
 

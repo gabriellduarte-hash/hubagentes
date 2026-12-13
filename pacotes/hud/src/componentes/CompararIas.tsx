@@ -1,5 +1,5 @@
 /**
- * Etapa 25 (v0.4 §15): comparar as IAs, no Desempenho. A mesma tarefa do Patch (corrigir o erro de
+ * Etapa 25 (v0.4 §15): comparar as IAs, no Desempenho. A mesma tarefa de código (corrigir o erro de
  * um projeto de demonstração) em cada IA conectada que usa as ferramentas do hub, uma depois da
  * outra. O hub roda os testes originais e mede a mudança; o relatório fica nas saídas.
  *
@@ -124,7 +124,7 @@ export function CompararIas() {
     <section className="cartao comparar-ias" aria-label="Comparar as IAs">
       <h2 className="secao-titulo">Comparar as IAs</h2>
       <p className="dica">
-        A mesma tarefa do Patch em cada IA: achar e corrigir o erro de um projeto de demonstração (uma lojinha com testes falhando), rodar os testes e documentar. Cada IA
+        A mesma tarefa de código em cada IA: achar e corrigir o erro de um projeto de demonstração (uma lojinha com testes falhando), rodar os testes e documentar. Cada IA
         trabalha na própria cópia. O hub roda os testes originais e mede a mudança. Nenhum arquivo seu vai junto.
       </p>
 
@@ -161,7 +161,7 @@ export function CompararIas() {
             )}
           </>
         ) : (
-          <p className="dica dica-aviso">Conecte ao menos uma IA em IA da equipe para comparar.</p>
+          <p className="dica dica-aviso">Conecte ao menos uma IA na página IAs para comparar.</p>
         ))}
 
       {erro && (

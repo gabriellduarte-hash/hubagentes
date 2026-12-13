@@ -10,9 +10,8 @@ import { disparosEntre, formatarQuando } from "./agendamento";
 import type { Catalogo } from "./catalogo";
 import { diagnosticarPlanta } from "./diagnostico";
 import { ErroHub } from "./erros";
-import { tarefaDoBloco } from "./equipe";
 import { plantaDaTarefa } from "./espaco";
-import type { Agente, Caderno, Evento, Execucao, Fluxo, Motor, No, Rodada, Tarefa, TipoEvento, Vida } from "./esquema";
+import type { Caderno, Evento, Execucao, Motor, No, NoParte, Rodada, Tarefa, TipoEvento, Vida } from "./esquema";
 import { AnexoDoPedido, Planta as EsquemaPlanta, Roteiro as EsquemaRoteiro, type Planta, type Roteiro } from "./esquema";
 import {
   decidir,
@@ -27,6 +26,7 @@ import {
 } from "./execucao";
 import { ajusteDaRevisao, notasDaRevisao, pedeAjuste, REVISOR, versaoPossivel } from "./orquestracao";
 import { paralelasDaPlanta, politicaDe } from "./politica";
+import { instrucoesDaParte, tituloDaParte } from "./receitas";
 import { expandirVariasIas, separarEscolha } from "./variasIas";
 
 export interface ContextoVida {
@@ -35,7 +35,6 @@ export interface ContextoVida {
   catalogo: Catalogo;
   tarefa: Tarefa;
   caderno: Caderno;
-  agentes: readonly Agente[];
   /** Quem está agindo, quando não é a pessoa no HUD (ex.: "Claude Code"). Vai para o registro. */
   via?: string | undefined;
   /**
@@ -98,17 +97,18 @@ export function registrarNaTarefa(vida: Vida, ctx: ContextoVida, tipo: TipoEvent
 }
 
 /**
- * Registra o uso de uma ferramenta na execução aberta, na etapa do agente (etapa 3 do roteiro).
- * Não muda o estado da execução: é só o rastro do que o agente fez (leu, salvou, pediu).
+ * Registra o uso de uma ferramenta na execução aberta, na parte que a usou.
+ * Não muda o estado da execução: é só o rastro do que a IA fez (leu, salvou, pediu).
+ * `autor`: a receita da parte (como nos outros eventos dela).
  */
 export function registrarFerramenta(
   vida: Vida,
   ctx: ContextoVida,
-  uso: { no_id: string; agente_id: string; texto: string; dados: Record<string, unknown> },
+  uso: { no_id: string; autor: string; texto: string; dados: Record<string, unknown> },
 ): Vida {
   const execucao_id = vida.execucao?.id;
   if (!execucao_id) return vida;
-  return registrar(vida, evento(ctx, "ferramenta", uso.agente_id, uso.texto, { execucao_id, no_id: uso.no_id, dados: uso.dados }));
+  return registrar(vida, evento(ctx, "ferramenta", uso.autor, uso.texto, { execucao_id, no_id: uso.no_id, dados: uso.dados }));
 }
 
 const ESTADOS_ABERTOS: readonly Rodada["estado"][] = ["coletando", "em_andamento", "aguardando_voce"];
@@ -145,7 +145,7 @@ export function entradaPendente(vida: Vida, tarefa: Pick<Tarefa, "fluxo">): NoEn
   return entradasDaTarefa(tarefa).find((e) => !(e.id in coleta.valores));
 }
 
-/** A etapa em andamento (um agente esperando a entrega), com as instruções montadas. */
+/** A etapa em andamento (uma parte esperando a entrega), com as instruções montadas. */
 export function etapaAtual(vida: Vida, catalogo: Catalogo): Etapa | undefined {
   const ex = vida.execucao;
   if (!ex || ex.estado !== "em_andamento") return undefined;
@@ -175,28 +175,26 @@ export function aprovacoesPendentes(vida: Vida): string[] {
 }
 
 /** A planta da tarefa, pronta para executar, ou a lista de problemas que impedem. */
-export function prepararPlanta(ctx: Pick<ContextoVida, "tarefa" | "caderno" | "agentes" | "catalogo">):
+export function prepararPlanta(ctx: Pick<ContextoVida, "tarefa" | "caderno" | "catalogo">):
   | { planta: Planta }
   | { problemas: string[] } {
-  // Etapa 26: os blocos em várias IAs viram as versões e o bloco do Hex que escolhe.
-  const planta = expandirVariasIas(plantaDaTarefa({ caderno: ctx.caderno, agentes: ctx.agentes }, ctx.tarefa), ctx.catalogo, ctx.agentes);
+  // Etapa 26: as partes em várias IAs viram as versões e a parte que escolhe.
+  const planta = expandirVariasIas(plantaDaTarefa({ caderno: ctx.caderno }, ctx.tarefa), ctx.catalogo);
   const erros = diagnosticarPlanta(planta, ctx.catalogo).filter((p) => p.nivel === "erro");
   if (erros.length) return { problemas: erros.map((p) => p.mensagem) };
   return { planta: EsquemaPlanta.parse(planta) };
 }
 
-/** Nome de quem produziu o conteúdo de um bloco: "Ana (Assistente Executivo)". */
+/** O nome de quem produziu o conteúdo de um bloco: o título da parte ("Fazer os gráficos"). */
 export function nomeDoAutor(ex: Execucao, noId: string, catalogo: Catalogo): string {
   const no = ex.planta.fluxo.nos.find((n) => n.id === noId);
   if (!no) return noId;
-  if (no.tipo !== "agente") return no.rotulo;
-  const agente = ex.planta.agentes.find((a) => a.id === no.agente_id);
-  const cargo = agente && catalogo.get(agente.arquetipo);
-  return cargo ? `${agente.nome} (${cargo.nome})` : (agente?.nome ?? no.agente_id);
+  if (no.tipo !== "parte") return no.rotulo;
+  return tituloDaParte(no, catalogo.get(no.receita));
 }
 
 /**
- * Pede a próxima etapa ao núcleo e registra o que mudou: agente que começou a trabalhar,
+ * Pede a próxima etapa ao núcleo e registra o que mudou: parte que começou a trabalhar,
  * aprovação que passou a esperar, execução que terminou.
  */
 function avancar(vida: Vida, ctx: ContextoVida): Vida {
@@ -211,17 +209,18 @@ function avancar(vida: Vida, ctx: ContextoVida): Vida {
     const para = execucao.passos[id]?.status;
     if (de === para) continue;
     const no = execucao.planta.fluxo.nos.find((n) => n.id === id);
-    if (no?.tipo === "agente" && para === "em_andamento") {
+    if (no?.tipo === "parte" && para === "em_andamento") {
       const tentativa = (execucao.passos[id]?.entregas ?? 0) + 1;
-      const cargo = ctx.catalogo.get(execucao.planta.agentes.find((a) => a.id === no.agente_id)?.arquetipo ?? "");
-      const padrao = !no.tarefa.trim();
+      const receita = ctx.catalogo.get(no.receita);
+      const padrao = !no.instrucoes.trim();
       nova = registrar(
         nova,
-        evento(ctx, "etapa", no.agente_id, tarefaDoBloco(no, cargo), {
+        // O autor é a receita (interna, para o histórico); a tela mostra o título da parte.
+        evento(ctx, "etapa", no.receita, instrucoesDaParte(no, receita), {
           ...extra,
           no_id: id,
-          // Etapa 26: a versão (n de total) e o bloco que escolhe, para o rastro dizer qual é qual.
-          dados: { tentativa, ...(padrao ? { padrao } : {}), ...(no.versao_de ? { versao: { n: no.versao_de.n, total: no.versao_de.total } } : {}), ...(no.escolhe ? { escolhe: true } : {}) },
+          // Etapa 26: a versão (n de total) e a parte que escolhe, para o rastro dizer qual é qual.
+          dados: { tentativa, titulo: tituloDaParte(no, receita), ...(padrao ? { padrao } : {}), ...(no.versao_de ? { versao: { n: no.versao_de.n, total: no.versao_de.total } } : {}), ...(no.escolhe ? { escolhe: true } : {}) },
         }),
       );
     }
@@ -256,34 +255,10 @@ function avancar(vida: Vida, ctx: ContextoVida): Vida {
   return mudarRodada(nova, execucao.id, { estado: resposta.tipo === "etapa" ? "em_andamento" : "aguardando_voce" });
 }
 
-/**
- * Etapa 29: "@Patch ...": a execução vai só para este agente. O fluxo fica com o material (as
- * entradas da tarefa), o bloco do agente (o primeiro dele na tarefa, com a IA escolhida, ou um
- * novo) e uma resposta em texto. A conversa anterior vai junto, como em qualquer execução.
- */
-export function fluxoDireto(fluxo: Fluxo, agente: Pick<Agente, "id" | "nome">): Fluxo {
-  const entradas = fluxo.nos.filter((n) => n.tipo === "entrada");
-  const doAgente = fluxo.nos.find((n) => n.tipo === "agente" && n.agente_id === agente.id);
-  const tarefa = `Atenda o pedido de agora: ele veio direto para você (@${agente.nome}). Use a conversa até aqui se ajudar.`;
-  const bloco: No =
-    doAgente?.tipo === "agente"
-      ? { ...doAgente, tarefa }
-      : { id: "direto", tipo: "agente", agente_id: agente.id, tarefa };
-  const idsUsados = new Set([...entradas.map((n) => n.id), bloco.id]);
-  const saida: No = { id: idsUsados.has("resposta") ? "resposta-direta" : "resposta", tipo: "saida", rotulo: `Resposta de ${agente.nome}`, formato: "texto" };
-  return {
-    nos: [...entradas, bloco, saida],
-    ligacoes: [...entradas.map((n) => ({ de: n.id, para: bloco.id })), { de: bloco.id, para: saida.id }],
-  };
-}
-
 function iniciar(vida: Vida, ctx: ContextoVida): Vida {
   const coleta = vida.coleta;
   if (!coleta) return vida;
   const { coleta: _feita, ...semColeta } = vida;
-  // Etapa 29: a execução dirigida a um agente roda só com ele.
-  const dirigido = coleta.para ? ctx.agentes.find((a) => a.id === coleta.para) : undefined;
-  if (dirigido) ctx = { ...ctx, tarefa: { ...ctx.tarefa, fluxo: fluxoDireto(ctx.tarefa.fluxo, dirigido) } };
   const preparo = prepararPlanta(ctx);
   if ("problemas" in preparo) {
     const cancelada = mudarRodada(semColeta, coleta.rodada_id, {
@@ -435,22 +410,17 @@ export function receberEntrada(
   texto: string,
   anexos: readonly AnexoDoPedido[] = [],
   roteiro?: Roteiro,
-  /** Etapa 29: o id do agente a quem o pedido vai direto ("@Patch ..."). */
-  para?: string,
 ): Vida {
   const falta = entradaPendente(vida, ctx.tarefa);
   if (!vida.coleta || !falta) throw new ErroHub("Nenhum material está sendo pedido agora.");
   const conteudo = texto.trim();
   if (!conteudo) throw new ErroHub("Cole o material antes de enviar.");
-  const dirigido = para ? ctx.agentes.find((a) => a.id === para) : undefined;
-  if (para && !dirigido) throw new ErroHub("Esse agente não está na equipe.");
   // O roteiro confirmado (D37) vai junto com o material e entra na execução quando ela começa.
   const roteiroValido = roteiro ? EsquemaRoteiro.safeParse(roteiro) : undefined;
   const coleta = {
     ...vida.coleta,
     valores: { ...vida.coleta.valores, [falta.id]: conteudo },
     ...(roteiroValido?.success ? { roteiro: roteiroValido.data } : {}),
-    ...(dirigido ? { para: dirigido.id } : {}),
   };
   const validos = anexos.filter((a) => AnexoDoPedido.safeParse(a).success);
   const nova = registrar(
@@ -462,7 +432,6 @@ export function receberEntrada(
         rotulo: falta.rotulo,
         ...(validos.length ? { anexos: validos.map(({ id, nome, tamanho }) => ({ id, nome, tamanho })) } : {}),
         ...(roteiroValido?.success ? { roteiro: roteiroValido.data } : {}),
-        ...(dirigido ? { para: dirigido.id, para_nome: dirigido.nome } : {}),
       },
     }),
   );
@@ -470,7 +439,7 @@ export function receberEntrada(
 }
 
 /**
- * `extras`: dados a mais na entrega (D36: o aviso do hub quando o agente diz que fez o que não fez).
+ * `extras`: dados a mais na entrega (D36: o aviso do hub quando a IA diz que fez o que não fez).
  * `noId`: qual etapa (D38, com etapas em paralelo); sem ele, a primeira em andamento.
  */
 export function entregarEtapa(
@@ -481,17 +450,17 @@ export function entregarEtapa(
   noId?: string,
 ): Vida {
   const etapa = noId ? etapasAtuais(vida, ctx.catalogo).find((e) => e.no_id === noId) : etapaAtual(vida, ctx.catalogo);
-  if (!etapa || !vida.execucao) throw new ErroHub("Nenhum agente está esperando entrega agora.");
+  if (!etapa || !vida.execucao) throw new ErroHub("Nenhuma parte está esperando entrega agora.");
   const conteudo = texto.trim();
   if (!conteudo) throw new ErroHub("Cole a resposta antes de entregar.");
-  // Etapa 26: no bloco que escolhe entre as versões, a linha "Escolhida: …" fica na conversa e só a
+  // Etapa 26: na parte que escolhe entre as versões, a linha "Escolhida: …" fica na conversa e só a
   // versão segue adiante.
   const escolhe = noDaExecucao(vida.execucao, etapa.no_id)?.escolhe === true;
   const separada = escolhe ? separarEscolha(conteudo) : undefined;
   const execucao = entregar(vida.execucao, etapa.no_id, separada?.versao ?? conteudo);
   const nova = registrar(
     { ...vida, execucao },
-    evento(ctx, "entrega", etapa.agente.id, conteudo, {
+    evento(ctx, "entrega", etapa.parte.receita, conteudo, {
       execucao_id: execucao.id,
       no_id: etapa.no_id,
       dados: { ...extras, tentativa: etapa.tentativa, ...(separada?.escolha ? { versao_escolhida: separada.escolha } : {}) },
@@ -500,47 +469,42 @@ export function entregarEtapa(
   return avancar(depoisDaRevisao(nova, ctx, etapa.no_id, conteudo), ctx);
 }
 
-/** O bloco de agente da execução (ou nada). */
-function noDaExecucao(ex: Execucao, noId: string) {
+/** A parte da execução (ou nada, quando o bloco não é uma parte). */
+function noDaExecucao(ex: Execucao, noId: string): NoParte | undefined {
   const no = ex.planta.fluxo.nos.find((n) => n.id === noId);
-  return no?.tipo === "agente" ? no : undefined;
+  return no?.tipo === "parte" ? no : undefined;
 }
 
-/** O agente de um bloco, quando o bloco é de agente. */
-function agenteDoNo(ex: Execucao, noId: string): Agente | undefined {
-  const no = ex.planta.fluxo.nos.find((n) => n.id === noId);
-  return no?.tipo === "agente" ? ex.planta.agentes.find((a) => a.id === no.agente_id) : undefined;
-}
+/** A receita de uma parte (o id), quando o bloco é uma parte. */
+const receitaDoNo = (ex: Execucao, noId: string): string | undefined => noDaExecucao(ex, noId)?.receita;
 
 /** "A", "A e B", "A, B e C". */
 const emLista = (nomes: readonly string[]) =>
   nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : (nomes[0] ?? "");
 
 /**
- * Etapa 22: o ajuste que vai para quem fez o trabalho. Quem não pesquisa na web é lembrado de
- * pedir a quem pesquisa (se alguém na equipe pesquisa).
+ * Etapa 22: o ajuste que vai para quem fez o trabalho. A parte que não pesquisa na web é lembrada
+ * de que a pesquisa pode ser pedida (se alguma receita pesquisa).
  */
-function ajusteParaQuemFez(ex: Execucao, ctx: ContextoVida, revisao: string, notas: string, resposta?: string) {
-  const revisor = nomeDoAutor(ex, revisao, ctx.catalogo);
+function ajusteParaQuemFez(ex: Execucao, ctx: ContextoVida, notas: string, resposta?: string) {
   const alguemPesquisa = [...ctx.catalogo.values()].some((c) => c.capacidades.some((x) => x.startsWith("pesquisa.")));
   return (produtor: string) => {
-    const cargo = ctx.catalogo.get(agenteDoNo(ex, produtor)?.arquetipo ?? "");
+    const cargo = ctx.catalogo.get(receitaDoNo(ex, produtor) ?? "");
     const pesquisa = alguemPesquisa && !cargo?.ferramentas.includes("buscar_web");
-    return ajusteDaRevisao(notas, { revisor, pesquisa, ...(resposta ? { resposta } : {}) });
+    return ajusteDaRevisao(notas, { pesquisa, ...(resposta ? { resposta } : {}) });
   };
 }
 
 /**
- * Etapa 22: a revisão do Hex pediu ajuste. Em vez de parar e deixar a pessoa levar o recado de
- * um agente para o outro, o hub devolve o trabalho com as notas a quem fez (até as voltas da
+ * Etapa 22: a revisão pediu ajuste. Em vez de parar e deixar a pessoa levar o recado de
+ * uma parte para a outra, o hub devolve o trabalho com as notas a quem fez (até as voltas da
  * política). Acabaram as voltas: a revisão espera a pessoa decidir (seguir com a versão
  * possível, responder o que falta ou não enviar), com um clique.
  */
 function depoisDaRevisao(vida: Vida, ctx: ContextoVida, noId: string, conteudo: string): Vida {
   const ex = vida.execucao;
-  // Etapa 26: o Hex que escolhe entre as versões não revisa (não devolve nem segura).
-  if (!ex || !pedeAjuste(conteudo) || agenteDoNo(ex, noId)?.arquetipo !== REVISOR || noDaExecucao(ex, noId)?.escolhe) return vida;
-  const revisor = agenteDoNo(ex, noId)!;
+  // Etapa 26: a parte que escolhe entre as versões não revisa (não devolve nem segura).
+  if (!ex || !pedeAjuste(conteudo) || receitaDoNo(ex, noId) !== REVISOR || noDaExecucao(ex, noId)?.escolhe) return vida;
   const notas = notasDaRevisao(conteudo) || conteudo;
   const voltas = ex.passos[noId]?.voltas ?? 0;
   const limite = politicaDe(ctx.caderno).voltas_revisao;
@@ -548,11 +512,11 @@ function depoisDaRevisao(vida: Vida, ctx: ContextoVida, noId: string, conteudo: 
   const extra = { execucao_id: ex.id, no_id: noId };
 
   if (produtores.length && voltas < limite) {
-    const execucao = devolverPelaRevisao(ex, noId, ajusteParaQuemFez(ex, ctx, noId, notas));
+    const execucao = devolverPelaRevisao(ex, noId, ajusteParaQuemFez(ex, ctx, notas));
     const nomes = produtores.map((id) => nomeDoAutor(ex, id, ctx.catalogo));
     return registrar(
       { ...vida, execucao },
-      evento(ctx, "ajuste", revisor.id, `Devolvi para ${emLista(nomes)} ajustar (volta ${voltas + 1} de ${limite}).`, {
+      evento(ctx, "ajuste", REVISOR, `Devolvi para ajustar: ${emLista(nomes.map((n) => `"${n}"`))} (volta ${voltas + 1} de ${limite}).`, {
         ...extra,
         dados: { devolvido_para: nomes, volta: voltas + 1, limite, notas },
       }),
@@ -561,7 +525,7 @@ function depoisDaRevisao(vida: Vida, ctx: ContextoVida, noId: string, conteudo: 
 
   const execucao = segurarRevisao(ex, noId);
   const depois = descendentesDe(ex, noId);
-  const envia = depois.some((id) => ctx.catalogo.get(agenteDoNo(ex, id)?.arquetipo ?? "")?.ferramentas.includes("enviar_email"));
+  const envia = depois.some((id) => ctx.catalogo.get(receitaDoNo(ex, id) ?? "")?.ferramentas.includes("enviar_email"));
   const versao = versaoPossivel(conteudo);
   return registrar(
     { ...vida, execucao },
@@ -597,14 +561,14 @@ export function decidirAprovacao(
 ): Vida {
   if (!vida.execucao) throw new ErroHub("Não há execução aberta.");
   const ex = vida.execucao;
-  // Etapa 22: a revisão segurada (um agente esperando a pessoa).
-  if (agenteDoNo(ex, noId) && ex.passos[noId]?.status === "aguardando_aprovacao") {
+  // Etapa 22: a revisão segurada (uma parte esperando a pessoa).
+  if (noDaExecucao(ex, noId) && ex.passos[noId]?.status === "aguardando_aprovacao") {
     const extra = { execucao_id: ex.id, no_id: noId };
     if (decisao === "ajustar") {
       const resposta = comentario.trim();
-      if (!resposta) throw new ErroHub("Diga o que falta para a equipe refazer.");
+      if (!resposta) throw new ErroHub("Diga o que falta para refazer.");
       const notas = notasDaRevisao(ex.passos[noId]?.resultado ?? "");
-      const execucao = devolverPelaRevisao(ex, noId, ajusteParaQuemFez(ex, ctx, noId, notas, resposta), false);
+      const execucao = devolverPelaRevisao(ex, noId, ajusteParaQuemFez(ex, ctx, notas, resposta), false);
       const nomes = produtoresDaRevisao(ex, noId).map((id) => nomeDoAutor(ex, id, ctx.catalogo));
       return avancar(
         registrar({ ...vida, execucao }, evento(ctx, "ajuste", "voce", resposta, { ...extra, dados: { devolvido_para: nomes } })),
@@ -628,28 +592,28 @@ export function decidirAprovacao(
 }
 
 /**
- * Etapa 29: a pessoa trocou a IA de um bloco com a execução em andamento. A troca vale para os
- * blocos dele que ainda não começaram (o que já começou segue com a IA de antes), e a conversa
+ * Etapa 29: a pessoa trocou a IA de uma parte com a execução em andamento. A troca vale se a
+ * parte ainda não começou (o que já começou segue com a IA de antes), e a conversa
  * diz o que muda. Nada de sessão portável: a etapa nova recebe pelo hub o pedido e o que as
  * anteriores entregaram. `nomeDaIa`: "Gemini" (sem motor: "a IA escolhida pelo hub").
  */
 export function trocarIaDaEtapa(vida: Vida, ctx: ContextoVida, noId: string, motor: Motor | undefined, nomeDaIa: string): Vida {
   const ex = vida.execucao;
   const no = ex?.planta.fluxo.nos.find((n) => n.id === noId);
-  if (!ex || no?.tipo !== "agente") return vida;
-  const quem = ex.planta.agentes.find((a) => a.id === no.agente_id)?.nome ?? "o agente";
+  if (!ex || no?.tipo !== "parte") return vida;
+  const quem = `"${tituloDaParte(no, ctx.catalogo.get(no.receita))}"`;
   const status = ex.passos[noId]?.status ?? "pendente";
   if (status !== "pendente") {
     return registrar(
       vida,
-      evento(ctx, "nota", "sistema", `A etapa de ${quem} já começou e segue com a IA de antes. A troca para ${nomeDaIa} vale a partir da próxima execução.`, {
+      evento(ctx, "nota", "sistema", `A etapa ${quem} já começou e segue com a IA de antes. A troca para ${nomeDaIa} vale a partir da próxima execução.`, {
         execucao_id: ex.id,
         no_id: noId,
       }),
     );
   }
   const nos = ex.planta.fluxo.nos.map((n) => {
-    if (n.id !== noId || n.tipo !== "agente") return n;
+    if (n.id !== noId || n.tipo !== "parte") return n;
     const { motor: _antes, ...sem } = n;
     return motor ? { ...sem, motor } : sem;
   });
@@ -660,7 +624,7 @@ export function trocarIaDaEtapa(vida: Vida, ctx: ContextoVida, noId: string, mot
       ctx,
       "nota",
       "sistema",
-      `Você trocou a IA da etapa de ${quem} para ${nomeDaIa}. Vale desta etapa em diante; ela recebe pelo hub o pedido e o que as etapas anteriores entregaram.`,
+      `Você trocou a IA da etapa ${quem} para ${nomeDaIa}. Vale desta etapa em diante; ela recebe pelo hub o pedido e o que as etapas anteriores entregaram.`,
       { execucao_id: ex.id, no_id: noId, dados: { troca_de_ia: motor?.provedor ?? "automatica" } },
     ),
   );
@@ -673,9 +637,9 @@ export function trocarIaDaEtapa(vida: Vida, ctx: ContextoVida, noId: string, mot
 export function ajustarFerramentasDaEtapa(vida: Vida, noId: string, fora: readonly string[]): Vida {
   const ex = vida.execucao;
   const no = ex?.planta.fluxo.nos.find((n) => n.id === noId);
-  if (!ex || no?.tipo !== "agente" || (ex.passos[noId]?.status ?? "pendente") !== "pendente") return vida;
+  if (!ex || no?.tipo !== "parte" || (ex.passos[noId]?.status ?? "pendente") !== "pendente") return vida;
   const nos = ex.planta.fluxo.nos.map((n) => {
-    if (n.id !== noId || n.tipo !== "agente") return n;
+    if (n.id !== noId || n.tipo !== "parte") return n;
     const { ferramentas_fora: _antes, ...sem } = n;
     return fora.length ? { ...sem, ferramentas_fora: [...fora] } : sem;
   });
@@ -722,7 +686,7 @@ export function conferirAgenda(vida: Vida, ctx: ContextoVida): { vida: Vida; dis
       nova,
       ctx,
       "perdida",
-      `${plural(perdidos.length, "horário passou", "horários passaram")} com o hubagentes desligado (${lista.join(", ")}${mais}). Rodando só uma vez agora.`,
+      `${plural(perdidos.length, "horário passou", "horários passaram")} com o HUD de Criação desligado (${lista.join(", ")}${mais}). Rodando só uma vez agora.`,
     );
   }
   const aberta = rodadaAberta(nova);

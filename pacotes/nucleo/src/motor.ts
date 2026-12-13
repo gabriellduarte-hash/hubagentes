@@ -133,7 +133,7 @@ export const NOMES_DAS_CAPACIDADES: Record<keyof DoAdaptador | "imagem", string>
   ferramentas: "ferramentas do hub",
   interromper: "pode ser parada no meio",
   retomar: "continua a conversa ao refazer a etapa",
-  lacoProprio: "laço de agente próprio",
+  lacoProprio: "trabalha sozinho, com as próprias ferramentas",
   ajudaColegas: "atende pedidos de ajuda dos colegas",
   mcpDeFora: "servidores MCP cadastrados",
   aprovacoesProprias: "pede aprovação dos comandos dela",

@@ -7,7 +7,7 @@
  * modelos (principalmente os grátis) mudam; o recomendado é escolhido por preferência
  * dentro do que existe hoje.
  */
-import type { Agente, Caderno, Motor, ProvedorMotor } from "./esquema";
+import type { Caderno, Motor, ProvedorMotor } from "./esquema";
 
 export type Provedor = ProvedorMotor;
 
@@ -79,7 +79,7 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     navegador: false,
     criarChave: "https://antigravity.google/docs/sdk/overview/",
     rotuloCriar: "O que é o Antigravity",
-    resumo: "O motor de agentes do Google (versão Alpha), com a sua chave do Gemini. Experimental.",
+    resumo: "O Antigravity do Google (versão Alpha), com a sua chave do Gemini. Experimental.",
     passos: [
       "Conecte o Gemini com a sua chave: o Antigravity usa a mesma.",
       "Clique em Instalar o Antigravity. O hub instala a versão testada no Python dele.",
@@ -121,7 +121,7 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     passos: [
       "Clique em Conectar com o OpenRouter.",
       "Entre ou crie a conta (Google, GitHub ou e-mail).",
-      "Autorize o hubagentes. Você volta para cá já conectado e testado.",
+      "Autorize o HUD de Criação. Você volta para cá já conectado e testado.",
     ],
     prefixo: "sk-or-",
     limites: "Grátis: 20 pedidos por minuto e 50 por dia (1.000 por dia depois de comprar 10 créditos uma vez). Números de nov/2026.",
@@ -165,7 +165,7 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     resumo: "Modelos abertos muito rápidos, com cota grátis por modelo.",
     passos: [
       "Abra o console do Groq e entre (Google, GitHub ou e-mail).",
-      'Clique em "Create API Key", dê um nome (por exemplo, hubagentes) e confirme.',
+      'Clique em "Create API Key", dê um nome (por exemplo, HUD de Criação) e confirme.',
       "Copie a chave (começa com gsk_) e cole aqui. Ela só aparece uma vez.",
     ],
     prefixo: "gsk_",
@@ -183,7 +183,7 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     resumo: "Modelos da OpenAI, Meta e outros, grátis com a sua conta do GitHub (com limite diário baixo).",
     passos: [
       "Abra a página de tokens do GitHub e entre na sua conta.",
-      "Dê um nome (por exemplo, hubagentes) e escolha a validade.",
+      "Dê um nome (por exemplo, HUD de Criação) e escolha a validade.",
       'Em "Permissions", adicione "Models" com acesso "Read-only".',
       'Clique em "Generate token", copie (começa com github_pat_) e cole aqui.',
     ],
@@ -376,7 +376,7 @@ export function erroDoProvedor(provedor: Provedor, status: number, mensagem: str
     )
   ) {
     return new ErroMotor("modelo", `O modelo ${modelo ? `"${modelo}" ` : ""}não está disponível agora.`, status, {
-      texto: "Escolha outro modelo em IA da equipe. O recomendado já vem marcado.",
+      texto: "Escolha outro modelo em IAs. O recomendado já vem marcado.",
     });
   }
   if (status === 401 || status === 403 || (status === 400 && /api.?key|chave|token|unauthori[sz]ed|credential/i.test(mensagem))) {
@@ -857,7 +857,7 @@ export async function testarIa(
       "modelo",
       `Nenhum modelo disponível no ${PROVEDORES[provedor].nome}.`,
       undefined,
-      provedor === "ollama" ? { texto: "Baixe um modelo em IA da equipe (Conectar outra IA → Ollama), ou no terminal: ollama pull qwen3:4b" } : undefined,
+      provedor === "ollama" ? { texto: "Baixe um modelo em IAs (Conectar outra IA → Ollama), ou no terminal: ollama pull qwen3:4b" } : undefined,
     );
   }
   let ultimo: unknown;
@@ -964,13 +964,12 @@ export function modeloReserva(provedor: Provedor, modelos: readonly ModeloIa[], 
     .find((m) => !jaTentados.includes(m.id) && (atual?.gratis !== true || m.gratis === true))?.id;
 }
 
-/** A IA que um agente usa: a dele, a da equipe, ou nenhuma (manual ou IA conectada por MCP). */
+/** A IA de uma parte: a escolhida nela, a principal, ou nenhuma (o hub escolhe, ou a IA conectada por MCP faz). */
 export function motorEfetivo(
-  agente: Pick<Agente, "motor"> | undefined,
+  parte: { motor?: Motor | undefined } | undefined,
   caderno: Pick<Caderno, "motor_padrao"> | undefined,
 ): Motor | undefined {
-  if (agente?.motor === "manual") return undefined;
-  return agente?.motor ?? caderno?.motor_padrao;
+  return parte?.motor ?? caderno?.motor_padrao;
 }
 
 /** O nome para usar no meio de uma frase: "Gemini", "Ollama" (sem o parêntese). */

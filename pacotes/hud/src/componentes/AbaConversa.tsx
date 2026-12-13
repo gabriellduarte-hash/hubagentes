@@ -3,16 +3,16 @@
  * em cima e a atividade embaixo (BlocoExecucao). Entre os blocos, os eventos soltos da
  * tarefa (criada, agendamento, horários perdidos, notas) aparecem como linhas do registro.
  *
- * Quem faz as etapas é a IA do hub (Etapa 27: se a do agente não estiver conectada, o hub escolhe
+ * Quem faz as etapas é a IA do hub (Etapa 27: se a da parte não estiver conectada, o hub escolhe
  * outra), ou a IA conectada por MCP. O modo manual (copiar as instruções, colar a resposta no
  * campo de baixo) fica para quando não há IA, ou quando a pessoa pede "Fazer à mão".
  */
 import { chaveDaEtapa, emailsDoPedido, type Evento, formatarQuando, motorEfetivo, PORTA_DE_ENTRADA, type Roteiro, roteiroSimples } from "@hubagentes/nucleo";
 import { ArrowUp, CalendarClock, CircleX, Info, Play, StickyNote } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { cargos, catalogo } from "../dados/catalogo";
+import { catalogo } from "../dados/catalogo";
 import { type BlocoExecucao as Bloco, montarConversa } from "../estado/atividade";
-import { mencaoDoTexto, pedidoDeMudarPlano, roteiroPelosNomes, sugestoesDeMencao } from "../estado/campo";
+import { pedidoDeMudarPlano } from "../estado/campo";
 import { type ModoEnvio, useLoja } from "../estado/loja";
 import { aprovacoesPendentes, entradaPendente, etapasAtuais } from "../estado/rodar";
 import type { TarefaHud, VidaTarefa } from "../estado/tipos";
@@ -23,11 +23,10 @@ import { materialCom, referenciasDosAnexos } from "../arquivos/ler";
 import { BotaoAnexar, ListaAnexos, useAnexos } from "./Anexos";
 import { BlocoExecucao } from "./BlocoExecucao";
 import { RoteiroProposto, useRoteiro } from "./RoteiroProposto";
-import { sugerirCargo } from "./PedidoRapido";
+import { sugerirReceita } from "./PedidoRapido";
 import { EnvioProposto } from "./SaidaFinal";
-import { Personagem } from "./Personagem";
 import { PlanoParaConfirmar } from "./PlanoParaConfirmar";
-import { corDoCargo, cx } from "./util";
+import { cx } from "./util";
 
 const VIDA_VAZIA: VidaTarefa = { eventos: [], rodadas: [] };
 const doisDigitos = (n: number) => String(n).padStart(2, "0");
@@ -53,7 +52,7 @@ function LinhaSistema({ ev, icone, tom }: { ev: Evento; icone: ReactNode; tom?: 
 }
 
 function Balao(props: {
-  lado: "agente" | "voce" | "hub";
+  lado: "ia" | "voce" | "hub";
   autor: ReactNode;
   avatar?: ReactNode;
   estilo?: React.CSSProperties;
@@ -77,7 +76,6 @@ function Balao(props: {
 
 export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   const vida = useLoja((s) => s.vidas[tarefa.id]) ?? VIDA_VAZIA;
-  const agentes = useLoja((s) => s.agentes);
   const acoes = useLoja.getState;
   const [texto, setTexto] = useState("");
   const anexos = useAnexos();
@@ -101,15 +99,16 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   const caderno = useLoja((s) => s.caderno);
   const entrada = entradaPendente(vida, tarefa);
   const aprovacoes = aprovacoesPendentes(vida);
-  const itens = useMemo(() => montarConversa(vida, tarefa, agentes), [vida, tarefa, agentes]);
+  const itens = useMemo(() => montarConversa(vida, tarefa), [vida, tarefa]);
   const blocos = useMemo(() => itens.flatMap((i) => (i.tipo === "execucao" ? [i.bloco] : [])), [itens]);
   const aberto = blocos.find((b) => b.aberta);
   // Etapa 27: o campo de baixo só vira "cole a resposta" na etapa que ninguém faz sozinho (sem IA,
-  // agente no modo manual) ou que a pessoa pediu para fazer à mão. As outras a IA faz.
+  // parte no modo manual) ou que a pessoa pediu para fazer à mão. As outras a IA faz.
   const iaFaz = (e: (typeof etapas)[number]) => {
     if (trabalhosDaIa[chaveDaEtapa(tarefa.id, e.no_id)] || aberto?.iniciadaPor) return true;
-    const agente = agentes.find((a) => a.id === e.agente.id);
-    return iaFazSozinha({ modo: modoIa, conexoes: conexoesIa }, agente, motorEfetivo(agente, caderno));
+    const no = vida.execucao?.planta.fluxo.nos.find((n) => n.id === e.no_id);
+    const parte = no?.tipo === "parte" ? no : undefined;
+    return iaFazSozinha({ modo: modoIa, conexoes: conexoesIa }, parte, motorEfetivo(parte, caderno));
   };
   const etapa = etapas.find((e) => e.no_id === aMaoEm) ?? etapas.find((e) => !iaFaz(e));
   const temConcluida = blocos.some((b) => b.estado === "concluida");
@@ -149,10 +148,10 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   const ajusteValido = ajusteEm && aprovacoes.includes(ajusteEm) ? ajusteEm : null;
   const rotuloAprovacao = (noId: string) => {
     const no = tarefa.nos.find((n) => n.id === noId);
-    return no && no.data.tipo !== "agente" ? no.data.rotulo : "aprovação";
+    return no && no.data.tipo !== "parte" ? no.data.rotulo : "aprovação";
   };
   // Etapa 22: a revisão que não liberou espera uma resposta (o que falta), não um "ajuste".
-  const respondendoRevisao = !!ajusteValido && vida.execucao?.planta.fluxo.nos.find((n) => n.id === ajusteValido)?.tipo === "agente";
+  const respondendoRevisao = !!ajusteValido && vida.execucao?.planta.fluxo.nos.find((n) => n.id === ajusteValido)?.tipo === "parte";
   // Material deixado por "mandar para outra tarefa": entra no campo ao abrir a conversa.
   const temRascunho = useLoja((s) => !!s.rascunhos[tarefa.id]);
   useEffect(() => {
@@ -192,26 +191,26 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
       : etapa
         ? {
             modo: "entrega",
-            rotulo: `Entrega de ${etapa.agente.nome} (${etapa.agente.cargo})`,
-            marcador: `Cole aqui o que a IA respondeu como ${etapa.agente.nome}`,
+            rotulo: `Entrega de: ${etapa.parte.titulo}`,
+            marcador: `Cole aqui o que a IA respondeu para "${etapa.parte.titulo}"`,
             botao: "Entregar",
             noId: etapa.no_id,
           }
         : !aberto && !anotando
           ? temConcluida
             ? {
-                // Etapa 27: como num chat, a mensagem continua a conversa (a equipe recebe o pedido
+                // Etapa 27: como num chat, a mensagem continua a conversa (a IA recebe o pedido
                 // e o resultado anteriores).
                 modo: "comecar",
                 rotulo: "Continuar a conversa",
-                marcador: "Peça o próximo passo ou um ajuste: a equipe recebe o pedido e o resultado anteriores. @Nome fala só com um agente",
+                marcador: "Peça o próximo passo ou um ajuste: a IA recebe o pedido e o resultado anteriores",
                 botao: "Enviar",
               }
             : {
                 // Como num chat: o que você escreve ou anexa já começa a próxima execução.
                 modo: "comecar",
                 rotulo: `Novo pedido · ${rotuloDaEntrada}`,
-                marcador: "Escreva o pedido ou anexe arquivos (@Nome fala só com um agente; \"mude o plano:\" refaz o plano)",
+                marcador: "Escreva o pedido ou anexe arquivos (\"mude o plano:\" refaz o plano)",
                 botao: "Começar",
               }
           : {
@@ -222,31 +221,25 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
             };
   const material = materialCom(texto, anexos.anexos);
 
-  // D37: um pedido novo numa tarefa de um agente só passa pelo roteiro ("Entendi assim").
+  // D37: um pedido novo numa tarefa de uma parte só passa pelo roteiro ("Entendi assim").
   const roteiro = useRoteiro();
-  const agentesDoFluxo = tarefa.nos.flatMap((n) => (n.data.tipo === "agente" ? [n.data.agente_id] : []));
-  const agenteUnico = agentesDoFluxo.length === 1 ? agentes.find((a) => a.id === agentesDoFluxo[0]) : undefined;
-  const motorUnico = motorEfetivo(agenteUnico, caderno);
+  const partesDoFluxo = tarefa.nos.flatMap((n) => (n.data.tipo === "parte" ? [n.data] : []));
+  const parteUnica = partesDoFluxo.length === 1 ? partesDoFluxo[0] : undefined;
+  const motorUnico = motorEfetivo(parteUnica, caderno);
   const iaDoUnico = !!motorUnico && !!conexoesIa[motorUnico.provedor] && conversaPorChat(motorUnico.provedor);
   const nomesDosAnexos = anexos.anexos.map((a) => a.nome);
 
-  // Etapa 29: "@Patch faça X" fala só com o Patch; "mude o plano: …" refaz o plano da tarefa;
-  // no modo Assistido, o pedido mostra antes quem faz o quê.
+  // Etapa 29: "mude o plano: …" refaz o plano da tarefa; no modo Assistido, o pedido mostra antes
+  // o que cada parte faz.
   const [mudandoPlano, setMudandoPlano] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const pedindo = composer.modo === "comecar";
-  const mencao = pedindo ? mencaoDoTexto(texto, agentes) : undefined;
-  const novoPlano = pedindo && !mencao ? pedidoDeMudarPlano(texto) : undefined;
-  const sugestoes = pedindo ? sugestoesDeMencao(texto, agentes, agentesDoFluxo) : [];
-  // Quem monta o plano novo é a IA do Dot, como no pedido rápido (D38).
-  const motorDoPlano = motorEfetivo(agentes.find((a) => a.arquetipo === PORTA_DE_ENTRADA), caderno);
+  const novoPlano = pedindo ? pedidoDeMudarPlano(texto) : undefined;
+  // Quem monta o plano novo é a IA principal, como no pedido rápido (D38).
+  const motorDoPlano = motorEfetivo(undefined, caderno);
   const iaDoPlano = !!motorDoPlano && !!conexoesIa[motorDoPlano.provedor] && conversaPorChat(motorDoPlano.provedor);
-  const rotulo = mencao
-    ? `Só para ${mencao.agente.nome} · a execução roda só com esse agente, com a conversa até aqui`
-    : novoPlano
-      ? "Mudar o plano · a equipe propõe um plano novo e você confirma"
-      : composer.rotulo;
-  const botao = mencao ? `Enviar para ${mencao.agente.nome}` : novoPlano ? "Ver o plano novo" : composer.botao;
+  const rotulo = novoPlano ? "Mudar o plano · o hub propõe um plano novo e você confirma" : composer.rotulo;
+  const botao = novoPlano ? "Ver o plano novo" : composer.botao;
 
   function limparCampo() {
     setTexto("");
@@ -258,20 +251,8 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
     setConfirmando(false);
   }
 
-  function completarMencao(nome: string) {
-    setTexto(`@${nome} `);
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".compositor-caixa textarea")?.focus());
-  }
-
-  /** O plano novo: sem IA, pelos agentes citados no pedido; senão, o palpite pelas palavras (D38). */
-  const quemFazOPlano = (pedido: string) => ({
-    sugerido: sugerirCargo(pedido),
-    ajustar: (r: Roteiro) =>
-      roteiroPelosNomes(r, pedido, [
-        ...agentes,
-        ...cargos.filter((c) => !agentes.some((a) => a.arquetipo === c.id)).map((c) => ({ nome: c.personagem.nome, arquetipo: c.id })),
-      ]),
-  });
+  /** O plano novo: o tipo de trabalho pelo palpite das palavras, para o que a IA não dividir (D38). */
+  const quemFazOPlano = (pedido: string) => ({ sugerido: sugerirReceita(pedido) });
 
   function cancelarRoteiro() {
     roteiro.fechar();
@@ -286,17 +267,8 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
       roteiro.abrir(materialCom(novoPlano, anexos.anexos), nomesDosAnexos, quemFazOPlano(novoPlano), iaDoPlano);
       return;
     }
-    if (pedindo && mencao) {
-      if (!mencao.resto.trim() && !anexos.anexos.length) {
-        acoes().avisar(`Escreva o pedido para ${mencao.agente.nome} depois do nome.`, "erro");
-        return;
-      }
-      const ok = acoes().comecarCom(tarefa.id, materialCom(mencao.resto, anexos.anexos), referenciasDosAnexos(anexos.anexos), undefined, mencao.agente.id);
-      if (ok) limparCampo();
-      return;
-    }
-    if (pedindo && agenteUnico) {
-      roteiro.abrir(material, nomesDosAnexos, { escolhido: agenteUnico.arquetipo, fixo: true }, iaDoUnico);
+    if (pedindo && parteUnica) {
+      roteiro.abrir(material, nomesDosAnexos, { escolhido: parteUnica.receita, fixo: true }, iaDoUnico);
       return;
     }
     if (pedindo && tarefa.modo === "assistido" && !confirmando) {
@@ -312,8 +284,8 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
 
   function comecarComRoteiro(confirmado: Roteiro) {
     roteiro.fechar();
-    // D44: só enviar, sem nada novo a fazer: o hub propõe enviar o último resultado (não roda o
-    // agente de novo, que poderia "entregar" uma mensagem no lugar do arquivo).
+    // D44: só enviar, sem nada novo a fazer: o hub propõe enviar o último resultado (não roda a
+    // parte de novo, que poderia "entregar" uma mensagem no lugar do arquivo).
     // A IA do roteiro às vezes põe um "fazer" genérico: o pedido pelas palavras também conta.
     const soEnvia = (r: Roteiro) => r.etapas.length > 0 && r.etapas.every((e) => e.tipo === "enviar_email");
     const soEnvio = soEnvia(confirmado) || soEnvia(roteiroSimples(texto));
@@ -326,9 +298,9 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   }
 
   function agendarComRoteiro(confirmado: Roteiro) {
-    if (!agenteUnico) return;
+    if (!parteUnica) return;
     roteiro.fechar();
-    if (acoes().agendarDoRoteiro({ cargoId: agenteUnico.arquetipo, roteiro: confirmado, material: texto })) limparCampo();
+    if (acoes().agendarDoRoteiro({ receita: parteUnica.receita, roteiro: confirmado, material: texto })) limparCampo();
   }
 
   function corrigirRoteiro(correcao: string) {
@@ -339,9 +311,9 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
       roteiro.abrir(materialCom(pedido, anexos.anexos), nomesDosAnexos, quemFazOPlano(pedido), iaDoPlano);
       return;
     }
-    if (!agenteUnico) return;
+    if (!parteUnica) return;
     setTexto(novo);
-    roteiro.abrir(materialCom(novo, anexos.anexos), nomesDosAnexos, { escolhido: agenteUnico.arquetipo, fixo: true }, iaDoUnico);
+    roteiro.abrir(materialCom(novo, anexos.anexos), nomesDosAnexos, { escolhido: parteUnica.receita, fixo: true }, iaDoUnico);
   }
 
   /** O pedido do plano novo, sem o "mude o plano:" da frente. */
@@ -467,7 +439,7 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
           {roteiro.estado && mudandoPlano && (
             <RoteiroProposto
               estado={roteiro.estado}
-              cargoId={PORTA_DE_ENTRADA}
+              receita={PORTA_DE_ENTRADA}
               temAnexos={anexos.anexos.length > 0}
               aoComecar={comecarComPlanoNovo}
               aoAgendar={agendarComPlanoNovo}
@@ -476,10 +448,10 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
               aoVerNoCanvas={verPlanoNovo}
             />
           )}
-          {roteiro.estado && !mudandoPlano && agenteUnico && (
+          {roteiro.estado && !mudandoPlano && parteUnica && (
             <RoteiroProposto
               estado={roteiro.estado}
-              cargoId={agenteUnico.arquetipo}
+              receita={parteUnica.receita}
               temAnexos={anexos.anexos.length > 0}
               aoComecar={comecarComRoteiro}
               aoAgendar={agendarComRoteiro}
@@ -523,13 +495,6 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
                 if (roteiro.estado) cancelarRoteiro();
               }}
               onKeyDown={(e) => {
-                // "@pa" + Tab ou Enter: completa com o primeiro agente da lista.
-                const primeira = sugestoes[0];
-                if (primeira && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  completarMencao(primeira.nome);
-                  return;
-                }
                 // Como num chat: Enter envia, Shift + Enter quebra a linha.
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
@@ -537,19 +502,6 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
                 }
               }}
             />
-            {sugestoes.length > 0 && (
-              <div className="mencoes" role="listbox" aria-label="Falar só com">
-                {sugestoes.map((a) => (
-                  <button key={a.id} type="button" role="option" aria-selected={a.id === sugestoes[0]?.id} className="mencao" style={corDoCargo(a.arquetipo)} onClick={() => completarMencao(a.nome)}>
-                    <span className="quem-faz-avatar">
-                      <Personagem cargo={a.arquetipo} tamanho={12} />
-                    </span>
-                    {a.nome}
-                    <small>{agentesDoFluxo.includes(a.id) ? "nesta tarefa" : catalogo.get(a.arquetipo)?.nome}</small>
-                  </button>
-                ))}
-              </div>
-            )}
             <ListaAnexos anexos={anexos.anexos} lendo={anexos.lendo} remover={anexos.remover} />
             <div className="compositor-pe">
               <span className="compositor-pe-esq">

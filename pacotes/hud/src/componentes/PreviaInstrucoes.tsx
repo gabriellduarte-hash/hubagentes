@@ -8,9 +8,9 @@ import { useState } from "react";
 import { useLoja } from "../estado/loja";
 
 export const ROTULO_CAMADA: Record<Camada, string> = {
-  cargo: "Cargo",
+  receita: "Tipo de trabalho",
   empresa: "Empresa",
-  agente: "Agente",
+  preferencias: "Preferências",
   limites: "Limites",
   tarefa: "Tarefa",
 };

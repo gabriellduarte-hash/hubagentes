@@ -213,7 +213,7 @@ describe("Etapa 23: a sessão do Claude Code", () => {
       process.env.CLAUDE_FALSO_FALHA_NOVA = "1";
       let n = 0;
       armazem.transacao((r) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno };
         return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "3 e-mails de clientes") }, resultado: undefined };
       });
       await Promise.all(ia.rodar());

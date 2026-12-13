@@ -1,8 +1,8 @@
 /**
  * Os quatro tipos de bloco do canvas. Cada um tem uma etiqueta presa na borda de cima
- * (ENTRADA, AGENTE...) e, quando há problema, um selo com a contagem no canto direito.
+ * (ENTRADA, PARTE...) e, quando há problema, um selo com a contagem no canto direito.
  */
-import { type Problema, verificarAgente, nomeDaIa } from "@hubagentes/nucleo";
+import { type Problema, nomeDaIa, tituloDaParte } from "@hubagentes/nucleo";
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { CircleX, TriangleExclamationPoint } from "lucide-react";
 import type { ReactNode } from "react";
@@ -10,8 +10,9 @@ import { useDiagnostico } from "../estado/contexto";
 import { problemasDoBloco } from "../estado/diagnostico";
 import { tarefaAtual, useLoja } from "../estado/loja";
 import type { NoCanvasDe } from "../estado/tipos";
-import { Personagem } from "./Personagem";
-import { cargoDe, corDoCargo, cx, FORMATOS, plural } from "./util";
+import { catalogo, nomeDoTrabalho } from "../dados/catalogo";
+import { IconeDaReceita } from "./IconeDaReceita";
+import { corDaReceita, cx, FORMATOS } from "./util";
 
 function Selo({ problemas }: { problemas: Problema[] }) {
   if (!problemas.length) return null;
@@ -57,53 +58,30 @@ function Moldura(props: {
   );
 }
 
-export function BlocoAgente({ id, data, selected }: NodeProps<NoCanvasDe<"agente">>) {
-  const agente = useLoja((s) => s.agentes.find((a) => a.id === data.agente_id));
-  const problemas = problemasDoBloco(useDiagnostico(), id, data.agente_id);
-  const cargo = cargoDe(agente);
-  const faltam = cargo && agente ? verificarAgente(cargo, agente).length : 0;
-  // Enquanto a etapa deste bloco está em andamento, o personagem trabalha (gesto em loop).
+export function BlocoParte({ id, data, selected }: NodeProps<NoCanvasDe<"parte">>) {
+  const problemas = problemasDoBloco(useDiagnostico(), id);
+  // Enquanto a etapa deste bloco está em andamento, o ícone pulsa.
   const trabalhando = useLoja((s) => {
     const t = tarefaAtual(s);
     const execucao = t ? s.vidas[t.id]?.execucao : undefined;
     return execucao?.estado === "em_andamento" && execucao.passos[id]?.status === "em_andamento";
   });
+  const receita = catalogo.get(data.receita);
   return (
-    <Moldura
-      tipo="agente"
-      etiqueta="Agente"
-      selecionado={selected}
-      problemas={problemas}
-      entrada
-      saida
-      estilo={corDoCargo(cargo?.id)}
-    >
-      <div className="bloco-agente-id">
+    <Moldura tipo="parte" etiqueta="Parte" selecionado={selected} problemas={problemas} entrada saida estilo={corDaReceita(data.receita)}>
+      <div className="bloco-parte-id">
         <span className="avatar">
-          <Personagem cargo={cargo?.id} tamanho={30} estado={trabalhando ? "trabalhando" : "parado"} />
+          <IconeDaReceita receita={data.receita} tamanho={18} estado={trabalhando ? "trabalhando" : "parado"} />
         </span>
         <div>
-          <strong>{agente?.nome || "Sem nome"}</strong>
-          <small>{cargo?.nome ?? "Cargo desconhecido"}</small>
+          <strong>{tituloDaParte(data, receita)}</strong>
+          <small>{nomeDoTrabalho(data.receita)}</small>
         </div>
       </div>
-      {data.motor && (
-        <span className="bloco-ia" title="A IA desta etapa (escolhida no bloco)">
-          {nomeDaIa(data.motor.provedor)} · {data.motor.modelo}
-        </span>
-      )}
-      {data.tarefa.trim() ? (
-        <p className="bloco-tarefa">{data.tarefa}</p>
-      ) : (
-        <p className="bloco-tarefa bloco-padrao">
-          <span>Trabalho de sempre</span> {cargo?.tarefa_padrao}
-        </p>
-      )}
-      {faltam > 0 ? (
-        <span className="pilula pilula-aviso">Faltam {plural(faltam, "resposta", "respostas")}</span>
-      ) : (
-        <span className="pilula pilula-ok">Pronto</span>
-      )}
+      <span className="bloco-ia" title={data.motor ? "A IA desta parte (escolhida no bloco)" : "Sem IA escolhida: o hub escolhe ao começar"}>
+        {data.motor ? `${nomeDaIa(data.motor.provedor)} · ${data.motor.modelo}` : "IA: automática"}
+      </span>
+      {data.instrucoes.trim() && data.titulo?.trim() ? <p className="bloco-tarefa">{data.instrucoes}</p> : null}
     </Moldura>
   );
 }
@@ -158,7 +136,7 @@ export function BlocoSaida({ id, data, selected }: NodeProps<NoCanvasDe<"saida">
 /** Mapa tipo → componente, no formato que o React Flow espera. Fica fora de componente de propósito. */
 export const tiposDeBloco = {
   entrada: BlocoEntrada,
-  agente: BlocoAgente,
+  parte: BlocoParte,
   aprovacao: BlocoAprovacao,
   saida: BlocoSaida,
 };

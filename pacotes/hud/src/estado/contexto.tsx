@@ -9,18 +9,13 @@ import { rascunhoDaTarefa } from "./conversao";
 import { type Diagnostico, diagnosticar } from "./diagnostico";
 import { useLoja } from "./loja";
 
-const VAZIO: Diagnostico = { problemas: [], porNo: new Map(), porAgente: new Map(), erros: 0, avisos: 0 };
+const VAZIO: Diagnostico = { problemas: [], porNo: new Map(), erros: 0, avisos: 0 };
 
 const Contexto = createContext<Diagnostico | null>(null);
 
 export function ProvedorDiagnostico({ tarefaId, children }: { tarefaId: string; children: ReactNode }) {
-  const { tarefa, caderno, agentes } = useLoja(
-    useShallow((s) => ({ tarefa: s.tarefas.find((t) => t.id === tarefaId), caderno: s.caderno, agentes: s.agentes })),
-  );
-  const diagnostico = useMemo(
-    () => (tarefa ? diagnosticar(rascunhoDaTarefa(tarefa, caderno, agentes), catalogo) : VAZIO),
-    [tarefa, caderno, agentes],
-  );
+  const { tarefa, caderno } = useLoja(useShallow((s) => ({ tarefa: s.tarefas.find((t) => t.id === tarefaId), caderno: s.caderno })));
+  const diagnostico = useMemo(() => (tarefa ? diagnosticar(rascunhoDaTarefa(tarefa, caderno), catalogo) : VAZIO), [tarefa, caderno]);
   return <Contexto.Provider value={diagnostico}>{children}</Contexto.Provider>;
 }
 

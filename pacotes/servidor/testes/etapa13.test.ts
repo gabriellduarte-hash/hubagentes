@@ -147,7 +147,7 @@ describe("Etapa 13: o código num processo separado, com limites", () => {
     expect(sondarIsolamento().arquivos).toBe(true);
   });
 
-  it("só o cargo escolhido recebe as ferramentas declaradas, com o título e a descrição da definição", async () => {
+  it("só a receita escolhida recebe as ferramentas declaradas, com o título e a descrição da definição", async () => {
     expect(await codigo.ferramentas("outro-cargo")).toEqual([]);
     const lista = await codigo.ferramentas("cargo-x");
     expect(lista.map((f) => f.ferramenta.id)).toContain(id("ler"));
@@ -268,7 +268,7 @@ describe("Etapa 13: a integração de exemplo no hub", () => {
     expect(semConfianca.dados).toMatchObject({ precisa: [], confianca: true });
     const instalado = await api("/instalar", { pasta, permissoes, confiar: true });
     expect(instalado.status).toBe(200);
-    expect(instalado.dados.pacote).toMatchObject({ estado: "ativo", tipo: "integration", codigo: { cargos: [], cargos_padrao: true, credenciais: [{ guardada: false }] } });
+    expect(instalado.dados.pacote).toMatchObject({ estado: "ativo", tipo: "integration", codigo: { cargos: [...cat.keys()], cargos_padrao: true, credenciais: [{ guardada: false }] } });
     expect(instalado.dados.pacote.codigo.confiado_em).toBeTruthy();
 
     const url = "http://localhost:1/segredo-do-webhook";
@@ -287,7 +287,7 @@ describe("Etapa 13: a integração de exemplo no hub", () => {
     expect(eventosDeUso).toHaveLength(1);
     expect(eventosDeUso[0]!.texto).not.toContain(",");
     expect((await api(`/${ID_EXEMPLO}/uso`, { cargos: ["nao-existe"] })).status).toBe(400);
-    // O pacote com código não entra no conteúdo que o painel usa para montar a equipe.
+    // O pacote com código não entra no conteúdo que o painel lista como skills.
     expect((await api("/conteudo")).dados.pacotes).toEqual([]);
 
     // Desativar e ativar de novo não pede a confiança outra vez.
@@ -329,7 +329,7 @@ describe("Etapa 13: o agente usa a integração", () => {
     await ia.conectar("groq", "gsk_x");
     let n = 0;
     armazem.transacao((r) => {
-      const ctx: ContextoVida = { agora: new Date(), novoId: () => `i-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+      const ctx: ContextoVida = { agora: new Date(), novoId: () => `i-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno };
       return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Avise a equipe que o relatório saiu.") }, resultado: undefined };
     });
     return { armazem, ia, extensoes };

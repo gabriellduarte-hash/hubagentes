@@ -1,5 +1,5 @@
 /**
- * Etapa 26: a mesma etapa em várias IAs (as versões em paralelo, só lendo), o Hex escolhendo com
+ * Etapa 26: a mesma etapa em várias IAs (as versões em paralelo, só lendo), a revisão escolhendo com
  * uma IA de fora, e o histórico (Desempenho) que o hub usa ao escolher a IA.
  */
 import { comecarRodada, type ContextoVida, FORA_NAS_VERSOES, receberEntrada, type Tarefa, vidaNova } from "@hubagentes/nucleo";
@@ -32,10 +32,6 @@ function tresIas() {
   return { buscar, chamadas };
 }
 
-const AGENTES = [
-  { id: "nova", arquetipo: "estrategista", nome: "Nova", tom: {}, respostas: {}, regras: [] },
-  { id: "hex", arquetipo: "revisor-qualidade", nome: "Hex", tom: {}, respostas: {}, regras: [] },
-];
 
 const TAREFA: Tarefa = {
   id: "versoes",
@@ -50,9 +46,9 @@ const TAREFA: Tarefa = {
       { id: "pedido", tipo: "entrada", rotulo: "Pedido" },
       {
         id: "planejar",
-        tipo: "agente",
-        agente_id: "nova",
-        tarefa: "Planeje a página.",
+        tipo: "parte",
+        receita: "estrategista",
+        instrucoes: "Planeje a página.",
         varias_ias: [
           { provedor: "groq", modelo: "openai/gpt-oss-120b" },
           { provedor: "mistral", modelo: "mistral-small-latest" },
@@ -70,13 +66,10 @@ const TAREFA: Tarefa = {
 async function montar() {
   const armazem = armazemDeTeste();
   const r = armazem.retrato();
-  armazem.aplicar([
-    { secao: "agentes", base: r.revisoes.agentes ?? 0, valor: [...r.espaco.agentes.filter((a) => !AGENTES.some((b) => b.arquetipo === a.arquetipo)), ...AGENTES] },
-    { secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [TAREFA] },
-  ]);
+  armazem.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [TAREFA] }]);
   const { buscar, chamadas } = tresIas();
   const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), buscar, esperas: [0, 0] });
-  await ia.conectar("groq", "gsk_a"); // a IA da equipe
+  await ia.conectar("groq", "gsk_a"); // a IA principal
   await ia.conectar("mistral", "mis_b");
   await ia.conectar("gemini", "gem_c");
   return { armazem, ia, chamadas };
@@ -86,7 +79,7 @@ async function rodarTudo({ armazem, ia }: Awaited<ReturnType<typeof montar>>) {
   let n = 0;
   armazem.transacao((rr) => {
     const tarefa = rr.espaco.tarefas[0]!;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: rr.espaco.caderno, agentes: rr.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: rr.espaco.caderno };
     return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Uma página para o caderno A5.") }, resultado: undefined };
   });
   for (let i = 0; i < 10; i++) {
@@ -97,7 +90,7 @@ async function rodarTudo({ armazem, ia }: Awaited<ReturnType<typeof montar>>) {
 }
 
 describe("Etapa 26: a mesma etapa em várias IAs", () => {
-  it("as versões rodam com Groq e Mistral, só lendo; o Hex escolhe com o Gemini; só a versão escolhida segue", async () => {
+  it("as versões rodam com Groq e Mistral, só lendo; quem escolhe vai com o Gemini; só a versão escolhida segue", async () => {
     const montado = await montar();
     await rodarTudo(montado);
     const { armazem, chamadas } = montado;
@@ -105,10 +98,10 @@ describe("Etapa 26: a mesma etapa em várias IAs", () => {
     expect(chamadas.map((c) => c.ia)).toEqual(["Groq", "Mistral", "Gemini"]);
     // As versões não salvam, não enviam e não mexem em nada: só leem.
     for (const c of chamadas.slice(0, 2)) {
-      expect(c.pedido).toMatch(/Esta etapa roda em 2 IAs ao mesmo tempo/);
+      expect(c.pedido).toMatch(/Esta parte roda em 2 IAs ao mesmo tempo/);
       expect(c.ferramentas.filter((f) => FORA_NAS_VERSOES.some((x) => f === x || (x.endsWith("__") && f.startsWith(x))))).toEqual([]);
     }
-    // O Hex recebe as duas, cada uma com a IA que fez.
+    // Quem escolhe recebe as duas, cada uma com a IA que fez.
     expect(chamadas[2]!.pedido).toContain("Escolha a melhor versão");
     expect(chamadas[2]!.pedido).toContain("versão 1, com Groq");
     expect(chamadas[2]!.pedido).toContain("Plano da Mistral.");
@@ -116,7 +109,7 @@ describe("Etapa 26: a mesma etapa em várias IAs", () => {
     const vida = armazem.retrato().vidas.versoes!;
     expect(vida.rodadas[0]!.estado).toBe("concluida");
     const escolha = vida.eventos.find((e) => e.tipo === "entrega" && e.no_id === "planejar");
-    expect(escolha?.autor).toBe("hex");
+    expect(escolha?.autor).toBe("revisor-qualidade");
     expect(escolha?.dados?.versao_escolhida).toBe("Escolhida: a versão de Mistral, porque traz o preço.");
     const fim = vida.eventos.findLast((e) => e.tipo === "concluida");
     expect(fim?.dados?.saidas).toEqual([expect.objectContaining({ conteudo: "Plano da Mistral, completo." })]);

@@ -33,7 +33,7 @@ describe("o diagnóstico (D49)", () => {
     cofre.guardar("tavily", "tvly-segredo-do-gabriel");
     let n = 0;
     armazem.transacao((atual) => {
-      const ctx: ContextoVida = { agora: new Date(), novoId: () => `d-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+      const ctx: ContextoVida = { agora: new Date(), novoId: () => `d-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno };
       let vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Resumo confidencial do contrato da Papelaria Moema");
       vida = registrarNaTarefa(vida, ctx, "erro", "O envio para marcia@papelaria.com falhou: 535 auth");
       return { vidas: { [TAREFA.id]: vida }, resultado: undefined };

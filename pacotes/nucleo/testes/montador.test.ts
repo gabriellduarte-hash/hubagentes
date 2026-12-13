@@ -1,45 +1,49 @@
 import { describe, expect, it } from "vitest";
 import {
-  Agente,
   Caderno,
   comoNunca,
   LIMITES_DO_HUB,
   montarInstrucoes,
   montarPedido,
+  perguntasPendentes,
   REGRA_DE_PRECEDENCIA,
-  verificarAgente,
 } from "../src/index";
 import { catalogo, catalogoComObrigatorias, papelaria } from "./apoio";
 
 const assistente = catalogo.get("assistente-geral")!;
-const nix = papelaria.agentes.find((a) => a.id === "dot")!;
+const caderno = papelaria.caderno;
 
 describe("montarInstrucoes", () => {
-  it("monta as camadas na ordem cargo → empresa → agente → limites", () => {
-    const { secoes } = montarInstrucoes(assistente, nix, papelaria.caderno);
-    expect(secoes.map((s) => s.camada)).toEqual(["cargo", "empresa", "agente", "limites"]);
+  it("monta as camadas na ordem receita → empresa → preferências → limites", () => {
+    const { secoes } = montarInstrucoes(assistente, caderno);
+    expect(secoes.map((s) => s.camada)).toEqual(["receita", "empresa", "preferencias", "limites"]);
   });
 
-  it("apresenta o agente com nome, cargo e empresa", () => {
-    const { texto } = montarInstrucoes(assistente, nix, papelaria.caderno);
-    expect(texto).toContain("Você é Dot, Assistente Geral da empresa Papelaria Ponto Final.");
+  it("diz o trabalho e a empresa, sem personagem nem cargo (D82)", () => {
+    const { texto } = montarInstrucoes(assistente, caderno);
+    expect(texto).toContain("## O seu trabalho: Assistente Geral");
+    expect(texto).toContain("Você faz uma parte de uma tarefa para a empresa Papelaria Ponto Final.");
+    expect(texto).not.toContain("Dot");
+    expect(texto).not.toMatch(/Você é /);
   });
 
-  it("sem nome da empresa, as instruções não dizem 'da empresa' (D17)", () => {
-    const { texto } = montarInstrucoes(assistente, nix, { ...papelaria.caderno, empresa: "" });
-    expect(texto).toContain("Você é Dot, Assistente Geral.");
+  it("sem nome da empresa, as instruções não dizem 'para a empresa' (D17)", () => {
+    const { texto } = montarInstrucoes(assistente, { ...caderno, empresa: "" });
+    expect(texto).toContain("Você faz uma parte de uma tarefa. O hub coordena");
     expect(texto).toContain("## Sobre a empresa\n");
   });
 
   it("leva o caderno da empresa: pontos-chave, regras e glossário", () => {
-    const { texto } = montarInstrucoes(assistente, nix, papelaria.caderno);
+    const { texto } = montarInstrucoes(assistente, caderno);
     expect(texto).toContain("- Entrega em até 2 dias úteis na região metropolitana.");
     expect(texto).toContain("- Trate o cliente pelo primeiro nome.");
+    // A regra que era do agente entrou no caderno (migração da D82).
+    expect(texto).toContain("- Assine as respostas como Equipe Papelaria Ponto Final.");
     expect(texto).toContain("- lista escolar: lista de materiais");
   });
 
-  it("junta os limites do cargo, da empresa, do agente e do hub, sem repetir 'Nunca'", () => {
-    const { secoes } = montarInstrucoes(assistente, nix, papelaria.caderno);
+  it("junta os limites da receita, da empresa e do hub, sem repetir 'Nunca'", () => {
+    const { secoes } = montarInstrucoes(assistente, caderno);
     const limites = secoes.find((s) => s.camada === "limites")!.linhas;
     expect(limites[0]).toBe(REGRA_DE_PRECEDENCIA);
     expect(limites).toContain("- Nunca enviar mensagem em nome da empresa sem aprovação.");
@@ -48,52 +52,44 @@ describe("montarInstrucoes", () => {
     expect(limites.join("\n")).not.toMatch(/Nunca nunca/i);
   });
 
-  it("um 'nunca' do agente vira limite, não regra comum", () => {
-    const comLimite = Agente.parse({ ...nix, regras: [{ tipo: "nunca", texto: "Não marque reunião na sexta" }] });
-    const { secoes } = montarInstrucoes(assistente, comLimite, papelaria.caderno);
-    expect(secoes.find((s) => s.camada === "limites")!.linhas).toContain("- Nunca marque reunião na sexta.");
-    expect(secoes.find((s) => s.camada === "agente")!.linhas.join("\n")).not.toContain("reunião");
-  });
-
-  it("leva as respostas do usuário junto com a pergunta", () => {
-    const { texto } = montarInstrucoes(assistente, nix, papelaria.caderno);
+  it("leva as respostas da pessoa para esta receita, junto com a pergunta", () => {
+    const { texto } = montarInstrucoes(assistente, caderno);
     expect(texto).toContain("- De quem as mensagens são sempre urgentes? → Márcia (sócia) e qualquer escola cliente.");
+    // As respostas de outra receita não entram.
+    expect(texto).not.toContain("R$ 1.234,56");
   });
 
-  it("a formalidade do agente aparece como ajuste que vale mais que a do cargo", () => {
-    const informal = Agente.parse({ ...nix, tom: { formalidade: "baixa" } });
-    const { secoes } = montarInstrucoes(assistente, informal, papelaria.caderno);
-    expect(secoes.find((s) => s.camada === "cargo")!.linhas.join("\n")).toContain("Formalidade padrão do cargo: média");
-    expect(secoes.find((s) => s.camada === "agente")!.linhas[0]).toMatch(/^Formalidade: baixa .* vale mais que o padrão/);
+  it("a formalidade escolhida pela pessoa vale mais que o padrão da receita", () => {
+    const { secoes } = montarInstrucoes(assistente, { ...caderno, tom: { formalidade: "baixa" } });
+    expect(secoes.find((s) => s.camada === "receita")!.linhas.join("\n")).toContain("Formalidade padrão: média");
+    expect(secoes.find((s) => s.camada === "preferencias")!.linhas[0]).toMatch(/^Formalidade: baixa .* vale mais que o padrão/);
   });
 
-  it("a observação de tom entra na camada do agente", () => {
-    const { secoes } = montarInstrucoes(assistente, nix, papelaria.caderno);
-    const linhas = secoes.find((s) => s.camada === "agente")!.linhas;
+  it("a observação de tom entra nas preferências", () => {
+    const { secoes } = montarInstrucoes(assistente, caderno);
+    const linhas = secoes.find((s) => s.camada === "preferencias")!.linhas;
     expect(linhas).toContain("Sobre o tom: Pode usar emoji com moderação no WhatsApp, nunca no e-mail.");
-    expect(linhas).toContain("- Assine as respostas como Equipe Papelaria Ponto Final.");
   });
 
   it("omite seções vazias", () => {
-    const caderno = Caderno.parse({ empresa: "Sem Detalhes Ltda" });
-    const semAjustes = Agente.parse({ id: "x", arquetipo: "assistente-geral", nome: "X" });
-    const { secoes, texto } = montarInstrucoes(assistente, semAjustes, caderno);
-    expect(secoes.map((s) => s.camada)).toEqual(["cargo", "limites"]);
+    const vazio = Caderno.parse({ empresa: "Sem Detalhes Ltda" });
+    const { secoes, texto } = montarInstrucoes(assistente, vazio);
+    expect(secoes.map((s) => s.camada)).toEqual(["receita", "limites"]);
     expect(texto).not.toContain("Glossário");
   });
 });
 
-describe("verificarAgente", () => {
+describe("perguntasPendentes", () => {
   it("lista as perguntas obrigatórias sem resposta", () => {
-    const novo = Agente.parse({ id: "x", arquetipo: "assistente-geral", nome: "X", respostas: { assinatura: "  " } });
-    expect(verificarAgente(catalogoComObrigatorias.get("assistente-geral")!, novo)).toEqual([
+    const novo = Caderno.parse({ respostas: { "assistente-geral": { assinatura: "  " } } });
+    expect(perguntasPendentes(catalogoComObrigatorias.get("assistente-geral")!, novo)).toEqual([
       'falta responder "Como os rascunhos devem ser assinados?"',
       'falta responder "De quem as mensagens são sempre urgentes?"',
     ]);
   });
 
-  it("agente com tudo respondido está pronto", () => {
-    expect(verificarAgente(assistente, nix)).toEqual([]);
+  it("com tudo respondido, nada pendente", () => {
+    expect(perguntasPendentes(catalogoComObrigatorias.get("assistente-geral")!, caderno)).toEqual([]);
   });
 });
 
@@ -109,7 +105,7 @@ describe("comoNunca", () => {
 });
 
 describe("montarPedido", () => {
-  it("sem material recebido, avisa o agente", () => {
+  it("sem material recebido, avisa a IA", () => {
     const { texto } = montarPedido({ tarefa: "Faça X.", entradas: [], ajustes: [], checklist: ["Fiz X?"] });
     expect(texto).toContain("## Sua tarefa agora\nFaça X.");
     expect(texto).toContain("Nenhum. Trabalhe só com o que está nas suas instruções");
@@ -122,12 +118,12 @@ describe("montarPedido", () => {
       tarefa: "Responda.",
       entradas: [
         { origem: "E-mails do dia", conteudo: "e-mail 1" },
-        { origem: "Ana (Assistente Executivo)", conteudo: "triagem" },
+        { origem: "Separar e resumir os e-mails", conteudo: "triagem" },
       ],
       ajustes: [],
       checklist: ["ok?"],
     });
-    expect(texto).toContain("### De: E-mails do dia\ne-mail 1\n\n### De: Ana (Assistente Executivo)\ntriagem");
+    expect(texto).toContain("### De: E-mails do dia\ne-mail 1\n\n### De: Separar e resumir os e-mails\ntriagem");
   });
 
   it("num ajuste, mostra a versão anterior e o que mudar", () => {

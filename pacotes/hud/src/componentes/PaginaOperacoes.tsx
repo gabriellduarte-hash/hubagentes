@@ -1,7 +1,7 @@
 /**
  * Etapa 19 (D54, D55): as operações. Uma operação reage a algo que acontece (um commit, um
  * arquivo, uma tarefa que terminou, falhas demais) sem gastar IA: o hub confere sozinho e só
- * chama um agente quando precisa. As tarefas agendadas aparecem aqui como rotinas.
+ * chama uma IA quando precisa. As tarefas agendadas aparecem aqui como rotinas.
  *
  * Os dados vêm do hub (`/api/operacoes`): a página lê ao abrir, a cada poucos segundos e depois de
  * cada ação.
@@ -10,7 +10,6 @@ import { type AcaoDaOperacao, type EventoDaOperacao, type GatilhoDaOperacao, mod
 import { CalendarClock, CircleCheck, CircleX, Pause, Play, RefreshCw, Trash, TriangleAlert, Zap } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { useLoja } from "../estado/loja";
-import { Personagem } from "./Personagem";
 import { cx, plural } from "./util";
 
 interface OperacaoNaTela extends Operacao {
@@ -68,7 +67,6 @@ function IconeDoEvento({ e }: { e: EventoDaOperacao }) {
 }
 
 function CartaoOperacao({ o, aoMudar }: { o: OperacaoNaTela; aoMudar: () => void }) {
-  const dono = useLoja((s) => s.agentes.find((a) => a.id === o.dono));
   const [ocupado, setOcupado] = useState(false);
   const acoes = useLoja.getState;
 
@@ -104,14 +102,6 @@ function CartaoOperacao({ o, aoMudar }: { o: OperacaoNaTela; aoMudar: () => void
           <dt>Faz</dt>
           <dd>{o.acao_texto}</dd>
         </div>
-        {dono && (
-          <div>
-            <dt>Dono</dt>
-            <dd className="operacao-dono">
-              <Personagem cargo={dono.arquetipo} tamanho={16} /> {dono.nome}
-            </dd>
-          </div>
-        )}
         <div>
           <dt>Gastou</dt>
           <dd>
@@ -192,7 +182,7 @@ function Rotinas({ rotinas }: { rotinas: RotinaNaTela[] }) {
 type Tipo = "repositorio" | "arquivo" | "execucao" | "limite";
 
 const TIPOS: { tipo: Tipo; nome: string; dica: string }[] = [
-  { tipo: "repositorio", nome: "Acompanhar um repositório", dica: "A cada commit, os testes rodam sem IA. Se falharem, o Patch propõe a correção para você aprovar." },
+  { tipo: "repositorio", nome: "Acompanhar um repositório", dica: "A cada commit, os testes rodam sem IA. Se falharem, a IA propõe a correção para você aprovar." },
   { tipo: "arquivo", nome: "Arquivo novo numa pasta", dica: "Quando chegar (ou mudar) um arquivo, uma tarefa roda com ele." },
   { tipo: "execucao", nome: "Quando uma tarefa terminar", dica: "Encadeia: o fim de uma tarefa começa outra." },
   { tipo: "limite", nome: "Falhas demais", dica: "Mais falhas de IA que o limite em 24 horas: uma tarefa roda (no máximo uma vez por dia)." },
@@ -225,17 +215,15 @@ function NovaOperacao({ aoCriar }: { aoCriar: () => void }) {
     try {
       let gatilho: GatilhoDaOperacao;
       let acao: AcaoDaOperacao;
-      let dono = "";
       let objetivo = "";
       if (tipo === "repositorio") {
         if (codigo) {
           const r = await fetch("/api/permissoes/pastas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caminho: pasta, escrita: true, codigo: true }) });
           if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { erro?: string }).erro ?? "Não deu para autorizar a pasta.");
         }
-        // A tarefa de correção do Patch: diagnostica, você aprova, ele aplica e roda os testes.
+        // A tarefa de correção: diagnostica, você aprova, a IA aplica e roda os testes.
         const modelo = modeloDeCorrecao(nomeDaPasta, comando.trim());
         const tarefa = acoes().criarTarefa({ nome: modelo.nome, descricao: modelo.descricao, modeloId: modelo.id, agendamento: { tipo: "manual" }, modelo, abrir: false });
-        dono = useLoja.getState().agentes.find((a) => a.arquetipo === "desenvolvedor")?.id ?? "";
         objetivo = "manter os testes passando";
         gatilho = { tipo: "commit", repositorio: pasta, ramo: "" };
         acao = { tipo: "verificar", comando: comando.trim(), tarefa_se_falhar: tarefa };
@@ -250,7 +238,7 @@ function NovaOperacao({ aoCriar }: { aoCriar: () => void }) {
         acao = { tipo: "tarefa", tarefa: alvo };
       }
       const padraoDoNome = tipo === "repositorio" ? `Testes de ${nomeDaPasta}` : TIPOS.find((t) => t.tipo === tipo)!.nome;
-      await pedir("", { nome: nome.trim() || padraoDoNome, dono, objetivo, gatilho, acao, janela_segundos: tipo === "arquivo" ? janela : 0 });
+      await pedir("", { nome: nome.trim() || padraoDoNome, objetivo, gatilho, acao, janela_segundos: tipo === "arquivo" ? janela : 0 });
       acoes().avisar(`Operação "${nome.trim() || padraoDoNome}" criada. A primeira olhada só anota o que já existe.`);
       setNome("");
       aoCriar();
@@ -307,7 +295,7 @@ function NovaOperacao({ aoCriar }: { aoCriar: () => void }) {
             <input type="checkbox" checked={codigo} onChange={(e) => setCodigo(e.target.checked)} />
             <span>
               <strong>Autorizar a pasta como projeto de código</strong>
-              <small className="dica">Precisa, para o hub rodar o comando e o Patch editar. O commit continua com você.</small>
+              <small className="dica">Precisa, para o hub rodar o comando e a IA editar. O commit continua com você.</small>
             </span>
           </label>
         </>
@@ -390,13 +378,13 @@ export function PaginaOperacoes() {
           <span className="sobretitulo">Responsabilidades contínuas</span>
           <h1>Operações</h1>
           <p className="dica">
-            Uma operação reage ao que acontece (um commit, um arquivo, uma tarefa que terminou) sem gastar IA: o hub confere sozinho e só chama um agente quando
+            Uma operação reage ao que acontece (um commit, um arquivo, uma tarefa que terminou) sem gastar IA: o hub confere sozinho e só chama uma IA quando
             precisa.
           </p>
         </div>
       </header>
       {conexao === "local" ? (
-        <p className="cartao dica">Operações precisam do hub, que confere as pastas e os repositórios: abra pelo app do hubagentes (ou npm run hub).</p>
+        <p className="cartao dica">Operações precisam do hub, que confere as pastas e os repositórios: abra pelo app do HUD de Criação (ou npm run hub).</p>
       ) : (
         <div className="pilha">
           {erro && (

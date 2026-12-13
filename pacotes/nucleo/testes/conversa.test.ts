@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  Caderno,
   comecarRodada,
   type ContextoVida,
   CONVERSA,
@@ -73,7 +74,7 @@ const TAREFA: Tarefa = {
   fluxo: {
     nos: [
       { id: "pedido", tipo: "entrada", rotulo: "Pedido" },
-      { id: "escrever", tipo: "agente", agente_id: "glitch", tarefa: "Escreva o que for pedido." },
+      { id: "escrever", tipo: "parte", receita: "criador-conteudo", instrucoes: "Escreva o que for pedido." },
       { id: "resultado", tipo: "saida", rotulo: "Resultado", formato: "texto" },
     ],
     ligacoes: [
@@ -90,8 +91,7 @@ function contexto(): ContextoVida {
     novoId: () => `id-${++n}`,
     catalogo,
     tarefa: TAREFA,
-    caderno: { empresa: "", sobre: "", pontos_chave: [], regras: [], glossario: [], documentos: [] },
-    agentes: [{ id: "glitch", arquetipo: "criador-conteudo", nome: "Glitch", tom: {}, respostas: {}, regras: [] }],
+    caderno: Caderno.parse({}),
   };
 }
 

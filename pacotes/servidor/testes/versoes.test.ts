@@ -48,6 +48,68 @@ describe("versões dos dados (D46)", () => {
     b.db.close();
   });
 
+  it("D82: dados com agentes (formato 7) passam para partes, com a cópia antes", () => {
+    const pasta = pastaTemporaria();
+    const a = new Armazem(pasta);
+    const escrever = a.db.prepare("INSERT OR REPLACE INTO secoes (nome, rev, valor) VALUES (?, ?, ?)");
+    const agentes = [
+      {
+        id: "a1",
+        arquetipo: "assistente-geral",
+        nome: "Dot",
+        tom: { formalidade: "alta" },
+        respostas: { contexto: "Papelaria de bairro" },
+        regras: [{ tipo: "nunca", texto: "Prometer prazo" }],
+        autonomia: "reativo",
+        motor: { provedor: "groq", modelo: "m" },
+      },
+    ];
+    const tarefa = {
+      id: "t1",
+      nome: "Resumo",
+      agendamento: { tipo: "manual" },
+      ativa: true,
+      criada_em: "2026-12-01T10:00:00.000Z",
+      fluxo: {
+        nos: [
+          { id: "in", tipo: "entrada", rotulo: "Pedido" },
+          { id: "p1", tipo: "agente", agente_id: "a1", tarefa: "Resumir o pedido" },
+          { id: "out", tipo: "saida", rotulo: "Resumo", formato: "texto" },
+        ],
+        ligacoes: [
+          { de: "in", para: "p1" },
+          { de: "p1", para: "out" },
+        ],
+      },
+    };
+    escrever.run("agentes", 1, JSON.stringify(agentes));
+    escrever.run("caderno", 1, JSON.stringify({ empresa: "Papelaria Moema", sobre: "", pontos_chave: [], regras: [], glossario: [], documentos: [] }));
+    escrever.run("tarefas", 1, JSON.stringify([tarefa]));
+    escrever.run("vidas/t1", 1, JSON.stringify({ eventos: [{ id: "e1", em: "2026-12-01T10:05:00.000Z", tipo: "entrega", autor: "a1", texto: "Feito." }], rodadas: [] }));
+    escrever.run("operacoes", 1, JSON.stringify([{ id: "o1", nome: "Toda manhã", dono: "a1" }]));
+    a.db.exec("PRAGMA user_version = 7");
+    a.db.close();
+
+    const b = new Armazem(pasta);
+    expect(formato(b)).toBe(FORMATO_DO_BANCO);
+    expect(copias(pasta)).toHaveLength(1);
+    expect(b.db.prepare("SELECT COUNT(*) AS n FROM secoes WHERE nome = 'agentes'").get()).toEqual({ n: 0 });
+    const r = b.retrato();
+    const nova = r.espaco.tarefas[0]!;
+    expect(nova.fluxo.nos[1]).toEqual({ id: "p1", tipo: "parte", receita: "assistente-geral", instrucoes: "Resumir o pedido", motor: { provedor: "groq", modelo: "m" } });
+    expect(nova.autonomia).toBe("reativo");
+    expect(r.espaco.caderno.tom).toEqual({ formalidade: "alta" });
+    expect(r.espaco.caderno.regras).toEqual([{ tipo: "nunca", texto: "Prometer prazo" }]);
+    expect(r.espaco.caderno.respostas).toEqual({ "assistente-geral": { contexto: "Papelaria de bairro" } });
+    expect(r.vidas.t1!.eventos[0]!.autor).toBe("assistente-geral");
+    expect(r.espaco.operacoes[0]).not.toHaveProperty("dono");
+    // A cópia guarda os agentes de antes, como estavam.
+    const copia = new DatabaseSync(join(pasta, "backups", copias(pasta)[0]!), { readOnly: true });
+    expect(JSON.parse((copia.prepare("SELECT valor FROM secoes WHERE nome = 'agentes'").get() as { valor: string }).valor)[0].nome).toBe("Dot");
+    copia.close();
+    b.db.close();
+  });
+
   it("guarda só as 5 cópias mais novas", () => {
     const pasta = pastaTemporaria();
     new Armazem(pasta).db.close();
@@ -65,7 +127,7 @@ describe("versões dos dados (D46)", () => {
     const a = new Armazem(pasta);
     a.db.exec(`PRAGMA user_version = ${FORMATO_DO_BANCO + 1}`);
     a.db.close();
-    expect(() => new Armazem(pasta)).toThrow(/versão mais nova do hubagentes .*Atualize o hubagentes\. Nada foi mexido\./);
+    expect(() => new Armazem(pasta)).toThrow(/versão mais nova do HUD de Criação .*Atualize o HUD de Criação\. Nada foi mexido\./);
     expect(copias(pasta)).toEqual([]);
   });
 });

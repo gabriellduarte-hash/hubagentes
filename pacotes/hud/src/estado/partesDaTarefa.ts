@@ -1,14 +1,13 @@
 /**
- * Etapa 28: quem está na tarefa, com que IA cada um vai trabalhar e o que espera a pessoa. O
+ * Etapa 28: as partes da tarefa, com que IA cada uma vai trabalhar e o que espera a pessoa. O
  * cabeçalho da tarefa, o painel da direita e a barra de status leem daqui.
  *
- * A IA é uma previsão (Etapa 27): a do bloco ou a do agente; senão a da equipe, ou outra conectada
- * que combine claramente mais (no automático). O hub decide de verdade ao começar cada etapa.
+ * A IA é uma previsão (Etapa 27): a da parte; senão a principal, ou outra conectada que combine
+ * claramente mais (no automático). O hub decide de verdade ao começar cada etapa.
  * Etapa 29: o modo da tarefa entra na conta (no Manual, nada de escolha automática; no Assistido e
- * no Manual, a troca para outra IA pede permissão).
+ * no Manual, a troca para outra IA pede permissão). D82: sem agentes; cada parte segue uma receita.
  */
 import {
-  type Agente,
   type Autonomia,
   autonomiaDe,
   type Caderno,
@@ -26,6 +25,7 @@ import {
   servicoDaFerramenta,
   servicosGoogleDoCargo,
   type HistoricoDasIas,
+  tituloDaParte,
 } from "@hubagentes/nucleo";
 import { catalogo } from "../dados/catalogo";
 import type { Falha, PedidoPermissao } from "../motores/conexoes";
@@ -46,14 +46,16 @@ export interface PrevisaoDeIa {
   provedor?: Provedor | undefined;
   /** A troca para essa IA espera a pessoa (dados, custo, ou o modo da tarefa). */
   permissao?: PermissaoDeTroca | undefined;
-  /** Por que essa IA, quando o hub escolhe ("código", "a IA da equipe"). */
+  /** Por que essa IA, quando o hub escolhe ("código", "a IA principal"). */
   motivo?: string | undefined;
 }
 
-export interface MembroDaTarefa extends PrevisaoDeIa {
-  agente: Agente;
-  /** Os blocos do fluxo em que o agente aparece. */
-  nos: string[];
+export interface ParteDaTarefa extends PrevisaoDeIa {
+  /** O id do bloco no fluxo. */
+  no: string;
+  titulo: string;
+  /** A receita (o tipo de trabalho) da parte. */
+  receita: string;
   autonomia: Autonomia;
 }
 
@@ -61,25 +63,24 @@ export function conectadasDe(ia: EstadoDaIa): Provedor[] {
   return (Object.keys(ia.conexoes) as Provedor[]).filter((p) => ia.conexoes[p]);
 }
 
-/** Com que IA uma etapa deve ir, pelo que o hub faria agora (a mesma ordem do servidor). */
+/** Com que IA uma parte deve ir, pelo que o hub faria agora (a mesma ordem do servidor). */
 export function iaPrevista(
-  motorDoBloco: Motor | undefined,
-  agente: Agente,
+  motorDaParte: Motor | undefined,
+  receita: string,
   caderno: Caderno,
   ia: EstadoDaIa,
   modo: ModoDaTarefa = "automatico",
 ): PrevisaoDeIa {
-  if (agente.motor === "manual") return { ia: "à mão" };
-  const proprio = motorDoBloco ?? agente.motor;
+  const proprio = motorDaParte;
   if (proprio && ia.conexoes[proprio.provedor]) return { ia: nomeCurto(proprio.provedor), provedor: proprio.provedor };
-  const daEquipe = caderno.motor_padrao;
-  const equipe = daEquipe && ia.conexoes[daEquipe.provedor] ? daEquipe.provedor : undefined;
+  const principal = caderno.motor_padrao;
+  const ligada = principal && ia.conexoes[principal.provedor] ? principal.provedor : undefined;
   if (ia.modo !== "hub") {
-    // Só no navegador: a IA da etapa tem que estar conectada aqui; o hub não escolhe.
+    // Só no navegador: a IA da parte tem que estar conectada aqui; o hub não escolhe.
     if (proprio) return { ia: `${nomeCurto(proprio.provedor)} (desconectada)`, provedor: proprio.provedor };
-    return equipe ? { ia: nomeCurto(equipe), provedor: equipe } : { ia: "à mão" };
+    return ligada ? { ia: nomeCurto(ligada), provedor: ligada } : { ia: "à mão" };
   }
-  const nec = necessidadesDaEtapa(catalogo.get(agente.arquetipo));
+  const nec = necessidadesDaEtapa(catalogo.get(receita));
   const conectadas = conectadasDe(ia);
   const com = (e: EscolhaDeIa, permissao = e.permissao): PrevisaoDeIa => ({
     ia: `${nomeCurto(e.provedor)}${permissao ? " (pede permissão)" : ""}`,
@@ -87,38 +88,32 @@ export function iaPrevista(
     permissao,
     motivo: e.motivo,
   });
-  if (!proprio && equipe) {
-    if (modo === "manual" || politicaDe(caderno).escolha_ia !== "automatica") return { ia: nomeCurto(equipe), provedor: equipe, motivo: "a IA da equipe" };
-    const e = escolherIa(nec, conectadas, { preferida: equipe, de: equipe, historico: ia.historico });
-    return e ? com(e) : { ia: nomeCurto(equipe), provedor: equipe };
+  if (!proprio && ligada) {
+    if (modo === "manual" || politicaDe(caderno).escolha_ia !== "automatica") return { ia: nomeCurto(ligada), provedor: ligada, motivo: "a IA principal" };
+    const e = escolherIa(nec, conectadas, { preferida: ligada, de: ligada, historico: ia.historico });
+    return e ? com(e) : { ia: nomeCurto(ligada), provedor: ligada };
   }
   // A IA escolhida não está conectada (ou não há nenhuma): a conectada que mais combina.
-  const e = escolherIa(nec, conectadas, { preferida: equipe, de: (proprio ?? daEquipe)?.provedor, historico: ia.historico });
+  const e = escolherIa(nec, conectadas, { preferida: ligada, de: (proprio ?? principal)?.provedor, historico: ia.historico });
   if (!e) return { ia: "sem IA" };
   return com(e, e.permissao ?? (modo === "automatico" ? undefined : "modo"));
 }
 
-/** Os agentes do fluxo, na ordem em que aparecem, cada um com a IA prevista (a do primeiro bloco). */
-export function membrosDaTarefa(tarefa: TarefaHud, agentes: readonly Agente[], caderno: Caderno, ia: EstadoDaIa): MembroDaTarefa[] {
-  const porAgente = new Map<string, MembroDaTarefa>();
-  for (const n of tarefa.nos) {
-    if (n.data.tipo !== "agente") continue;
-    const ja = porAgente.get(n.data.agente_id);
-    if (ja) {
-      ja.nos.push(n.id);
-      continue;
-    }
-    const agenteId = n.data.agente_id;
-    const agente = agentes.find((a) => a.id === agenteId);
-    if (!agente) continue;
-    porAgente.set(agente.id, {
-      agente,
-      nos: [n.id],
-      autonomia: autonomiaDe(agente, catalogo.get(agente.arquetipo)),
-      ...iaPrevista(n.data.motor, agente, caderno, ia, tarefa.modo),
-    });
-  }
-  return [...porAgente.values()];
+/** As partes do fluxo, na ordem em que aparecem no canvas, cada uma com a IA prevista. */
+export function partesDaTarefa(tarefa: TarefaHud, caderno: Caderno, ia: EstadoDaIa): ParteDaTarefa[] {
+  return tarefa.nos.flatMap((n) => {
+    if (n.data.tipo !== "parte") return [];
+    const receita = catalogo.get(n.data.receita);
+    return [
+      {
+        no: n.id,
+        titulo: tituloDaParte(n.data, receita),
+        receita: n.data.receita,
+        autonomia: autonomiaDe(tarefa, receita),
+        ...iaPrevista(n.data.motor, n.data.receita, caderno, ia, tarefa.modo),
+      },
+    ];
+  });
 }
 
 /** O que espera a pessoa numa tarefa: material, aprovações, permissões de ferramenta e de troca de IA. */
@@ -167,19 +162,19 @@ export function ordemDoFluxo(tarefa: Pick<TarefaHud, "nos" | "ligacoes">): { id:
 }
 
 /**
- * Etapa 30: os serviços que estes cargos usam (pelas ferramentas deles, os do Google pelo que o
- * cargo faz) e a ajuda de colegas, quando a política deixa pedir ajuda.
+ * Etapa 30: os serviços que estas receitas usam (pelas ferramentas delas, os do Google pelo que a
+ * receita faz) e a ajuda de outra receita, quando a política deixa pedir ajuda.
  */
-export function servicosUsados(cargos: readonly ({ ferramentas: readonly string[] } | undefined)[], caderno?: Pick<Caderno, "politica">): Servico[] {
+export function servicosUsados(receitas: readonly ({ ferramentas: readonly string[] } | undefined)[], caderno?: Pick<Caderno, "politica">): Servico[] {
   const usados = new Set<Servico>();
-  for (const cargo of cargos) {
-    for (const id of cargo?.ferramentas ?? []) {
+  for (const receita of receitas) {
+    for (const id of receita?.ferramentas ?? []) {
       const servico = servicoDaFerramenta(id);
       if (servico) usados.add(servico);
     }
-    for (const g of servicosGoogleDoCargo(cargo)) usados.add(g === "gmail" ? "email" : g);
+    for (const g of servicosGoogleDoCargo(receita)) usados.add(g === "gmail" ? "email" : g);
   }
   const politica = politicaDe(caderno);
-  if (cargos.length && politica.profundidade > 0 && politica.ajudas > 0) usados.add("colegas");
+  if (receitas.length && politica.profundidade > 0 && politica.ajudas > 0) usados.add("colegas");
   return ORDEM_DOS_SERVICOS.filter((s) => usados.has(s));
 }

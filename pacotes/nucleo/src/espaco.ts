@@ -1,24 +1,14 @@
 /**
- * Do espaço de trabalho para uma execução: a Planta de uma tarefa é o caderno da empresa,
- * os agentes que aparecem no fluxo dela e o próprio fluxo.
+ * Do espaço de trabalho para uma execução: a Planta de uma tarefa é o caderno da empresa e o
+ * fluxo dela (D82: sem agentes).
  */
-import type { Agente, Caderno, Planta, Tarefa } from "./esquema";
+import type { Caderno, Planta, Tarefa } from "./esquema";
 
-/** Só os agentes que a tarefa usa, na ordem da equipe. */
-export function agentesDaTarefa(agentes: readonly Agente[], tarefa: Pick<Tarefa, "fluxo">): Agente[] {
-  const usados = new Set(tarefa.fluxo.nos.flatMap((n) => (n.tipo === "agente" ? [n.agente_id] : [])));
-  return agentes.filter((a) => usados.has(a.id));
-}
-
-export function plantaDaTarefa(
-  espaco: { caderno: Caderno; agentes: readonly Agente[] },
-  tarefa: Pick<Tarefa, "nome" | "fluxo">,
-): Planta {
+export function plantaDaTarefa(espaco: { caderno: Caderno }, tarefa: Pick<Tarefa, "nome" | "fluxo">): Planta {
   return {
-    versao: 1,
+    versao: 2,
     nome: tarefa.nome,
     caderno: espaco.caderno,
-    agentes: agentesDaTarefa(espaco.agentes, tarefa),
     fluxo: tarefa.fluxo,
   };
 }

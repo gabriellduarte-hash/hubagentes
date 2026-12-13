@@ -80,7 +80,8 @@ export interface PedidoPermissao {
   /** De qual tarefa (D38: os mapas são por etapa, `chaveDaEtapa(tarefa, bloco)`). */
   tarefaId?: string;
   noId: string;
-  agente: string;
+  /** O título da parte que pediu (D82). */
+  parte: string;
   ferramenta: string;
   acao: "ler" | "listar" | "escrever" | "editar" | "executar" | "enviar";
   caminho: string;
@@ -89,7 +90,7 @@ export interface PedidoPermissao {
   detalhe?: string;
   /** O que merece atenção antes de permitir (D36): um destinatário que não está no pedido. */
   alerta?: string;
-  /** D64: o que o agente quer, em palavras ("enviar pelo Gmail para"). */
+  /** D64: o que a IA quer, em palavras ("enviar pelo Gmail para"). */
   verbo?: string;
   /** D64: o rótulo do "sempre"; null = sem o botão; sem nada = "Sempre nesta pasta". */
   sempre?: string | null;
@@ -113,23 +114,23 @@ export interface Falha {
 }
 
 /**
- * Etapa 27: o hub faz esta etapa sozinho? Com o hub, sim, desde que haja uma IA conectada (se a do
- * agente não estiver, ele escolhe outra) e o agente não esteja no modo manual. Só no navegador,
+ * Etapa 27: o hub faz esta etapa sozinho? Com o hub, sim, desde que haja uma IA conectada (se a da
+ * parte não estiver, ele escolhe outra) e a parte não esteja no modo manual. Só no navegador,
  * quando a IA da etapa está conectada aqui.
  */
 export function iaFazSozinha(
   estado: { modo: "navegador" | "hub"; conexoes: Partial<Record<Provedor, unknown>> },
-  agente: { motor?: unknown } | undefined,
+  parte: { motor?: unknown } | undefined,
   motorDaEtapa: { provedor: Provedor } | undefined,
 ): boolean {
-  if (agente?.motor === "manual") return false;
+  if (parte?.motor === "manual") return false;
   if (estado.modo === "hub") return Object.keys(estado.conexoes).length > 0;
   return !!motorDaEtapa && !!estado.conexoes[motorDaEtapa.provedor];
 }
 
 export interface ResultadoConexao {
   teste: ResultadoTeste;
-  /** Virou a IA da equipe. */
+  /** Virou a IA principal. */
   daEquipe: boolean;
 }
 
@@ -150,7 +151,7 @@ interface EstadoMotores {
    * O roteiro do pedido (D37), já com quem faz cada etapa (D38). `cargo`: quem a pessoa escolheu;
    * sem ele, o automático, e o que ficar sem dono vai para `sugerido`. Lança ErroMotor (aí vale o simples).
    */
-  roteiro(pedido: string, anexos: readonly string[], cargo?: string, sugerido?: string): Promise<Roteiro>;
+  roteiro(pedido: string, anexos: readonly string[], receita?: string, sugerido?: string): Promise<Roteiro>;
   /**
    * Conecta, testa de verdade e, se for a primeira, vira a IA da equipe. `modelo`: testa este
    * (o do Ollama escolhido); sem ele, o recomendado. Lança ErroMotor.
@@ -237,18 +238,15 @@ export const useMotores = create<EstadoMotores>()((set, get) => ({
   pedidos: {},
   historico: {},
 
-  async roteiro(pedido, anexos, cargo, sugerido) {
-    // D38: `cargo` é quem a pessoa escolheu; sem ele, o automático (a IA distribui pela equipe).
-    if (get().modo === "hub") return (await hub<{ roteiro: Roteiro }>("/roteiro", { pedido, anexos, cargo, sugerido })).roteiro;
-    const { agentes, caderno } = useLoja.getState();
-    const motor = motorEfetivo(
-      agentes.find((a) => a.arquetipo === (cargo ?? PORTA_DE_ENTRADA)),
-      caderno,
-    );
+  async roteiro(pedido, anexos, receita, sugerido) {
+    // D38/D82: `receita` é a que a pessoa escolheu; sem ela, o automático (a IA divide as partes).
+    if (get().modo === "hub") return (await hub<{ roteiro: Roteiro }>("/roteiro", { pedido, anexos, receita, sugerido })).roteiro;
+    const { caderno } = useLoja.getState();
+    const motor = motorEfetivo(undefined, caderno);
     const chave = motor ? get().conexoes[motor.provedor]?.chave : undefined;
     if (!motor || chave === undefined) throw new ErroMotor("config", "Sem IA conectada: o roteiro fica o simples.");
-    const montado = await montarRoteiro({ provedor: motor.provedor, chave, modelo: motor.modelo, pedido, anexos, equipe: cargo ? undefined : catalogo });
-    return distribuir(montado, { catalogo, politica: politicaDe(caderno), escolhido: cargo, sugerido });
+    const montado = await montarRoteiro({ provedor: motor.provedor, chave, modelo: motor.modelo, pedido, anexos, receitas: receita ? undefined : catalogo });
+    return distribuir(montado, { catalogo, politica: politicaDe(caderno), escolhido: receita, sugerido });
   },
 
   async responderPermissao(tarefaId, id, permitir, lembrar = false) {
@@ -563,33 +561,35 @@ export function fraseViva(
   todos: readonly Trabalho[] = [],
 ): { texto: string; parada: boolean } {
   const linha = (noId: string) => bloco.atividades.find((a) => a.noId === noId);
+  // D82: a parte pelo título, entre aspas ("Separar os e-mails" parou: ...).
+  const nomeDe = (noId: string) => `"${linha(noId)!.nome}"`;
   const juntos = todos.filter((t) => linha(t.noId)?.status === "trabalhando" && t.fase !== "permissao");
   if (!falha && juntos.length > 1 && trabalho?.fase !== "permissao") {
-    const nomes = juntos.map((t) => linha(t.noId)!.nome);
+    const nomes = juntos.map((t) => nomeDe(t.noId));
     const lista = `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
     const ias = [...new Set(juntos.map((t) => nomeCurto(t.provedor)))].join(" e ");
-    return { texto: `${lista} estão trabalhando ao mesmo tempo, com ${ias}`, parada: false };
+    return { texto: `Trabalhando ao mesmo tempo em ${lista}, com ${ias}`, parada: false };
   }
   if (falha?.alternativa && linha(falha.noId)?.status === "trabalhando") {
-    return { texto: `${linha(falha.noId)!.nome} espera você: posso fazer com ${nomeCurto(falha.alternativa.provedor)}?`, parada: true };
+    return { texto: `${nomeDe(falha.noId)} espera você: posso fazer com ${nomeCurto(falha.alternativa.provedor)}?`, parada: true };
   }
   if (falha && linha(falha.noId)?.status === "trabalhando") {
-    return { texto: `${linha(falha.noId)!.nome} parou: ${falha.mensagem.replace(/\.$/, "")}`, parada: true };
+    return { texto: `${nomeDe(falha.noId)} parou: ${falha.mensagem.replace(/\.$/, "")}`, parada: true };
   }
   if (trabalho && linha(trabalho.noId)?.status === "trabalhando" && trabalho.fase === "permissao") {
-    return { texto: `${linha(trabalho.noId)!.nome} pediu sua permissão`, parada: true };
+    return { texto: `${nomeDe(trabalho.noId)}: a IA pediu sua permissão`, parada: true };
   }
   if (trabalho && linha(trabalho.noId)?.status === "trabalhando" && trabalho.fase === "delegando" && trabalho.alvo) {
-    return { texto: `${linha(trabalho.noId)!.nome} pediu ajuda ao ${trabalho.alvo}`, parada: false };
+    return { texto: `${nomeDe(trabalho.noId)}: pedindo ajuda (${trabalho.alvo})`, parada: false };
   }
   if (trabalho && linha(trabalho.noId)?.status === "trabalhando" && trabalho.fase === "ferramenta" && trabalho.ferramenta) {
     const f = fazendoAgora(trabalho);
-    return { texto: `${linha(trabalho.noId)!.nome}: ${f.charAt(0).toLowerCase()}${f.slice(1)}`, parada: false };
+    return { texto: `${nomeDe(trabalho.noId)}: ${f.charAt(0).toLowerCase()}${f.slice(1)}`, parada: false };
   }
   if (trabalho && linha(trabalho.noId)?.status === "trabalhando") {
     const nome = nomeCurto(trabalho.provedor);
     const de_novo = (trabalho.vez ?? 1) > 1 ? " (tentando de novo)" : "";
-    return { texto: `${linha(trabalho.noId)!.nome} está trabalhando com ${nome}${de_novo}`, parada: false };
+    return { texto: `Trabalhando em ${nomeDe(trabalho.noId)} com ${nome}${de_novo}`, parada: false };
   }
   return { texto: fraseDoMomento(bloco), parada: false };
 }

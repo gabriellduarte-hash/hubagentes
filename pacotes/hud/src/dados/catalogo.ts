@@ -1,7 +1,8 @@
 /**
- * A equipe no navegador (etapa 10): o Vite embute os arquivos dos pacotes nativos como texto
- * no build (import.meta.glob com ?raw), e o núcleo valida cada pacote e a equipe como no hub.
+ * As receitas e as skills no navegador (etapa 10): o Vite embute os arquivos dos pacotes nativos
+ * como texto no build (import.meta.glob com ?raw), e o núcleo valida cada pacote como no hub.
  * Etapa 11: as skills nativas vêm do mesmo jeito, com os arquivos de apoio.
+ * D82: as receitas (os antigos cargos) são internas: só as nativas; de fora, só skills.
  */
 import {
   analisarPacoteDeAgente,
@@ -9,7 +10,7 @@ import {
   type Arquetipo,
   type Catalogo,
   montarEquipe,
-  type PacoteDeAgente,
+  nomeDoTrabalho as nomeDoTrabalhoDoNucleo,
   type PacoteDeSkill,
   type Skill,
   substituirCatalogo,
@@ -42,7 +43,7 @@ function porPacote(lidos: Record<string, string>, raiz: string): Map<string, Map
   return mapa;
 }
 
-const nativosDeAgente = [...porPacote(arquivos, RAIZ).entries()].map(([pacote, mapa]) =>
+const nativosDeReceita = [...porPacote(arquivos, RAIZ).entries()].map(([pacote, mapa]) =>
   analisarPacoteDeAgente({ ler: (c) => mapa.get(c) }, pacote, { nativo: true }),
 );
 
@@ -50,20 +51,14 @@ const nativosDeSkill = [...porPacote(arquivosDasSkills, RAIZ_SKILLS).entries()].
   analisarPacoteDeSkill({ ler: (c) => mapa.get(c), listar: () => [...mapa.keys()] }, pacote, { nativo: true }),
 );
 
-/**
- * Os pacotes de agente da equipe (o manifesto vai na página do agente: versão e permissões).
- * Etapa 12: os nativos e, com o hub, os que a pessoa instalou (pacote.nativo diz quem é quem).
- */
-export const pacotesDeAgente: PacoteDeAgente[] = [...nativosDeAgente];
-
-export const catalogo: Catalogo = montarEquipe(nativosDeAgente, nativosDeSkill);
+export const catalogo: Catalogo = montarEquipe(nativosDeReceita, nativosDeSkill);
 
 const emOrdemDeNome = (lista: Iterable<Skill>) => [...lista].sort((a, b) => a.nome.localeCompare(b.nome));
 
 /** As skills instaladas, em ordem de nome. */
 export const skillsInstaladas: Skill[] = emOrdemDeNome(catalogo.skills?.values() ?? []);
 
-/** Ordem da galeria (D22): a porta de entrada (Dot) e o MVP primeiro, depois o resto da equipe. */
+/** Ordem das listas: a receita geral primeiro, depois as mais usadas. */
 const ORDEM = [
   "assistente-geral",
   "pesquisador",
@@ -80,9 +75,10 @@ const posicao = (id: string) => {
   return i === -1 ? ORDEM.length : i;
 };
 
-const emOrdemDaGaleria = (lista: Iterable<Arquetipo>) => [...lista].sort((a, b) => posicao(a.id) - posicao(b.id) || a.nome.localeCompare(b.nome));
+const emOrdem = (lista: Iterable<Arquetipo>) => [...lista].sort((a, b) => posicao(a.id) - posicao(b.id) || a.nome.localeCompare(b.nome));
 
-export const cargos: Arquetipo[] = emOrdemDaGaleria(catalogo.values());
+/** As receitas de trabalho (o tipo de cada parte), na ordem das listas. */
+export const receitas: Arquetipo[] = emOrdem(catalogo.values());
 
 /** Os arquivos de um pacote instalado, como o hub manda (GET /api/pacotes/conteudo). */
 export interface ConteudoDePacote {
@@ -92,34 +88,30 @@ export interface ConteudoDePacote {
 }
 
 /**
- * Etapa 12: a equipe com os pacotes que a pessoa instalou. O painel valida cada pacote e a
- * equipe inteira como o hub (mesmo núcleo) e troca o conteúdo das listas no lugar: quem já
- * importou `catalogo`, `cargos`, `pacotesDeAgente` e `skillsInstaladas` vê a equipe nova.
- * Se algo não fechar (painel e hub em versões diferentes), fica só a equipe nativa.
+ * Etapa 12: o catálogo com as skills que a pessoa instalou. O painel valida cada pacote como o
+ * hub (mesmo núcleo) e troca o conteúdo das listas no lugar: quem já importou `catalogo`,
+ * `receitas` e `skillsInstaladas` vê o catálogo novo. Se algo não fechar (painel e hub em versões
+ * diferentes), ficam só as nativas. D82: pacote de agente (de um hub antigo) é ignorado.
  */
 export function aplicarExtensoes(conteudos: readonly ConteudoDePacote[]): { ok: boolean; erro?: string } {
-  const agentes: PacoteDeAgente[] = [];
   const skills: PacoteDeSkill[] = [];
   let novo: Catalogo;
   let erro: string | undefined;
   try {
     for (const p of conteudos) {
-      const leitor = { ler: (c: string) => p.arquivos[c], listar: () => Object.keys(p.arquivos) };
-      if (p.tipo === "agent") agentes.push(analisarPacoteDeAgente(leitor, p.id, { nativo: false }));
-      else skills.push(analisarPacoteDeSkill(leitor, p.id, { nativo: false }));
+      if (p.tipo !== "skill") continue;
+      skills.push(analisarPacoteDeSkill({ ler: (c: string) => p.arquivos[c], listar: () => Object.keys(p.arquivos) }, p.id, { nativo: false }));
     }
-    novo = montarEquipe([...nativosDeAgente, ...agentes], [...nativosDeSkill, ...skills]);
+    novo = montarEquipe(nativosDeReceita, [...nativosDeSkill, ...skills]);
   } catch (e) {
     erro = e instanceof Error ? e.message : String(e);
-    agentes.length = 0;
-    novo = montarEquipe(nativosDeAgente, nativosDeSkill);
+    novo = montarEquipe(nativosDeReceita, nativosDeSkill);
   }
   substituirCatalogo(catalogo, novo);
-  pacotesDeAgente.splice(0, pacotesDeAgente.length, ...nativosDeAgente, ...agentes);
-  cargos.splice(0, cargos.length, ...emOrdemDaGaleria(catalogo.values()));
+  receitas.splice(0, receitas.length, ...emOrdem(catalogo.values()));
   skillsInstaladas.splice(0, skillsInstaladas.length, ...emOrdemDeNome(catalogo.skills?.values() ?? []));
   return erro ? { ok: false, erro } : { ok: true };
 }
 
-/** O cargo veio de um pacote instalado pela pessoa (não é da equipe nativa)? */
-export const cargoDeFora = (cargoId: string) => pacotesDeAgente.some((p) => !p.nativo && p.agente.id === cargoId);
+/** D82: o nome do tipo de trabalho para a tela ("Dados e planilhas"); a lista mora no núcleo. */
+export const nomeDoTrabalho = (receita: string | undefined): string => nomeDoTrabalhoDoNucleo(receita, receita ? catalogo.get(receita)?.nome : undefined);

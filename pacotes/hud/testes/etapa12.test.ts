@@ -1,10 +1,10 @@
 /**
- * Etapa 12: o painel monta a mesma equipe que o hub, com os pacotes que a pessoa instalou. As
- * listas que os componentes já importaram (catalogo, cargos, skills) mudam no lugar; um pacote
- * que não fecha deixa só a equipe nativa.
+ * Etapa 12: o painel monta o mesmo catálogo que o hub, com as skills que a pessoa instalou. As
+ * listas que os componentes já importaram (catalogo, receitas, skills) mudam no lugar; um pacote
+ * que não fecha deixa só os nativos. D82: pacote de agente (de um hub antigo) é ignorado.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { aplicarExtensoes, cargoDeFora, cargos, catalogo, pacotesDeAgente, skillsInstaladas } from "../src/dados/catalogo";
+import { aplicarExtensoes, catalogo, receitas, skillsInstaladas } from "../src/dados/catalogo";
 
 const COMPAT = { hub: ">=0.1.0 <1.0.0" };
 
@@ -77,31 +77,26 @@ afterEach(() => {
   aplicarExtensoes([]);
 });
 
-describe("Etapa 12: a equipe do painel com os pacotes instalados", () => {
-  it("o agente e a skill de fora entram nas listas que os componentes já têm", () => {
-    const listaDeCargos = cargos;
+describe("Etapa 12: o catálogo do painel com os pacotes instalados", () => {
+  it("a skill de fora entra nas listas que os componentes já têm; o pacote de agente fica de fora", () => {
+    const lista = receitas;
     expect(aplicarExtensoes([skill, agente()])).toEqual({ ok: true });
-    expect(catalogo.get("analista-vendas")?.personagem.nome).toBe("Vega");
-    expect(listaDeCargos.map((c) => c.id)).toContain("analista-vendas");
-    expect(listaDeCargos[0]?.id).toBe("assistente-geral");
-    expect(skillsInstaladas.map((s) => s.nome)).toContain("funil-de-vendas");
-    expect(catalogo.skills?.get("funil-de-vendas")?.cargos).toEqual(["analista-vendas"]);
-    expect(pacotesDeAgente.find((p) => p.agente.id === "analista-vendas")?.nativo).toBe(false);
-    expect(cargoDeFora("analista-vendas")).toBe(true);
-    expect(cargoDeFora("analista-dados")).toBe(false);
-
-    // Removido no hub: volta à equipe nativa.
-    aplicarExtensoes([]);
     expect(catalogo.has("analista-vendas")).toBe(false);
-    expect(listaDeCargos).toHaveLength(8);
+    expect(lista).toHaveLength(8);
+    expect(lista[0]?.id).toBe("assistente-geral");
+    expect(skillsInstaladas.map((s) => s.nome)).toContain("funil-de-vendas");
+    expect(catalogo.skills?.has("funil-de-vendas")).toBe(true);
+
+    // Removida no hub: voltam só os nativos.
+    aplicarExtensoes([]);
     expect(skillsInstaladas.map((s) => s.nome)).not.toContain("funil-de-vendas");
   });
 
-  it("um pacote que não fecha com a equipe deixa só os nativos", () => {
-    const r = aplicarExtensoes([skill, agente("Byte")]);
+  it("uma skill que não fecha deixa só os nativos", () => {
+    const quebrada = { ...skill, arquivos: { ...skill.arquivos, "SKILL.md": "sem cabeçalho" } };
+    const r = aplicarExtensoes([quebrada]);
     expect(r.ok).toBe(false);
-    expect(r.erro).toMatch(/Byte/);
-    expect(catalogo.has("analista-vendas")).toBe(false);
-    expect(cargos).toHaveLength(8);
+    expect(skillsInstaladas.map((s) => s.nome)).not.toContain("funil-de-vendas");
+    expect(receitas).toHaveLength(8);
   });
 });

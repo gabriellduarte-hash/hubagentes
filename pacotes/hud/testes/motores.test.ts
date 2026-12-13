@@ -135,7 +135,7 @@ describe("conectar a conta do OpenRouter (OAuth PKCE)", () => {
 describe("executor: o painel faz sozinho as etapas com motor", () => {
   const inicial = useLoja.getState();
   beforeEach(() => {
-    useLoja.setState({ ...inicial, agentes: [], tarefas: [], vidas: {} }, true);
+    useLoja.setState({ ...inicial, tarefas: [], vidas: {} }, true);
     useMotores.setState({ modo: "navegador", conexoes: {}, trabalhos: {}, falhas: {} });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -149,7 +149,9 @@ describe("executor: o painel faz sozinho as etapas com motor", () => {
 
   function comecar() {
     loja().carregarExemplo();
-    loja().atualizarAgente("dot", { motor: { provedor: "gemini", modelo: "gemini-x-flash" } });
+    const gemini = { provedor: "gemini" as const, modelo: "gemini-x-flash" };
+    loja().mudarIaDaEtapa(tarefa().id, "triagem", gemini);
+    loja().mudarIaDaEtapa(tarefa().id, "respostas", gemini);
     loja().executar(tarefa().id);
     loja().enviar(tarefa().id, "entrada", "1) Colégio: 200 cadernos.");
   }
@@ -161,15 +163,15 @@ describe("executor: o painel faz sozinho as etapas com motor", () => {
     await Promise.all(
       rodarMotores({
         gerar: async (_p, chave, modelo, instrucoes, pedido) => {
-          recebidos.push(`${chave}|${modelo}|${instrucoes.includes("Você é Dot")}|${pedido.includes("Colégio")}`);
+          recebidos.push(`${chave}|${modelo}|${instrucoes.includes("O seu trabalho")}|${pedido.includes("Colégio")}`);
           return r("URGENTE: Colégio.");
         },
       }),
     );
     expect(recebidos).toEqual(["chave-teste|gemini-x-flash|true|true"]);
     const entrega = vida().eventos.find((e) => e.tipo === "entrega")!;
-    expect(entrega).toMatchObject({ autor: "dot", texto: "URGENTE: Colégio.", dados: { via: "Gemini · gemini-x-flash" } });
-    expect(etapaAtual(vida(), catalogo)?.no_id).toBe("respostas"); // a próxima etapa (o Dot de novo) espera a próxima rodada
+    expect(entrega).toMatchObject({ autor: "assistente-geral", texto: "URGENTE: Colégio.", dados: { via: "Gemini · gemini-x-flash" } });
+    expect(etapaAtual(vida(), catalogo)?.no_id).toBe("respostas"); // a próxima parte espera a próxima rodada
     expect(useMotores.getState().trabalhos).toEqual({});
   });
 
@@ -178,7 +180,7 @@ describe("executor: o painel faz sozinho as etapas com motor", () => {
     let chamado = false;
     await Promise.all(rodarMotores({ gerar: async () => ((chamado = true), r("x")) }));
     expect(chamado).toBe(false);
-    expect(etapaAtual(vida(), catalogo)?.agente.nome).toBe("Dot");
+    expect(etapaAtual(vida(), catalogo)?.parte.titulo).toBe("Separar e resumir os e-mails");
   });
 
   it("cota acabou: a etapa para com o motivo, não insiste, e tenta de novo quando a pessoa pede", async () => {
@@ -214,24 +216,26 @@ describe("executor: o painel faz sozinho as etapas com motor", () => {
     expect(entregas).toEqual(["Entregue à mão."]);
   });
 
-  it("a frase do momento diz quem está no motor e quem parou (sem ponto dobrado)", async () => {
+  it("a frase do momento diz que parte está na IA e qual parou (sem ponto dobrado)", async () => {
     comecar();
     conectarAqui("gemini", "k");
-    const bloco = () => blocoAberto(vida(), tarefa(), loja().agentes)!;
+    const bloco = () => blocoAberto(vida(), tarefa())!;
     let liberar: (t: string) => void = () => {};
     const promessas = rodarMotores({ gerar: () => new Promise<{ texto: string; modelo: string; ms: number }>((pronto) => (liberar = (t) => pronto(r(t)))) });
     const s = useMotores.getState();
-    expect(fraseViva(bloco(), daTarefa(s.trabalhos, tarefa().id)[0], undefined)).toEqual({ texto: "Dot está trabalhando com Gemini", parada: false });
+    expect(fraseViva(bloco(), daTarefa(s.trabalhos, tarefa().id)[0], undefined)).toEqual({ texto: 'Trabalhando em "Separar e resumir os e-mails" com Gemini', parada: false });
     liberar("ok");
     await Promise.all(promessas);
     const falha = { noId: "respostas", tentativa: 1, provedor: "gemini" as const, tipo: "cota" as const, mensagem: "A cota acabou." };
-    expect(fraseViva(bloco(), undefined, falha)).toEqual({ texto: "Dot parou: A cota acabou", parada: true });
+    expect(fraseViva(bloco(), undefined, falha)).toEqual({ texto: '"Rascunhar as respostas" parou: A cota acabou', parada: true });
   });
 
-  it("a IA da equipe vale para quem não tem a sua; manual nunca; com o hub, o painel não faz nada", async () => {
-    comecar();
-    loja().atualizarAgente("dot", { motor: undefined });
+  it("a IA principal vale para a parte sem IA própria; com o hub, o painel não faz nada", async () => {
+    // As partes do exemplo não têm IA própria: vale a principal.
+    loja().carregarExemplo();
     loja().atualizarCaderno({ motor_padrao: { provedor: "groq", modelo: "openai/gpt-oss-120b" } });
+    loja().executar(tarefa().id);
+    loja().enviar(tarefa().id, "entrada", "1) Colégio: 200 cadernos.");
     conectarAqui("groq", "gsk_k");
     const feitos: string[] = [];
     const gerar = async (_p: Provedor, _c: string, modelo: string) => (feitos.push(modelo), r("ok", modelo));
@@ -239,14 +243,11 @@ describe("executor: o painel faz sozinho as etapas com motor", () => {
     expect(feitos).toEqual(["openai/gpt-oss-120b"]);
     expect(vida().eventos.find((e) => e.tipo === "entrega")?.dados?.via).toBe("Groq · openai/gpt-oss-120b");
 
-    loja().atualizarAgente("dot", { motor: "manual" }); // a vez agora é das respostas, do Dot
-    expect(rodarMotores({ gerar })).toHaveLength(0);
-    loja().atualizarAgente("dot", { motor: undefined });
     useMotores.setState({ modo: "hub" });
     expect(rodarMotores({ gerar })).toHaveLength(0);
   });
 
-  it("conectar testa de verdade e a primeira IA vira a da equipe", async () => {
+  it("conectar testa de verdade e a primeira IA vira a principal", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -263,17 +264,17 @@ describe("executor: o painel faz sozinho as etapas com motor", () => {
     await expect(useMotores.getState().conectar("mistral", "x")).rejects.toMatchObject({ tipo: "config" });
   });
 
-  it("as chaves não vão para o arquivo exportado nem para os agentes", () => {
+  it("as chaves não vão para o arquivo exportado nem para as tarefas", () => {
     comecar();
     conectarAqui("gemini", "segredo-123");
-    expect(JSON.stringify(loja().agentes)).not.toContain("segredo-123");
+    expect(JSON.stringify(loja().tarefas)).not.toContain("segredo-123");
     expect(JSON.stringify(loja().vidas)).not.toContain("segredo-123");
   });
 });
 
 describe("Etapa 27: quando a IA faz a etapa sozinha (sem o campo de colar)", () => {
   const groq = { provedor: "groq" as const, modelo: "m" };
-  it("com o hub, basta uma IA conectada; o agente no modo manual espera a pessoa", () => {
+  it("com o hub, basta uma IA conectada; uma parte antiga no modo manual espera a pessoa", () => {
     expect(iaFazSozinha({ modo: "hub", conexoes: { gemini: {} } }, {}, groq)).toBe(true);
     expect(iaFazSozinha({ modo: "hub", conexoes: { gemini: {} } }, { motor: "manual" }, undefined)).toBe(false);
     expect(iaFazSozinha({ modo: "hub", conexoes: {} }, {}, groq)).toBe(false);

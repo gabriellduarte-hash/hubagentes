@@ -6,7 +6,7 @@
  *   Destrutivo (um comando fora da lista segura do terminal) sempre pergunta; nunca vira aprovação
  *   prévia.
  * - **Aprovação prévia:** o que a pessoa já aprovou numa tarefa (o destinatário, o arquivo, o
- *   servidor) pode seguir sem perguntar, conforme a autonomia do agente:
+ *   servidor) pode seguir sem perguntar, conforme a autonomia da tarefa:
  *   - reativo: nunca;
  *   - assistido (o padrão, D55): só nas execuções do agendamento (no horário, ninguém está olhando);
  *   - coordenado: em qualquer execução.
@@ -15,14 +15,14 @@
  *   esses mesmos itens. Um item novo pergunta. Uma execução com erro (ou com algo negado) desfaz o
  *   que foi aprendido: a seguinte volta a perguntar.
  */
-import type { Agente, AprovacaoPrevia, Arquetipo, Autonomia, Evento, Tarefa, Vida } from "./esquema";
+import type { AprovacaoPrevia, Arquetipo, Autonomia, Evento, Tarefa, Vida } from "./esquema";
 
 export type CategoriaDePedido = "leitura" | "escrita" | "envio" | "destrutiva";
 
 export const NIVEIS_DE_AUTONOMIA: Record<Autonomia, { nome: string; descricao: string; disponivel: boolean }> = {
   reativo: {
     nome: "Reativo",
-    descricao: "Trabalha só quando você pede. Não chama colegas e pergunta tudo o que sai do hub ou muda algo, sempre.",
+    descricao: "Trabalha só quando você pede. Não pede ajuda em outro tipo de trabalho e pergunta tudo o que sai do hub ou muda algo, sempre.",
     disponivel: true,
   },
   assistido: {
@@ -43,9 +43,9 @@ export const NIVEIS_DE_AUTONOMIA: Record<Autonomia, { nome: string; descricao: s
   },
 };
 
-/** A autonomia que vale: a do agente, se a pessoa escolheu; senão a do cargo. Autônomo ainda vale como coordenado. */
-export function autonomiaDe(agente: Pick<Agente, "autonomia"> | undefined, cargo: Pick<Arquetipo, "autonomia"> | undefined): Autonomia {
-  const escolhida = agente?.autonomia ?? cargo?.autonomia ?? "assistido";
+/** A autonomia que vale: a da tarefa, se a pessoa escolheu; senão a da receita (D82). Autônomo ainda vale como coordenado. */
+export function autonomiaDe(tarefa: Pick<Tarefa, "autonomia"> | undefined, receita: Pick<Arquetipo, "autonomia"> | undefined): Autonomia {
+  const escolhida = tarefa?.autonomia ?? receita?.autonomia ?? "assistido";
   return escolhida === "autonomo" ? "coordenado" : escolhida;
 }
 

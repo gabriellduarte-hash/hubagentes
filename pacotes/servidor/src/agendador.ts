@@ -24,7 +24,6 @@ export function conferirAgendas(
           catalogo,
           tarefa,
           caderno: r.espaco.caderno,
-          agentes: r.espaco.agentes,
           // Quem faz é o executor do hub: ramos independentes podem rodar juntos (D38).
           paralelo: true,
         });

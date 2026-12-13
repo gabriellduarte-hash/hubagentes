@@ -12,7 +12,6 @@
 import { type CabecalhoDeSkill, type Manifesto, validarManifesto, validarPacoteDeSkill, validarSkillsDaEquipe } from "@hubagentes/contratos";
 import { parse } from "yaml";
 import type { Catalogo } from "./catalogo";
-import type { Agente } from "./esquema";
 import { ErroHub } from "./erros";
 
 export interface Skill {
@@ -120,7 +119,7 @@ export function montarRegistroDeSkills(
     [...agentes.map((a) => ({ pacote: a.pacote, skills: a.skills })), ...pacotes.map((p) => ({ pacote: p.manifesto.id, skills: p.manifesto.dependencies.skills }))],
     lista,
   );
-  if (!r.ok) throw new ErroHub("As skills da equipe têm problemas", r.problemas);
+  if (!r.ok) throw new ErroHub("As skills instaladas têm problemas", r.problemas);
   const registro = new Map<string, Skill>();
   for (const p of pacotes) {
     registro.set(p.cabecalho.name, {
@@ -138,35 +137,15 @@ export function montarRegistroDeSkills(
   return registro;
 }
 
-/** O que a pessoa mudou nas skills de um agente (só o que difere do cargo). */
-export type AjusteDeSkills = NonNullable<Agente["skills"]>;
-
 /**
- * As skills de um agente: as do cargo, menos as que a pessoa desligou, mais as que ela ligou.
- * Em ordem de nome. Skills que não estão mais instaladas ficam de fora, sem erro.
+ * D82: as skills de uma parte: as que a receita pede no manifesto e as instaladas pela pessoa
+ * (que antes ela ligava agente por agente; agora valem para todas as partes). Em ordem de nome.
+ * Skills que não estão mais instaladas ficam de fora, sem erro.
  */
-export function skillsDoAgente(catalogo: Catalogo, agente: Pick<Agente, "arquetipo" | "skills">): Skill[] {
+export function skillsDaReceita(catalogo: Catalogo, receita: string): Skill[] {
   const registro = catalogo.skills;
   if (!registro) return [];
-  const fora = new Set(agente.skills?.fora ?? []);
-  const extras = new Set(agente.skills?.extras ?? []);
-  return [...registro.values()].filter((s) => (s.cargos.includes(agente.arquetipo) && !fora.has(s.nome)) || extras.has(s.nome)).sort((a, b) => a.nome.localeCompare(b.nome));
-}
-
-/** Liga ou desliga uma skill num agente, guardando só a diferença para o cargo. */
-export function ajustarSkill(catalogo: Catalogo, agente: Pick<Agente, "arquetipo" | "skills">, nome: string, ligada: boolean): AjusteDeSkills | undefined {
-  const doCargo = catalogo.skills?.get(nome)?.cargos.includes(agente.arquetipo) ?? false;
-  const fora = new Set(agente.skills?.fora ?? []);
-  const extras = new Set(agente.skills?.extras ?? []);
-  fora.delete(nome);
-  extras.delete(nome);
-  if (doCargo && !ligada) fora.add(nome);
-  if (!doCargo && ligada) extras.add(nome);
-  const ajuste: AjusteDeSkills = {
-    ...(fora.size ? { fora: [...fora].sort() } : {}),
-    ...(extras.size ? { extras: [...extras].sort() } : {}),
-  };
-  return Object.keys(ajuste).length ? ajuste : undefined;
+  return [...registro.values()].filter((s) => s.cargos.includes(receita) || !s.nativa).sort((a, b) => a.nome.localeCompare(b.nome));
 }
 
 /**
@@ -188,7 +167,7 @@ export function textoDaSkill(skill: Skill, arquivo?: string): string {
 export function linhasDasSkills(skills: readonly Skill[]): string[] {
   if (!skills.length) return [];
   return [
-    "Skills são passo a passos prontos da equipe. Quando a etapa combinar com uma delas, chame a ferramenta usar_skill com o nome antes de começar e siga o que ela disser.",
+    "Skills são passo a passos prontos. Quando a parte combinar com uma delas, chame a ferramenta usar_skill com o nome antes de começar e siga o que ela disser.",
     "",
     ...skills.map((s) => `- ${s.nome}: ${s.descricao}`),
   ];

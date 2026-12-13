@@ -95,12 +95,12 @@ describe("IA da equipe: teste de conexão", () => {
   });
 });
 
-describe("IA de cada agente", () => {
-  const equipe = { motor_padrao: { provedor: "groq" as const, modelo: "m" } };
-  it("a própria, a da equipe, ou nenhuma quando é manual", () => {
-    expect(motorEfetivo({ motor: { provedor: "gemini", modelo: "g" } }, equipe)).toEqual({ provedor: "gemini", modelo: "g" });
-    expect(motorEfetivo({}, equipe)).toEqual(equipe.motor_padrao);
-    expect(motorEfetivo({ motor: "manual" }, equipe)).toBeUndefined();
+describe("IA de cada parte", () => {
+  const caderno = { motor_padrao: { provedor: "groq" as const, modelo: "m" } };
+  it("a da parte, a principal, ou nenhuma", () => {
+    expect(motorEfetivo({ motor: { provedor: "gemini", modelo: "g" } }, caderno)).toEqual({ provedor: "gemini", modelo: "g" });
+    expect(motorEfetivo({}, caderno)).toEqual(caderno.motor_padrao);
+    expect(motorEfetivo(undefined, caderno)).toEqual(caderno.motor_padrao);
     expect(motorEfetivo({}, {})).toBeUndefined();
   });
 });

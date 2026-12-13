@@ -42,7 +42,7 @@ function montar(buscar: typeof fetch) {
   });
   let n = 0;
   armazem.transacao((r) => {
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `e-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `e-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno };
     return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, `${PEDIDO}\n\n### Arquivo anexado: caso.docx\n\nContato do autor: autor@escola.edu.br`) }, resultado: undefined };
   });
   return { armazem, ia, cofre, enviados };

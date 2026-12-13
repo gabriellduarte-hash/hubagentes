@@ -19,7 +19,7 @@ describe("Planta ↔ canvas", () => {
   it("cada bloco vira um nó do tipo certo, com os dados sem id e posição", () => {
     const r = dePlanta(plantaExemplo);
     const triagem = r.nos.find((n) => n.id === "triagem");
-    expect(triagem).toMatchObject({ type: "agente", position: { x: 330, y: 40 }, data: { tipo: "agente", agente_id: "dot" } });
+    expect(triagem).toMatchObject({ type: "parte", position: { x: 330, y: 40 }, data: { tipo: "parte", receita: "assistente-geral", titulo: "Separar e resumir os e-mails" } });
     expect(triagem?.data).not.toHaveProperty("id");
     expect(r.ligacoes[0]).toEqual({ id: "emails->triagem", source: "emails", target: "triagem" });
   });
@@ -27,9 +27,9 @@ describe("Planta ↔ canvas", () => {
   it("o rascunho é uma cópia: editar não altera a planta original", () => {
     const r = dePlanta(plantaExemplo);
     r.caderno.empresa = "Outra";
-    r.agentes[0]!.nome = "Outro";
+    r.nos[0]!.position.x = 999;
     expect(plantaExemplo.caderno.empresa).toBe("Papelaria Ponto Final");
-    expect(plantaExemplo.agentes[0]?.nome).toBe("Dot");
+    expect(plantaExemplo.fluxo.nos[0]?.posicao?.x).not.toBe(999);
   });
 
   it("blocos sem posição ganham coluna pela distância do começo", () => {
@@ -55,8 +55,8 @@ describe("regras de ligação no canvas", () => {
     ["rascunhos", "financeiro", "A saída é o fim do fluxo: não leva a outro bloco."],
     ["triagem", "triagem", "Um bloco não se liga a si mesmo."],
     ["emails", "triagem", "Essa ligação já existe."],
-    ["emails", "revisar", "A aprovação vem logo depois de um agente."],
-    ["financeiro", "revisar", "Cada aprovação revisa um agente só."],
+    ["emails", "revisar", "A aprovação vem logo depois de uma parte."],
+    ["financeiro", "revisar", "Cada aprovação revisa uma parte só."],
     ["respostas", "triagem", "Essa ligação faria o fluxo andar em círculo."],
   ])("%s → %s: %s", (de, para, esperado) => {
     expect(motivo(de, para)).toBe(esperado);

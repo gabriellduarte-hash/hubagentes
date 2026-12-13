@@ -1,6 +1,6 @@
 /**
  * Etapa 20 (D54, D62): as conexões numa página só. Cada uma mostra o estado, as permissões que o
- * serviço deu, as ferramentas e os agentes que a usam, o diagnóstico (com o motivo e o que fazer),
+ * serviço deu, as ferramentas e as tarefas que a usam, o diagnóstico (com o motivo e o que fazer),
  * o teste de saúde e desconectar. Abaixo, o registro das ferramentas (a categoria de cada uma) e
  * a auditoria das chamadas, com filtro.
  *
@@ -21,7 +21,8 @@ interface Conexao {
   conta?: string;
   permissoes: string[];
   ferramentas: string[];
-  agentes: string[];
+  /** As tarefas que usam (D82: sem agentes). */
+  tarefas: string[];
   diagnostico: { estado: Estado; motivo: string; fazer: string; onde?: string };
 }
 
@@ -29,7 +30,7 @@ interface Ferramenta {
   id: string;
   nome: string;
   categoria: "leitura" | "escrita" | "envio" | "destrutiva";
-  agentes: string[];
+  tarefas: string[];
   origem: string;
 }
 
@@ -37,7 +38,8 @@ interface Linha {
   em: string;
   tarefa_id: string;
   tarefa: string;
-  agente: string;
+  /** A parte que usou (o título dela). */
+  parte: string;
   ferramenta: string;
   categoria: Ferramenta["categoria"];
   texto: string;
@@ -55,7 +57,7 @@ const ESTADO: Record<Estado, { rotulo: string; classe: string }> = {
 
 const CATEGORIA: Record<Ferramenta["categoria"], string> = { leitura: "leitura", escrita: "escrita", envio: "envio externo", destrutiva: "pode apagar" };
 
-/** Desconectar pela rota de sempre de cada uma: a chave sai do cofre e todos os agentes perdem o acesso. */
+/** Desconectar pela rota de sempre de cada uma: a chave sai do cofre e todas as tarefas perdem o acesso. */
 async function desconectar(c: Conexao): Promise<void> {
   const rota =
     c.tipo === "google" ? ["/api/google/desconectar", {}] : c.tipo === "email" ? ["/api/email/desconectar", {}] : c.tipo === "github" ? ["/api/github/desconectar", {}] : c.tipo === "busca" ? ["/api/busca/desconectar", {}] : c.tipo === "mcp" ? ["/api/mcp/remover", { nome: c.nome }] : undefined;
@@ -85,7 +87,7 @@ function CartaoConexao({ c, aoMudar }: { c: Conexao; aoMudar: () => void }) {
 
   async function cortar() {
     const extra = c.tipo === "busca" ? " A busca volta a ser sem conta." : "";
-    if (!window.confirm(`Desconectar ${c.nome}? Todos os agentes perdem o acesso.${extra}`)) return;
+    if (!window.confirm(`Desconectar ${c.nome}? Todas as tarefas perdem o acesso.${extra}`)) return;
     setOcupado(true);
     try {
       await desconectar(c);
@@ -132,8 +134,8 @@ function CartaoConexao({ c, aoMudar }: { c: Conexao; aoMudar: () => void }) {
           <dd>{c.ferramentas.length ? c.ferramentas.join(", ") : "nenhuma"}</dd>
         </div>
         <div>
-          <dt>Quem usa</dt>
-          <dd>{c.agentes.length ? c.agentes.join(", ") : "ninguém da equipe"}</dd>
+          <dt>Tarefas que usam</dt>
+          <dd>{c.tarefas.length ? c.tarefas.join(", ") : "nenhuma ainda"}</dd>
         </div>
       </dl>
       {teste && (
@@ -301,7 +303,7 @@ function Auditoria({ ferramentas }: { ferramentas: Ferramenta[] }) {
   return (
     <section className="secao-projeto" aria-label="Auditoria">
       <h2 className="secao-titulo">Auditoria</h2>
-      <p className="dica">Cada ferramenta que os agentes usaram, em todas as tarefas, com a resposta à permissão quando pediram.</p>
+      <p className="dica">Cada ferramenta que as IAs usaram, em todas as tarefas, com a resposta à permissão quando pediram.</p>
       <div className="auditoria-filtros">
         <label htmlFor={`${id}-dias`}>Período</label>
         <select id={`${id}-dias`} value={dias} onChange={(e) => setDias(Number(e.target.value))}>
@@ -337,7 +339,7 @@ function Auditoria({ ferramentas }: { ferramentas: Ferramenta[] }) {
               <tr>
                 <th scope="col">Quando</th>
                 <th scope="col">Tarefa</th>
-                <th scope="col">Agente</th>
+                <th scope="col">Parte</th>
                 <th scope="col">O quê</th>
                 <th scope="col">Permissão</th>
               </tr>
@@ -351,7 +353,7 @@ function Auditoria({ ferramentas }: { ferramentas: Ferramenta[] }) {
                       {l.tarefa}
                     </button>
                   </td>
-                  <td>{l.agente}</td>
+                  <td>{l.parte}</td>
                   <td>
                     <span className="pilula">{CATEGORIA[l.categoria]}</span> {l.texto}
                   </td>
@@ -392,14 +394,14 @@ export function PaginaConexoes() {
         <div>
           <span className="sobretitulo">Contas, servidores e pastas</span>
           <h1>Conexões</h1>
-          <p className="dica">O que liga a equipe a outros serviços e ao seu computador: o estado de cada um, quem usa, o que fazer quando algo falha, e o registro de tudo o que os agentes usaram.</p>
+          <p className="dica">O que liga o hub a outros serviços e ao seu computador: o estado de cada um, que tarefas usam, o que fazer quando algo falha, e o registro de tudo o que as IAs usaram.</p>
         </div>
         <button type="button" className="botao botao-fantasma botao-p" onClick={() => void ler()}>
           <RefreshCw size={13} /> Atualizar
         </button>
       </header>
       {conexao === "local" ? (
-        <p className="cartao dica">As conexões ficam no hub: abra pelo app do hubagentes (ou npm run hub).</p>
+        <p className="cartao dica">As conexões ficam no hub: abra pelo app do HUD de Criação (ou npm run hub).</p>
       ) : (
         <div className="pilha">
           {erro && (
@@ -427,7 +429,7 @@ export function PaginaConexoes() {
                     <tr>
                       <th scope="col">Ferramenta</th>
                       <th scope="col">Categoria</th>
-                      <th scope="col">Quem usa</th>
+                      <th scope="col">Tarefas que usam</th>
                       <th scope="col">De onde</th>
                     </tr>
                   </thead>
@@ -440,7 +442,7 @@ export function PaginaConexoes() {
                         <td>
                           <span className={cx("pilula", f.categoria === "destrutiva" && "pilula-aviso")}>{CATEGORIA[f.categoria]}</span>
                         </td>
-                        <td>{f.agentes.length ? f.agentes.join(", ") : "—"}</td>
+                        <td>{f.tarefas.length ? f.tarefas.join(", ") : "—"}</td>
                         <td>{f.origem}</td>
                       </tr>
                     ))}

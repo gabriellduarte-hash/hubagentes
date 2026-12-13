@@ -2,66 +2,43 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useLoja } from "../src/estado/loja";
 
 const inicial = useLoja.getState();
-beforeEach(() => useLoja.setState({ ...inicial, agentes: [], tarefas: [], vidas: {} }, true));
+beforeEach(() => useLoja.setState({ ...inicial, tarefas: [], vidas: {} }, true));
 
-describe("equipe fixa no HUD", () => {
-  it("dados da equipe antiga (D22) chegam convertidos: cargo de hoje, nome de hoje, tarefa de pedidos renomeada", () => {
+describe("dados de antes, com agentes (D82)", () => {
+  it("o bloco de agente vira uma parte com a receita do cargo, e os ajustes vão para as Preferências", () => {
     useLoja.getState().importar(
       {
       versao: 2,
       caderno: { empresa: "X" },
       agentes: [
         { id: "nix", arquetipo: "assistente-executivo", nome: "Nix", respostas: { assinatura: "Equipe X" } },
-        { id: "dot", arquetipo: "revisor-qualidade", nome: "Dot" },
+        { id: "dot", arquetipo: "revisor-qualidade", nome: "Dot", regras: [{ tipo: "nunca", texto: "Nunca invente números." }] },
       ],
       tarefas: [
         {
           id: "pedidos",
-          nome: "Pedidos para Dot",
+          nome: "Pedidos de revisão",
           modelo: "pedidos-revisor-qualidade",
           criada_em: "2026-11-25T10:00:00.000Z",
-          fluxo: { nos: [{ id: "t", tipo: "agente", agente_id: "dot" }], ligacoes: [] },
+          fluxo: { nos: [{ id: "t", tipo: "agente", agente_id: "dot", tarefa: "Revise o texto." }], ligacoes: [] },
         },
       ],
       },
       "equipe-antiga.json",
     );
     const s = useLoja.getState();
-    expect(s.agentes.map((a) => [a.id, a.arquetipo, a.nome])).toEqual([
-      ["nix", "assistente-geral", "Dot"],
-      ["dot", "revisor-qualidade", "Hex"],
-    ]);
-    expect(s.tarefas[0]).toMatchObject({ nome: "Pedidos para Hex", modelo: "pedidos-revisor-qualidade" });
+    expect(s.tarefas[0]!.nos[0]!.data).toMatchObject({ tipo: "parte", receita: "revisor-qualidade", instrucoes: "Revise o texto." });
+    expect(s.caderno.respostas["assistente-geral"]).toEqual({ assinatura: "Equipe X" });
+    expect(s.caderno.regras).toContainEqual({ tipo: "nunca", texto: "Nunca invente números." });
   });
 
-  it("chamar o mesmo cargo duas vezes não cria um segundo agente", () => {
-    const a = useLoja.getState().chamar("assistente-geral");
-    const b = useLoja.getState().chamar("assistente-geral");
-    expect(a).toBe(b);
-    expect(useLoja.getState().agentes.map((x) => [x.id, x.nome])).toEqual([["dot", "Dot"]]);
-  });
-
-  it("o exemplo se junta à equipe que já existe, sem renomear ninguém", () => {
-    useLoja.getState().chamar("assistente-geral");
-    useLoja.getState().atualizarAgente("dot", { respostas: { assinatura: "Minha assinatura" } });
-    useLoja.getState().carregarExemplo();
+  it("o exemplo não apaga as Preferências que a pessoa já preencheu", () => {
+    useLoja.getState().atualizarCaderno({ empresa: "Minha empresa", respostas: { "assistente-geral": { assinatura: "Minha assinatura" } } });
     useLoja.getState().carregarExemplo();
     const s = useLoja.getState();
-    expect(s.agentes.map((x) => x.nome)).toEqual(["Dot", "Byte"]);
-    // A resposta que já existia fica; as que faltavam vêm do exemplo.
-    expect(s.agentes[0]!.respostas.assinatura).toBe("Minha assinatura");
-    expect(s.agentes[0]!.respostas.pessoas_urgentes).toContain("Márcia");
-    // As duas tarefas usam os mesmos dois agentes (o Dot faz a triagem e as respostas).
-    const usados = new Set(s.tarefas.flatMap((t) => t.nos.flatMap((n) => (n.data.tipo === "agente" ? [n.data.agente_id] : []))));
-    expect([...usados].sort()).toEqual(["byte", "dot"]);
-  });
-
-  it("apagar ajustes mantém o personagem e os blocos dele", () => {
-    useLoja.getState().carregarExemplo();
-    useLoja.getState().limparAgente("dot");
-    const s = useLoja.getState();
-    expect(s.agentes.find((a) => a.id === "dot")).toMatchObject({ nome: "Dot", respostas: {}, regras: [], tom: {} });
-    expect(s.tarefas[0]!.nos.some((n) => n.data.tipo === "agente" && n.data.agente_id === "dot")).toBe(true);
+    expect(s.caderno.empresa).toBe("Minha empresa");
+    expect(s.caderno.respostas["assistente-geral"]?.assinatura).toBe("Minha assinatura");
+    expect(s.tarefas[0]!.nos.filter((n) => n.data.tipo === "parte").length).toBeGreaterThan(0);
   });
 });
 
@@ -86,13 +63,13 @@ describe("projetos no HUD (Etapa 15)", () => {
 
   it("o pedido direto num projeto usa uma tarefa de pedidos só do projeto", () => {
     useLoja.setState({ projetos: [PROJETO] });
-    const fora = useLoja.getState().pedirDireto({ cargoId: "revisor-qualidade", material: "Revise." });
-    const dentro = useLoja.getState().pedirDireto({ cargoId: "revisor-qualidade", material: "Revise o README.", projeto: "loja" });
-    const deNovo = useLoja.getState().pedirDireto({ cargoId: "revisor-qualidade", material: "Mais um.", projeto: "loja" });
+    const fora = useLoja.getState().pedirDireto({ receita: "revisor-qualidade", material: "Revise." });
+    const dentro = useLoja.getState().pedirDireto({ receita: "revisor-qualidade", material: "Revise o README.", projeto: "loja" });
+    const deNovo = useLoja.getState().pedirDireto({ receita: "revisor-qualidade", material: "Mais um.", projeto: "loja" });
     expect(dentro).not.toBe(fora);
     expect(deNovo).toBe(dentro);
     const t = useLoja.getState().tarefas.find((x) => x.id === dentro);
-    expect(t).toMatchObject({ projeto: "loja", nome: "Pedidos para Hex · Loja" });
+    expect(t).toMatchObject({ projeto: "loja", nome: "Pedido · Loja" });
   });
 
   it("os projetos não ficam no navegador (vêm do hub)", () => {

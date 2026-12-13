@@ -115,8 +115,6 @@ export { analisarPacoteDeAgente, analisarPacoteDeCodigo, type ArquivosDoPacote, 
 // Etapa 11: a página do agente mostra as permissões do pacote dele.
 export { PERMISSAO_DA_FERRAMENTA, PERMISSOES, type Permissao } from "@hubagentes/contratos";
 export {
-  type AjusteDeSkills,
-  ajustarSkill,
   analisarPacoteDeSkill,
   linhasDasSkills,
   montarRegistroDeSkills,
@@ -124,7 +122,7 @@ export {
   type RegistroDeSkills,
   type Skill,
   separarCabecalho,
-  skillsDoAgente,
+  skillsDaReceita,
   textoDaSkill,
 } from "./skills";
 export {
@@ -137,10 +135,10 @@ export {
   LIMITES_DO_HUB,
   montarInstrucoes,
   montarPedido,
+  perguntasPendentes,
   REGRA_DE_PRECEDENCIA,
   type Secao,
   type TextoMontado,
-  verificarAgente,
 } from "./montador";
 export {
   descendentes,
@@ -177,20 +175,25 @@ export {
   formatarQuando,
   proximosDisparos,
 } from "./agendamento";
-export { agentesDaTarefa, plantaDaTarefa } from "./espaco";
+export { plantaDaTarefa } from "./espaco";
+export { CARGOS_ANTIGOS, cargoAtual, instrucoesDaParte, NOMES_DOS_TRABALHOS, nomeDoTrabalho, tituloDaParte } from "./receitas";
 export {
-  agenteDoCargo,
-  CARGOS_ANTIGOS,
-  cargoAtual,
-  type EquipeFixada,
-  fixarEquipe,
-  novoAgenteDoCargo,
-  tarefaDoBloco,
-  tarefaNaEquipeNova,
-  trocarAgentes,
-} from "./equipe";
+  type AgenteAntigo,
+  agentesAntigos,
+  espacoAntigo,
+  migrarCaderno,
+  migrarEspaco,
+  migrarExecucao,
+  migrarFluxo,
+  migrarNo,
+  migrarOperacao,
+  migrarPlanta,
+  migrarRoteiro,
+  migrarTarefa,
+  migrarVida,
+} from "./migracao";
 export {
-  cargosDoModelo,
+  receitasDoModelo,
   type EtapaModelo,
   fluxoDoModelo,
   type Modelo,
@@ -198,7 +201,7 @@ export {
   MODELO_EM_BRANCO,
   MODELOS,
   modeloAvulso,
-  modeloDoCargo,
+  modeloDaReceita,
 } from "./modelos";
 export { EXTENSOES_LIDAS, type Leitura, LIMITE_DE_TEXTO, lerArquivo, textoDoDocx, textoDoHtml, textoDoXlsx } from "./leitura";
 export { diagnosticarPlanta } from "./diagnostico";
@@ -224,7 +227,6 @@ export {
   prepararPlanta,
   anexosDaExecucao,
   receberEntrada,
-  fluxoDireto,
   trocarIaDaEtapa,
   ajustarFerramentasDaEtapa,
   registrarFerramenta,
@@ -399,7 +401,7 @@ export {
 } from "./servicos";
 export { paralelasDaPlanta, POLITICA_PADRAO, politicaDe, simultaneasDo, type TipoDeIa, tipoDeIa } from "./politica";
 export {
-  cargoDoRoteiro,
+  receitaDoRoteiro,
   DESCRICAO_DA_REVISAO,
   distribuir,
   idDaEtapa,

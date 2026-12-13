@@ -42,7 +42,6 @@ function contexto(tarefa: Tarefa, agora = new Date(2026, 10, 24, 10, 0), via?: s
     catalogo,
     tarefa,
     caderno: papelaria.caderno,
-    agentes: papelaria.agentes,
     via,
   };
 }
@@ -61,19 +60,19 @@ describe("execução pela conversa", () => {
 
     vida = receberEntrada(vida, ctx, "e-mail 1\ne-mail 2");
     expect(rodadaAberta(vida)?.estado).toBe("em_andamento");
-    expect(etapaAtual(vida, catalogo)?.agente.nome).toBe("Dot");
+    expect(etapaAtual(vida, catalogo)?.parte.titulo).toBe("Separar e resumir os e-mails");
 
     vida = entregarEtapa(vida, ctx, "triagem");
-    expect(etapaAtual(vida, catalogo)?.agente.nome).toBe("Dot"); // triagem e respostas: o mesmo Dot, com outra instrução
+    expect(etapaAtual(vida, catalogo)?.parte).toMatchObject({ titulo: "Rascunhar as respostas", receita: "assistente-geral" }); // a mesma receita, outra instrução
     vida = entregarEtapa(vida, ctx, "rascunhos v1");
-    // A aprovação espera; o ramo do Byte segue.
+    // A aprovação espera; o ramo financeiro segue.
     expect(aprovacoesPendentes(vida)).toEqual(["revisar"]);
-    expect(etapaAtual(vida, catalogo)?.agente.nome).toBe("Byte");
+    expect(etapaAtual(vida, catalogo)?.parte.titulo).toBe("Listar pedidos e cobranças");
     vida = entregarEtapa(vida, ctx, "boletos");
     expect(rodadaAberta(vida)?.estado).toBe("aguardando_voce");
 
     const pedido = vida.eventos.find((e) => e.tipo === "aprovacao_pedida");
-    expect(pedido?.dados).toEqual({ de: "Dot (Assistente Geral)", conteudo: "rascunhos v1" });
+    expect(pedido?.dados).toEqual({ de: "Rascunhar as respostas", conteudo: "rascunhos v1" });
 
     vida = decidirAprovacao(vida, ctx, "revisar", "aprovar");
     expect(vida.execucao).toBeUndefined();
@@ -99,7 +98,7 @@ describe("execução pela conversa", () => {
     ]);
   });
 
-  it("pedir ajuste registra o comentário e o agente volta numa nova tentativa", () => {
+  it("pedir ajuste registra o comentário e a parte volta numa nova tentativa", () => {
     const ctx = contexto(tarefaExemplo());
     let vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "e-mails");
     vida = entregarEtapa(vida, ctx, "triagem");
@@ -111,7 +110,7 @@ describe("execução pela conversa", () => {
     expect(etapa).toMatchObject({ no_id: "respostas", tentativa: 2 });
     expect(etapa?.pedido.texto).toContain("- Cite o prazo de 2 dias úteis.");
     expect(vida.eventos.at(-2)).toMatchObject({ tipo: "ajuste", autor: "voce", texto: "Cite o prazo de 2 dias úteis." });
-    expect(vida.eventos.at(-1)).toMatchObject({ tipo: "etapa", autor: "dot", dados: { tentativa: 2 } });
+    expect(vida.eventos.at(-1)).toMatchObject({ tipo: "etapa", autor: "assistente-geral", dados: { tentativa: 2 } });
   });
 
   it("quando uma IA conectada age, o registro diz por onde veio", () => {
@@ -124,7 +123,7 @@ describe("execução pela conversa", () => {
     expect(entrega?.dados).toEqual({ tentativa: 1, via: "Claude Code" });
     // O fluxo andando (pedido de material, etapa atribuída) não leva "via": só ações de alguém.
     expect(vida.eventos.find((e) => e.tipo === "pedido_entrada")?.dados).toBeUndefined();
-    expect(vida.eventos.find((e) => e.tipo === "etapa")?.dados).toEqual({ tentativa: 1 });
+    expect(vida.eventos.find((e) => e.tipo === "etapa")?.dados).toEqual({ tentativa: 1, titulo: "Separar e resumir os e-mails" });
   });
 
   it("não deixa abrir duas execuções, e cancelar fecha a aberta", () => {
@@ -147,14 +146,14 @@ describe("execução pela conversa", () => {
     expect(vida.eventos[0]?.dados?.problemas).toEqual(["Dê um nome a este bloco de entrada."]);
   });
 
-  it("bloco sem instrução usa o trabalho de sempre do personagem", () => {
+  it("parte sem instrução usa o trabalho de sempre da receita", () => {
     const tarefa = tarefaExemplo();
     const triagem = tarefa.fluxo.nos.find((n) => n.id === "triagem");
-    if (triagem?.tipo === "agente") triagem.tarefa = "";
+    if (triagem?.tipo === "parte") triagem.instrucoes = "";
     const ctx = contexto(tarefa);
     const vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "1) Colégio: 200 cadernos.");
     const padrao = catalogo.get("assistente-geral")!.tarefa_padrao;
-    expect(vida.eventos.find((e) => e.tipo === "etapa")).toMatchObject({ autor: "dot", texto: padrao, dados: { padrao: true } });
+    expect(vida.eventos.find((e) => e.tipo === "etapa")).toMatchObject({ autor: "assistente-geral", texto: padrao, dados: { padrao: true } });
     const etapa = etapaAtual(vida, catalogo);
     expect(etapa?.padrao).toBe(true);
     expect(etapa?.pedido.texto).toContain(padrao);
@@ -163,7 +162,7 @@ describe("execução pela conversa", () => {
   it("recusa entrega vazia e entrega fora de hora", () => {
     const ctx = contexto(tarefaExemplo());
     const coletando = comecarRodada(vidaNova(), ctx);
-    expect(() => entregarEtapa(coletando, ctx, "x")).toThrow(/Nenhum agente está esperando/);
+    expect(() => entregarEtapa(coletando, ctx, "x")).toThrow(/Nenhuma parte está esperando/);
     const rodando = receberEntrada(coletando, ctx, "e-mails");
     expect(() => entregarEtapa(rodando, ctx, "   ")).toThrow(/Cole a resposta/);
   });
@@ -176,7 +175,7 @@ describe("agendamento", () => {
     const { vida, disparou } = conferirAgenda(vidaNova(), ctx);
     expect(disparou).toBe(true);
     expect(vida.eventos[0]).toMatchObject({ tipo: "perdida" });
-    expect(vida.eventos[0]?.texto).toMatch(/^1 horário passou com o hubagentes desligado \(ontem às 08:00\)/);
+    expect(vida.eventos[0]?.texto).toMatch(/^1 horário passou com o HUD de Criação desligado \(ontem às 08:00\)/);
     expect(vida.eventos[1]).toMatchObject({ tipo: "disparo", texto: "Execução #1, pelo agendamento de hoje às 08:00." });
     expect(vida.rodadas[0]).toMatchObject({ gatilho: "agendamento", estado: "coletando" });
     expect(vida.conferido_ate).toBe(ctx.agora.toISOString());

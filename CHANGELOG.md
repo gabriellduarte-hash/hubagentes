@@ -4,6 +4,23 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## Próxima versão (ainda sem número)
+
+- **HUD de Criação, sem agentes (D82, D83, D84):**
+  - **O app muda de nome na tela:** HUD de Criação. A pasta de dados, os instaladores e a linha de
+    comando continuam `hubagentes`, e a atualização segue normal.
+  - **Cada etapa do fluxo é uma parte:** título, instruções, tipo de trabalho, a IA (a escolhida
+    pelo hub ou uma que você fixa) e as ferramentas. A IA de cada parte muda no inspetor ou no
+    painel da tarefa (aba Partes).
+  - **Saem a Equipe, a página de cada agente, os personagens e o "@Agente".** Entram as páginas
+    IAs e Preferências. Tom, regras, assinatura e as respostas de cada tipo de trabalho ficam nas
+    Preferências e valem para tudo.
+  - **As suas tarefas migram sozinhas,** com uma cópia do banco antes: cada bloco de agente vira
+    uma parte, e os ajustes de cada agente (tom, regras, respostas, a IA escolhida, a autonomia) vão
+    para as Preferências, as partes e as tarefas. As conversas ficam inteiras.
+  - **As skills instaladas valem para todas as partes.** Pacotes de agente não se instalam mais:
+    o hub explica como transformar o que o agente sabia numa skill ou numa ferramenta.
+
 ## 0.2.0-beta.8 (2026-12-09)
 
 A 0.2.0-beta.7 não chegou a sair: o instalador do Windows parou num teste do Antigravity (no

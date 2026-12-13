@@ -97,7 +97,7 @@ describe("o agente usa o anexo sem procurar nas pastas (D35)", () => {
       const { id, tamanho } = guardarAnexo(armazem.pasta, DOCX, ORIGINAL);
       let n = 0;
       armazem.transacao((r) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `a-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `a-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno };
         const material = `Faça um resumo do documento e envie por e-mail com o original anexado.\n\n### Arquivo anexado: ${DOCX}\n\nA Passo Certo é uma loja de calçados.`;
         return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, material, [{ id, nome: DOCX, tamanho }]) }, resultado: undefined };
       });

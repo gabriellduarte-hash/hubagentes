@@ -94,15 +94,15 @@ function montar(buscar: typeof fetch) {
 function abrirExecucao(armazem: Armazem) {
   let n = 0;
   armazem.transacao((r) => {
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno };
     return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Veja a planilha de pedidos e salve um resumo.") }, resultado: undefined };
   });
 }
 
 const eventos = (armazem: Armazem, tipo: string) => armazem.retrato().vidas[TAREFA.id]!.eventos.filter((e) => e.tipo === tipo);
 
-describe("agente com ferramentas no hub (etapa 3)", () => {
-  it("o Dot olha a pasta, lê a planilha, salva um .docx e entrega; cada uso vira uma linha da conversa", async () => {
+describe("a parte com ferramentas no hub (etapa 3)", () => {
+  it("a parte olha a pasta, lê a planilha, salva um .docx e entrega; cada uso vira uma linha da conversa", async () => {
     const buscar = modeloComRoteiro(
       [
         { nome: "listar_pasta", argumentos: {} },
@@ -120,7 +120,7 @@ describe("agente com ferramentas no hub (etapa 3)", () => {
     expect(eventos(armazem, "entrega")[0]?.texto).toBe("Li a planilha (tem o Colégio) e salvei o resumo.");
     const usos = eventos(armazem, "ferramenta");
     expect(usos.map((e) => e.dados?.ferramenta)).toEqual(["listar_pasta", "ler_arquivo", "salvar_arquivo"]);
-    expect(usos.every((e) => e.dados?.ok === true && e.no_id === "triagem" && e.autor === "dot")).toBe(true);
+    expect(usos.every((e) => e.dados?.ok === true && e.no_id === "triagem" && e.autor === "assistente-geral")).toBe(true);
     expect(usos[1]!.texto).toMatch(/^Leu .*pedidos\.csv/);
     // O .docx é um Word de verdade.
     const docx = unzipSync(new Uint8Array(readFileSync(join(trabalho, "resumo.docx"))));
@@ -136,7 +136,7 @@ describe("agente com ferramentas no hub (etapa 3)", () => {
     const [promessa] = ia.rodar();
     await new Promise((r) => setTimeout(r, 20));
     const [pedido] = Object.values(ia.estado().pedidos);
-    expect(pedido).toMatchObject({ ferramenta: "salvar_arquivo", acao: "escrever", agente: "Dot" });
+    expect(pedido).toMatchObject({ ferramenta: "salvar_arquivo", acao: "escrever", parte: "Separar e resumir os e-mails" });
     expect(Object.values(ia.estado().trabalhos)[0]?.fase).toBe("permissao");
     expect(readFileSync(join(trabalho, "resumo.md"), "utf8")).toBe("antigo");
     ia.responder(TAREFA.id, pedido!.id, true);

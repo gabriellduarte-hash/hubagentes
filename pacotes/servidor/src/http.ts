@@ -4,12 +4,12 @@
  *   /              o HUD (arquivos de pacotes/hud/dist)
  *   /api/espaco    GET: o estado inteiro; PATCH: mudanças do HUD, seção a seção
  *   /api/eventos   SSE: avisa a revisão nova quando algo muda (inclusive pelo processo MCP)
- *                  e "ia" quando a IA da equipe começa, termina ou para uma etapa
- *   /api/ia        a IA da equipe (D25): conexões (sem as chaves), trabalhos e falhas;
+ *                  e "ia" quando uma IA começa, termina ou para uma etapa
+ *   /api/ia        as IAs (D25): conexões (sem as chaves), trabalhos e falhas;
  *                  POST /api/ia/conectar, /desconectar, /testar, /tentar, /trocar, /interromper, /permitir, /planejar, /roteiro, /codex/entrar;
  *                  GET /api/ia/modelos, /api/ia/detectar (Codex e Ollama no computador);
  *                  POST /api/ia/ollama/baixar {modelo} e /ollama/cancelar, GET /ollama/baixar (progresso)
- *   /api/permissoes as pastas que os agentes podem usar (etapa 3); POST /pastas e /remover
+ *   /api/permissoes as pastas que as IAs podem usar (etapa 3); POST /pastas e /remover
  *   /api/projetos  Etapa 15: POST {nome, pasta} cria; GET /<id>/documentos; POST /<id>/renomear,
  *                  /<id>/remover, /<id>/propostas/<proposta>/aceitar e /descartar
  *   /api/historico Etapa 16: GET ?q=palavras[&projeto=id] procura nas entregas, pedidos, notas e documentos
@@ -49,7 +49,6 @@ import { guardarAnexo, LIMITE_ANEXO } from "./anexos";
 import { type Armazem, FORMATO_DO_BANCO, type Mudanca } from "./armazem";
 import { curto } from "./caixa";
 import { type Cofre, credencialDoCofre, criarCofre } from "./cofre";
-import { fixarEquipeDoHub } from "./equipe";
 import { type AcaoNoPacote, criarExtensoes, PrecisaDeConsentimento } from "./extensoes";
 import { criarServidorMcp } from "./ferramentas";
 import { criarCodex } from "./codex";
@@ -166,7 +165,7 @@ function paginaDeVolta(res: ServerResponse, titulo: string, texto: string, ok: b
   res.writeHead(ok ? 200 : 400, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
   res.end(
-    `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hubagentes</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;line-height:1.5"><h1 style="font-size:1.3rem">${esc(titulo)}</h1><p>${esc(texto)}</p></body></html>`,
+    `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HUD de Criação</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;line-height:1.5"><h1 style="font-size:1.3rem">${esc(titulo)}</h1><p>${esc(texto)}</p></body></html>`,
   );
 }
 
@@ -265,15 +264,9 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   } catch (erro) {
     console.error("Pacotes instalados:", erro instanceof Error ? erro.message : erro);
   }
-  try {
-    const juntados = fixarEquipeDoHub(op.armazem, op.catalogo);
-    if (juntados) console.log(`Equipe fixa: ${juntados} agente(s) repetido(s) juntado(s) ao personagem do cargo.`);
-  } catch (erro) {
-    console.error("Equipe:", erro instanceof Error ? erro.message : erro);
-  }
   let ultimaRevisao = op.armazem.revisao();
 
-  // ── a IA da equipe: faz as etapas sozinha e avisa o painel do que está fazendo ──
+  // ── as IAs: fazem as etapas sozinhas e avisam o painel do que estão fazendo ──
   let esperaIa: NodeJS.Timeout | undefined;
   const permissoes = op.permissoes ?? criarPermissoes(op.armazem.pasta);
   // D81: o login OAuth dos servidores MCP de fora (Notion, Slack). A volta vem para o próprio hub;
@@ -371,7 +364,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     try {
       ia.rodar();
     } catch (erro) {
-      console.error("IA da equipe:", erro instanceof Error ? erro.message : erro);
+      console.error("IA:", erro instanceof Error ? erro.message : erro);
     }
   };
 
@@ -523,7 +516,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     erroJsonRpc(res, 405, "Método não permitido.");
   }
 
-  // ── a IA da equipe (D25) ──
+  // ── as IAs (D25) ──
   async function tratarIa(caminho: string, req: IncomingMessage, res: ServerResponse) {
     const acao = caminho.slice("/api/ia".length).replace(/^\//, "");
     const provedorDe = (valor: unknown) => {
@@ -587,10 +580,12 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (acao === "roteiro") {
         if (typeof corpo.pedido !== "string" || !corpo.pedido.trim()) throw new ErroHttp(400, "Escreva o pedido.");
         const anexos = Array.isArray(corpo.anexos) ? corpo.anexos.filter((a): a is string => typeof a === "string").slice(0, 20) : [];
-        // D38: `cargo` é quem a pessoa escolheu; sem ele, o automático (a IA distribui pela equipe).
-        const cargo = typeof corpo.cargo === "string" && corpo.cargo ? corpo.cargo : undefined;
+        // D38/D82: `receita` é a que vale para todo o trabalho (o `cargo` de antes); sem ela, o
+        // automático (a IA divide as partes).
+        const escolhida = corpo.receita ?? corpo.cargo;
+        const receita = typeof escolhida === "string" && escolhida ? escolhida : undefined;
         const sugerido = typeof corpo.sugerido === "string" && corpo.sugerido ? corpo.sugerido : undefined;
-        return enviarJson(res, 200, { roteiro: await ia.roteiro(corpo.pedido, anexos, cargo, sugerido) });
+        return enviarJson(res, 200, { roteiro: await ia.roteiro(corpo.pedido, anexos, receita, sugerido) });
       }
       if (acao === "planejar") {
         if (typeof corpo.pedido !== "string" || !corpo.pedido.trim()) throw new ErroHttp(400, "Escreva o pedido.");
@@ -628,7 +623,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     }
   }
 
-  // ── pastas que os agentes podem usar (etapa 3) ──
+  // ── pastas que as IAs podem usar (etapa 3) ──
   async function tratarPermissoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
     const acao = caminho.slice("/api/permissoes".length).replace(/^\//, "");
     const comCurto = () => permissoes.pastas().map((p) => ({ ...p, curto: curto(p.caminho, permissoes.casa) }));
@@ -649,7 +644,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
 
   /**
    * Etapa 15: os projetos. Criar autoriza a pasta e monta a `.hubagentes/`; os documentos vêm
-   * sempre do disco (uma edição em outro programa aparece na hora); as propostas dos agentes se
+   * sempre do disco (uma edição em outro programa aparece na hora); as propostas das IAs se
    * aceitam ou descartam aqui.
    */
   async function tratarProjetos(caminho: string, req: IncomingMessage, res: ServerResponse) {
@@ -742,15 +737,15 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   /** D81: a volta do login de um servidor MCP de fora (Notion, Slack). */
   async function voltaDoMcp(url: URL, res: ServerResponse) {
     const pagina = (titulo: string, texto: string, ok: boolean) => paginaDeVolta(res, titulo, texto, ok);
-    if (url.searchParams.get("error")) return pagina("Login cancelado", "O serviço não liberou o acesso. Volte ao hubagentes e tente de novo quando quiser.", false);
+    if (url.searchParams.get("error")) return pagina("Login cancelado", "O serviço não liberou o acesso. Volte ao HUD de Criação e tente de novo quando quiser.", false);
     try {
       const nome = await mcpOAuth.voltar(url.searchParams.get("state") ?? "", url.searchParams.get("code") ?? "", url.searchParams.get("iss"));
       const titulo = (SERVIDORES_PRONTOS as Record<string, { titulo: string }>)[nome]?.titulo ?? nome;
       const n = await mcp.depoisDoLogin(nome).catch(() => undefined);
       avisarEmBreve();
       return n === undefined
-        ? pagina("Quase lá", `Você entrou no ${titulo}, mas ele não respondeu com as ferramentas agora. Volte ao hubagentes e use Testar em Conexões.`, true)
-        : pagina("Pronto", `O ${titulo} está ligado ao hubagentes (${n === 1 ? "1 ferramenta" : `${n} ferramentas`}). Pode fechar esta aba e voltar.`, true);
+        ? pagina("Quase lá", `Você entrou no ${titulo}, mas ele não respondeu com as ferramentas agora. Volte ao HUD de Criação e use Testar em Conexões.`, true)
+        : pagina("Pronto", `O ${titulo} está ligado ao HUD de Criação (${n === 1 ? "1 ferramenta" : `${n} ferramentas`}). Pode fechar esta aba e voltar.`, true);
     } catch (erro) {
       return pagina("Não deu certo", erro instanceof Error ? erro.message : String(erro), false);
     }
@@ -762,20 +757,20 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     const chave = url.searchParams.get("state") ?? "";
     const pendente = loginsGoogleMcp.get(chave);
     loginsGoogleMcp.delete(chave);
-    if (url.searchParams.get("error")) return pagina("Login cancelado", "O Google não liberou o acesso. Volte ao hubagentes e tente de novo quando quiser.", false);
-    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", "Volte ao hubagentes e clique em Entrar com o Google de novo.", false);
+    if (url.searchParams.get("error")) return pagina("Login cancelado", "O Google não liberou o acesso. Volte ao HUD de Criação e tente de novo quando quiser.", false);
+    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", "Volte ao HUD de Criação e clique em Entrar com o Google de novo.", false);
     try {
       const conta = await google.terminarLogin(pendente, url.searchParams.get("code") ?? "");
       await google.atualizarFerramentas().catch(() => undefined);
       avisarEmBreve();
-      return pagina("Pronto", `O Gmail, a Agenda e o Drive de ${conta.email} estão ligados ao hubagentes. Pode fechar esta aba e voltar.`, true);
+      return pagina("Pronto", `O Gmail, a Agenda e o Drive de ${conta.email} estão ligados ao HUD de Criação. Pode fechar esta aba e voltar.`, true);
     } catch (erro) {
       return pagina("Não deu certo", erro instanceof Error ? erro.message : String(erro), false);
     }
   }
 
   /**
-   * Etapa 20: as conexões. GET: cada conexão (estado, permissões, agentes, diagnóstico) e o
+   * Etapa 20: as conexões. GET: cada conexão (estado, permissões, tarefas que usam, diagnóstico) e o
    * registro das ferramentas; POST /<id>/testar: o teste de saúde. Desconectar usa as rotas de
    * sempre (/api/email/desconectar, /api/github/desconectar, /api/busca/desconectar, /api/mcp/remover).
    */
@@ -918,7 +913,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
 
   /**
    * D46: a atualização do app. Fora do app desktop (npm run hub), não há: atualiza-se pelo git.
-   * Instalar fecha o app; com etapa em andamento, espera (os agentes rodam aqui dentro).
+   * Instalar fecha o app; com etapa em andamento, espera (as partes rodam aqui dentro).
    */
   async function tratarAtualizacao(caminho: string, req: IncomingMessage, res: ServerResponse) {
     const atual = { versao_atual: VERSAO, canal: canalDaVersao() };
@@ -944,8 +939,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     const estado = url.searchParams.get("state") ?? "";
     const pendente = loginsGoogle.get(estado);
     loginsGoogle.delete(estado);
-    if (url.searchParams.get("error")) return pagina("Login cancelado", "O Google não liberou o acesso. Volte ao hubagentes e tente de novo quando quiser.", false);
-    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", "Volte ao hubagentes e clique em Entrar com o Google de novo.", false);
+    if (url.searchParams.get("error")) return pagina("Login cancelado", "O Google não liberou o acesso. Volte ao HUD de Criação e tente de novo quando quiser.", false);
+    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", "Volte ao HUD de Criação e clique em Entrar com o Google de novo.", false);
     const cliente = clienteGoogle();
     if (!cliente) return pagina("Falta configurar o Google", "O ID do cliente OAuth sumiu da configuração. Configure de novo em Ferramentas > E-mail.", false);
     try {
@@ -954,7 +949,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       const nova: ContaEmail = { tipo: "google", cliente_id: cliente.id, host: "gmail.googleapis.com", porta: 443, seguro: true, usuario: email };
       mudarConfig(op.armazem.pasta, { email: nova });
       avisarEmBreve();
-      return pagina("Pronto", `O hubagentes já envia pelo Gmail de ${email}, sempre com a sua confirmação. Pode fechar esta aba e voltar ao hubagentes.`, true);
+      return pagina("Pronto", `O HUD de Criação já envia pelo Gmail de ${email}, sempre com a sua confirmação. Pode fechar esta aba e voltar.`, true);
     } catch (erro) {
       return pagina("Não deu certo", erro instanceof Error ? erro.message : String(erro), false);
     }
@@ -1045,7 +1040,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         }
         op.armazem.transacao((atual) => {
           const t = atual.espaco.tarefas.find((x) => x.id === tarefa!.id)!;
-          const ctx = { agora: new Date(), novoId: () => randomUUID(), catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          const ctx = { agora: new Date(), novoId: () => randomUUID(), catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
           const nota = `E-mail "${montado.email.assunto}" enviado para ${texto("para")}${montado.anexos.length ? ", com o anexo" : ""}.`;
           // D44: o envio fica registrado com a execução e o resultado, para o painel não oferecer de novo.
           const envio = { execucao_id: texto("execucao_id"), no_id: texto("no_id"), para: texto("para") };
@@ -1199,11 +1194,11 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (pathname === "/api/pdf") {
         if (req.method === "GET") return enviarJson(res, 200, { disponivel: !!op.gerarPdf });
         if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
-        if (!op.gerarPdf) throw new ErroHttp(409, "O PDF sai só no app do hubagentes.");
+        if (!op.gerarPdf) throw new ErroHttp(409, "O PDF sai só no app do HUD de Criação.");
         const corpo = ((await lerCorpo(req)) ?? {}) as { conteudo?: unknown; titulo?: unknown };
         const conteudo = typeof corpo.conteudo === "string" ? corpo.conteudo : "";
         if (!conteudo.trim()) throw new ErroHttp(400, "Nada para imprimir.");
-        const titulo = typeof corpo.titulo === "string" && corpo.titulo.trim() ? corpo.titulo.trim().slice(0, 120) : "hubagentes";
+        const titulo = typeof corpo.titulo === "string" && corpo.titulo.trim() ? corpo.titulo.trim().slice(0, 120) : "HUD de Criação";
         const pdf = await op.gerarPdf(htmlParaImprimir(conteudo, titulo));
         res.writeHead(200, { "Content-Type": "application/pdf", "Cache-Control": "no-store" });
         res.end(Buffer.from(pdf));
@@ -1216,7 +1211,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         const caminho = resolve(pedido);
         const naSaida = caminho.startsWith(resolve(pastaSaidas) + sep);
         if (!pedido || !isAbsolute(pedido) || (!naSaida && permissoes.decidir("ler", caminho).tipo !== "permitir")) {
-          throw new ErroHttp(403, "Este arquivo está fora das pastas que a equipe pode ler.");
+          throw new ErroHttp(403, "Este arquivo está fora das pastas que o hub pode ler.");
         }
         let dados: Buffer;
         try {
@@ -1289,7 +1284,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (pathname === "/api/operacoes" || pathname.startsWith("/api/operacoes/")) return await tratarOperacoes(pathname, req, res);
       if (pathname === "/api/conexoes" || pathname.startsWith("/api/conexoes/")) return await tratarConexoes(pathname, req, res);
       if (pathname === "/api/google" || pathname.startsWith("/api/google/")) return await tratarGoogle(pathname, req, res);
-      // Etapa 20: a auditoria das chamadas de ferramenta (?dias=7&ferramenta=&agente=&resultado=ok|falhou).
+      // Etapa 20: a auditoria das chamadas de ferramenta (?dias=7&ferramenta=&tarefa=&resultado=ok|falhou).
       if (pathname === "/api/auditoria" && req.method === "GET") {
         const q = new URL(req.url ?? "/", "http://localhost").searchParams;
         const resultado = q.get("resultado");
@@ -1297,7 +1292,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
           linhas: auditoria(op.armazem, {
             dias: Math.min(90, Math.max(1, Number(q.get("dias")) || 7)),
             ferramenta: q.get("ferramenta") || undefined,
-            agente: q.get("agente") || undefined,
+            tarefa: q.get("tarefa") || undefined,
             resultado: resultado === "ok" || resultado === "falhou" ? resultado : undefined,
           }),
         });
@@ -1344,11 +1339,11 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         return await tratarIntegracoes(pathname, req, res);
       }
       if (pathname === "/api/desempenho") {
-        // D40: como a equipe está indo (consumo de cada chamada + a conversa das tarefas).
+        // D40: como as IAs e as tarefas estão indo (consumo de cada chamada + a conversa das tarefas).
         const dias = Math.min(90, Math.max(1, Number(new URL(req.url ?? "/", "http://localhost").searchParams.get("dias")) || 7));
         const desde = new Date(Date.now() - dias * 86_400_000).toISOString();
         const r = op.armazem.retrato();
-        const desempenho: Desempenho = { desde, dias, ...op.armazem.desempenho(desde), conversa: numerosDaConversa(r.vidas, r.espaco.agentes, desde) };
+        const desempenho: Desempenho = { desde, dias, ...op.armazem.desempenho(desde), conversa: numerosDaConversa(r.vidas, desde) };
         return enviarJson(res, 200, desempenho);
       }
       if (pathname === "/api/consumo" || pathname === "/api/consumo/limites") {

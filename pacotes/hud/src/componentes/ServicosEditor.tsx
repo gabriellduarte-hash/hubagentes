@@ -15,7 +15,7 @@ import {
 import { cx } from "./util";
 
 const PESO: Readonly<Record<ModoDoServico, number>> = { automatico: 0, manual: 1, bloqueado: 2 };
-const ORIGEM = { padrao: "", equipe: "pela equipe", agente: "para o agente", tarefa: "nesta tarefa" } as const;
+const ORIGEM = { padrao: "", geral: "nas regras gerais", tarefa: "nesta tarefa" } as const;
 const MODOS: readonly ModoDoServico[] = ["automatico", "manual", "bloqueado"];
 
 export function ServicosEditor({

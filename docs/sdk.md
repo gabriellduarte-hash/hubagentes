@@ -1,8 +1,12 @@
-# Criar uma extensão para o hubagentes (SDK, Etapa 14)
+# Criar uma extensão para o HUD de Criação (SDK, Etapa 14)
 
-Este guia leva do zero a uma extensão instalada no hub: um **agente**, uma **skill**, uma
-**ferramenta** (`tool`) ou uma **integração** (`integration`, quando fala com um serviço de fora e
-precisa de credencial). O formato dos pacotes está em [hps.md](hps.md); aqui fica o como fazer.
+Este guia leva do zero a uma extensão instalada no hub: uma **skill**, uma **ferramenta** (`tool`)
+ou uma **integração** (`integration`, quando fala com um serviço de fora e precisa de credencial).
+O formato dos pacotes está em [hps.md](hps.md); aqui fica o como fazer.
+
+Desde a D82 o hub não tem agentes: `criar agent` não existe mais, e um pacote de agente não se
+instala (o hub avisa). O que um agente sabia fazer vira uma skill (o passo a passo) ou uma
+ferramenta (o código).
 
 Tudo o que este guia usa vem do SDK (`pacotes/sdk`, o `@hubagentes/sdk`) e da linha de comando
 `hubagentes`. Nenhum comando daqui mexe nos dados do seu hub.
@@ -43,52 +47,35 @@ que o código pode fazer, e instale.
 
 - `criar` faz a pasta pelo modelo pronto. O pacote sai válido e com textos de exemplo para trocar.
 - `validar` confere o pacote como o hub confere ao instalar: o manifesto, a definição, as
-  permissões, a equipe com os agentes nativos e as skills pedidas.
+  permissões e as skills pedidas.
 - `testar` simula o hub (veja [Testar](#testar)).
 - `empacotar` confere de novo e gera o `<id>-<versão>.hubpkg`.
 
 O publicador é o seu domínio ao contrário, em minúsculas (`com.suaempresa`). Sem
 `--publicador`, fica `dev.local`, que serve para testar. `com.hubagentes` é só dos pacotes nativos.
 
-## Os quatro modelos
+## Os três modelos
 
 | `hubagentes criar ...` | O que sai | Para quê |
 |---|---|---|
-| `agent <nome> [--personagem Nome]` | `manifest.json`, `agent/agent.yaml`, `README.md` | Um agente novo na equipe, com papel, personagem e capacidades só dele |
-| `skill <nome>` | `manifest.json`, `SKILL.md`, `README.md` | Um passo a passo que os agentes carregam quando a etapa combina |
+| `skill <nome>` | `manifest.json`, `SKILL.md`, `README.md` | Um passo a passo que a IA carrega quando a etapa combina |
 | `tool <nome>` | `manifest.json`, `codigo.yaml`, `servidor.mjs`, `hubagentes-mcp.mjs`, `testes/exemplos.json`, `README.md` | Ferramentas com código, sem rede e sem credencial |
 | `integration <nome>` | os mesmos da tool, com rede e uma credencial | Ferramentas que falam com um serviço de fora, com o token da pessoa |
 
-O nome usa minúsculas, números e hífen (`analista-de-vendas`). Ele vira o fim do id do pacote
-(`com.suaempresa.agent.analista-de-vendas`) e, no agente, o papel.
-
-### Agente
-
-Troque os textos do `agent/agent.yaml`. Três regras que o `validar` confere:
-- **O personagem tem nome único** na equipe. Nix, Patch, Glitch, Byte, Nova, Hex, Quark e Dot já
-  existem.
-- **Cada capacidade tem um dono só.** O Dot delega por elas (`area.acao`, como `vendas.funil`).
-  Para compartilhar um jeito de fazer, use uma skill.
-- **Cada ferramenta pede a permissão dela** no `manifest.json`. Por exemplo, `ler_arquivo` pede
-  `files.read`. A lista completa está em [hps.md](hps.md#permissões).
-
-Para o agente usar uma skill por padrão, ponha no `manifest.json` dele:
-
-```json
-"dependencies": { "skills": { "com.suaempresa.skill.checklist-de-envio": "^0.1.0" } }
-```
+O nome usa minúsculas, números e hífen (`checklist-de-envio`). Ele vira o fim do id do pacote
+(`com.suaempresa.skill.checklist-de-envio`).
 
 ### Skill
 
 O `SKILL.md` tem um cabeçalho com o nome e a descrição, e depois o passo a passo (até 20 mil
-caracteres). Antes de carregar, o agente vê só o nome e a descrição. Escreva a descrição dizendo
-quando usar. Arquivos de apoio (`.md`, `.txt`, `.csv`, `.json`, `.yaml`) na pasta vão junto, e o
-agente pede cada um pelo nome.
+caracteres). Antes de carregar, a IA vê só o nome e a descrição. Escreva a descrição dizendo
+quando usar. Arquivos de apoio (`.md`, `.txt`, `.csv`, `.json`, `.yaml`) na pasta vão junto, e a
+IA pede cada um pelo nome.
 
 ### Ferramenta e integração
 
 - `codigo.yaml`: o que o hub roda e tudo o que o código pode fazer. Só as ferramentas declaradas
-  aqui chegam aos agentes, com este título e esta descrição. O formato completo está em
+  aqui chegam às IAs, com este título e esta descrição. O formato completo está em
   [hps.md](hps.md#código-etapa-13).
 - `servidor.mjs`: o código, um servidor MCP por stdio em Node.js.
 - `hubagentes-mcp.mjs`: o ajudante do SDK, um arquivo só e sem dependências (não precisa mexer).
@@ -124,7 +111,7 @@ servir({
 ```
 
 - **A entrada é conferida antes de chamar.** Campo faltando ou do tipo errado volta para o
-  agente como erro, por exemplo: `Entrada inválida: texto: obrigatório`. O ajudante entende
+  a IA como erro, por exemplo: `Entrada inválida: texto: obrigatório`. O ajudante entende
   `type`, `properties`, `required`, `additionalProperties`, `enum`, `minLength`, `maxLength`,
   `minimum`, `maximum`, `items`, `minItems` e `maxItems`.
 - **O que `executar` devolve** vira a resposta: um texto, ou um objeto, que vira JSON.
@@ -164,16 +151,14 @@ hubagentes testar <pasta> [outras pastas] [--credencial id=valor] [--rede endere
 ```
 
 O `testar` primeiro confere tudo como o `validar`. Depois, pelo tipo do pacote:
-- **Agente:** monta a equipe com ele dentro e mostra as instruções que a IA recebe, do jeito que
-  o hub monta. Ficam de fora as regras da empresa e a tarefa.
-- **Skill:** mostra o que o agente vê antes de carregar e o que a ferramenta `usar_skill`
+- **Skill:** mostra o que a IA vê antes de carregar e o que a ferramenta `usar_skill`
   devolve.
 - **Ferramenta e integração:** roda o código com as **mesmas barreiras do hub**, numa pasta de
   dados temporária. Confere que o servidor tem cada ferramenta declarada e roda os casos de
   `testes/*.json`.
 
-Com outras pastas, elas entram junto, como um agente e a skill que ele pede:
-`hubagentes testar analista-de-vendas checklist-de-envio`.
+Com outras pastas, elas entram junto, como uma ferramenta e a skill que ensina a usá-la:
+`hubagentes testar contador checklist-de-envio`.
 
 **Os casos.** Cada arquivo em `testes/` tem um caso ou uma lista:
 
@@ -219,9 +204,8 @@ também serve.
    credenciais. Para código, marque "Confio neste pacote".
 3. **Integração:** no cartão do pacote, digite a credencial. Ela vai para o cofre do sistema e só
    este pacote recebe.
-4. **Quem usa:** por padrão, os agentes que dependem do pacote. No cartão, marque quem mais recebe
-   as ferramentas.
-5. **Use:** os agentes chamam as ferramentas. `ler` roda sozinha; `escrever` e `enviar` perguntam
+4. **Quem usa:** no cartão do pacote, marque que tipos de trabalho recebem as ferramentas.
+5. **Use:** as IAs chamam as ferramentas. `ler` roda sozinha; `escrever` e `enviar` perguntam
    a cada uso.
 
 Para mudar uma versão instalada, suba a `version` no manifest.json e instale de novo. O hub
@@ -255,7 +239,7 @@ que a linha de comando usa:
 | Função | Para quê |
 |---|---|
 | `criarPacote({ tipo, nome, pasta, publicador })` | Os modelos prontos |
-| `validarPastas([pasta, ...])` | A validação, com a equipe nativa |
+| `validarPastas([pasta, ...])` | A validação |
 | `testarPacote(pasta, { credenciais, redeExtra, casos })` | O simulador; devolve as linhas, os casos e as instruções |
 | `empacotar(pasta, { chavePrivada })`, `lerHubpkg(bytes)`, `gerarChave()` | O `.hubpkg` e a assinatura |
 | `criarCodigoDasExtensoes(...)` | Como o hub roda o código (o mesmo do simulador) |
@@ -274,4 +258,3 @@ não dá acesso ao banco, ao cofre nem aos arquivos do hub.
 | `passou do limite de tempo (N s)` | Suba `limites.tempo_s` (até 120) ou faça menos por chamada |
 | `passou do limite de memória` | Suba `limites.memoria_mb` (até 1024) |
 | `o codigo.yaml declara, mas o servidor não tem` | O nome da ferramenta no `servidor.mjs` não bate com o `nome` no codigo.yaml |
-| `o nome X já é de ...` / `a capacidade X já é de ...` | Agente: escolha outro personagem ou outra capacidade |

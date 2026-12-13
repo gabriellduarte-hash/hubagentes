@@ -147,11 +147,11 @@ describe("formato pedido ao agente", () => {
     ex = proximaEtapa(ex, catalogo).execucao;
     const etapa = proximaEtapa(ex, catalogo).resposta;
     expect(etapa.tipo === "etapa" && etapa.etapa.pedido.texto).not.toContain("Formato da entrega");
-    const caio = proximaEtapa(
+    const financeiro = proximaEtapa(
       { ...ex, passos: { ...ex.passos, triagem: { status: "concluido", resultado: "t", ajustes: [], entregas: 1 }, respostas: { status: "concluido", resultado: "r", ajustes: [], entregas: 1 }, revisar: { status: "aguardando_aprovacao", ajustes: [], entregas: 0 } } },
       catalogo,
     ).resposta;
-    expect(caio.tipo === "etapa" && caio.etapa.agente.nome).toBe("Byte");
-    expect(caio.tipo === "etapa" && caio.etapa.pedido.texto).toContain("## Formato da entrega\nEsta entrega vira uma planilha.");
+    expect(financeiro.tipo === "etapa" && financeiro.etapa.parte.titulo).toBe("Listar pedidos e cobranças");
+    expect(financeiro.tipo === "etapa" && financeiro.etapa.pedido.texto).toContain("## Formato da entrega\nEsta entrega vira uma planilha.");
   });
 });

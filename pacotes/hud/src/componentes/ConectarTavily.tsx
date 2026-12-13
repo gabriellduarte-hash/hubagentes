@@ -29,7 +29,7 @@ export function ConectarTavily({ aoConectar }: { aoConectar?: () => void }) {
   return (
     <div className="conectar-tavily">
       <p className="dica">
-        A Tavily é um serviço de busca feito para agentes: os resultados chegam com o trecho que importa (preços, datas, números), e a sua conta
+        A Tavily é um serviço de busca feito para IAs: os resultados chegam com o trecho que importa (preços, datas, números), e a sua conta
         grátis dá 1.000 buscas por mês, sem cartão.
       </p>
       <ol className="ia-passos">

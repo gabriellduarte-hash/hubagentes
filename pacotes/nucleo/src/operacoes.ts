@@ -1,9 +1,9 @@
 /**
- * Operações e gatilhos (Etapa 19, D54, D55): uma responsabilidade contínua, com dono, que reage a
+ * Operações e gatilhos (Etapa 19, D54, D55): uma responsabilidade contínua, que reage a
  * eventos sem gastar IA à toa. O hub confere os gatilhos (sem IA); a IA só entra quando a ação
  * pede (uma tarefa) ou quando um comando falha.
  *
- * - **Operação:** nome, objetivo, dono (um agente), gatilho, regras, ação, ativa ou pausada.
+ * - **Operação:** nome, objetivo, gatilho, regras, ação, ativa ou pausada (D82: sem agente dono).
  * - **Gatilhos:** arquivo novo ou mudado numa pasta; commit novo num repositório; execução de uma
  *   tarefa que terminou (ou falhou); falhas acima de um limite. O horário já existe: as tarefas
  *   agendadas aparecem como **rotinas** na mesma página.
@@ -61,8 +61,6 @@ export const Operacao = z.strictObject({
   nome: texto,
   /** Para quê: o objetivo que a operação acompanha. */
   objetivo: z.string().trim().default(""),
-  /** O agente que responde pela operação (o id do agente). */
-  dono: z.string().trim().default(""),
   projeto: z.string().optional(),
   ativa: z.boolean().default(true),
   criada_em: texto,
@@ -139,36 +137,38 @@ export function materialDaOperacao(op: Pick<Operacao, "nome" | "objetivo">, even
   ].join("\n");
 }
 
-// ─── o primeiro caso: o Patch acompanha um repositório ───
+// ─── o primeiro caso: acompanhar um repositório ───
 
 /**
- * A tarefa de correção do Patch: ele diagnostica e propõe (sem mexer), a pessoa aprova, e então
- * ele aplica e roda os testes de novo.
+ * A tarefa de correção: uma parte diagnostica e propõe (sem mexer), a pessoa aprova, e então
+ * outra aplica e roda os testes de novo.
  */
 export function modeloDeCorrecao(nomeDoRepositorio: string, comando: string): Modelo {
   return {
     id: "operacao-correcao",
     nome: `Corrigir os testes de ${nomeDoRepositorio}`,
-    descricao: `Quando \`${comando}\` falha depois de um commit, o Patch diagnostica, propõe a correção para você aprovar, e aplica.`,
-    cargo: "desenvolvedor",
+    descricao: `Quando \`${comando}\` falha depois de um commit, a IA diagnostica, propõe a correção para você aprovar, e aplica.`,
+    receita: "desenvolvedor",
     agendamento: { tipo: "manual" },
     etapas: [
       { id: "falha", tipo: "entrada", rotulo: "A falha dos testes", descricao: "O commit e a saída do comando (a operação manda sozinha)." },
       {
         id: "diagnostico",
-        tipo: "agente",
-        cargo: "desenvolvedor",
+        tipo: "parte",
+        receita: "desenvolvedor",
+        titulo: "Achar a causa e propor a correção",
         de: ["falha"],
-        tarefa: `Leia a saída de \`${comando}\` e o código envolvido, ache a causa da falha e proponha a correção como um diff. Não edite nenhum arquivo nesta etapa: a pessoa aprova antes.`,
+        instrucoes: `Leia a saída de \`${comando}\` e o código envolvido, ache a causa da falha e proponha a correção como um diff. Não edite nenhum arquivo nesta etapa: a pessoa aprova antes.`,
       },
       { id: "aprovar", tipo: "aprovacao", rotulo: "Aprovar a correção", de: "diagnostico" },
       {
         id: "aplicar",
-        tipo: "agente",
-        cargo: "desenvolvedor",
+        tipo: "parte",
+        receita: "desenvolvedor",
+        titulo: "Aplicar a correção aprovada",
         // Depois da aprovação: só aplica o que a pessoa aprovou.
         de: ["aprovar"],
-        tarefa: `Aplique a correção aprovada (só ela), rode \`${comando}\` e diga se os testes passaram. Não faça commit: isso fica com a pessoa.`,
+        instrucoes: `Aplique a correção aprovada (só ela), rode \`${comando}\` e diga se os testes passaram. Não faça commit: isso fica com a pessoa.`,
       },
       { id: "resultado", tipo: "saida", rotulo: "Correção", formato: "texto", de: ["aplicar"] },
     ],

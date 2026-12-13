@@ -44,12 +44,12 @@ describe("ferramentas MCP", () => {
     expect(cliente.getInstructions()).toContain("Nunca aprove por conta própria");
   });
 
-  it("lista as tarefas com material e equipe", async () => {
+  it("lista as tarefas com material e partes", async () => {
     const { chamar } = await conectar(armazemDeTeste());
     const { texto } = await chamar("listar_tarefas");
     expect(texto).toContain('- "E-mails do dia" (id: emails): Triagem e respostas');
     expect(texto).toContain('Material de entrada: "E-mails do dia"');
-    expect(texto).toContain("Equipe: Dot (Assistente Geral), Byte (Analista de Dados)");
+    expect(texto).toContain("Partes: Separar e resumir os e-mails; Rascunhar as respostas; Listar pedidos e cobranças");
   });
 
   it("conduz uma execução inteira: etapas, aprovação, ajuste e resultados", async () => {
@@ -59,24 +59,24 @@ describe("ferramentas MCP", () => {
 
     let r = await chamar("iniciar_execucao", { tarefa: "e-mails", material: { "e-mails do dia": EMAILS } });
     expect(r.erro).toBe(false);
-    expect(r.texto).toContain("## Etapa: Dot (Assistente Geral)");
-    expect(r.texto).toContain("Você é Dot, Assistente Geral da empresa Papelaria Ponto Final.");
+    expect(r.texto).toContain("## Etapa: Separar e resumir os e-mails");
+    expect(r.texto).toContain("Você faz uma parte de uma tarefa para a empresa Papelaria Ponto Final.");
     expect(r.texto).toContain("2) Márcia: boleto de R$ 1.840,00.");
 
     r = await chamar("entregar_etapa", { tarefa: "emails", resultado: "Urgente: Colégio e Márcia." });
-    expect(r.texto).toContain("## Etapa: Dot (Assistente Geral)");
+    expect(r.texto).toContain("## Etapa: Rascunhar as respostas");
     r = await chamar("entregar_etapa", { tarefa: "emails", resultado: "Rascunhos v1" });
-    expect(r.texto).toContain("## Etapa: Byte (Analista de Dados)");
+    expect(r.texto).toContain("## Etapa: Listar pedidos e cobranças");
     expect(r.texto).toContain("há também uma aprovação esperando o usuário (Revisar respostas)");
     r = await chamar("entregar_etapa", { tarefa: "emails", resultado: "Boleto: R$ 1.840,00, sexta." });
     expect(r.texto).toContain("esperando a aprovação do usuário");
-    expect(r.texto).toContain("Entregue por Dot (Assistente Geral):\nRascunhos v1");
+    expect(r.texto).toContain('Resultado de "Rascunhar as respostas":\nRascunhos v1');
     expect(r.texto).toContain("http://localhost:4321/#/tarefa/emails/conversa");
 
     r = await chamar("decidir_aprovacao", { tarefa: "emails", decisao: "ajustar" });
     expect(r).toMatchObject({ erro: true, texto: "Para ajustar, passe em `comentario` o que o usuário pediu." });
     r = await chamar("decidir_aprovacao", { tarefa: "emails", decisao: "ajustar", comentario: "Cite o prazo de 2 dias." });
-    expect(r.texto).toContain("## Etapa: Dot (Assistente Geral) · tentativa 2");
+    expect(r.texto).toContain("## Etapa: Rascunhar as respostas · tentativa 2");
     expect(r.texto).toContain("- Cite o prazo de 2 dias.");
     await chamar("entregar_etapa", { tarefa: "emails", resultado: "Rascunhos v2, prazo de 2 dias." });
     r = await chamar("decidir_aprovacao", { tarefa: "emails", decisao: "aprovar", aprovacao: "Revisar respostas" });
@@ -110,9 +110,9 @@ describe("ferramentas MCP", () => {
     expect(r.texto).toContain('a execução #1 está esperando o material "E-mails do dia"');
     expect(r.texto).toContain("chame enviar_material");
     r = await chamar("enviar_material", { tarefa: "emails", texto: EMAILS });
-    expect(r.texto).toContain("## Etapa: Dot");
+    expect(r.texto).toContain("## Etapa: Separar e resumir os e-mails");
     r = await chamar("proxima_etapa", { tarefa: "emails" });
-    expect(r.texto).toContain("## Etapa: Dot");
+    expect(r.texto).toContain("## Etapa: Separar e resumir os e-mails");
   });
 
   it("explica os erros de uso", async () => {
@@ -134,7 +134,7 @@ describe("ferramentas MCP", () => {
     const { chamar } = await conectar(armazemDeTeste());
     const { texto } = await chamar("ver_tarefa", { tarefa: "emails" });
     expect(texto).toContain('1. Entrada "E-mails do dia"');
-    expect(texto).toContain("2. Dot (Assistente Geral): Separe os e-mails");
+    expect(texto).toContain("2. Separar e resumir os e-mails: Separe os e-mails");
     expect(texto).toContain('4. Aprovação "Revisar respostas" (o usuário decide)');
     await chamar("anotar", { tarefa: "emails", texto: "Na próxima, separar escolas." });
     expect((await chamar("ver_registro", { tarefa: "emails" })).texto).toContain("nota · Na próxima, separar escolas.");

@@ -1,6 +1,6 @@
 /**
- * As ferramentas MCP do hubagentes. A IA conectada (Claude Code, Gemini CLI, VS Code...)
- * faz o trabalho dos agentes; o servidor só guarda o estado, monta as instruções e
+ * As ferramentas MCP do HUD de Criação. A IA conectada (Claude Code, Gemini CLI, VS Code...)
+ * faz as partes das tarefas; o servidor só guarda o estado, monta as instruções e
  * registra tudo na conversa da tarefa. Nenhuma chamada de modelo acontece aqui.
  *
  * Cada resposta diz à IA o que fazer a seguir, em português.
@@ -8,7 +8,6 @@
 import {
   separarRegistro,
   textoDaSkill,
-  agentesDaTarefa,
   anotar,
   aprovacoesPendentes,
   cancelarRodada,
@@ -25,6 +24,7 @@ import {
   type Evento,
   etapaAtual,
   formatarQuando,
+  instrucoesDaParte,
   type NoEntrada,
   nomeDoAutor,
   prepararPlanta,
@@ -33,6 +33,7 @@ import {
   rodadaAberta,
   type Rodada,
   type Tarefa,
+  tituloDaParte,
   type Vida,
   validarPlanta,
   vidaNova,
@@ -54,16 +55,16 @@ export interface OpcoesMcp {
   pastaSaidas?: string | undefined;
 }
 
-export const INSTRUCOES = `O hubagentes guarda tarefas de escritório feitas por uma equipe fixa de agentes, um personagem por cargo (Nix, Assistente Executivo; Byte, Analista Financeiro...). Você executa as etapas no lugar desses agentes. O nome do personagem é interno: em textos para fora, assine como a empresa orientar.
+export const INSTRUCOES = `O HUD de Criação guarda tarefas de escritório divididas em partes (cada parte tem um objetivo e instruções). Você faz as partes, uma etapa de cada vez. Em textos para fora, assine como a empresa orientar.
 
 Laço de execução:
 1. listar_tarefas para ver as tarefas.
 2. iniciar_execucao, passando o material de entrada se já o tiver (senão, enviar_material depois).
-3. A cada etapa recebida, faça o trabalho COMO o agente descrito, seguindo as instruções e o pedido, e chame entregar_etapa com a entrega completa. Se as instruções listarem skills do agente e a etapa combinar com uma, carregue o passo a passo com usar_skill antes.
+3. A cada etapa recebida, faça a parte descrita, seguindo as instruções e o pedido, e chame entregar_etapa com a entrega completa. Se as instruções listarem skills e a etapa combinar com uma, carregue o passo a passo com usar_skill antes.
 4. Numa aprovação, mostre o conteúdo ao usuário e espere a decisão dele antes de chamar decidir_aprovacao. Nunca aprove por conta própria.
 5. Repita até a execução ser concluída e apresente os resultados ao usuário.
 
-Tudo fica registrado na conversa da tarefa, que o usuário acompanha no hubagentes.`;
+Tudo fica registrado na conversa da tarefa, que o usuário acompanha no HUD de Criação.`;
 
 /** Nomes amigáveis de clientes MCP conhecidos (o "via" do registro). */
 const NOMES_CLIENTE: Record<string, string> = {
@@ -109,11 +110,11 @@ export function acharTarefa(tarefas: readonly Tarefa[], ref: string): Tarefa {
 function textoDaEtapa(tarefa: Tarefa, etapa: Etapa, numero: number, notaDoProjeto?: string): string {
   return [
     `# Tarefa "${tarefa.nome}" · execução #${numero}`,
-    `## Etapa: ${etapa.agente.nome} (${etapa.agente.cargo})${etapa.tentativa > 1 ? ` · tentativa ${etapa.tentativa}` : ""}`,
-    "Faça esta etapa COMO esse agente: siga as instruções e o pedido abaixo e produza a entrega completa (o trabalho pronto, não um resumo do que faria).",
+    `## Etapa: ${etapa.parte.titulo}${etapa.tentativa > 1 ? ` · tentativa ${etapa.tentativa}` : ""}`,
+    "Faça esta parte: siga as instruções e o pedido abaixo e produza a entrega completa (o trabalho pronto, não um resumo do que faria).",
     `Depois chame entregar_etapa com tarefa="${tarefa.id}" e o resultado. Não peça aprovação aqui: as aprovações acontecem nos blocos de aprovação do fluxo.`,
     "",
-    "### Instruções do agente",
+    "### Instruções da parte",
     etapa.instrucoes.texto,
     "",
     ...(notaDoProjeto ? [notaDoProjeto, ""] : []),
@@ -145,8 +146,8 @@ export function relatorio(tarefa: Tarefa, vida: Vida, catalogo: Catalogo, urlHud
     if (ultimoEvento?.tipo === "erro") {
       const problemas = (ultimoEvento.dados?.problemas ?? []) as string[];
       linhas.push(ultimoEvento.texto, ...problemas.map((p) => `- ${p}`));
-      linhas.push("Esses problemas se resolvem no hubagentes (fluxo, equipe ou caderno da empresa).");
-      if (linkConversa) linhas.push(`Hubagentes: ${linkConversa.replace("/conversa", "/fluxo")}`);
+      linhas.push("Esses problemas se resolvem no HUD de Criação (o fluxo da tarefa ou o caderno da empresa).");
+      if (linkConversa) linhas.push(`HUD de Criação: ${linkConversa.replace("/conversa", "/fluxo")}`);
       return linhas.join("\n");
     }
     const ultima = vida.rodadas.at(-1);
@@ -175,7 +176,7 @@ export function relatorio(tarefa: Tarefa, vida: Vida, catalogo: Catalogo, urlHud
   const ex = vida.execucao;
   const nomeAprovacao = (id: string) => {
     const no = ex?.planta.fluxo.nos.find((n) => n.id === id);
-    return no && no.tipo !== "agente" ? no.rotulo : id;
+    return no && no.tipo !== "parte" ? no.rotulo : id;
   };
 
   if (etapa) {
@@ -190,7 +191,7 @@ export function relatorio(tarefa: Tarefa, vida: Vida, catalogo: Catalogo, urlHud
       const origem = ex.planta.fluxo.ligacoes.find((l) => l.para === id)?.de;
       return [
         `## ${nomeAprovacao(id)} (id: ${id})`,
-        origem ? `Entregue por ${nomeDoAutor(ex, origem, catalogo)}:` : "",
+        origem ? `Resultado de "${nomeDoAutor(ex, origem, catalogo)}":` : "",
         origem ? (ex.passos[origem]?.resultado ?? "") : "",
         "",
       ];
@@ -201,7 +202,7 @@ export function relatorio(tarefa: Tarefa, vida: Vida, catalogo: Catalogo, urlHud
       ...blocos,
       "Mostre isso ao usuário e pergunte se aprova ou o que precisa mudar.",
       "Só chame decidir_aprovacao depois da resposta dele: decisao=aprovar, ou decisao=ajustar com o comentário dele.",
-      linkConversa ? `Ele também pode decidir direto no hubagentes: ${linkConversa}` : "",
+      linkConversa ? `Ele também pode decidir direto no HUD de Criação: ${linkConversa}` : "",
     ]
       .filter((l, i, todas) => l !== "" || todas[i - 1] !== "")
       .join("\n");
@@ -263,7 +264,6 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
         catalogo: op.catalogo,
         tarefa,
         caderno: r.espaco.caderno,
-        agentes: r.espaco.agentes,
         via: via(),
       };
       const vida = salvarConclusoes(fazer(r.vidas[tarefa.id] ?? vidaNova(), ctx), tarefa, pastaSaidas);
@@ -276,31 +276,29 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
     "listar_tarefas",
     {
       title: "Listar tarefas",
-      description: "Lista as tarefas do hubagentes, com agendamento, situação, material de entrada e equipe de cada uma.",
+      description: "Lista as tarefas do HUD de Criação, com agendamento, situação, material de entrada e as partes de cada uma.",
       annotations: { readOnlyHint: true },
     },
     () =>
       tentar(() => {
         const r = op.armazem.retrato();
         const tarefas = r.espaco.tarefas;
-        if (!tarefas.length) return "Nenhuma tarefa no hubagentes ainda. O usuário cria tarefas no HUD.";
+        if (!tarefas.length) return "Nenhuma tarefa no HUD de Criação ainda. O usuário cria tarefas no painel.";
         const momento = agora();
-        const linhas = [`${tarefas.length} tarefa(s) no hubagentes:`];
+        const linhas = [`${tarefas.length} tarefa(s) no HUD de Criação:`];
         for (const t of tarefas) {
           const vida = r.vidas[t.id] ?? vidaNova();
           const aberta = rodadaAberta(vida);
           const proxima = t.ativa ? proximosDisparos(t.agendamento, momento, 1)[0] : undefined;
-          const equipe = agentesDaTarefa(r.espaco.agentes, t).map(
-            (a) => `${a.nome} (${op.catalogo.get(a.arquetipo)?.nome ?? a.arquetipo})`,
-          );
-          const problemas = prepararPlanta({ tarefa: t, caderno: r.espaco.caderno, agentes: r.espaco.agentes, catalogo: op.catalogo });
+          const partes = t.fluxo.nos.flatMap((n) => (n.tipo === "parte" ? [tituloDaParte(n, op.catalogo.get(n.receita))] : []));
+          const problemas = prepararPlanta({ tarefa: t, caderno: r.espaco.caderno, catalogo: op.catalogo });
           linhas.push(
             "",
             `- "${t.nome}" (id: ${t.id})${t.descricao ? `: ${t.descricao}` : ""}`,
             `  Quando: ${descreverAgendamento(t.agendamento)}${t.agendamento.tipo !== "manual" && !t.ativa ? " (pausada)" : ""}${proxima ? `; próxima ${formatarQuando(proxima, momento)}` : ""}`,
             `  Situação: ${aberta ? `execução #${aberta.numero} ${ESTADO[aberta.estado]}` : "nenhuma execução aberta"}`,
             `  Material de entrada: ${entradasDaTarefa(t).map((e) => `"${e.rotulo}"`).join(", ") || "nenhum"}`,
-            `  Equipe: ${equipe.join(", ") || "ninguém"}`,
+            `  Partes: ${partes.join("; ") || "nenhuma"}`,
             ...("problemas" in problemas ? [`  Antes de executar, resolver no HUD: ${problemas.problemas.join(" ")}`] : []),
           );
         }
@@ -319,7 +317,7 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
     ({ tarefa: ref }) =>
       tentar(() => {
         const { r, tarefa, vida } = ler(ref);
-        const preparo = prepararPlanta({ tarefa, caderno: r.espaco.caderno, agentes: r.espaco.agentes, catalogo: op.catalogo });
+        const preparo = prepararPlanta({ tarefa, caderno: r.espaco.caderno, catalogo: op.catalogo });
         const ordem =
           "planta" in preparo
             ? (validarPlanta(preparo.planta, op.catalogo).plano?.ordem ?? tarefa.fluxo.nos.map((n) => n.id))
@@ -331,11 +329,11 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
           switch (n.tipo) {
             case "entrada":
               return [`${pos} Entrada "${n.rotulo}"${n.descricao ? `: ${n.descricao}` : ""}`];
-            case "agente": {
-              const a = r.espaco.agentes.find((x) => x.id === n.agente_id);
-              const cargo = a ? op.catalogo.get(a.arquetipo) : undefined;
-              const oQue = n.tarefa.trim() || `trabalho de sempre (${cargo?.tarefa_padrao ?? "padrão do cargo"})`;
-              return [`${pos} ${a?.nome ?? n.agente_id} (${cargo?.nome ?? a?.arquetipo ?? "?"}): ${oQue}`];
+            case "parte": {
+              const receita = op.catalogo.get(n.receita);
+              const titulo = tituloDaParte(n, receita);
+              const oQue = instrucoesDaParte(n, receita);
+              return [`${pos} ${titulo}${oQue && oQue !== titulo ? `: ${oQue}` : ""}`];
             }
             case "aprovacao":
               return [`${pos} Aprovação "${n.rotulo}" (o usuário decide)`];
@@ -364,7 +362,7 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
     {
       title: "Iniciar execução",
       description:
-        "Começa uma execução da tarefa (ou continua uma que está esperando material). Se já tiver o material de entrada, passe em `material`. A resposta traz a primeira etapa para você fazer como o agente.",
+        "Começa uma execução da tarefa (ou continua uma que está esperando material). Se já tiver o material de entrada, passe em `material`. A resposta traz a primeira etapa para você fazer.",
       inputSchema: {
         tarefa: tarefaParam,
         material: z
@@ -412,7 +410,7 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
     "proxima_etapa",
     {
       title: "Próxima etapa",
-      description: "Mostra o que a execução aberta precisa agora: a etapa de um agente, material ou uma aprovação do usuário.",
+      description: "Mostra o que a execução aberta precisa agora: uma etapa para fazer, material ou uma aprovação do usuário.",
       inputSchema: { tarefa: tarefaParam },
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
@@ -423,14 +421,14 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
       }),
   );
 
-  // Etapa 11: as instruções da etapa listam as skills do agente (nome e quando usar); o texto
+  // Etapa 11: as instruções da etapa listam as skills da parte (nome e quando usar); o texto
   // inteiro vem por aqui, como na ferramenta usar_skill do hub.
   servidor.registerTool(
     "usar_skill",
     {
       title: "Usar uma skill",
       description:
-        "Carrega o passo a passo de uma skill do agente da etapa (as instruções da etapa listam as dele), ou um arquivo de apoio dela. Use antes de fazer a parte da etapa que combina com a skill.",
+        "Carrega o passo a passo de uma skill da etapa (as instruções da etapa listam quais), ou um arquivo de apoio dela. Use antes de fazer a parte da etapa que combina com a skill.",
       inputSchema: {
         nome: z.string().describe("O nome da skill, como pesquisa-com-fontes."),
         arquivo: z.string().optional().describe("Um arquivo de apoio da skill (opcional), como modelos.md."),
@@ -451,10 +449,10 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
     {
       title: "Entregar etapa",
       description:
-        "Entrega o trabalho da etapa atual, feito como o agente indicado. A resposta traz o que vem depois (outra etapa, uma aprovação ou os resultados).",
+        "Entrega o trabalho da etapa atual. A resposta traz o que vem depois (outra etapa, uma aprovação ou os resultados).",
       inputSchema: {
         tarefa: tarefaParam,
-        resultado: z.string().describe("A entrega completa do agente, pronta para uso."),
+        resultado: z.string().describe("A entrega completa da parte, pronta para uso."),
       },
     },
     ({ tarefa: ref, resultado }) =>
@@ -490,7 +488,7 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
           const noId = aprovacao
             ? pendentes.find((id) => {
                 const n = nos.find((x) => x.id === id);
-                return id === aprovacao || (n && n.tipo !== "agente" && normal(n.rotulo) === normal(aprovacao));
+                return id === aprovacao || (n && n.tipo !== "parte" && normal(n.rotulo) === normal(aprovacao));
               })
             : pendentes[0];
           if (!noId) throw new ErroHub(`A aprovação "${aprovacao}" não está esperando. Esperando: ${pendentes.join(", ")}.`);
@@ -562,15 +560,15 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
   servidor.registerTool(
     "abrir_hud",
     {
-      title: "Abrir o hubagentes",
-      description: "Devolve o endereço do hubagentes (o painel visual), opcionalmente já na conversa de uma tarefa.",
+      title: "Abrir o HUD de Criação",
+      description: "Devolve o endereço do HUD de Criação (o painel visual), opcionalmente já na conversa de uma tarefa.",
       inputSchema: { tarefa: tarefaParam.optional() },
       annotations: { readOnlyHint: true },
     },
     ({ tarefa: ref }) =>
       tentar(() => {
-        if (!op.urlHud) return "O painel não está configurado. Para abrir, rode `npm run hub` na pasta do hubagentes.";
-        if (!ref) return `Hubagentes: ${op.urlHud}`;
+        if (!op.urlHud) return "O painel não está configurado. Para abrir, abra o app HUD de Criação (ou rode `npm run hub` na pasta do código).";
+        if (!ref) return `HUD de Criação: ${op.urlHud}`;
         const { tarefa } = ler(ref);
         return `Conversa de "${tarefa.nome}": ${op.urlHud}/#/tarefa/${encodeURIComponent(tarefa.id)}/conversa (o servidor precisa estar rodando: npm run hub).`;
       }),

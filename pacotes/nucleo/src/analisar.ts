@@ -5,6 +5,7 @@
 import { parse } from "yaml";
 import { Arquetipo, Execucao, Planta } from "./esquema";
 import { ErroHub } from "./erros";
+import { migrarExecucao, migrarPlanta } from "./migracao";
 
 export function analisarArquetipo(textoYaml: string, origem = "arquétipo"): Arquetipo {
   let dados: unknown;
@@ -18,14 +19,15 @@ export function analisarArquetipo(textoYaml: string, origem = "arquétipo"): Arq
   return r.data;
 }
 
+/** Uma planta de antes da D82 (com agentes) é migrada antes de validar. */
 export function analisarPlanta(dados: unknown, origem = "planta"): Planta {
-  const r = Planta.safeParse(dados);
+  const r = Planta.safeParse(migrarPlanta(dados));
   if (!r.success) throw ErroHub.deZod(`${origem}: planta inválida`, r.error);
   return r.data;
 }
 
 export function analisarExecucao(dados: unknown, origem = "execução"): Execucao {
-  const r = Execucao.safeParse(dados);
+  const r = Execucao.safeParse(migrarExecucao(dados));
   if (!r.success) throw ErroHub.deZod(`${origem}: execução inválida`, r.error);
   return r.data;
 }

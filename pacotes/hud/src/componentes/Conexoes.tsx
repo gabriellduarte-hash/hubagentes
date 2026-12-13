@@ -9,10 +9,10 @@ const SEM_LIGACOES: LigacaoCanvas[] = [];
 
 /** "Recebe de" e "Entrega para" de um bloco; clicar num nome seleciona aquele bloco. */
 export function Conexoes({ noId }: { noId: string }) {
-  const { nos, ligacoes, agentes } = useLoja(
+  const { nos, ligacoes } = useLoja(
     useShallow((s) => {
       const tarefa = tarefaAtual(s);
-      return { nos: tarefa?.nos ?? SEM_NOS, ligacoes: tarefa?.ligacoes ?? SEM_LIGACOES, agentes: s.agentes };
+      return { nos: tarefa?.nos ?? SEM_NOS, ligacoes: tarefa?.ligacoes ?? SEM_LIGACOES };
     }),
   );
   const selecionar = useLoja((s) => s.selecionar);
@@ -22,10 +22,7 @@ export function Conexoes({ noId }: { noId: string }) {
     ) : (
       ids.map((id) => (
         <button key={id} type="button" className="chip" onClick={() => selecionar({ tipo: "no", id })}>
-          {nomeDoBloco(
-            nos.find((n) => n.id === id),
-            agentes,
-          )}
+          {nomeDoBloco(nos.find((n) => n.id === id))}
         </button>
       ))
     );

@@ -1,18 +1,18 @@
 /**
- * Painel "Peças", flutuando no canto do canvas: caderno, blocos e a equipe.
- * A equipe é fixa: um personagem por cargo (Nix, Patch...). Clicar ou arrastar põe o
- * personagem no fluxo; ele pode aparecer em quantas etapas precisar.
+ * Painel "Peças", flutuando no canto do canvas: caderno, blocos e as partes.
+ * D82: sem equipe. Uma parte é um pedaço do trabalho com um tipo (a receita: pesquisa, dados,
+ * código...). Clicar ou arrastar põe uma parte daquele tipo no fluxo; o título e as instruções
+ * se ajustam no inspetor.
  */
-import { verificarAgente } from "@hubagentes/nucleo";
 import { Building, ChevronRight, GripVertical, Inbox, PanelLeftClose, Puzzle, Table2, UserCheck } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { cargos } from "../dados/catalogo";
+import { nomeDoTrabalho, receitas } from "../dados/catalogo";
 import { type BlocoSimples, tarefaAtual, useLoja } from "../estado/loja";
 import type { NoCanvas } from "../estado/tipos";
 import { iniciarArraste } from "./arraste";
 import { useCentroDoCanvas } from "./Canvas";
-import { Personagem } from "./Personagem";
-import { corDoCargo, cx, plural } from "./util";
+import { IconeDaReceita } from "./IconeDaReceita";
+import { corDaReceita, cx, plural } from "./util";
 
 const BLOCOS: { tipo: BlocoSimples; rotulo: string; dica: string; icone: typeof Inbox }[] = [
   { tipo: "entrada", rotulo: "Entrada", dica: "O material que você entrega ao executar", icone: Inbox },
@@ -23,12 +23,10 @@ const BLOCOS: { tipo: BlocoSimples; rotulo: string; dica: string; icone: typeof 
 const SEM_NOS: NoCanvas[] = [];
 
 export function Pecas() {
-  const { agentes, nos, empresa, selecao, abertas } = useLoja(
+  const { nos, empresa, abertas } = useLoja(
     useShallow((s) => ({
-      agentes: s.agentes,
       nos: tarefaAtual(s)?.nos ?? SEM_NOS,
       empresa: s.caderno.empresa,
-      selecao: s.selecao,
       abertas: s.pecasAbertas,
     })),
   );
@@ -36,7 +34,7 @@ export function Pecas() {
   const centro = useCentroDoCanvas();
   const usos = new Map<string, number>();
   for (const n of nos) {
-    if (n.data.tipo === "agente") usos.set(n.data.agente_id, (usos.get(n.data.agente_id) ?? 0) + 1);
+    if (n.data.tipo === "parte") usos.set(n.data.receita, (usos.get(n.data.receita) ?? 0) + 1);
   }
 
   if (!abertas) {
@@ -69,7 +67,7 @@ export function Pecas() {
             <Building size={15} />
           </span>
           <span className="cartao-caderno-texto">
-            <strong>Caderno da empresa</strong>
+            <strong>Preferências</strong>
             <small>{empresa || "Empresa sem nome"}</small>
           </span>
           <ChevronRight size={14} />
@@ -98,39 +96,29 @@ export function Pecas() {
 
         <section>
           <h2 className="secao-titulo">
-            Equipe <span>clique ou arraste</span>
+            Partes <span>clique ou arraste</span>
           </h2>
           <ul className="lista-equipe">
-            {cargos.map((cargo) => {
-              const agente = agentes.find((a) => a.arquetipo === cargo.id);
-              const pendencias = agente ? verificarAgente(cargo, agente).length : cargo.perguntas.filter((p) => p.obrigatoria).length;
-              const n = agente ? (usos.get(agente.id) ?? 0) : 0;
-              const ativo = !!agente && selecao.tipo === "agente" && selecao.id === agente.id;
+            {receitas.map((receita) => {
+              const n = usos.get(receita.id) ?? 0;
               return (
-                <li key={cargo.id}>
+                <li key={receita.id}>
                   <button
                     type="button"
-                    className={cx("membro", ativo && "ativo")}
-                    style={corDoCargo(cargo.id)}
+                    className="membro"
+                    style={corDaReceita(receita.id)}
                     draggable
-                    onDragStart={(e) => iniciarArraste(e, { tipo: "cargo", id: cargo.id })}
-                    onClick={() => acoes().chamar(cargo.id, centro())}
-                    title={`${cargo.personagem.lema}\nClique ou arraste para dar uma etapa a ${cargo.personagem.nome}.`}
+                    onDragStart={(e) => iniciarArraste(e, { tipo: "parte", receita: receita.id })}
+                    onClick={() => acoes().adicionarBloco("parte", centro(), receita.id)}
+                    title={`${receita.descricao}\nClique ou arraste para pôr uma parte deste tipo no fluxo.`}
                   >
                     <span className="avatar avatar-p">
-                      <Personagem cargo={cargo.id} tamanho={26} />
+                      <IconeDaReceita receita={receita.id} tamanho={15} />
                     </span>
                     <span className="membro-texto">
-                      <strong>{cargo.personagem.nome}</strong>
-                      <small>
-                        {cargo.nome}
-                        {n ? ` · ${plural(n, "etapa aqui", "etapas aqui")}` : ""}
-                      </small>
+                      <strong>{nomeDoTrabalho(receita.id)}</strong>
+                      <small>{n ? plural(n, "parte aqui", "partes aqui") : receita.descricao}</small>
                     </span>
-                    <span
-                      className={cx("ponto", pendencias ? "ponto-aviso" : "ponto-ok")}
-                      title={pendencias ? `Faltam ${plural(pendencias, "resposta", "respostas")}` : "Pronto"}
-                    />
                     <GripVertical size={14} className="pega" />
                   </button>
                 </li>

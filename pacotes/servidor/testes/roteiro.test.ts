@@ -45,32 +45,32 @@ function montar(buscar: typeof fetch) {
 const entrega = (armazem: Armazem) => armazem.retrato().vidas[TAREFA.id]?.eventos.find((e) => e.tipo === "entrega");
 
 describe("roteiro do pedido no hub (D37)", () => {
-  it("monta o roteiro com a IA de quem vai fazer, conferido contra o pedido", async () => {
+  it("monta o roteiro com a IA principal, conferido contra o pedido", async () => {
     const sistemas: string[] = [];
     const { ia } = montar(modelo(sistemas));
     await ia.conectar("groq", "gsk_x");
     const r = await ia.roteiro(PEDIDO, ["Estudo de Caso.docx"], "assistente-geral");
     expect(r).toMatchObject({ origem: "ia", titulo: "Resumo e envio", quando: { tipo: "agora" } });
-    // D38: já distribuído; com a política padrão, o Hex revisa antes do envio.
-    expect(r.etapas.map((e) => [e.tipo, e.cargo])).toEqual([
+    // D38: já distribuído; com a política padrão, a revisão vem antes do envio.
+    expect(r.etapas.map((e) => [e.tipo, e.receita])).toEqual([
       ["fazer", "assistente-geral"],
       ["revisar", "revisor-qualidade"],
       ["enviar_email", "assistente-geral"],
     ]);
     expect(r.etapas[2]).toMatchObject({ descricao: "Enviar o resumo por e-mail", para: ["destino@empresa.com.br"], anexar: [], depende_de: [2] });
     expect(sistemas.at(-1)).toContain("Arquivos anexados ao pedido: Estudo de Caso.docx.");
-    expect(sistemas.at(-1)).not.toContain("A equipe (id:"); // a pessoa escolheu quem faz
+    expect(sistemas.at(-1)).not.toContain("As receitas de trabalho (id:"); // a pessoa escolheu a receita
     ia.parar();
   });
 
-  it("no automático, a IA do Dot distribui pela equipe; o que ficar sem dono vai para o sugerido", async () => {
+  it("no automático, a IA distribui pelas receitas; o que ficar sem receita vai para a sugerida", async () => {
     const sistemas: string[] = [];
     const { ia } = montar(modelo(sistemas));
     await ia.conectar("groq", "gsk_x");
     const r = await ia.roteiro(PEDIDO, [], undefined, "analista-dados");
-    expect(sistemas.at(-1)).toContain("A equipe (id: quem é, o que faz):");
-    expect(sistemas.at(-1)).toContain("- assistente-geral (Dot, Assistente Geral):");
-    expect(r.etapas.map((e) => e.cargo)).toEqual(["analista-dados", "revisor-qualidade", "assistente-geral"]);
+    expect(sistemas.at(-1)).toContain("As receitas de trabalho (id: o que faz):");
+    expect(sistemas.at(-1)).toContain("- assistente-geral (Assistente Geral):");
+    expect(r.etapas.map((e) => e.receita)).toEqual(["analista-dados", "revisor-qualidade", "assistente-geral"]);
     ia.parar();
   });
 
@@ -80,14 +80,14 @@ describe("roteiro do pedido no hub (D37)", () => {
     ia.parar();
   });
 
-  it("com o roteiro confirmado, o agente recebe as etapas, e a que não foi feita vira aviso", async () => {
+  it("com o roteiro confirmado, a parte recebe as etapas, e a que não foi feita vira aviso", async () => {
     const sistemas: string[] = [];
     const { armazem, ia } = montar(modelo(sistemas));
     try {
       await ia.conectar("groq", "gsk_x");
       let n = 0;
       armazem.transacao((atual) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `r-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `r-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno };
         const roteiro = roteiroSimples(PEDIDO);
         return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, PEDIDO, [], roteiro) }, resultado: undefined };
       });
@@ -101,7 +101,7 @@ describe("roteiro do pedido no hub (D37)", () => {
     }
   });
 
-  it("D44: o Byte (sem a ferramenta de e-mail) lê que o envio é do hub e entrega sem aviso de etapa não feita", async () => {
+  it("D44: a análise (sem a ferramenta de e-mail) lê que o envio é do hub e entrega sem aviso de etapa não feita", async () => {
     const pedidos: string[] = [];
     const buscar = (async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
@@ -115,11 +115,11 @@ describe("roteiro do pedido no hub (D37)", () => {
     const tarefa: Tarefa = {
       ...TAREFA,
       id: "byte",
-      nome: "Pedidos para Byte",
+      nome: "Pedidos não faturados",
       fluxo: {
         nos: [
           { id: "pedido", tipo: "entrada", rotulo: "Pedido" },
-          { id: "byte", tipo: "agente", agente_id: "byte", tarefa: "" },
+          { id: "byte", tipo: "parte", receita: "analista-dados", instrucoes: "" },
           { id: "resultado", tipo: "saida", rotulo: "Resultado", formato: "planilha" },
         ],
         ligacoes: [
@@ -128,13 +128,13 @@ describe("roteiro do pedido no hub (D37)", () => {
         ],
       },
     };
-    armazem.substituir({ versao: 2, caderno: planta.caderno, agentes: planta.agentes, tarefas: [tarefa] });
+    armazem.substituir({ versao: 3, caderno: planta.caderno, tarefas: [tarefa] });
     const PLANILHA = "Liste os pedidos não faturados, e envie por e-mail para gabriel@empresa.com.br";
     try {
       await ia.conectar("groq", "gsk_x");
       let n = 0;
       armazem.transacao((atual) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `b-${++n}`, catalogo, tarefa, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `b-${++n}`, catalogo, tarefa, caderno: atual.espaco.caderno };
         return { vidas: { byte: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, PLANILHA, [], roteiroSimples(PLANILHA)) }, resultado: undefined };
       });
       await Promise.all(ia.rodar());

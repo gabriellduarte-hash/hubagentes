@@ -1,6 +1,6 @@
 /**
  * Etapa 26: a escolha automática com o histórico (o Desempenho e a última comparação) e a mesma
- * etapa em várias IAs, com o Hex escolhendo a melhor.
+ * parte em várias IAs, com uma revisão escolhendo a melhor.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -13,7 +13,7 @@ import {
   expandirVariasIas,
   FORA_NAS_VERSOES,
   necessidadesDaEtapa,
-  type NoAgente,
+  type NoParte,
   pesoDoHistorico,
   type Planta,
   receberEntrada,
@@ -22,7 +22,7 @@ import {
   type Vida,
   vidaNova,
 } from "../src";
-import { ANA, catalogo, entrada, planta, saida } from "./apoio";
+import { catalogo, entrada, planta, saida } from "./apoio";
 
 const nec = (codigo = false) => ({ ferramentas: true, codigo, imagem: false, contextoLongo: false, raciocinio: false, economico: false });
 
@@ -60,21 +60,17 @@ describe("Etapa 26: a escolha com o histórico", () => {
 });
 
 const PLANTA: Planta = {
-  versao: 1,
+  versao: 2,
   nome: "Página",
-  caderno: { empresa: { nome: "Loja" }, tom: {}, glossario: [], regras: [], politica: {} } as unknown as Planta["caderno"],
-  agentes: [
-    { id: "nova", arquetipo: "estrategista", nome: "Nova", tom: {}, respostas: {}, regras: [] },
-    { id: "hex", arquetipo: "revisor-qualidade", nome: "Hex", tom: {}, respostas: {}, regras: [] },
-  ] as unknown as Planta["agentes"],
+  caderno: { empresa: "Loja", tom: {}, glossario: [], regras: [], politica: {}, respostas: {} } as unknown as Planta["caderno"],
   fluxo: {
     nos: [
       { id: "pedido", tipo: "entrada", rotulo: "Pedido" },
       {
         id: "planejar",
-        tipo: "agente",
-        agente_id: "nova",
-        tarefa: "Planeje a página.",
+        tipo: "parte",
+        receita: "estrategista",
+        instrucoes: "Planeje a página.",
         ferramentas_fora: ["buscar_web"],
         varias_ias: [
           { provedor: "groq", modelo: "g" },
@@ -93,25 +89,25 @@ const PLANTA: Planta = {
 } as unknown as Planta;
 
 describe("Etapa 26: a mesma etapa em várias IAs", () => {
-  it("o bloco vira as versões (uma por IA, só lendo) e o Hex que escolhe, com o mesmo id", () => {
-    const p = expandirVariasIas(PLANTA);
-    const nos = p.fluxo.nos.filter((n): n is NoAgente => n.tipo === "agente");
+  it("a parte vira as versões (uma por IA, só lendo) e a revisão que escolhe, com o mesmo id", () => {
+    const p = expandirVariasIas(PLANTA, catalogo);
+    const nos = p.fluxo.nos.filter((n): n is NoParte => n.tipo === "parte");
     expect(nos.map((n) => n.id)).toEqual(["planejar-v1", "planejar-v2", "planejar-v3", "planejar"]);
     // A IA repetida sai; ficam três.
     expect(nos.slice(0, 3).map((n) => n.motor?.provedor)).toEqual(["groq", "mistral", "gemini"]);
     for (const [i, v] of nos.slice(0, 3).entries()) {
-      expect(v).toMatchObject({ agente_id: "nova", versao_de: { de: "planejar", n: i + 1, total: 3 } });
-      expect(v.tarefa).toMatch(/^Planeje a página\.\n\nEsta etapa roda em 3 IAs ao mesmo tempo, e o Hex escolhe a melhor versão\. Esta é a versão \d\./);
+      expect(v).toMatchObject({ receita: "estrategista", versao_de: { de: "planejar", n: i + 1, total: 3 } });
+      expect(v.instrucoes).toMatch(/^Planeje a página\.\n\nEsta parte roda em 3 IAs ao mesmo tempo, e uma revisão escolhe a melhor versão\. Esta é a versão \d\./);
       // As de antes continuam fora, e as que salvam ou enviam também.
       expect(v.ferramentas_fora).toEqual(expect.arrayContaining(["buscar_web", ...CONJUNTOS_DE_FERRAMENTAS.leitura.fora, "google__", "pedir_ajuda"]));
       expect(v.ferramentas_fora).toEqual(expect.arrayContaining([...FORA_NAS_VERSOES]));
     }
     const escolha = nos[3]!;
-    expect(escolha).toMatchObject({ id: "planejar", agente_id: "hex", escolhe: true });
+    expect(escolha).toMatchObject({ id: "planejar", receita: "revisor-qualidade", titulo: "Escolher a melhor versão", escolhe: true });
     expect(escolha.motor).toBeUndefined();
-    expect(escolha.tarefa).toMatch(/^Escolha a melhor versão\. 3 IAs \(Groq, Mistral e Gemini\) fizeram a mesma etapa de Nova: "Planeje a página\."/);
-    expect(escolha.tarefa).toMatch(/Escolhida: a versão de <IA>, porque <motivo curto>\./);
-    // O pedido entra em cada versão e no Hex; as versões entram no Hex; o Hex segue para a saída.
+    expect(escolha.instrucoes).toMatch(/^Escolha a melhor versão\. 3 IAs \(Groq, Mistral e Gemini\) fizeram a mesma parte, "Planeje a página": "Planeje a página\."/);
+    expect(escolha.instrucoes).toMatch(/Escolhida: a versão de <IA>, porque <motivo curto>\./);
+    // O pedido entra em cada versão e na revisão; as versões entram na revisão; ela segue para a saída.
     expect(p.fluxo.ligacoes).toEqual(
       expect.arrayContaining([
         { de: "pedido", para: "planejar" },
@@ -124,16 +120,14 @@ describe("Etapa 26: a mesma etapa em várias IAs", () => {
     expect(p.fluxo.ligacoes).toHaveLength(2 + 3 + 3);
   });
 
-  it("sem bloco em várias IAs, a planta volta a mesma; sem o Hex na equipe, o próprio agente escolhe", () => {
-    const sem = { ...PLANTA, fluxo: { ...PLANTA.fluxo, nos: PLANTA.fluxo.nos.map((n) => (n.tipo === "agente" ? { ...n, varias_ias: undefined } : n)) } } as Planta;
+  it("sem parte em várias IAs (ou com a mesma IA repetida), a planta volta a mesma", () => {
+    const sem = { ...PLANTA, fluxo: { ...PLANTA.fluxo, nos: PLANTA.fluxo.nos.map((n) => (n.tipo === "parte" ? { ...n, varias_ias: undefined } : n)) } } as Planta;
     expect(expandirVariasIas(sem)).toBe(sem);
-    const umaSo = { ...PLANTA, fluxo: { ...PLANTA.fluxo, nos: PLANTA.fluxo.nos.map((n) => (n.tipo === "agente" ? { ...n, varias_ias: [{ provedor: "groq", modelo: "g" }, { provedor: "groq", modelo: "h" }] } : n)) } } as Planta;
+    const umaSo = { ...PLANTA, fluxo: { ...PLANTA.fluxo, nos: PLANTA.fluxo.nos.map((n) => (n.tipo === "parte" ? { ...n, varias_ias: [{ provedor: "groq", modelo: "g" }, { provedor: "groq", modelo: "h" }] } : n)) } } as Planta;
     expect(expandirVariasIas(umaSo)).toBe(umaSo);
-    const semHex = expandirVariasIas({ ...PLANTA, agentes: PLANTA.agentes.filter((a) => a.id !== "hex") } as Planta);
-    expect(semHex.fluxo.nos.find((n) => n.id === "planejar")).toMatchObject({ agente_id: "nova", escolhe: true });
   });
 
-  it("a entrega do Hex: a linha da escolha fica na conversa e só a versão segue", () => {
+  it("a entrega da revisão que escolhe: a linha da escolha fica na conversa e só a versão segue", () => {
     expect(separarEscolha("Escolhida: a versão de Mistral, porque é a mais completa.\n\nPlano: 1) capa; 2) preço.")).toEqual({
       escolha: "Escolhida: a versão de Mistral, porque é a mais completa.",
       versao: "Plano: 1) capa; 2) preço.",
@@ -146,11 +140,9 @@ describe("Etapa 26: a mesma etapa em várias IAs", () => {
 });
 
 describe("Etapa 26: a execução com as versões", () => {
-  const HEX = { id: "hex", arquetipo: "revisor-qualidade", nome: "Hex" };
   const comVersoes = planta(
-    [entrada("e"), { id: "a", tipo: "agente", agente_id: "ana", tarefa: "Tarefa do bloco a", varias_ias: [{ provedor: "groq", modelo: "g" }, { provedor: "mistral", modelo: "m" }] }, saida("s")],
+    [entrada("e"), { id: "a", tipo: "parte", receita: "assistente-geral", instrucoes: "Tarefa do bloco a", varias_ias: [{ provedor: "groq", modelo: "g" }, { provedor: "mistral", modelo: "m" }] }, saida("s")],
     [["e", "a"], ["a", "s"]],
-    [ANA, HEX],
   );
   function montar() {
     const tarefa: Tarefa = {
@@ -170,37 +162,36 @@ describe("Etapa 26: a execução com as versões", () => {
       catalogo,
       tarefa,
       caderno: { ...comVersoes.caderno, motor_padrao: { provedor: "groq", modelo: "g" } },
-      agentes: comVersoes.agentes,
       paralelo: true,
     };
     return { ctx, vida: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "o material") };
   }
   const atuais = (vida: Vida) => etapasAtuais(vida, catalogo).map((e) => e.no_id);
 
-  it("as versões rodam juntas; o Hex recebe as duas com a IA de cada uma", () => {
+  it("as versões rodam juntas; a revisão recebe as duas com a IA de cada uma", () => {
     let { ctx, vida } = montar();
     expect(atuais(vida)).toEqual(["a-v1", "a-v2"]);
     // O rastro sabe qual versão é qual.
     expect(vida.eventos.filter((e) => e.tipo === "etapa").map((e) => e.dados?.versao)).toEqual([{ n: 1, total: 2 }, { n: 2, total: 2 }]);
     const [v1] = etapasAtuais(vida, catalogo);
-    expect(v1?.tarefa).toMatch(/Esta etapa roda em 2 IAs ao mesmo tempo/);
+    expect(v1?.tarefa).toMatch(/Esta parte roda em 2 IAs ao mesmo tempo/);
     vida = entregarEtapa(vida, ctx, "Versão da Groq", {}, "a-v1");
     vida = entregarEtapa(vida, ctx, "Versão da Mistral", {}, "a-v2");
     const [escolha] = etapasAtuais(vida, catalogo);
-    expect(escolha).toMatchObject({ no_id: "a", agente: { id: "hex" } });
+    expect(escolha).toMatchObject({ no_id: "a", parte: { receita: "revisor-qualidade", titulo: "Escolher a melhor versão" } });
     expect(vida.eventos.findLast((e) => e.tipo === "etapa")?.dados).toMatchObject({ escolhe: true });
-    expect(escolha?.pedido.texto).toContain("Ana (Assistente Geral), versão 1, com Groq");
-    expect(escolha?.pedido.texto).toContain("Ana (Assistente Geral), versão 2, com Mistral");
+    expect(escolha?.pedido.texto).toContain("Tarefa do bloco a, versão 1, com Groq");
+    expect(escolha?.pedido.texto).toContain("Tarefa do bloco a, versão 2, com Mistral");
     expect(escolha?.pedido.texto).toContain("Versão da Mistral");
   });
 
-  it("a escolha fica na conversa; só a versão vai para a saída; e o Hex escolhendo não devolve trabalho", () => {
+  it("a escolha fica na conversa; só a versão vai para a saída; e a revisão que escolhe não devolve trabalho", () => {
     let { ctx, vida } = montar();
     vida = entregarEtapa(vida, ctx, "Versão da Groq", {}, "a-v1");
     vida = entregarEtapa(vida, ctx, "PRECISA DE AJUSTE: falta o preço", {}, "a-v2");
     vida = entregarEtapa(vida, ctx, "Escolhida: a versão de Groq, porque está completa.\n\nVersão da Groq");
     const entrega = vida.eventos.findLast((e) => e.tipo === "entrega");
-    expect(entrega).toMatchObject({ no_id: "a", autor: "hex", texto: "Escolhida: a versão de Groq, porque está completa.\n\nVersão da Groq" });
+    expect(entrega).toMatchObject({ no_id: "a", autor: "revisor-qualidade", texto: "Escolhida: a versão de Groq, porque está completa.\n\nVersão da Groq" });
     expect(entrega?.dados).toMatchObject({ versao_escolhida: "Escolhida: a versão de Groq, porque está completa." });
     const fim = vida.eventos.findLast((e) => e.tipo === "concluida");
     expect(fim?.dados?.saidas).toEqual([expect.objectContaining({ no_id: "s", conteudo: "Versão da Groq" })]);
@@ -208,7 +199,7 @@ describe("Etapa 26: a execução com as versões", () => {
     expect(vida.rodadas.at(-1)?.estado).toBe("concluida");
   });
 
-  it("se o Hex escreve PRECISA DE AJUSTE ao escolher, não abre o laço de revisão", () => {
+  it("se a revisão escreve PRECISA DE AJUSTE ao escolher, não abre o laço de revisão", () => {
     let { ctx, vida } = montar();
     vida = entregarEtapa(vida, ctx, "Versão 1", {}, "a-v1");
     vida = entregarEtapa(vida, ctx, "Versão 2", {}, "a-v2");

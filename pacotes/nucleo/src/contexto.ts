@@ -185,7 +185,12 @@ export function montarPacote(pecas: readonly PecaDoContexto[], janela: number, o
   const atuais = pecas.map((p) => ({ ...p }));
   const total = () => atuais.reduce((n, p) => n + p.texto.length, 0);
   const limite = Math.floor(orcamento * CARACTERES_POR_TOKEN);
-  const antes = total();
+  // O texto de cada lado (instruções e pedido), como vai para a IA.
+  const texto = (lista: readonly PecaDoContexto[], onde: PecaDoContexto["onde"]) =>
+    lista.filter((p) => p.onde === onde).map((p) => p.texto).join("").replace(/^\n+/, "");
+  // Antes e depois medidos do mesmo jeito: sem corte, os dois números são iguais.
+  const medir = (lista: readonly PecaDoContexto[]) => Math.ceil((texto(lista, "sistema").length + texto(lista, "pedido").length) / CARACTERES_POR_TOKEN);
+  const antes = medir(pecas);
   let cortes = 0;
 
   // 1) A busca sai inteira (é só ajuda).
@@ -224,12 +229,9 @@ export function montarPacote(pecas: readonly PecaDoContexto[], janela: number, o
 
   const por_camada: Record<CamadaDeContexto, number> = { instrucoes: 0, projeto: 0, material: 0, busca: 0, retomada: 0 };
   for (const p of atuais) por_camada[p.camada] += estimarTokens(p.texto);
-  const texto = (onde: PecaDoContexto["onde"]) => atuais.filter((p) => p.onde === onde).map((p) => p.texto).join("").replace(/^\n+/, "");
-  const sistema = texto("sistema");
-  const pedido = texto("pedido");
   return {
-    sistema,
-    pedido,
-    uso: { janela, orcamento, antes: Math.ceil(antes / CARACTERES_POR_TOKEN), tokens: estimarTokens(sistema) + estimarTokens(pedido), por_camada, cortes },
+    sistema: texto(atuais, "sistema"),
+    pedido: texto(atuais, "pedido"),
+    uso: { janela, orcamento, antes, tokens: medir(atuais), por_camada, cortes },
   };
 }

@@ -1,5 +1,5 @@
 /**
- * Etapa 31 (wireframe v0.2, §7): uma operação, um cartão. O tipo, o estado, o agente, a IA, a
+ * Etapa 31 (wireframe v0.2, §7): uma operação, um cartão. O tipo, o estado, a parte, a IA, a
  * ferramenta, um resumo numa linha e os detalhes recolhidos (os parâmetros, o diff, a saída do
  * comando). O cartão muda no lugar: o de agora (executando, esperando você) vira o gravado quando
  * a operação termina. Vem aberto só quando pede uma decisão ou deu erro.
@@ -67,13 +67,13 @@ const horaCurta = (iso: string) => {
 
 export function CartaoOperacao({
   cartao,
-  agente,
+  parte,
   aoVivo,
   aoAbrirArquivo,
   children,
 }: {
   cartao: CartaoDeOperacao;
-  agente?: string | undefined;
+  parte?: string | undefined;
   /** A etapa ainda roda: o erro chama a atenção (vem aberto). */
   aoVivo?: boolean;
   aoAbrirArquivo?: ((caminho: string) => void) | undefined;
@@ -86,7 +86,7 @@ export function CartaoOperacao({
   const Icone = ICONE_DO_TIPO[cartao.tipo];
   const campos: [string, string | undefined][] = [
     ["Tipo", TIPOS_DE_OPERACAO[cartao.tipo]],
-    ["Agente", agente],
+    ["Parte", parte],
     ["IA", cartao.via],
     ["Ferramenta", cartao.nome],
     ["Onde", cartao.alvo],
@@ -154,13 +154,13 @@ export function resumoDosCartoes(cartoes: readonly CartaoDeOperacao[]): string {
 
 export function ListaDeCartoes({
   cartoes,
-  agente,
+  parte,
   aoVivo,
   aoAbrirArquivo,
   acoesDoVivo,
 }: {
   cartoes: readonly CartaoDeOperacao[];
-  agente?: string | undefined;
+  parte?: string | undefined;
   aoVivo?: boolean;
   aoAbrirArquivo?: ((caminho: string) => void) | undefined;
   /** As ações do cartão de agora (o último, quando é o "vivo"). */
@@ -169,7 +169,7 @@ export function ListaDeCartoes({
   return (
     <ul className="ops" aria-label="Operações">
       {cartoes.map((c) => (
-        <CartaoOperacao key={c.id === "vivo" ? `vivo-${c.estado}` : c.id} cartao={c} agente={agente} aoVivo={aoVivo} aoAbrirArquivo={aoAbrirArquivo}>
+        <CartaoOperacao key={c.id === "vivo" ? `vivo-${c.estado}` : c.id} cartao={c} parte={parte} aoVivo={aoVivo} aoAbrirArquivo={aoAbrirArquivo}>
           {c.id === "vivo" ? acoesDoVivo : undefined}
         </CartaoOperacao>
       ))}

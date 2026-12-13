@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SUGESTOES, sugerirCargo } from "../src/componentes/PedidoRapido";
+import { SUGESTOES, sugerirReceita } from "../src/componentes/PedidoRapido";
 import { temaEfetivo, useLoja } from "../src/estado/loja";
 import { detectarProvedor, rotuloDoMotor } from "../src/motores/provedores";
 
@@ -21,8 +21,8 @@ describe("visual v5 e primeiro uso (D33)", () => {
     expect(useLoja.getState().tema).toBe("claro");
   });
 
-  it("cada sugestão de primeiro pedido cai no personagem da pílula", () => {
-    for (const s of SUGESTOES) expect(sugerirCargo(s.pedido), s.texto).toBe(s.cargo);
+  it("cada sugestão de primeiro pedido cai no tipo de trabalho da pílula", () => {
+    for (const s of SUGESTOES) expect(sugerirReceita(s.pedido), s.texto).toBe(s.receita);
   });
 
   it("o Codex aparece como o plano do ChatGPT; as outras IAs, com o modelo", () => {

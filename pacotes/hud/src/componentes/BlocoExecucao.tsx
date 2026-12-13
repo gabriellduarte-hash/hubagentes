@@ -2,7 +2,7 @@
  * Uma execução na conversa, como um turno de chat de IA: em cima, o carregamento (estado,
  * "2 de 6 etapas", barra por etapa, cronômetro e a frase do que está acontecendo, com o
  * brilho de "pensando"); embaixo, a atividade, uma linha por etapa. Só a etapa da vez vem
- * aberta (v5, D33). D53: como num chat de IA, cada etapa mostra o que o agente faz numa linha
+ * aberta (v5, D33). D53: como num chat de IA, cada etapa mostra o que a IA faz numa linha
  * (não a instrução que ele recebeu) e, enquanto trabalha, o rastro ao vivo: as ações, o que faz
  * agora ("Pesquisando na web…", "Escrevendo") e o texto chegando.
  */
@@ -29,19 +29,19 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { catalogo } from "../dados/catalogo";
+import { nomeDoTrabalho } from "../dados/catalogo";
 import { type Atividade, type BlocoExecucao as Bloco, duracao, resumoDaEtapa, type StatusAtividade } from "../estado/atividade";
 import { useLoja } from "../estado/loja";
 import type { TarefaHud } from "../estado/tipos";
 import { fazendoAgora, fraseViva, iaFazSozinha, type PedidoPermissao, type Trabalho, useMotores } from "../motores/conexoes";
 import { ListaDeCartoes, resumoDosCartoes } from "./CartoesDeOperacao";
 import { nomeCurto, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
-import { Personagem } from "./Personagem";
+import { IconeDaReceita } from "./IconeDaReceita";
 import { PreviaInstrucoes } from "./PreviaInstrucoes";
 import { type DadosSaida, SaidaFinal } from "./SaidaFinal";
 import { abrirArquivoSalvo, useVisualizador } from "../visualizador/Visualizador";
 import { BotaoCopiar, TextoLongo } from "./Textos";
-import { corDoCargo, cx } from "./util";
+import { corDaReceita, cx } from "./util";
 
 /** Sem execução aberta: nada a mostrar (o mesmo objeto, para o seletor não mudar à toa). */
 const SEM_NADA = {} as Record<string, never>;
@@ -88,16 +88,16 @@ const ROTULO_STATUS: Record<StatusAtividade, string> = {
   interrompido: "interrompido",
 };
 
-/** Título e linha de apoio de cada etapa, no jeito de um registro de agente. */
+/** Título e linha de apoio de cada etapa, no jeito de um registro de IA. */
 function textos(a: Atividade, pedido?: string): { titulo: ReactNode; apoio?: string | undefined } {
   switch (a.tipo) {
     case "entrada":
       if (a.status === "feito") return { titulo: "Material recebido", apoio: a.nome };
       if (a.status === "esperando_voce") return { titulo: "Esperando o material", apoio: a.nome };
       return { titulo: a.nome, apoio: "material de entrada" };
-    case "agente": {
+    case "parte": {
       // D53: o que a etapa é, numa linha (não a instrução inteira).
-      const cargo = catalogo.get(a.cargoId ?? "")?.nome;
+      const trabalho = nomeDoTrabalho(a.receita);
       const resumo = a.padrao ? undefined : resumoDaEtapa(a.tarefa, pedido);
       if (a.status === "pendente") return { titulo: a.nome, apoio: resumo ? `na fila · ${resumo}` : "na fila" };
       // Etapa 22: a revisão não liberou e espera a pessoa.
@@ -105,7 +105,7 @@ function textos(a: Atividade, pedido?: string): { titulo: ReactNode; apoio?: str
       // Etapa 26: qual versão é esta, e o que quem escolhe escolheu.
       if (a.escolhida) return { titulo: a.nome, apoio: a.escolhida };
       if (a.versao) return { titulo: a.nome, apoio: [`versão ${a.versao.n} de ${a.versao.total}`, resumo].filter(Boolean).join(" · ") };
-      return { titulo: a.nome, apoio: resumo ?? cargo };
+      return { titulo: a.nome, apoio: resumo ?? trabalho };
     }
     case "aprovacao":
       if (a.status === "esperando_voce") return { titulo: "Sua aprovação", apoio: a.nome };
@@ -117,8 +117,8 @@ function textos(a: Atividade, pedido?: string): { titulo: ReactNode; apoio?: str
 }
 
 function IconeDaAtividade({ a }: { a: Atividade }) {
-  if (a.tipo === "agente") {
-    return <Personagem cargo={a.cargoId} tamanho={22} estado={a.status === "trabalhando" ? "trabalhando" : "parado"} />;
+  if (a.tipo === "parte") {
+    return <IconeDaReceita receita={a.receita} tamanho={15} estado={a.status === "trabalhando" ? "trabalhando" : "parado"} />;
   }
   if (a.tipo === "entrada") return <Inbox size={15} />;
   if (a.tipo === "aprovacao") return <UserCheck size={15} />;
@@ -134,7 +134,7 @@ function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; pedi
   const tempo = a.inicio && (a.fim || a.status === "trabalhando") ? duracao(a.inicio, a.fim ?? props.agora) : undefined;
   const temCorpo = !!props.children;
   return (
-    <li className={cx("atividade", `atividade-${a.status}`, ativa && "atividade-ativa")} style={corDoCargo(a.cargoId)}>
+    <li className={cx("atividade", `atividade-${a.status}`, ativa && "atividade-ativa")} style={corDaReceita(a.receita)}>
       <button
         type="button"
         className="atividade-topo"
@@ -172,7 +172,7 @@ function LinhaAtividade(props: { a: Atividade; ativa: boolean; agora: Date; pedi
 
 /**
  * Etapa 22: a revisão não liberou nem depois das voltas automáticas. Em vez de a pessoa levar o
- * recado de um agente para o outro, ela decide aqui, com um clique.
+ * recado de uma parte para a outra, ela decide aqui, com um clique.
  */
 function DecisaoDaRevisao(props: { pedido: Atividade["eventos"][number]; aoAprovar: () => void; aoResponder: () => void; aoParar: () => void }) {
   const d = props.pedido.dados ?? {};
@@ -186,7 +186,7 @@ function DecisaoDaRevisao(props: { pedido: Atividade["eventos"][number]; aoAprov
         <strong>
           {de} não liberou {envia ? "o envio" : "o resultado"}
         </strong>
-        {voltas > 0 ? `, mesmo depois de ${voltas} ${voltas === 1 ? "volta" : "voltas"} de ajuste da equipe` : ""}. O que falta:
+        {voltas > 0 ? `, mesmo depois de ${voltas} ${voltas === 1 ? "volta" : "voltas"} de ajuste automático` : ""}. O que falta:
       </p>
       {typeof d.conteudo === "string" && <TextoLongo texto={d.conteudo} linhas={6} markdown />}
       {versao && (
@@ -264,7 +264,7 @@ const ROTULOS_DO_REGISTRO: [keyof RegistroDaEtapa, string][] = [
   ["pendencias", "Pendências"],
 ];
 
-/** Etapa 16: o registro que o agente deixou no fim da entrega (o hub tirou do resultado). */
+/** Etapa 16: o registro que a IA deixou no fim da entrega (o hub tirou do resultado). */
 function RegistroDaEntrega({ registro }: { registro: RegistroDaEtapa }) {
   const linhas = ROTULOS_DO_REGISTRO.filter(([k]) => !campoVazio(registro[k]));
   if (!linhas.length) return null;
@@ -280,7 +280,7 @@ function RegistroDaEntrega({ registro }: { registro: RegistroDaEtapa }) {
   );
 }
 
-/** "Dot quer salvar ~/relatorio.md": o pedido de permissão numa linha. */
+/** "Resumo quer salvar ~/relatorio.md": o pedido de permissão numa linha. */
 function fraseDoPedido(pedido: PedidoPermissao): string {
   const verbo =
     pedido.verbo ??
@@ -299,11 +299,11 @@ function fraseDoPedido(pedido: PedidoPermissao): string {
                 : pedido.acao === "listar"
                   ? "ver a pasta"
                   : "abrir");
-  return `${pedido.agente} quer ${verbo} ${pedido.caminho}`;
+  return `${pedido.parte} quer ${verbo} ${pedido.caminho}`;
 }
 
 /**
- * D53: o agente trabalhando, como num chat de IA: as operações que já fez (as últimas à vista), o
+ * D53: a IA trabalhando, como num chat de IA: as operações que já fez (as últimas à vista), o
  * que faz agora e o texto chegando ao vivo. Etapa 31: cada operação é um cartão; o de agora
  * (executando, esperando você) fica no fim da lista e vira o gravado quando termina.
  */
@@ -311,14 +311,14 @@ function RastroAoVivo({
   usos,
   trabalho,
   pedido,
-  agente,
+  parte,
   acoesDoPedido,
   aoParar,
 }: {
   usos: readonly Uso[];
   trabalho: Trabalho;
   pedido?: PedidoPermissao | undefined;
-  agente: string;
+  parte: string;
   acoesDoPedido?: ReactNode;
   aoParar: () => void;
 }) {
@@ -341,13 +341,13 @@ function RastroAoVivo({
       {antes.length > 0 && (
         <details className="usos">
           <summary>{resumoDosCartoes(antes)} antes</summary>
-          <ListaDeCartoes cartoes={antes} agente={agente} aoAbrirArquivo={abrir} />
+          <ListaDeCartoes cartoes={antes} parte={parte} aoAbrirArquivo={abrir} />
         </details>
       )}
       {recentes.length > 0 && (
         <ListaDeCartoes
           cartoes={recentes}
-          agente={agente}
+          parte={parte}
           aoVivo
           aoAbrirArquivo={abrir}
           acoesDoVivo={
@@ -440,9 +440,16 @@ export function BlocoExecucao(props: {
   const conexoes = useMotores((s) => s.conexoes);
   const modo = useMotores((s) => s.modo);
   const algumaIa = Object.keys(conexoes).length > 0;
-  const agentes = useLoja((s) => s.agentes);
   const caderno = useLoja((s) => s.caderno);
-  const agenteDe = (a: Atividade) => (a.tipo === "agente" ? agentes.find((x) => x.arquetipo === a.cargoId) : undefined);
+  // A parte da atividade (no plano da execução aberta; senão, no fluxo da tarefa): a IA dela.
+  const nosDaExecucao = useLoja((s) => (bloco.aberta ? s.vidas[tarefa.id]?.execucao?.planta.fluxo.nos : undefined));
+  const parteDe = (a: Atividade) => {
+    if (a.tipo !== "parte") return undefined;
+    const no = nosDaExecucao?.find((n) => n.id === a.noId);
+    if (no?.tipo === "parte") return no;
+    const doFluxo = tarefa.nos.find((n) => n.id === a.noId)?.data;
+    return doFluxo?.tipo === "parte" ? doFluxo : undefined;
+  };
   const estado = ESTADO[bloco.estado];
   // A frase do momento sabe dos motores: quem está trabalhando em qual, e quem parou.
   const frase = fraseViva(bloco, trabalho, falha, daTarefa(trabalhos, tarefa.id));
@@ -456,22 +463,22 @@ export function BlocoExecucao(props: {
     .flatMap((a) => a.eventos.filter((e) => e.tipo === "entrada").map((e) => e.texto))
     .join("\n\n");
   const emailsDaExecucao = emailsDoPedido(pedidoDaExecucao);
-  // D44: o que já foi enviado deste resultado: pelo "Enviar agora" (nota do hub) ou pelo agente
-  // com a ferramenta (o Dot, no fluxo da equipe). Assim o resultado não oferece enviar de novo.
+  // D44: o que já foi enviado deste resultado: pelo "Enviar agora" (nota do hub) ou pela IA
+  // com a ferramenta (a parte que envia, no trabalho dividido). Assim o resultado não oferece enviar de novo.
   const eventosDaTarefa = useLoja((s) => s.vidas[tarefa.id]?.eventos);
   const enviadosPeloHub = (eventosDaTarefa ?? []).flatMap((e) => {
     const envio = e.tipo === "nota" ? (e.dados?.envio as { execucao_id?: string; no_id?: string; para?: string } | undefined) : undefined;
     return envio?.execucao_id === bloco.id ? [{ no_id: envio.no_id ?? "", para: envio.para ?? "" }] : [];
   });
-  const enviadosPeloAgente = bloco.atividades.flatMap((a) =>
+  const enviadosPelaIa = bloco.atividades.flatMap((a) =>
     a.eventos
       .filter((e) => e.tipo === "ferramenta" && e.dados?.ferramenta === "enviar_email" && e.dados?.ok === true)
-      .map(() => ({ para: "", quem: a.tipo === "agente" ? agenteDe(a)?.nome : undefined })),
+      .map(() => ({ para: "", quem: a.tipo === "parte" ? a.nome : undefined })),
   );
-  const enviadosDe = (noId: string) => [...enviadosPeloHub.filter((e) => e.no_id === noId), ...enviadosPeloAgente];
+  const enviadosDe = (noId: string) => [...enviadosPeloHub.filter((e) => e.no_id === noId), ...enviadosPelaIa];
   const salvos = (bloco.concluida?.dados?.arquivos ?? []) as string[];
-  // D53: os arquivos que os agentes salvaram (salvar_arquivo), para abrir no visualizador.
-  const arquivosDaEquipe = [
+  // D53: os arquivos que as IAs salvaram (salvar_arquivo), para abrir no visualizador.
+  const arquivosSalvos = [
     ...new Set(
       bloco.atividades.flatMap((a) =>
         a.eventos.filter((e) => e.tipo === "ferramenta" && e.dados?.ok === true && typeof e.dados?.arquivo === "string").map((e) => String(e.dados!.arquivo)),
@@ -479,7 +486,7 @@ export function BlocoExecucao(props: {
     ),
   ];
 
-  // Etapa 15: as propostas que os agentes deixaram no projeto (a pessoa aceita na página dele).
+  // Etapa 15: as propostas que as IAs deixaram no projeto (a pessoa aceita na página dele).
   const usosNoProjeto = bloco.atividades.flatMap((a) => a.eventos.filter((e) => e.tipo === "ferramenta" && e.dados?.ferramenta === "atualizar_projeto" && e.dados?.ok === true));
   const projetoDoBloco = typeof usosNoProjeto[0]?.dados?.projeto === "string" ? String(usosNoProjeto[0].dados.projeto) : undefined;
   const propostasNoProjeto = usosNoProjeto.filter((e) => typeof e.dados?.arquivo !== "string").length;
@@ -525,15 +532,15 @@ export function BlocoExecucao(props: {
       .interromper(tarefa.id, noId)
       .catch((e: unknown) => acoes().avisar(e instanceof Error ? e.message : String(e), "erro"));
 
-  /** O que a IA do agente está fazendo nesta etapa, ou por que ninguém está (e o que fazer). */
+  /** O que a IA da parte está fazendo nesta etapa, ou por que ninguém está (e o que fazer). */
   function avisoDoMotor(a: Atividade): ReactNode {
-    if (a.tipo !== "agente") return null;
+    if (a.tipo !== "parte") return null;
     const chaveEtapa = chaveDaEtapa(tarefa.id, a.noId);
     const pedido = pedidos[chaveEtapa];
     const falha = falhas[chaveEtapa];
     const trabalho = trabalhos[chaveEtapa];
-    const agente = agenteDe(a);
-    const motor = motorEfetivo(agente, caderno);
+    const parte = parteDe(a);
+    const motor = motorEfetivo(parte, caderno);
     const irParaIa = () => acoes().navegar({ pagina: "motores" });
     if (pedido) {
       // Etapa 31: com a etapa rodando, o pedido é o cartão da operação, no rastro (no lugar).
@@ -567,7 +574,7 @@ export function BlocoExecucao(props: {
           <small className="dica">
             {nomeOutra} combina com esta etapa: {outra.motivo}.{" "}
             {outra.permissao === "modo"
-              ? `No modo ${MODOS_DA_TAREFA[tarefa.modo ?? "automatico"].nome} desta tarefa, o hub não troca de IA sem você (dá para mudar em Equipe e IAs). Vale para esta execução.`
+              ? `No modo ${MODOS_DA_TAREFA[tarefa.modo ?? "automatico"].nome} desta tarefa, o hub não troca de IA sem você (dá para mudar em Partes e IAs). Vale para esta execução.`
               : "Vale para esta execução; as próximas perguntam de novo."}
           </small>
           <div className="acoes-balao">
@@ -623,7 +630,6 @@ export function BlocoExecucao(props: {
         <p className="motor-aviso">Com {bloco.iniciadaPor} (MCP).</p>
       );
     }
-    if (agente?.motor === "manual") return null; // o modo manual logo abaixo já explica
     // D38: a IA está no limite de etapas ao mesmo tempo; esta espera a vez (começa sozinha).
     if (motor && conexoes[motor.provedor] && Object.values(trabalhos).some((t) => t.provedor === motor.provedor)) {
       const vagas = simultaneasDo(motor.provedor, politicaDe(caderno));
@@ -633,9 +639,9 @@ export function BlocoExecucao(props: {
         </p>
       );
     }
-    // Etapa 27: com o hub e alguma IA conectada, a etapa começa sozinha (se a do agente não
+    // Etapa 27: com o hub e alguma IA conectada, a etapa começa sozinha (se a da parte não
     // estiver conectada, o hub escolhe outra e a conversa diz).
-    if (iaFazSozinha({ modo, conexoes }, agente, motor)) return null;
+    if (iaFazSozinha({ modo, conexoes }, parte, motor)) return null;
     if (motor && !conexoes[motor.provedor]) {
       return (
         <p className="motor-aviso motor-aviso-desligado">
@@ -649,7 +655,7 @@ export function BlocoExecucao(props: {
     if (!motor) {
       return (
         <p className="motor-aviso motor-aviso-desligado">
-          Nenhuma IA conectada: conecte uma e a equipe faz esta etapa sozinha.{" "}
+          Nenhuma IA conectada: conecte uma e o hub faz esta etapa sozinho.{" "}
           <button type="button" className="link" onClick={irParaIa}>
             Conectar uma IA
           </button>
@@ -665,7 +671,7 @@ export function BlocoExecucao(props: {
    */
   function fazAMao(a: Atividade): boolean {
     if (bloco.iniciadaPor) return false;
-    if (!iaFazSozinha({ modo, conexoes }, agenteDe(a), motorEfetivo(agenteDe(a), caderno))) return true;
+    if (!iaFazSozinha({ modo, conexoes }, parteDe(a), motorEfetivo(parteDe(a), caderno))) return true;
     return !!falhas[chaveDaEtapa(tarefa.id, a.noId)];
   }
 
@@ -685,7 +691,7 @@ export function BlocoExecucao(props: {
         {verInstrucoes && (
           <PreviaInstrucoes
             partes={[
-              { titulo: `Quem ${etapaAqui.agente.nome} é`, texto: etapaAqui.instrucoes },
+              { titulo: `O trabalho: ${etapaAqui.parte.titulo}`, texto: etapaAqui.instrucoes },
               { titulo: "Pedido desta etapa", texto: etapaAqui.pedido },
             ]}
           />
@@ -696,28 +702,26 @@ export function BlocoExecucao(props: {
 
   function corpo(a: Atividade): ReactNode {
     const etapaAqui = bloco.aberta ? props.etapas.find((e) => e.no_id === a.noId) : undefined;
-    const ativaAgente = !!etapaAqui;
+    const ativaParte = !!etapaAqui;
     const trabalho = trabalhos[chaveDaEtapa(tarefa.id, a.noId)];
     switch (a.tipo) {
       case "entrada": {
         const entrada = a.eventos.findLast((e) => e.tipo === "entrada");
         if (entrada) {
-          // Os arquivos anexados (D35): o original ficou guardado no hub para o agente usar.
+          // Os arquivos anexados (D35): o original ficou guardado no hub para a IA usar.
           const anexos = Array.isArray(entrada.dados?.anexos) ? (entrada.dados.anexos as { nome?: unknown }[]).filter((x) => typeof x.nome === "string") : [];
           return (
             <>
               {anexos.length > 0 && (
                 <ul className="anexos" aria-label="Arquivos anexados">
                   {anexos.map((x) => (
-                    <li key={String(x.nome)} className="anexo anexo-fixo" title="O original está guardado no hub: o agente pode anexar num e-mail ou consultar">
+                    <li key={String(x.nome)} className="anexo anexo-fixo" title="O original está guardado no hub: a IA pode anexar num e-mail ou consultar">
                       <Paperclip size={12} />
                       <span>{String(x.nome)}</span>
                     </li>
                   ))}
                 </ul>
               )}
-              {/* Etapa 29: o pedido com "@Nome" foi só para esse agente. */}
-              {typeof entrada.dados?.para_nome === "string" && <p className="dica entrada-para">Só para {entrada.dados.para_nome}</p>}
               <TextoLongo texto={entrada.texto} linhas={4} />
               {roteiroDaEntrada(entrada.dados?.roteiro)}
             </>
@@ -725,7 +729,7 @@ export function BlocoExecucao(props: {
         }
         return a.status === "esperando_voce" ? <p className="dica">Cole o material no campo lá embaixo e envie.</p> : null;
       }
-      case "agente": {
+      case "parte": {
         const entregas = a.eventos.filter((e) => e.tipo === "entrega");
         const usos = a.eventos.filter((e) => e.tipo === "ferramenta");
         // Etapa 27: o que o hub decidiu na etapa (a troca de IA, a retomada), na ordem.
@@ -738,7 +742,7 @@ export function BlocoExecucao(props: {
         const daEtapa = trabalhos[chaveDaEtapa(tarefa.id, a.noId)];
         const aqui = daEtapa && a.status === "trabalhando" ? daEtapa : undefined;
         const pedidoAqui = aqui ? pedidos[chaveDaEtapa(tarefa.id, a.noId)] : undefined;
-        if (!entregas.length && !usos.length && !ativaAgente && !aqui && !notasDaEtapa.length) return null;
+        if (!entregas.length && !usos.length && !ativaParte && !aqui && !notasDaEtapa.length) return null;
         return (
           <>
             {notasDaEtapa.map((e) => (
@@ -751,7 +755,7 @@ export function BlocoExecucao(props: {
                 usos={usos}
                 trabalho={aqui}
                 pedido={pedidoAqui}
-                agente={a.nome}
+                parte={a.nome}
                 acoesDoPedido={pedidoAqui ? acoesDoPedido(pedidoAqui) : undefined}
                 aoParar={() => pararEtapa(a.noId)}
               />
@@ -759,7 +763,7 @@ export function BlocoExecucao(props: {
               usos.length > 0 && (
                 <details className="usos">
                   <summary>{resumoDosCartoes(usos.map(cartaoDoUso))}</summary>
-                  <ListaDeCartoes cartoes={usos.map(cartaoDoUso)} agente={a.nome} aoAbrirArquivo={(c) => void abrirArquivoSalvo(c)} />
+                  <ListaDeCartoes cartoes={usos.map(cartaoDoUso)} parte={a.nome} aoAbrirArquivo={(c) => void abrirArquivoSalvo(c)} />
                 </details>
               )
             )}
@@ -808,12 +812,12 @@ export function BlocoExecucao(props: {
               ),
             )}
             {segurada && <DecisaoDaRevisao pedido={segurada} aoAprovar={() => acoes().aprovar(tarefa.id, a.noId)} aoResponder={() => props.aoPedirAjuste(a.noId)} aoParar={() => acoes().pararNaRevisao(tarefa.id, a.noId)} />}
-            {ativaAgente && avisoDoMotor(a)}
+            {ativaParte && avisoDoMotor(a)}
             {etapaAqui && !trabalho && fazAMao(a) && (
               // Etapa 27: o modo manual só aparece de cara quando nenhuma IA pode fazer a etapa
-              // (sem IA conectada, ou o agente no modo manual). Com IA, fica recolhido no "Fazer à mão".
+              // (sem IA conectada, ou a parte no modo manual). Com IA, fica recolhido no "Fazer à mão".
               <div className="atividade-acoes">
-                {iaFazSozinha({ modo, conexoes }, agenteDe(a), motorEfetivo(agenteDe(a), caderno)) ? (
+                {iaFazSozinha({ modo, conexoes }, parteDe(a), motorEfetivo(parteDe(a), caderno)) ? (
                   <details className="a-mao">
                     <summary>Fazer à mão</summary>
                     {manual(etapaAqui)}
@@ -910,7 +914,7 @@ export function BlocoExecucao(props: {
             {bloco.atividades.map((a) => {
               const ativa =
                 bloco.aberta &&
-                (a.status === "esperando_voce" || (a.tipo === "agente" && props.etapas.some((e) => e.no_id === a.noId)));
+                (a.status === "esperando_voce" || (a.tipo === "parte" && props.etapas.some((e) => e.no_id === a.noId)));
               return (
                 <LinhaAtividade key={a.noId} a={a} ativa={ativa} agora={agora} pedido={pedidoDaExecucao}>
                   {corpo(a)}
@@ -934,11 +938,11 @@ export function BlocoExecucao(props: {
             </div>
           )}
 
-          {arquivosDaEquipe.length > 0 && (
+          {arquivosSalvos.length > 0 && (
             <div className="exec-arquivos">
-              <span className="rotulo-mono">Arquivos que a equipe salvou</span>
+              <span className="rotulo-mono">Arquivos salvos</span>
               <ul>
-                {arquivosDaEquipe.map((caminho) => (
+                {arquivosSalvos.map((caminho) => (
                   <li key={caminho}>
                     <FileText size={13} />
                     <span title={caminho}>{caminho.split(/[\\/]/).at(-1)}</span>
@@ -959,8 +963,8 @@ export function BlocoExecucao(props: {
               <span className="rotulo-mono">No projeto</span>
               <p className="dica">
                 {propostasNoProjeto
-                  ? `A equipe deixou ${propostasNoProjeto === 1 ? "uma proposta" : `${propostasNoProjeto} propostas`} na pasta de conhecimento: aceite ou descarte na página do projeto.`
-                  : "A equipe atualizou a pasta de conhecimento do projeto."}{" "}
+                  ? `As IAs deixaram ${propostasNoProjeto === 1 ? "uma proposta" : `${propostasNoProjeto} propostas`} na pasta de conhecimento: aceite ou descarte na página do projeto.`
+                  : "As IAs atualizaram a pasta de conhecimento do projeto."}{" "}
                 <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "projeto", id: projetoDoBloco })}>
                   Abrir o projeto
                 </button>

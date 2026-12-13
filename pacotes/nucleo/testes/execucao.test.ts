@@ -10,7 +10,7 @@ import {
   type Resposta,
   situacao,
 } from "../src/index";
-import { agente, aprovacao, catalogo, entrada, entradasPapelaria, papelaria, planta, saida } from "./apoio";
+import { aprovacao, catalogo, DADOS, entrada, entradasPapelaria, papelaria, parte, planta, saida } from "./apoio";
 
 const FIXO = { id: "teste", agora: "2026-11-22T12:00:00.000Z" };
 
@@ -31,14 +31,20 @@ describe("execução do exemplo da papelaria", () => {
     let r: Resposta;
 
     [ex, r] = proxima(ex);
-    expect(etapaDe(r).agente).toEqual({ id: "dot", nome: "Dot", cargo: "Assistente Geral", icone: "conversa" });
+    expect(etapaDe(r).parte).toEqual({
+      id: "triagem",
+      titulo: "Separar e resumir os e-mails",
+      receita: "assistente-geral",
+      nome: "Assistente Geral",
+      icone: "conversa",
+    });
     ex = entregar(ex, "triagem", "Urgente: Colégio Santa Rita, Márcia. Hoje: Juliana. Pode esperar: newsletter.");
 
     [ex, r] = proxima(ex);
     const respostas = etapaDe(r);
     expect(respostas.no_id).toBe("respostas");
     expect(respostas.pedido.texto).toContain("### De: E-mails do dia\n1) De: Colégio Santa Rita");
-    expect(respostas.pedido.texto).toContain("### De: Dot (Assistente Geral)\nUrgente: Colégio Santa Rita");
+    expect(respostas.pedido.texto).toContain("### De: Separar e resumir os e-mails\nUrgente: Colégio Santa Rita");
     ex = entregar(ex, "respostas", "Rascunhos v1");
 
     // A aprovação fica esperando, mas o ramo financeiro segue.
@@ -50,7 +56,7 @@ describe("execução do exemplo da papelaria", () => {
     expect(r).toEqual({
       tipo: "aguardando_aprovacao",
       aprovacoes: [
-        { no_id: "revisar", rotulo: "Revisar respostas", de: "Dot (Assistente Geral)", conteudo: "Rascunhos v1" },
+        { no_id: "revisar", rotulo: "Revisar respostas", de: "Rascunhar as respostas", conteudo: "Rascunhos v1" },
       ],
     });
     expect(ex.passos["resumo-financeiro"]?.status).toBe("concluido");
@@ -72,7 +78,7 @@ describe("execução do exemplo da papelaria", () => {
     });
   });
 
-  it("pedir ajuste refaz o agente com o comentário e a versão anterior, sem mexer no outro ramo", () => {
+  it("pedir ajuste refaz a parte com o comentário e a versão anterior, sem mexer no outro ramo", () => {
     let ex = iniciarExecucao(papelaria, entradasPapelaria, catalogo, FIXO);
     [ex] = proxima(ex);
     ex = entregar(ex, "triagem", "triagem");
@@ -104,7 +110,7 @@ describe("execução do exemplo da papelaria", () => {
 describe("regras da máquina de execução", () => {
   // e → A → ap → s1 ; A → B → s2   (B usa o resultado de A sem passar pela aprovação)
   const ramificada = planta(
-    [entrada("e"), agente("a", "ana"), aprovacao("ap"), saida("s1"), agente("b", "beto"), saida("s2")],
+    [entrada("e"), parte("a"), aprovacao("ap"), saida("s1"), parte("b", DADOS), saida("s2")],
     [["e", "a"], ["a", "ap"], ["ap", "s1"], ["a", "b"], ["b", "s2"]],
   );
 
@@ -123,7 +129,7 @@ describe("regras da máquina de execução", () => {
     expect(inicial).toEqual(copia);
   });
 
-  it("um ajuste reinicia tudo que dependia do agente, inclusive ramos já concluídos", () => {
+  it("um ajuste reinicia tudo que dependia da parte, inclusive ramos já concluídos", () => {
     let ex = iniciarExecucao(ramificada, { e: "material" }, catalogo, FIXO);
     [ex] = proxima(ex);
     ex = entregar(ex, "a", "A v1");
@@ -156,9 +162,9 @@ describe("regras da máquina de execução", () => {
     expect(() => entregar(ex, "b", "atrasado")).toThrow(/reiniciada por um ajuste/);
   });
 
-  it("uma saída com duas origens junta os conteúdos com o nome de quem fez", () => {
+  it("uma saída com duas origens junta os conteúdos com o título de cada parte", () => {
     const p = planta(
-      [entrada("e"), agente("a", "ana"), agente("b", "beto"), saida("s")],
+      [entrada("e"), parte("a"), parte("b", DADOS), saida("s")],
       [["e", "a"], ["e", "b"], ["a", "s"], ["b", "s"]],
     );
     let ex = iniciarExecucao(p, { e: "material" }, catalogo, FIXO);
@@ -168,12 +174,12 @@ describe("regras da máquina de execução", () => {
     ex = entregar(ex, "b", "parte do Beto");
     const [, r] = proxima(ex);
     expect(r.tipo === "concluida" && r.saidas[0]?.conteudo).toBe(
-      "### Ana (Assistente Geral)\nparte da Ana\n\n### Beto (Analista de Dados)\nparte do Beto",
+      "### Tarefa do bloco a\nparte da Ana\n\n### Tarefa do bloco b\nparte do Beto",
     );
   });
 
   it("recusa começar com entrada vazia, listando todas", () => {
-    const p = planta([entrada("e1"), entrada("e2"), agente("a", "ana"), saida("s")], [["e1", "a"], ["e2", "a"], ["a", "s"]]);
+    const p = planta([entrada("e1"), entrada("e2"), parte("a"), saida("s")], [["e1", "a"], ["e2", "a"], ["a", "s"]]);
     expect(() => iniciarExecucao(p, { e1: "  " }, catalogo)).toThrow(
       'Preencha as entradas antes de executar.\n  - "Entrada e1" está vazia\n  - "Entrada e2" está vazia',
     );
@@ -181,7 +187,7 @@ describe("regras da máquina de execução", () => {
 
   it("recusa começar com planta inválida", () => {
     const p = planta([entrada("e"), saida("s")], [["e", "s"]]);
-    expect(() => iniciarExecucao(p, { e: "x" }, catalogo)).toThrow(/Coloque pelo menos um agente/);
+    expect(() => iniciarExecucao(p, { e: "x" }, catalogo)).toThrow(/Coloque pelo menos uma parte/);
   });
 
   it("recusa entregas e decisões fora de hora", () => {
@@ -202,7 +208,7 @@ describe("regras da máquina de execução", () => {
   });
 
   it("depois de concluída, só responde 'concluída' e recusa mudanças", () => {
-    const p = planta([entrada("e"), agente("a", "ana"), saida("s")], [["e", "a"], ["a", "s"]]);
+    const p = planta([entrada("e"), parte("a"), saida("s")], [["e", "a"], ["a", "s"]]);
     let ex = iniciarExecucao(p, { e: "x" }, catalogo, FIXO);
     [ex] = proxima(ex);
     ex = entregar(ex, "a", "pronto");

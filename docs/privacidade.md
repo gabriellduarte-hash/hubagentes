@@ -40,10 +40,10 @@ Só quando você conecta e usa cada serviço, e direto para ele:
   em várias IAs, cada IA marcada recebe o mesmo material, e a que escolhe recebe as versões.
 - **A busca na web** (Tavily; DuckDuckGo de reserva). Recebe o texto da busca, nunca os seus
   arquivos.
-- **As páginas que um agente abre** recebem um acesso comum, como o de um navegador.
+- **As páginas que uma IA abre pelo hub** recebem um acesso comum, como o de um navegador.
 - **O seu e-mail** (Gmail, pelo login com o Google, ou o SMTP do seu provedor). Recebe a mensagem e
   os anexos, só depois de você confirmar o envio.
-- **O GitHub e os servidores MCP que você adicionar,** quando um agente usa essas ferramentas, com
+- **O GitHub e os servidores MCP que você adicionar,** quando uma IA usa essas ferramentas, com
   a sua permissão.
 
 Cada serviço trata esses dados pelas próprias regras. Vale ler a política de privacidade de cada

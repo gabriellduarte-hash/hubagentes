@@ -2,17 +2,17 @@
  * Etapa 30 (wireframe v0.2, §6 e §8): ferramentas e autonomia por tarefa.
  *
  * - **Serviços:** as ferramentas se agrupam pelo que usam (arquivos, web, e-mail, Agenda, Drive,
- *   terminal, Git, outros servidores MCP, colegas). Cada serviço fica em automático, manual ou
- *   bloqueado.
- * - **Três níveis e a etapa:** o padrão da equipe (`politica.servicos`), o agente
- *   (`agente.servicos`) e a tarefa (`tarefa.servicos`). Vale o mais restrito: um nível mais
- *   específico nunca amplia o de cima. A etapa ainda pode desligar ferramentas uma a uma
+ *   terminal, Git, outros servidores MCP, ajuda no meio). Cada serviço fica em automático, manual
+ *   ou bloqueado.
+ * - **Dois níveis e a etapa:** o padrão geral (`politica.servicos`) e a tarefa
+ *   (`tarefa.servicos`). Vale o mais restrito: a tarefa nunca amplia o padrão (D82: sem o nível
+ *   do agente). A etapa ainda pode desligar ferramentas uma a uma
  *   (`ferramentas_fora`), e também só restringe.
  * - **Automático não é acesso livre:** segue dentro do que a pessoa já deu (as pastas liberadas,
  *   os envios aprovados). O que sai do hub ou muda algo fora disso continua perguntando.
  * - **Manual:** o hub prepara e espera a pessoa aprovar cada uso, mesmo numa pasta liberada; nada
  *   segue pela aprovação prévia (Etapa 18).
- * - **Bloqueado:** os agentes nem recebem as ferramentas; o pedido de uma IA que tente mesmo
+ * - **Bloqueado:** as IAs nem recebem as ferramentas; o pedido de uma IA que tente mesmo
  *   assim é recusado pelo hub.
  */
 import type { Caderno, ModoDoServico, ModosDosServicos, Servico } from "./esquema";
@@ -27,7 +27,7 @@ export const SERVICOS: Readonly<Record<Servico, { nome: string; descricao: strin
   terminal: { nome: "Terminal", descricao: "Rodar comandos no computador (testes, scripts)." },
   git: { nome: "Git e GitHub", descricao: "Commits, branches, issues e PRs." },
   mcp: { nome: "Outros servidores MCP", descricao: "Ferramentas dos servidores MCP que você cadastrou e das extensões com código." },
-  colegas: { nome: "Ajuda de colegas", descricao: "Um agente chama outro da equipe no meio da etapa." },
+  colegas: { nome: "Ajuda no meio da etapa", descricao: "A IA de uma etapa pede uma pesquisa ou um cálculo a outra no meio do trabalho." },
 };
 
 export const ORDEM_DOS_SERVICOS: readonly Servico[] = ["arquivos", "web", "email", "agenda", "drive", "terminal", "git", "mcp", "colegas"];
@@ -37,8 +37,8 @@ export const MODOS_DO_SERVICO: Readonly<Record<ModoDoServico, { nome: string; de
     nome: "Automático",
     descricao: "Segue sozinho dentro do que você já permitiu (pastas liberadas, envios aprovados). O resto pergunta.",
   },
-  manual: { nome: "Manual", descricao: "O agente prepara e espera você aprovar cada uso." },
-  bloqueado: { nome: "Bloqueado", descricao: "Os agentes nem recebem essas ferramentas." },
+  manual: { nome: "Manual", descricao: "A IA prepara e espera você aprovar cada uso." },
+  bloqueado: { nome: "Bloqueado", descricao: "As IAs nem recebem essas ferramentas." },
 };
 
 const POR_FERRAMENTA: Readonly<Record<string, Servico>> = {
@@ -84,7 +84,7 @@ const PESO: Readonly<Record<ModoDoServico, number>> = { automatico: 0, manual: 1
 /** O mais restrito de dois modos. */
 export const maisRestrito = (a: ModoDoServico, b: ModoDoServico): ModoDoServico => (PESO[b] > PESO[a] ? b : a);
 
-export type OrigemDoModo = "padrao" | "equipe" | "agente" | "tarefa";
+export type OrigemDoModo = "padrao" | "geral" | "tarefa";
 
 export interface ModoEfetivo {
   modo: ModoDoServico;
@@ -94,16 +94,14 @@ export interface ModoEfetivo {
 
 export interface NiveisDoServico {
   caderno?: Pick<Caderno, "politica"> | undefined;
-  agente?: { servicos?: ModosDosServicos | undefined } | undefined;
   tarefa?: { servicos?: ModosDosServicos | undefined } | undefined;
 }
 
-/** O modo que vale para um serviço: o mais restrito entre a equipe, o agente e a tarefa. */
+/** O modo que vale para um serviço: o mais restrito entre o padrão geral e a tarefa. */
 export function modoDoServico(servico: Servico, niveis: NiveisDoServico): ModoEfetivo {
   let atual: ModoEfetivo = { modo: "automatico", origem: "padrao" };
   const passos: [OrigemDoModo, ModoDoServico | undefined][] = [
-    ["equipe", politicaDe(niveis.caderno).servicos[servico]],
-    ["agente", niveis.agente?.servicos?.[servico]],
+    ["geral", politicaDe(niveis.caderno).servicos[servico]],
     ["tarefa", niveis.tarefa?.servicos?.[servico]],
   ];
   for (const [origem, modo] of passos) if (modo && PESO[modo] > PESO[atual.modo]) atual = { modo, origem };
@@ -112,7 +110,7 @@ export function modoDoServico(servico: Servico, niveis: NiveisDoServico): ModoEf
 
 export type ModosEfetivos = Readonly<Record<Servico, ModoEfetivo>>;
 
-/** O modo de todos os serviços para um agente numa tarefa. */
+/** O modo de todos os serviços numa tarefa. */
 export function modosDosServicos(niveis: NiveisDoServico): ModosEfetivos {
   return Object.fromEntries(ORDEM_DOS_SERVICOS.map((s) => [s, modoDoServico(s, niveis)])) as Record<Servico, ModoEfetivo>;
 }
@@ -122,7 +120,7 @@ export const ferramentaFora = (id: string, fora: readonly string[] | undefined) 
 
 /**
  * As ferramentas que a etapa recebe: sem as de serviço bloqueado e sem as que a etapa desligou.
- * Só restringe: nunca acrescenta nada ao que o cargo e a política dão.
+ * Só restringe: nunca acrescenta nada ao que a receita e a política dão.
  */
 export function ferramentasDaEtapa<T extends { id: string }>(ferramentas: readonly T[], modos: ModosEfetivos, fora?: readonly string[]): T[] {
   return ferramentas.filter((f) => {
@@ -136,7 +134,7 @@ export function ferramentasDaEtapa<T extends { id: string }>(ferramentas: readon
 export function motivoDeFora(id: string, modos: ModosEfetivos, fora?: readonly string[]): string | undefined {
   const servico = servicoDaFerramenta(id);
   if (servico && modos[servico].modo === "bloqueado") {
-    const onde = { padrao: "", equipe: " pela equipe", agente: " para este agente", tarefa: " nesta tarefa" }[modos[servico].origem];
+    const onde = { padrao: "", geral: " no padrão geral", tarefa: " nesta tarefa" }[modos[servico].origem];
     return `${SERVICOS[servico].nome} está bloqueado${onde}`;
   }
   if (ferramentaFora(id, fora)) return "Desligada nesta etapa";
@@ -144,7 +142,7 @@ export function motivoDeFora(id: string, modos: ModosEfetivos, fora?: readonly s
 }
 
 /** Os modos por serviço de uma tarefa (para a linha do cabeçalho): quantos em manual, quantos bloqueados. */
-export function resumoDosServicos(niveis: Omit<NiveisDoServico, "agente">): { manuais: Servico[]; bloqueados: Servico[] } {
+export function resumoDosServicos(niveis: NiveisDoServico): { manuais: Servico[]; bloqueados: Servico[] } {
   const modos = modosDosServicos(niveis);
   return {
     manuais: ORDEM_DOS_SERVICOS.filter((s) => modos[s].modo === "manual"),
@@ -154,7 +152,7 @@ export function resumoDosServicos(niveis: Omit<NiveisDoServico, "agente">): { ma
 
 /** Um conjunto pronto de ferramentas para a etapa (§6.4: "aplicar conjuntos predefinidos"). */
 export const CONJUNTOS_DE_FERRAMENTAS: Readonly<Record<"tudo" | "leitura" | "sem_envio", { nome: string; fora: readonly string[] }>> = {
-  tudo: { nome: "Tudo o que o cargo usa", fora: [] },
+  tudo: { nome: "Tudo o que a etapa usa", fora: [] },
   leitura: {
     nome: "Só ler e pesquisar",
     fora: ["salvar_arquivo", "editar_codigo", "atualizar_projeto", "enviar_email", "terminal", "git", "github", "google__gmail", "google__agenda", "mcp"],

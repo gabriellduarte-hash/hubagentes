@@ -4,7 +4,7 @@
  * Pela linha de comando, como o guia (docs/sdk.md) ensina: criar a integração pelo modelo, trocar
  * o endereço do serviço, validar, testar com a credencial, criar a chave, empacotar assinado. Do
  * lado do hub: receber o .hubpkg, ver a assinatura, instalar com a confiança, guardar a
- * credencial, escolher quem usa e o agente chamar a ferramenta, que chega no serviço.
+ * credencial, escolher quem usa e a IA de uma parte chamar a ferramenta, que chega no serviço.
  */
 import { execFile } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -45,8 +45,8 @@ async function servicoLocal() {
   return { recebidos, porta, fechar: () => new Promise((pronto) => servidor.close(pronto)) };
 }
 
-describe("Etapa 14: o aceite, do criar ao agente usando", () => {
-  it("cria, testa, assina e empacota pela linha de comando; o hub instala e o agente usa", async () => {
+describe("Etapa 14: o aceite, do criar à IA usando", () => {
+  it("cria, testa, assina e empacota pela linha de comando; o hub instala e a IA usa", async () => {
     const servico = await servicoLocal();
     const raiz = pastaTemporaria();
     try {
@@ -130,7 +130,7 @@ describe("Etapa 14: o aceite, do criar ao agente usando", () => {
     expect((await rodar(["ajuda"], raiz)).saida).toMatch(/criar <tipo> <nome>[\s\S]*testar <pasta>[\s\S]*chave \[--saida chave\.pem\][\s\S]*Guia: docs\/sdk\.md/);
     let r = await rodar(["criar", "planilha", "x"], raiz);
     expect(r.codigo).toBe(1);
-    expect(r.saida).toContain("Diga o tipo e o nome: hubagentes criar <agent | skill | tool | integration> <nome>");
+    expect(r.saida).toContain("Diga o tipo e o nome: hubagentes criar <skill | tool | integration> <nome>");
     r = await rodar(["criar", "tool", "Nome Errado"], raiz);
     expect(r.codigo).toBe(1);
     expect(r.saida).toMatch(/O nome "Nome Errado" não serve/);

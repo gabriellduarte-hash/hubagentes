@@ -33,7 +33,7 @@ async function rodar(armazem: Armazem, material: string, modelo?: string, permis
   let n = 0;
   armazem.transacao((r) => {
     const tarefa = r.espaco.tarefas.find((t) => t.id === TAREFA.id)!;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno };
     return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, material) }, resultado: undefined };
   });
   await Promise.all(ia.rodar());
@@ -46,12 +46,12 @@ describe("o contexto sob medida no hub", () => {
     const material = `Pedidos do mês:\n${"Pedido 123: 10 resmas de papel A4 para o Colégio Santa Rita, entregar na segunda. ".repeat(500)}`;
     const [primeira] = await rodar(armazem, material, "llama-3.1-8b-instant");
     expect(primeira!.modelo).toBe("llama-3.1-8b-instant");
-    expect(primeira!.sistema).toContain("## Seu cargo:");
+    expect(primeira!.sistema).toContain("## O seu trabalho:");
     expect(primeira!.sistema).toContain("## Limites (valem sempre)");
     expect(primeira!.pedido).toContain("## Sua tarefa agora");
     expect(primeira!.pedido).toContain("[…o hub cortou");
     expect(primeira!.pedido.length).toBeLessThan(material.length);
-    const uso = armazem.db.prepare("SELECT contexto, janela, cortes FROM uso WHERE agente_id = 'dot'").get() as { contexto: number; janela: number; cortes: number };
+    const uso = armazem.db.prepare("SELECT contexto, janela, cortes FROM uso WHERE no_id = 'triagem'").get() as { contexto: number; janela: number; cortes: number };
     expect(uso.janela).toBe(8_000);
     expect(uso.cortes).toBeGreaterThan(0);
     expect(uso.contexto).toBeLessThan(8_000);
@@ -60,7 +60,7 @@ describe("o contexto sob medida no hub", () => {
     const d = armazem.desempenho("2000-01-01");
     expect(d.por_ia[0]).toMatchObject({ provedor: "groq", modelo: "llama-3.1-8b-instant", janela: 8_000, com_corte: 1 });
     expect(d.por_ia[0]!.contexto_medio).toBeGreaterThan(0);
-    const dobrado = { ...d, conversa: { por_agente: {}, revisoes: { total: 0, com_ajuste: 0 }, execucoes: 2 }, desde: "", dias: 7, por_ia: [{ ...d.por_ia[0]!, etapas: 4, com_corte: 3 }] };
+    const dobrado = { ...d, conversa: { por_tarefa: {}, revisoes: { total: 0, com_ajuste: 0 }, execucoes: 2 }, desde: "", dias: 7, por_ia: [{ ...d.por_ia[0]!, etapas: 4, com_corte: 3 }] };
     const s = sugestoesDeDesempenho(dobrado, { nomes: (x) => x, ias: () => "Groq" });
     expect(s.some((x) => x.texto.includes("não coube no contexto em 3 etapas"))).toBe(true);
   });
@@ -69,7 +69,7 @@ describe("o contexto sob medida no hub", () => {
     const armazem = armazemDeTeste();
     const [primeira] = await rodar(armazem, "3 e-mails de clientes");
     expect(primeira!.pedido).not.toContain("[…o hub cortou");
-    const uso = armazem.db.prepare("SELECT contexto, janela, cortes FROM uso WHERE agente_id = 'dot'").get() as { contexto: number; janela: number; cortes: number };
+    const uso = armazem.db.prepare("SELECT contexto, janela, cortes FROM uso WHERE no_id = 'triagem'").get() as { contexto: number; janela: number; cortes: number };
     expect(uso).toMatchObject({ janela: 128_000, cortes: 0 });
     expect(uso.contexto).toBeGreaterThan(100);
   });

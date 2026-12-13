@@ -11,14 +11,14 @@ import {
   ShieldEllipsis,
   Trash,
   TriangleExclamationPoint,
-  Users,
+  ListChecks,
   Workflow,
   Wrench,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ProvedorDiagnostico, useDiagnostico } from "../estado/contexto";
 import { blocoAberto } from "../estado/atividade";
-import { membrosDaTarefa, pendenciasDaTarefa } from "../estado/equipeDaTarefa";
+import { partesDaTarefa, pendenciasDaTarefa } from "../estado/partesDaTarefa";
 import { usePainel } from "../estado/painel";
 import { fraseViva, useMotores } from "../motores/conexoes";
 import { useLoja } from "../estado/loja";
@@ -43,33 +43,32 @@ const ABAS: { aba: Aba; rotulo: string; icone: typeof Workflow }[] = [
 ];
 
 /**
- * Etapa 28 (§2 e §5.8 do wireframe): a equipe e as IAs numa linha, no topo. É a previsão (o hub
- * decide ao começar cada etapa); o detalhe fica na aba "Agentes e IAs" do painel.
+ * Etapa 28 (§2 e §5.8 do wireframe): as partes e as IAs numa linha, no topo. É a previsão (o hub
+ * decide ao começar cada etapa); o detalhe fica na aba "Partes e IAs" do painel.
  */
-function ResumoDaEquipe({ tarefa }: { tarefa: TarefaHud }) {
-  const agentes = useLoja((s) => s.agentes);
+function ResumoDasPartes({ tarefa }: { tarefa: TarefaHud }) {
   const caderno = useLoja((s) => s.caderno);
   const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes, historico: s.historico })));
-  const membros = membrosDaTarefa(tarefa, agentes, caderno, ia);
-  if (!membros.length) return null;
-  const ias = [...new Set(membros.map((m) => m.ia))];
+  const partes = partesDaTarefa(tarefa, caderno, ia);
+  if (!partes.length) return null;
+  const ias = [...new Set(partes.map((m) => m.ia))];
   // Etapa 29: o modo da tarefa (Automático, Assistido, Manual) aparece junto.
   const modo = MODOS_DA_TAREFA[tarefa.modo ?? "automatico"];
   const automatica = politicaDe(caderno).escolha_ia === "automatica";
-  // Etapa 26: as etapas feitas em várias IAs (o Hex escolhe a melhor).
-  const emVarias = tarefa.nos.filter((n) => n.data.tipo === "agente" && (n.data.varias_ias?.length ?? 0) >= 2).length;
-  const varias = emVarias ? ` · ${emVarias === 1 ? "1 etapa" : `${emVarias} etapas`} em várias IAs` : "";
+  // Etapa 26: as partes feitas em várias IAs (a revisão escolhe a melhor).
+  const emVarias = tarefa.nos.filter((n) => n.data.tipo === "parte" && (n.data.varias_ias?.length ?? 0) >= 2).length;
+  const varias = emVarias ? ` · ${emVarias === 1 ? "1 parte" : `${emVarias} partes`} em várias IAs` : "";
   return (
     <button
       type="button"
       className="meta meta-botao resumo-equipe"
-      title={`${membros.map((m) => `${m.agente.nome}: ${m.ia}`).join(" · ")}\nModo ${modo.nome}: ${modo.descricao}${tarefa.modo !== "manual" && !automatica ? " (Só a IA da equipe, na página IA.)" : ""}\nPara mudar, abra Equipe e IAs.`}
-      onClick={() => usePainel.getState().mostrar("agentes")}
+      title={`${partes.map((m) => `${m.titulo}: ${m.ia}`).join(" · ")}\nModo ${modo.nome}: ${modo.descricao}${tarefa.modo !== "manual" && !automatica ? " (Só a IA principal, na página IAs.)" : ""}\nPara mudar, abra Partes e IAs.`}
+      onClick={() => usePainel.getState().mostrar("partes")}
     >
-      <Users size={13} />
-      <span className="resumo-equipe-nomes">{membros.map((m) => m.agente.nome).join(" → ")}</span>
+      <ListChecks size={13} />
+      <span className="resumo-equipe-nomes">{partes.length === 1 ? partes[0]!.titulo : `${partes.length} partes`}</span>
       <span className="resumo-equipe-ias">
-        {ias.length === 1 && membros.length > 1 && ias[0] !== "sem IA" ? `todos com ${ias[0]}` : ias.join(", ")}
+        {ias.length === 1 && partes.length > 1 && ias[0] !== "sem IA" ? `todas com ${ias[0]}` : ias.join(", ")}
         {varias} · {modo.nome}
       </span>
     </button>
@@ -119,8 +118,7 @@ function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
   const acoes = useLoja.getState;
   const { erros, avisos } = useDiagnostico();
   const aberta = vida ? rodadaAberta(vida) : undefined;
-  const agentes = useLoja((s) => s.agentes);
-  const bloco = aberta ? blocoAberto(vida, tarefa, agentes) : undefined;
+  const bloco = aberta ? blocoAberto(vida, tarefa) : undefined;
   const trabalho = useMotores((s) => daTarefa(s.trabalhos, tarefa.id)[0]);
   const falha = useMotores((s) => daTarefa(s.falhas, tarefa.id)[0]);
   const frase = bloco ? fraseViva(bloco, trabalho, falha) : undefined;
@@ -180,7 +178,7 @@ function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
           {agendada && (tarefa.ativa ? (proxima ? ` · próxima: ${proxima}` : "") : " · pausada")}
         </span>
         <ProjetoDaTarefa tarefaId={tarefa.id} projetoId={tarefa.projeto} />
-        <ResumoDaEquipe tarefa={tarefa} />
+        <ResumoDasPartes tarefa={tarefa} />
         <ServicosRestritos tarefa={tarefa} />
         <Pendentes tarefa={tarefa} />
         {bloco && (
@@ -232,7 +230,7 @@ function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
             type="button"
             className={cx("aba-pagina-botao painel-alternar", painelAberto && "ligado")}
             aria-pressed={painelAberto}
-            title={painelAberto ? "Esconder o painel" : "Painel: detalhes, plano, agentes e IAs, arquivos, permissões"}
+            title={painelAberto ? "Esconder o painel" : "Painel: detalhes, plano, partes e IAs, arquivos, permissões"}
             onClick={() => usePainel.getState().alternar()}
           >
             <PanelRight size={14} />

@@ -3,11 +3,11 @@
  * Execuções em andamento, o que espera você, as IAs conectadas e os avisos. Cada item leva até o
  * lugar certo. Em tela estreita ela some (o menu já mostra o essencial).
  */
-import { type Agente, daTarefa, type Provedor } from "@hubagentes/nucleo";
+import { daTarefa, type Provedor } from "@hubagentes/nucleo";
 import { CircleAlert, Cpu, LoaderCircle, ShieldEllipsis } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { blocoAberto } from "../estado/atividade";
-import { pendenciasDaTarefa } from "../estado/equipeDaTarefa";
+import { pendenciasDaTarefa } from "../estado/partesDaTarefa";
 import { useLoja } from "../estado/loja";
 import { usePainel } from "../estado/painel";
 import type { TarefaHud, VidaTarefa } from "../estado/tipos";
@@ -25,14 +25,13 @@ export interface ResumoDoStatus {
 export function resumoDoStatus(
   tarefas: readonly TarefaHud[],
   vidas: Record<string, VidaTarefa>,
-  agentes: readonly Agente[],
   pedidos: Record<string, PedidoPermissao>,
   falhas: Record<string, Falha>,
 ): ResumoDoStatus {
   const r: ResumoDoStatus = { executando: [], esperando: [], paradas: [] };
   for (const t of tarefas) {
     const vida = vidas[t.id];
-    const aberto = blocoAberto(vida, t, agentes);
+    const aberto = blocoAberto(vida, t);
     const pend = pendenciasDaTarefa(t, vida, pedidos, falhas);
     const parada = daTarefa(falhas, t.id).some((f) => !f.alternativa);
     if (aberto?.estado === "em_andamento" && !parada && !pend.total) r.executando.push(t);
@@ -43,12 +42,12 @@ export function resumoDoStatus(
 }
 
 export function BarraDeStatus() {
-  const { tarefas, vidas, agentes, conexao, rota } = useLoja(
-    useShallow((s) => ({ tarefas: s.tarefas, vidas: s.vidas, agentes: s.agentes, conexao: s.conexao, rota: s.rota })),
+  const { tarefas, vidas, conexao, rota } = useLoja(
+    useShallow((s) => ({ tarefas: s.tarefas, vidas: s.vidas, conexao: s.conexao, rota: s.rota })),
   );
   const { pedidos, falhas, conexoes, pronto } = useMotores(useShallow((s) => ({ pedidos: s.pedidos, falhas: s.falhas, conexoes: s.conexoes, pronto: s.pronto })));
   const ias = (Object.keys(conexoes) as Provedor[]).filter((p) => conexoes[p]);
-  const r = resumoDoStatus(tarefas, vidas, agentes, pedidos, falhas);
+  const r = resumoDoStatus(tarefas, vidas, pedidos, falhas);
   const esperandoTotal = r.esperando.reduce((n, e) => n + e.total, 0);
   const acoes = useLoja.getState;
   const abrir = (t: TarefaHud, painel = false) => {
@@ -63,7 +62,7 @@ export function BarraDeStatus() {
     <footer className="barra-status" aria-label="Situação do hub">
       {/* O hub ligado é o normal: a barra só fala dele quando falta (o menu mostra sempre). */}
       {conexao !== "conectado" && (
-        <span className={cx("barra-item", "barra-aviso", `conexao-${conexao}`)} title={conexao === "local" ? "Sem o hub: a equipe trabalha só com esta página aberta." : "O hub não respondeu: tentando de novo."}>
+        <span className={cx("barra-item", "barra-aviso", `conexao-${conexao}`)} title={conexao === "local" ? "Sem o hub: as IAs trabalham só com esta página aberta." : "O hub não respondeu: tentando de novo."}>
           <span className="ponto" />
           {conexao === "local" ? "Só neste navegador" : "Reconectando ao hub…"}
         </span>

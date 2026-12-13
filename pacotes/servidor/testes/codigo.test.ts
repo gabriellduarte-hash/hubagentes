@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { comecarRodada, type ContextoVida, fluxoDoModelo, modeloDoPlano, novoAgenteDoCargo, receberEntrada, type Tarefa, vidaNova } from "@hubagentes/nucleo";
+import { comecarRodada, type ContextoVida, fluxoDoModelo, modeloDoPlano, receberEntrada, type Tarefa, vidaNova } from "@hubagentes/nucleo";
 import { describe, expect, it } from "vitest";
 import type { Armazem } from "../src/armazem";
 import { classificarComando } from "../src/codigo";
@@ -75,16 +75,12 @@ function montar(buscar: typeof fetch, casa: string, projeto: string) {
 
 function tarefaDoPatch(armazem: Armazem, pedido: string): Tarefa {
   const r = armazem.retrato();
-  const agentes = [...r.espaco.agentes, novoAgenteDoCargo(catalogo.get("desenvolvedor")!, r.espaco.agentes.map((a) => a.id))];
-  const plano = { titulo: "Corrigir a soma", resumo: "", etapas: [{ id: "correcao", cargo: "desenvolvedor", instrucao: "Corrija o bug, rode os testes e faça o commit.", depende_de: [] }], formato: "texto" as const, aprovacao: false };
-  const tarefa: Tarefa = { id: "bug", nome: plano.titulo, descricao: "", agendamento: { tipo: "manual" }, fuso: "America/Sao_Paulo", ativa: true, criada_em: new Date().toISOString(), fluxo: fluxoDoModelo(modeloDoPlano(plano), () => "patch") };
-  armazem.aplicar([
-    { secao: "agentes", base: r.revisoes.agentes!, valor: agentes },
-    { secao: "tarefas", base: r.revisoes.tarefas!, valor: [tarefa] },
-  ]);
+  const plano = { titulo: "Corrigir a soma", resumo: "", etapas: [{ id: "correcao", receita: "desenvolvedor", instrucao: "Corrija o bug, rode os testes e faça o commit.", depende_de: [] }], formato: "texto" as const, aprovacao: false };
+  const tarefa: Tarefa = { id: "bug", nome: plano.titulo, descricao: "", agendamento: { tipo: "manual" }, fuso: "America/Sao_Paulo", ativa: true, criada_em: new Date().toISOString(), fluxo: fluxoDoModelo(modeloDoPlano(plano)) };
+  armazem.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas!, valor: [tarefa] }]);
   let n = 0;
   armazem.transacao((atual) => {
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `b-${++n}`, catalogo, tarefa, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `b-${++n}`, catalogo, tarefa, caderno: atual.espaco.caderno };
     return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, pedido) }, resultado: undefined };
   });
   return tarefa;

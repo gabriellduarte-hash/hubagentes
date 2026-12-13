@@ -20,7 +20,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { analisarPlanta, canalDaVersao, ErroHub, Espaco, VERSAO } from "@hubagentes/nucleo";
+import { analisarPlanta, canalDaVersao, ErroHub, Espaco, migrarEspaco, VERSAO } from "@hubagentes/nucleo";
 import { carregarCatalogo } from "@hubagentes/nucleo/node";
 import {
   criarPacote,
@@ -39,7 +39,6 @@ import {
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { capturarRegistros } from "./diagnostico";
 import { Armazem, PASTA_PADRAO } from "./armazem";
-import { fixarEquipeDoHub } from "./equipe";
 import { criarExtensoes } from "./extensoes";
 import { criarServidorMcp } from "./ferramentas";
 import { pastaDeSaidasPadrao } from "./saidas";
@@ -54,7 +53,7 @@ if (process.env.npm_lifecycle_event === "hubagentes" && process.env.INIT_CWD && 
 }
 
 /** As opções que levam um valor (--saida arquivo); as outras são só a chave (--ajuda). */
-const COM_VALOR = new Set(["porta", "dados", "saida", "chave", "pasta", "publicador", "nome-publicador", "personagem", "credencial", "rede"]);
+const COM_VALOR = new Set(["porta", "dados", "saida", "chave", "pasta", "publicador", "nome-publicador", "credencial", "rede"]);
 const posicionais: string[] = [];
 const opcoes = new Map<string, string[]>();
 for (let i = 0; i < argumentos.length; i++) {
@@ -69,7 +68,7 @@ for (let i = 0; i < argumentos.length; i++) {
 }
 const opcao = (nome: string, padrao: string) => opcoes.get(nome)?.at(-1) || padrao;
 
-const AJUDA = `hubagentes ${VERSAO}: painel de agentes de escritório
+const AJUDA = `hubagentes ${VERSAO}: o HUD de Criação (tarefas de escritório com várias IAs)
 
   servir [--porta 4321]    HUD + API + MCP por HTTP + agendador
   mcp                      MCP por stdio (para Claude Code, Gemini CLI, VS Code...)
@@ -80,15 +79,15 @@ const AJUDA = `hubagentes ${VERSAO}: painel de agentes de escritório
 Para criar pacotes (SDK; nada disso mexe nos dados do hub):
 
   criar <tipo> <nome> [--pasta .] [--publicador com.empresa] [--nome-publicador "Empresa"]
-                           cria um pacote pelo modelo pronto: agent, skill, tool ou
-                           integration (agente: --personagem Nome)
-  validar [pasta ...]      confere pacotes HPS 1.0 (agente, skill, tool, integração):
+                           cria um pacote pelo modelo pronto: skill, tool ou
+                           integration
+  validar [pasta ...]      confere pacotes HPS 1.0 (skill, tool, integração):
                            sem pasta, os nativos; com pasta, o pacote de fora junto
-                           com a equipe nativa
+                           com os nativos
   testar <pasta> [outras pastas] [--credencial id=valor] [--rede endereço]
-                           simula o hub: agente, as instruções que a IA recebe;
-                           skill, o que o agente carrega; tool e integração, roda o
-                           código com as barreiras do hub e os casos de testes/*.json.
+                           simula o hub: skill, o que a IA carrega; tool e
+                           integração, roda o código com as barreiras do hub e os
+                           casos de testes/*.json.
                            --credencial id (sem =valor) lê da variável do codigo.yaml
   empacotar <pasta> [--saida arquivo.hubpkg] [--chave chave.pem]
                            confere o pacote e gera o .hubpkg para instalar em
@@ -130,7 +129,6 @@ function criar() {
     pasta: opcao("pasta", "."),
     ...(publicador ? { publicador } : {}),
     ...(opcao("nome-publicador", "") ? { nomeDoPublicador: opcao("nome-publicador", "") } : {}),
-    ...(opcao("personagem", "") ? { personagem: opcao("personagem", "") } : {}),
   });
   console.log(`ok  ${r.id}: ${r.arquivos.length} arquivo(s) em ${r.pasta}`);
   for (const a of r.arquivos) console.log(`       ${a}`);
@@ -176,7 +174,7 @@ async function testar() {
   if (r.casos.length) console.log(`\nCasos (testes/*.json):`);
   for (const c of r.casos) mostrarCaso(c);
   if (r.texto) {
-    const titulo = r.pacote?.tipo === "agent" ? "As instruções que a IA recebe (sem as regras da empresa nem a tarefa)" : "O que a ferramenta usar_skill devolve";
+    const titulo = "O que a ferramenta usar_skill devolve";
     console.log(`\n--- ${titulo} ---\n${r.texto}\n---`);
   }
   const casos = r.casos.length ? `; casos: ${r.casos.filter((c) => c.ok).length} de ${r.casos.length}` : "";
@@ -235,7 +233,6 @@ async function principal() {
       const extensoes = criarExtensoes({ armazem, catalogo });
       await extensoes.carregar().catch((erro) => console.error("Pacotes instalados:", erro instanceof Error ? erro.message : erro));
       extensoes.vigiar();
-      fixarEquipeDoHub(armazem, catalogo);
       const servidor = criarServidorMcp({
         armazem,
         catalogo,
@@ -276,7 +273,8 @@ ${existsSync(pastaHud) ? "" : "\n  Atenção: o HUD não foi gerado. Rode npm ru
       const caminho = posicionais[0];
       if (!caminho) throw new Error("Diga qual arquivo: hubagentes importar <arquivo.json>");
       const dados: unknown = JSON.parse(readFileSync(caminho, "utf8"));
-      const espaco = Espaco.safeParse(dados);
+      // D82: um espaço de antes (com agentes) entra migrado.
+      const espaco = Espaco.safeParse(migrarEspaco(dados));
       if (!espaco.success) {
         analisarPlanta(dados, caminho); // mostra o erro detalhado se também não for planta
         throw new Error("Este arquivo é uma planta (versão anterior). Importe pelo HUD: Importar, no menu.");
@@ -284,9 +282,8 @@ ${existsSync(pastaHud) ? "" : "\n  Atenção: o HUD não foi gerado. Rode npm ru
       armazem.substituir(espaco.data);
       const catalogo = await carregarCatalogo();
       await criarExtensoes({ armazem, catalogo }).carregar();
-      fixarEquipeDoHub(armazem, catalogo);
       const r = armazem.retrato();
-      console.log(`Importado: ${r.espaco.tarefas.length} tarefa(s), ${r.espaco.agentes.length} agente(s). Dados: ${armazem.arquivo}`);
+      console.log(`Importado: ${r.espaco.tarefas.length} tarefa(s). Dados: ${armazem.arquivo}`);
       return;
     }
     case "onde":

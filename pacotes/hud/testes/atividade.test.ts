@@ -5,22 +5,22 @@ import { blocoAberto, type BlocoExecucao, duracao, fraseDoMomento, montarConvers
 import { useLoja } from "../src/estado/loja";
 
 const inicial = useLoja.getState();
-beforeEach(() => useLoja.setState({ ...inicial, agentes: [], tarefas: [], vidas: {} }, true));
+beforeEach(() => useLoja.setState({ ...inicial, tarefas: [], vidas: {} }, true));
 
 const loja = () => useLoja.getState();
 const tarefa = () => loja().tarefas[0]!;
 const vida = () => loja().vidas[tarefa().id]!;
 const blocos = (): BlocoExecucao[] =>
-  montarConversa(vida(), tarefa(), loja().agentes).flatMap((i) => (i.tipo === "execucao" ? [i.bloco] : []));
-/** A linha pelo nome ("E-mails do dia") ou pelo id do bloco ("triagem": o Dot faz dois blocos). */
+  montarConversa(vida(), tarefa()).flatMap((i) => (i.tipo === "execucao" ? [i.bloco] : []));
+/** A linha pelo nome ("E-mails do dia") ou pelo id do bloco ("triagem"). */
 const linha = (b: BlocoExecucao, nome: string) => b.atividades.find((a) => a.noId === nome || a.nome === nome)!;
 
-/** Entrega cada etapa de agente até a execução parar (aprovação ou fim). */
+/** Entrega cada parte até a execução parar (aprovação ou fim). */
 function entregarTudo() {
   for (let i = 0; i < 10; i++) {
     const etapa = etapaAtual(vida(), catalogo);
     if (!etapa) return;
-    loja().enviar(tarefa().id, "entrega", `Entrega de ${etapa.agente.nome}`);
+    loja().enviar(tarefa().id, "entrega", `Entrega de ${etapa.parte.titulo}`);
   }
 }
 
@@ -33,18 +33,18 @@ describe("conversa como chat de IA: um bloco por execução", () => {
     expect(b!.atividades[0]).toMatchObject({ tipo: "entrada", nome: "E-mails do dia", status: "esperando_voce" });
     expect(fraseDoMomento(b!)).toBe("Esperando o material: E-mails do dia");
     // O evento da tarefa criada continua fora do bloco, antes dele.
-    expect(montarConversa(vida(), tarefa(), loja().agentes)[0]).toMatchObject({ tipo: "evento" });
+    expect(montarConversa(vida(), tarefa())[0]).toMatchObject({ tipo: "evento" });
   });
 
-  it("com o material, o agente trabalha; na aprovação, espera você; no fim, tudo feito", () => {
+  it("com o material, a parte trabalha; na aprovação, espera você; no fim, tudo feito", () => {
     loja().carregarExemplo();
     loja().executar(tarefa().id);
     loja().enviar(tarefa().id, "entrada", "1) Colégio: 200 cadernos.");
     let [b] = blocos();
     expect(b!.estado).toBe("em_andamento");
     expect(linha(b!, "E-mails do dia")).toMatchObject({ status: "feito", eventos: [{ tipo: "pedido_entrada" }, { tipo: "entrada" }] });
-    expect(linha(b!, "triagem")).toMatchObject({ tipo: "agente", nome: "Dot", cargoId: "assistente-geral", status: "trabalhando" });
-    expect(fraseDoMomento(b!)).toContain("Dot");
+    expect(linha(b!, "triagem")).toMatchObject({ tipo: "parte", nome: "Separar e resumir os e-mails", receita: "assistente-geral", status: "trabalhando" });
+    expect(fraseDoMomento(b!)).toContain("Separar e resumir os e-mails");
 
     entregarTudo();
     [b] = blocos();
@@ -52,7 +52,7 @@ describe("conversa como chat de IA: um bloco por execução", () => {
     expect(linha(b!, "Revisar respostas").status).toBe("esperando_voce");
     expect(linha(b!, "triagem")).toMatchObject({ status: "feito" });
     expect(fraseDoMomento(b!)).toBe("Esperando sua aprovação: Revisar respostas");
-    expect(blocoAberto(vida(), tarefa(), loja().agentes)?.feitas).toBe(b!.feitas);
+    expect(blocoAberto(vida(), tarefa())?.feitas).toBe(b!.feitas);
 
     loja().aprovar(tarefa().id, "revisar");
     entregarTudo();
@@ -62,10 +62,10 @@ describe("conversa como chat de IA: um bloco por execução", () => {
     expect(b!.atividades.every((a) => a.status === "feito")).toBe(true);
     expect(b!.feitas).toBe(b!.total);
     expect(b!.atividades.filter((a) => a.tipo === "saida").map((a) => a.nome).sort()).toEqual(["Rascunhos aprovados", "Resumo financeiro"]);
-    expect(blocoAberto(vida(), tarefa(), loja().agentes)).toBeUndefined();
+    expect(blocoAberto(vida(), tarefa())).toBeUndefined();
   });
 
-  it("pedir ajuste volta o agente ao trabalho, na tentativa 2", () => {
+  it("pedir ajuste volta a parte ao trabalho, na tentativa 2", () => {
     loja().carregarExemplo();
     loja().executar(tarefa().id);
     loja().enviar(tarefa().id, "entrada", "e-mails");
@@ -109,7 +109,7 @@ describe("D53: a etapa como num chat de IA (o que faz, não a instrução)", () 
     expect(resumoDaEtapa("  ")).toBeUndefined();
   });
 
-  it("diz o que o agente faz agora: pensando, pesquisando, salvando, escrevendo", async () => {
+  it("diz o que a IA faz agora: pensando, pesquisando, salvando, escrevendo", async () => {
     const { fazendoAgora } = await import("../src/motores/conexoes");
     expect(fazendoAgora({ fase: "pensando" })).toBe("Pensando");
     expect(fazendoAgora({ fase: "pensando", vez: 2 })).toBe("Tentando de novo");

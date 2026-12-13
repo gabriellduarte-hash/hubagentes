@@ -38,7 +38,7 @@ function montar(buscar: typeof fetch, armazem: Armazem = armazemDeTeste()) {
   return { armazem, cofre, ia, pasta };
 }
 
-/** Abre uma execução da tarefa da papelaria, já com o material (a vez é do primeiro agente). */
+/** Abre uma execução da tarefa da papelaria, já com o material (a vez é da primeira parte). */
 function abrirExecucao(armazem: Armazem, via?: string, paralelo = false) {
   let n = 0;
   armazem.transacao((r) => {
@@ -46,9 +46,9 @@ function abrirExecucao(armazem: Armazem, via?: string, paralelo = false) {
       agora: new Date(),
       novoId: () => `id-${++n}`,
       catalogo,
-      tarefa: TAREFA,
+      // A tarefa como ficou guardada (com a IA de cada parte): a execução copia a planta dela.
+      tarefa: r.espaco.tarefas.find((t) => t.id === TAREFA.id) ?? TAREFA,
       caderno: r.espaco.caderno,
-      agentes: r.espaco.agentes,
       ...(via ? { via } : {}),
       paralelo,
     };
@@ -58,8 +58,8 @@ function abrirExecucao(armazem: Armazem, via?: string, paralelo = false) {
 
 const entregas = (armazem: Armazem) => armazem.retrato().vidas[TAREFA.id]!.eventos.filter((e) => e.tipo === "entrega");
 
-describe("IA da equipe no hub", () => {
-  it("conectar testa de verdade, guarda a chave fora dos dados e vira a IA da equipe", async () => {
+describe("as IAs no hub", () => {
+  it("conectar testa de verdade, guarda a chave fora dos dados e vira a IA principal", async () => {
     const { buscar, pedidos } = groqFalso(() => ok("pronto"));
     const { armazem, cofre, ia, pasta } = montar(buscar);
     const r = await ia.conectar("groq", `  ${CHAVE} `);
@@ -92,25 +92,17 @@ describe("IA da equipe no hub", () => {
     const [entrega] = entregas(armazem);
     expect(entrega?.texto).toBe("Triagem: 1 urgente.");
     expect(entrega?.dados?.via).toBe("Groq · openai/gpt-oss-120b");
-    // O pedido levou as instruções do agente como sistema.
+    // O pedido levou as instruções da parte como sistema.
     const chat = pedidos.filter((p) => p.url.endsWith("/chat/completions")).at(-1)!.corpo as { messages: { role: string }[] };
     expect(chat.messages.map((m) => m.role)).toEqual(["system", "user"]);
   });
 
-  it("não disputa a etapa com a IA conectada por MCP nem com quem é manual", async () => {
+  it("não disputa a etapa com a IA conectada por MCP", async () => {
     const { buscar } = groqFalso(() => ok("pronto"));
     const { armazem, ia } = montar(buscar);
     await ia.conectar("groq", CHAVE);
     abrirExecucao(armazem, "Claude Code");
     expect(ia.rodar()).toHaveLength(0);
-
-    const outro = armazemDeTeste();
-    const r = outro.retrato();
-    outro.aplicar([{ secao: "agentes", base: r.revisoes.agentes ?? 0, valor: r.espaco.agentes.map((a) => ({ ...a, motor: "manual" })) }]);
-    const segundo = montar(buscar, outro);
-    await segundo.ia.conectar("groq", CHAVE);
-    abrirExecucao(outro);
-    expect(segundo.ia.rodar()).toHaveLength(0);
   });
 
   it("tenta de novo sozinho quando o erro passa, e para com a ajuda quando não passa", async () => {
@@ -196,7 +188,7 @@ describe("consumo, limites, perfis e retomada (etapa 4)", () => {
     armazem.aplicar([{ secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, motor_padrao: { provedor: "groq", modelo: "openai/gpt-oss-120b", por_perfil: true } } }]);
     abrirExecucao(armazem);
     await Promise.all(ia.rodar());
-    // A vez é do Dot (assistente geral, perfil econômico): o modelo leve da mesma IA.
+    // A vez é da triagem (assistente geral, perfil econômico): o modelo leve da mesma IA.
     expect(usados).toEqual(["llama-3.1-8b-instant"]);
     expect(entregas(armazem)[0]?.dados?.via).toBe("Groq · llama-3.1-8b-instant");
   });
@@ -310,7 +302,7 @@ describe("etapas em paralelo no hub (D38)", () => {
 });
 
 describe("inteligência operacional no hub (D40)", () => {
-  it("reserva: a IA do agente falha (fora do ar), a IA da equipe assume e a conversa diz", async () => {
+  it("reserva: a IA da parte falha (fora do ar), a IA principal assume e a conversa diz", async () => {
     const usadas: string[] = [];
     const buscar = (async (url: string | URL | Request, init?: RequestInit) => {
       const u = String(url);
@@ -318,7 +310,7 @@ describe("inteligência operacional no hub (D40)", () => {
       const corpo = JSON.parse(String(init?.body)) as { model: string };
       usadas.push(`${u.includes("groq") ? "groq" : "gemini"}:${corpo.model}`);
       if (u.includes("groq")) return Response.json({ error: { message: "upstream" } }, { status: 503 });
-      return ok("Feito pela IA da equipe.", "gemini-2.5-flash");
+      return ok("Feito pela IA principal.", "gemini-2.5-flash");
     }) as typeof fetch;
     const { armazem, ia, cofre } = montar(buscar);
     try {
@@ -327,17 +319,25 @@ describe("inteligência operacional no hub (D40)", () => {
       const r = armazem.retrato();
       armazem.aplicar([
         { secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, motor_padrao: { provedor: "gemini", modelo: "gemini-2.5-flash" } } },
-        { secao: "agentes", base: r.revisoes.agentes!, valor: r.espaco.agentes.map((a) => (a.id === "dot" ? { ...a, motor: { provedor: "groq", modelo: "openai/gpt-oss-120b" } } : a)) },
+        // D82: a IA escolhida fica na parte (antes, no agente).
+        {
+          secao: "tarefas",
+          base: r.revisoes.tarefas!,
+          valor: r.espaco.tarefas.map((t) => ({
+            ...t,
+            fluxo: { ...t.fluxo, nos: t.fluxo.nos.map((n) => (n.tipo === "parte" && n.receita === "assistente-geral" ? { ...n, motor: { provedor: "groq" as const, modelo: "openai/gpt-oss-120b" } } : n)) },
+          })),
+        },
       ]);
       abrirExecucao(armazem);
       await Promise.all(ia.rodar());
       // A reserva começa sozinha quando a etapa da Groq desiste (pode demorar com os testes em paralelo).
       for (let i = 0; i < 500 && !entregas(armazem).length; i++) await new Promise((p) => setTimeout(p, 10));
-      expect(entregas(armazem)[0]).toMatchObject({ texto: "Feito pela IA da equipe.", dados: { via: "Gemini · gemini-2.5-flash" } });
+      expect(entregas(armazem)[0]).toMatchObject({ texto: "Feito pela IA principal.", dados: { via: "Gemini · gemini-2.5-flash" } });
       const nota = armazem.retrato().vidas[TAREFA.id]!.eventos.find((e) => e.tipo === "nota");
-      expect(nota?.texto).toMatch(/^Groq não conseguiu fazer a etapa de Dot .*A IA da equipe, Gemini, assumiu esta etapa/);
+      expect(nota?.texto).toMatch(/^Groq não conseguiu fazer "Separar e resumir os e-mails" .*A IA principal, Gemini, assumiu esta etapa/);
       // Antes da reserva, o hub ainda tenta de novo e troca de modelo dentro da própria Groq.
-      // (Depois da entrega, a próxima etapa do Dot começa pela Groq de novo: cada etapa tem a sua reserva.)
+      // (Depois da entrega, a próxima parte com a Groq começa por ela de novo: cada etapa tem a sua reserva.)
       const reserva = usadas.indexOf("gemini:gemini-2.5-flash");
       expect(reserva).toBeGreaterThanOrEqual(2);
       expect(usadas.slice(0, reserva).every((u) => u.startsWith("groq"))).toBe(true);
@@ -347,18 +347,19 @@ describe("inteligência operacional no hub (D40)", () => {
     }
   });
 
-  it("o desempenho soma por agente, por IA e por dia (sem os planos)", () => {
+  it("o desempenho soma por IA e por dia (sem os planos)", () => {
     const armazem = armazemDeTeste();
     const em = new Date().toISOString();
-    const uso = (agente: string, provedor: string, ok: boolean, ms: number) =>
-      armazem.registrarUso({ em, tarefa_id: "t", execucao_id: "e", agente_id: agente, provedor, modelo: "m", tokens_entrada: 10, tokens_saida: 5, ms, ferramentas: 1, ok });
-    uso("dot", "groq", true, 1000);
-    uso("dot", "groq", false, 3000);
-    uso("byte", "ollama", true, 2000);
+    const uso = (provedor: string, ok: boolean, ms: number) =>
+      armazem.registrarUso({ em, tarefa_id: "t", execucao_id: "e", provedor, modelo: "m", tokens_entrada: 10, tokens_saida: 5, ms, ferramentas: 1, ok });
+    uso("groq", true, 1000);
+    uso("groq", false, 3000);
+    uso("ollama", true, 2000);
     armazem.registrarUso({ em, tarefa_id: "(plano)", provedor: "groq", modelo: "m", tokens_entrada: 0, tokens_saida: 0, ms: 1, ferramentas: 0, ok: true });
     const d = armazem.desempenho(new Date(Date.now() - 86_400_000).toISOString());
     expect(d.total).toEqual({ etapas: 3, falhas: 1, ms_medio: 2000, tokens: 45, ferramentas: 3 });
-    expect(d.por_agente.find((a) => a.agente_id === "dot")).toMatchObject({ etapas: 2, falhas: 1, ms_medio: 2000 });
+    expect(d).not.toHaveProperty("por_agente");
+    expect(d.por_ia.find((i) => i.provedor === "groq")).toMatchObject({ etapas: 2, falhas: 1, ms_medio: 2000 });
     expect(d.por_ia.map((i) => i.provedor)).toEqual(["groq", "ollama"]);
     expect(d.por_dia).toEqual([{ dia: em.slice(0, 10), etapas: 3, falhas: 1 }]);
   });

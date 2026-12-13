@@ -19,29 +19,24 @@ export const catalogoComObrigatorias: Catalogo = criarCatalogo(
   ),
 );
 
-// Dois agentes de cargos diferentes, com respostas.
-export const ANA = {
-  id: "ana",
-  arquetipo: "assistente-geral",
-  nome: "Ana",
-  respostas: { pessoas_urgentes: "sócios", assinatura: "Ana, Empresa Teste" },
+// As respostas de duas receitas no caderno (D82: antes, de dois agentes).
+export const RESPOSTAS = {
+  "assistente-geral": { pessoas_urgentes: "sócios", assinatura: "Ana, Empresa Teste" },
+  "analista-dados": { categorias: "vendas e fornecedores", moeda_formato: "R$ 1.234,56" },
 };
-export const BETO = {
-  id: "beto",
-  arquetipo: "analista-dados",
-  nome: "Beto",
-  respostas: { categorias: "vendas e fornecedores", moeda_formato: "R$ 1.234,56" },
-};
+/** As receitas mais usadas nos testes. */
+export const GERAL = "assistente-geral";
+export const DADOS = "analista-dados";
 
 type NoEntradaDados = z.input<typeof No>;
-type AgenteDados = z.input<typeof Planta>["agentes"][number];
+type CadernoDados = z.input<typeof Planta>["caderno"];
 
 export const entrada = (id: string): NoEntradaDados => ({ id, tipo: "entrada", rotulo: `Entrada ${id}` });
-export const agente = (id: string, agente_id: string): NoEntradaDados => ({
+export const parte = (id: string, receita: string = GERAL): NoEntradaDados => ({
   id,
-  tipo: "agente",
-  agente_id,
-  tarefa: `Tarefa do bloco ${id}`,
+  tipo: "parte",
+  receita,
+  instrucoes: `Tarefa do bloco ${id}`,
 });
 export const aprovacao = (id: string): NoEntradaDados => ({ id, tipo: "aprovacao", rotulo: `Aprovação ${id}` });
 export const saida = (id: string): NoEntradaDados => ({ id, tipo: "saida", rotulo: `Saída ${id}` });
@@ -50,13 +45,12 @@ export const saida = (id: string): NoEntradaDados => ({ id, tipo: "saida", rotul
 export function planta(
   nos: NoEntradaDados[],
   ligacoes: [string, string][],
-  agentes: AgenteDados[] = [ANA, BETO],
+  caderno: CadernoDados = { empresa: "Empresa Teste", respostas: RESPOSTAS },
 ): Planta {
   return Planta.parse({
-    versao: 1,
+    versao: 2,
     nome: "teste",
-    caderno: { empresa: "Empresa Teste" },
-    agentes,
+    caderno,
     fluxo: { nos, ligacoes: ligacoes.map(([de, para]) => ({ de, para })) },
   });
 }

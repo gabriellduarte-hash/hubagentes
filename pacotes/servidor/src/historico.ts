@@ -57,12 +57,15 @@ export function atualizarHistorico(armazem: Armazem): void {
   const db = armazem.db;
   const indexadas = new Map((db.prepare("SELECT chave, assinatura FROM historico_fontes").all() as { chave: string; assinatura: string }[]).map((l) => [l.chave, l.assinatura]));
   const linhas = new Map<string, { assinatura: string; linha: () => Linha }>();
-  const nomeDe = (autor: string) => (autor === "voce" ? "Você" : autor === "sistema" ? "hub" : (r.espaco.agentes.find((a) => a.id === autor)?.nome ?? autor));
 
   for (const tarefa of r.espaco.tarefas) {
     const vida = r.vidas[tarefa.id];
     if (!vida) continue;
     const numero = new Map(vida.rodadas.map((x) => [x.id, x.numero]));
+    // D82: quem entregou é a parte; o título dela está no evento de quando a etapa começou.
+    const titulos = new Map(vida.eventos.flatMap((e) => (e.tipo === "etapa" && typeof e.dados?.titulo === "string" ? [[`${e.execucao_id}|${e.no_id}`, e.dados.titulo] as const] : [])));
+    const nomeDe = (e: (typeof vida.eventos)[number]) =>
+      e.autor === "voce" ? "Você" : e.autor === "sistema" ? "hub" : (titulos.get(`${e.execucao_id}|${e.no_id}`) ?? e.autor);
     for (const e of vida.eventos) {
       const tipo: TipoNoHistorico | undefined =
         e.tipo === "entrega" ? "entrega" : e.tipo === "entrada" ? "pedido" : e.tipo === "nota" && e.autor === "voce" ? "nota" : undefined;
@@ -75,7 +78,7 @@ export function atualizarHistorico(armazem: Armazem): void {
           const n = e.execucao_id ? numero.get(e.execucao_id) : undefined;
           const registro = tipo === "entrega" ? textoDoRegistro(e.dados?.registro as RegistroDaEtapa | undefined) : "";
           return {
-            titulo: `${tarefa.nome}${n ? ` · execução #${n}` : ""} · ${tipo === "pedido" ? "pedido" : nomeDe(e.autor)}`,
+            titulo: `${tarefa.nome}${n ? ` · execução #${n}` : ""} · ${tipo === "pedido" ? "pedido" : nomeDe(e)}`,
             texto: `${e.texto}${registro ? `\n\n${registro}` : ""}`.slice(0, LIMITE_TEXTO),
             tipo,
             tarefa_id: tarefa.id,

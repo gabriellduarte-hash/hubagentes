@@ -27,8 +27,9 @@ describe("as conexões (Etapa 20)", () => {
     const c = await montarConexoes(opcoes);
     expect(c.map((x) => x.id)).toEqual(["email", "busca", "github", "pastas"]);
     expect(por(c, "email")).toMatchObject({ conectada: false, diagnostico: { estado: "desconectada", onde: "ferramentas" } });
-    expect(por(c, "email").agentes).toContain("Dot");
-    expect(por(c, "email").diagnostico.motivo).toMatch(/entregam? o texto como rascunho/);
+    // D82: a conexão diz as tarefas que a usam (a parte de respostas da papelaria escreve e-mails).
+    expect(por(c, "email").tarefas).toEqual(["E-mails do dia"]);
+    expect(por(c, "email").diagnostico.motivo).toBe('A conta de e-mail não está conectada: "E-mails do dia" entrega o texto como rascunho.');
     expect(por(c, "busca")).toMatchObject({ conectada: true, diagnostico: { estado: "conectada" } });
     expect(por(c, "github").diagnostico.estado).toBe("desconectada");
     expect(por(c, "pastas")).toMatchObject({ conectada: false, diagnostico: { estado: "sem_permissao_hub" } });
@@ -59,25 +60,35 @@ describe("as conexões (Etapa 20)", () => {
     expect(por(r, "enviar_email")).toMatchObject({ categoria: "envio", origem: "hub" });
     expect(por(r, "salvar_arquivo").categoria).toBe("escrita");
     expect(por(r, "ler_arquivo").categoria).toBe("leitura");
-    expect(por(r, "editar_codigo").agentes).toContain("Patch");
+    expect(por(r, "enviar_email").tarefas).toEqual(["E-mails do dia"]);
+    expect(por(r, "editar_codigo").tarefas).toEqual([]);
     expect(categoriaDaFerramenta("mcp__notion__criar")).toBe("envio");
     expect(por(r, "buscar_web").categoria).toBe("leitura");
   });
 });
 
 function comUsos(armazem: Armazem) {
-  const ev = (id: string, ferramenta: string, ok: boolean, autor = "dot", permissao?: unknown) => ({
+  const em = new Date().toISOString();
+  // A etapa de cada parte começa com o título dela; as ferramentas vêm depois, na mesma etapa.
+  const etapa = (id: string, no_id: string, autor: string, titulo: string) => ({ id, em, tipo: "etapa" as const, autor, texto: titulo, execucao_id: "x1", no_id, dados: { titulo } });
+  const ev = (id: string, ferramenta: string, ok: boolean, no_id: string, autor: string, permissao?: unknown) => ({
     id,
-    em: new Date().toISOString(),
+    em,
     tipo: "ferramenta" as const,
     autor,
     texto: `${ferramenta} ${ok ? "ok" : "falhou"}`,
+    execucao_id: "x1",
+    no_id,
     dados: { ferramenta, ok, ...(permissao ? { permissao } : {}) },
   });
-  armazem.transacao(() => ({
-    vidas: { [TAREFA.id]: { eventos: [ev("1", "ler_arquivo", true), ev("2", "enviar_email", false, "dot", { resposta: false }), ev("3", "salvar_arquivo", true, "byte", { resposta: "antes" })], rodadas: [] } },
-    resultado: undefined,
-  }));
+  const eventos = [
+    etapa("e1", "respostas", "assistente-geral", "Rascunhar as respostas"),
+    etapa("e2", "financeiro", "analista-dados", "Listar pedidos e cobranças"),
+    ev("1", "ler_arquivo", true, "respostas", "assistente-geral"),
+    ev("2", "enviar_email", false, "respostas", "assistente-geral", { resposta: false }),
+    ev("3", "salvar_arquivo", true, "financeiro", "analista-dados", { resposta: "antes" }),
+  ];
+  armazem.transacao(() => ({ vidas: { [TAREFA.id]: { eventos, rodadas: [] } }, resultado: undefined }));
 }
 
 describe("a auditoria", () => {
@@ -86,9 +97,12 @@ describe("a auditoria", () => {
     comUsos(armazem);
     const todas = auditoria(armazem);
     expect(todas).toHaveLength(3);
-    expect(auditoria(armazem, { resultado: "falhou" })).toEqual([expect.objectContaining({ ferramenta: "enviar_email", categoria: "envio", permissao: "negada", agente: "Dot", tarefa: "E-mails do dia" })]);
-    expect(auditoria(armazem, { ferramenta: "salvar_arquivo" })).toEqual([expect.objectContaining({ agente: "Byte", permissao: "antes", categoria: "escrita" })]);
-    expect(auditoria(armazem, { agente: "byte" })).toHaveLength(1);
+    expect(auditoria(armazem, { resultado: "falhou" })).toEqual([
+      expect.objectContaining({ ferramenta: "enviar_email", categoria: "envio", permissao: "negada", parte: "Rascunhar as respostas", tarefa: "E-mails do dia" }),
+    ]);
+    expect(auditoria(armazem, { ferramenta: "salvar_arquivo" })).toEqual([expect.objectContaining({ parte: "Listar pedidos e cobranças", permissao: "antes", categoria: "escrita" })]);
+    expect(auditoria(armazem, { tarefa: TAREFA.id })).toHaveLength(3);
+    expect(auditoria(armazem, { tarefa: "outra" })).toHaveLength(0);
   });
 });
 

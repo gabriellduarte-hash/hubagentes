@@ -44,10 +44,9 @@ export function rodarMotores(deps: DependenciasExecutor = { gerar: gerarTexto })
     if (!vida?.execucao) continue;
     const etapa = etapaAtual(vida, catalogo);
     if (!etapa) continue;
-    const motor = motorEfetivo(
-      loja.agentes.find((a) => a.id === etapa.agente.id),
-      loja.caderno,
-    );
+    // D82: a IA da parte (escolhida no fluxo), ou a principal.
+    const no = vida.execucao.planta.fluxo.nos.find((n) => n.id === etapa.no_id);
+    const motor = motorEfetivo(no?.tipo === "parte" ? no : undefined, loja.caderno);
     if (!motor) continue;
     const chave = motores.conexoes[motor.provedor]?.chave;
     if (chave === undefined) continue; // a linha da atividade avisa que a IA não está conectada aqui

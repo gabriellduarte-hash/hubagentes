@@ -59,7 +59,7 @@ describe("Claude pela API, pelo SDK oficial (D39)", () => {
       provedor: "claude",
       chave: "sk-ant-teste",
       modelo: "claude-opus-5-5",
-      instrucoes: "Você é o Dot.",
+      instrucoes: "Você faz uma parte de uma tarefa.",
       pedido: "Responda apenas com a palavra: pronto",
       ferramentas: [ECO],
       executar: async (_id, a) => {
@@ -79,7 +79,7 @@ describe("Claude pela API, pelo SDK oficial (D39)", () => {
     expect(chamadas).toEqual([{ texto: "ok" }]);
     expect(pedacos.join("")).toContain("pronto");
     // O pedido: o modelo, as instruções como system, a ferramenta no formato do Claude.
-    expect(api.pedidos[0]).toMatchObject({ model: "claude-opus-5-5", system: "Você é o Dot.", stream: true });
+    expect(api.pedidos[0]).toMatchObject({ model: "claude-opus-5-5", system: "Você faz uma parte de uma tarefa.", stream: true });
     expect((api.pedidos[0]!.tools as Anthropic.Tool[])[0]).toMatchObject({ name: "eco", eager_input_streaming: true, input_schema: { type: "object" } });
     // A segunda volta leva o resultado da ferramenta.
     const ultima = (api.pedidos[1]!.messages as Anthropic.MessageParam[]).at(-1)!;
@@ -152,7 +152,7 @@ describe("Claude pela API, pelo SDK oficial (D39)", () => {
   });
 });
 
-describe("Claude como IA da equipe no hub (D39)", () => {
+describe("Claude como IA principal no hub (D39)", () => {
   it("conecta com o teste completo (ferramenta e streaming) e faz a etapa", async () => {
     const { criarIa } = await import("../src/ia");
     const { criarCofre } = await import("../src/cofre");
@@ -163,7 +163,7 @@ describe("Claude como IA da equipe no hub (D39)", () => {
       // o teste de conexão: chama a ferramenta eco e responde
       ok(sse([{ ferramenta: "eco", id: "toolu_t", json: ['{"texto": "ok"}'] }], "tool_use")),
       ok(sse([{ texto: ["pronto"] }], "end_turn")),
-      // a etapa do Dot
+      // a parte da triagem
       () => ok(sse([{ texto: ["Triagem: ", "Colégio Santa Rita primeiro."] }], "end_turn", { entrada: 900, saida: 40 })),
     ]);
     const armazem = armazemDeTeste();
@@ -175,7 +175,7 @@ describe("Claude como IA da equipe no hub (D39)", () => {
       expect(cofre.chave("claude")).toBe("sk-ant-teste");
       let n = 0;
       armazem.transacao((atual) => {
-        const ctx = { agora: new Date(), novoId: () => `c-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        const ctx = { agora: new Date(), novoId: () => `c-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno };
         return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "3 e-mails de clientes") }, resultado: undefined };
       });
       for (let i = 0; i < 100 && !armazem.retrato().vidas[TAREFA.id]!.eventos.some((e) => e.tipo === "entrega"); i++) {
@@ -184,8 +184,8 @@ describe("Claude como IA da equipe no hub (D39)", () => {
       }
       const entrega = armazem.retrato().vidas[TAREFA.id]!.eventos.find((e) => e.tipo === "entrega");
       expect(entrega).toMatchObject({ texto: "Triagem: Colégio Santa Rita primeiro.", dados: { via: "Claude · claude-opus-5-5" } });
-      // A etapa foi com as instruções do agente como system e as ferramentas do cargo.
-      expect(String(api.pedidos[2]!.system)).toContain("Dot");
+      // A etapa foi com as instruções da parte como system e as ferramentas da receita.
+      expect(String(api.pedidos[2]!.system)).toContain("O seu trabalho: Assistente Geral");
       expect((api.pedidos[2]!.tools as { name: string }[]).map((t) => t.name)).toContain("ler_arquivo");
       const uso = armazem.db.prepare("SELECT provedor, tokens_entrada, tokens_saida FROM uso WHERE tarefa_id = ?").get(TAREFA.id);
       expect(uso).toMatchObject({ provedor: "claude", tokens_entrada: 900, tokens_saida: 40 });

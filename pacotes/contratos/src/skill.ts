@@ -65,7 +65,7 @@ export function validarPacoteDeSkill(manifesto: unknown, cabecalho: unknown, tex
   if (corpo.length > MAXIMO_DO_TEXTO_DA_SKILL) {
     problemas.push(`${onde}: o texto tem ${corpo.length} caracteres; o máximo é ${MAXIMO_DO_TEXTO_DA_SKILL}. Leve o resto para outros arquivos do pacote`);
   }
-  if (m.valor.permissions.length) avisos.push("manifest.json › permissions: uma skill não pede permissões; quem usa ferramentas é o agente, com as dele");
+  if (m.valor.permissions.length) avisos.push("manifest.json › permissions: uma skill não pede permissões; quem usa ferramentas é a IA da parte, com as dela");
   const deps = m.valor.dependencies;
   if (Object.keys(deps.tools).length || Object.keys(deps.integrations).length || Object.keys(deps.agents).length) {
     avisos.push("manifest.json › dependencies: nesta versão, uma skill só pode depender de outras skills; o resto é ignorado");

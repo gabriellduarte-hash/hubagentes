@@ -106,7 +106,7 @@ describe("roteiro com a IA, conferido contra o pedido (D37)", () => {
   });
 });
 
-describe("o roteiro vai para o agente e é conferido no fim (D37)", () => {
+describe("o roteiro vai para a IA e é conferido no fim (D37)", () => {
   const tarefa: Tarefa = {
     id: "papelaria",
     nome: papelaria.nome,
@@ -119,7 +119,7 @@ describe("o roteiro vai para o agente e é conferido no fim (D37)", () => {
   };
   const ctx = (): ContextoVida => {
     let n = 0;
-    return { agora: SEXTA, novoId: () => `r-${++n}`, catalogo, tarefa, caderno: papelaria.caderno, agentes: papelaria.agentes };
+    return { agora: SEXTA, novoId: () => `r-${++n}`, catalogo, tarefa, caderno: papelaria.caderno };
   };
 
   it("confirmado, o roteiro entra no pedido da etapa", () => {
@@ -134,7 +134,7 @@ describe("o roteiro vai para o agente e é conferido no fim (D37)", () => {
     expect(pedido).toContain("não finja: diga qual etapa ficou faltando");
   });
 
-  it("D50: no Codex (que agora recebe as ferramentas do hub), o agente com a ferramenta de e-mail envia sozinho", () => {
+  it("D50: no Codex (que agora recebe as ferramentas do hub), a parte com a ferramenta de e-mail envia sozinha", () => {
     let n = 0;
     const c: ContextoVida = {
       agora: SEXTA,
@@ -142,7 +142,6 @@ describe("o roteiro vai para o agente e é conferido no fim (D37)", () => {
       catalogo,
       tarefa,
       caderno: { ...papelaria.caderno, motor_padrao: { provedor: "codex", modelo: "padrão" } },
-      agentes: papelaria.agentes.map(({ motor: _m, ...a }) => a),
     };
     const roteiro = roteiroSimples(PEDIDO, ANEXOS, SEXTA);
     const vida = receberEntrada(comecarRodada(vidaNova(), c), c, "e-mails do dia", [], roteiro);
@@ -166,11 +165,11 @@ describe("o roteiro vai para o agente e é conferido no fim (D37)", () => {
     expect(etapasNaoFeitas(roteiro, [{ ferramenta: "enviar_email", argumentos: { para: "destino@empresa.com.br" }, ok: false }])).toHaveLength(1);
   });
 
-  it("agendado vira uma tarefa própria: o agente com o pedido e o roteiro, depois o resultado", () => {
+  it("agendado vira uma tarefa própria: a parte com o pedido e o roteiro, depois o resultado", () => {
     const roteiro = roteiroSimples("Toda segunda às 9h, pesquise o preço do papel A4", [], SEXTA);
     const m = modeloDoRoteiro(roteiro, "pesquisador", "Toda segunda às 9h, pesquise o preço do papel A4");
     expect(m.agendamento).toEqual({ tipo: "semanal", dias: ["seg"], hora: "09:00" });
-    expect(m.etapas.map((e) => e.tipo)).toEqual(["agente", "saida"]);
-    expect(m.etapas[0]).toMatchObject({ cargo: "pesquisador", tarefa: expect.stringContaining("Roteiro confirmado:\n1. ") });
+    expect(m.etapas.map((e) => e.tipo)).toEqual(["parte", "saida"]);
+    expect(m.etapas[0]).toMatchObject({ receita: "pesquisador", instrucoes: expect.stringContaining("Roteiro confirmado:\n1. ") });
   });
 });

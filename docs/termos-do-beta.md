@@ -31,7 +31,7 @@ que for importante.
 - **As contas, as chaves e os planos são seus.** Você cuida deles e segue os termos de cada
   serviço (Anthropic, OpenAI, Google, Tavily e os outros), inclusive os custos de quem cobra
   pelo uso.
-- **Os agentes podem errar.** Confira os resultados antes de usar ou repassar.
+- **As IAs podem errar.** Confira os resultados antes de usar ou repassar.
 - **As ações que saem do seu computador ou mudam coisas** (enviar e-mail, gravar arquivos,
   rodar comandos, publicar) pedem a sua confirmação. Confirmar é responsabilidade sua.
 

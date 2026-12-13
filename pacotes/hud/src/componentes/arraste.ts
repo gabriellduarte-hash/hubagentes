@@ -6,8 +6,8 @@ import type { DragEvent } from "react";
 import type { BlocoSimples } from "../estado/loja";
 
 export type Arraste =
-  | { tipo: "cargo"; id: string }
-  | { tipo: "agente"; id: string }
+  /** Uma parte já com o tipo de trabalho (a receita). */
+  | { tipo: "parte"; receita: string }
   | { tipo: "bloco"; bloco: BlocoSimples };
 
 const MIME = "application/x-hubagentes";

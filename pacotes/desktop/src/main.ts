@@ -1,7 +1,8 @@
 /**
- * App desktop do hubagentes (etapa 9, D23): o hub roda aqui dentro e o painel abre numa janela.
+ * App desktop do HUD de Criação (etapa 9, D23; nome visível desde a D82): o hub roda aqui dentro e o
+ * painel abre numa janela. O nome técnico (appId, pasta de dados, instaladores) continua "hubagentes".
  *
- * - Fechar a janela não desliga: o app fica na bandeja, e o agendador e a IA da equipe seguem
+ * - Fechar a janela não desliga: o app fica na bandeja, e o agendador e as IAs seguem
  *   trabalhando sozinhos (D15, revista em D20). "Sair" na bandeja desliga tudo.
  * - Se um hub já estiver rodando na porta 4321 (npm run hub), a janela abre o painel dele.
  * - Links de fora abrem no navegador do sistema; o login do OpenRouter acontece na janela.
@@ -168,7 +169,7 @@ function abrirJanela(url: string) {
     width: 1400,
     height: 900,
     minWidth: 380,
-    title: "hubagentes",
+    title: "HUD de Criação",
     backgroundColor: "#f7f6f3",
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
@@ -208,9 +209,9 @@ function montarBandeja(url: string) {
   const menu = () =>
     Menu.buildFromTemplate([
       // D46: a versão (e o canal) à vista, para relatar problemas.
-      { label: `hubagentes ${app.getVersion()}${/-beta\b/.test(app.getVersion()) ? " (beta)" : ""}`, enabled: false },
+      { label: `HUD de Criação ${app.getVersion()}${/-beta\b/.test(app.getVersion()) ? " (beta)" : ""}`, enabled: false },
       { type: "separator" },
-      { label: "Abrir o hubagentes", click: () => abrirJanela(url) },
+      { label: "Abrir o HUD de Criação", click: () => abrirJanela(url) },
       {
         label: "Abrir junto com o computador",
         type: "checkbox",
@@ -226,7 +227,7 @@ function montarBandeja(url: string) {
         },
       },
     ]);
-  bandeja.setToolTip("hubagentes: a equipe segue trabalhando aqui");
+  bandeja.setToolTip("HUD de Criação: as tarefas seguem rodando aqui");
   bandeja.setContextMenu(menu());
   bandeja.on("click", () => abrirJanela(url));
 }

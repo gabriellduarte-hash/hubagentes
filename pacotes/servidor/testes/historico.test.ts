@@ -33,12 +33,13 @@ function comTarefas(armazem: Armazem) {
       rodadas: [{ id: "e1", numero: 1, gatilho: "manual" as const, iniciada_em: "2026-12-01T10:00:00.000Z", estado: "concluida" as const }],
       eventos: [
         ev("p1", "entrada", "voce", "Revise o catálogo de produtos", { execucao_id: "e1" }),
-        ev("p2", "entrega", "dot", "Catálogo revisado: os preços estão em reais.", { execucao_id: "e1", dados: { registro: { pendencias: "fotografar a vitrine" } } }),
+        ev("p0", "etapa", "assistente-geral", "Começou", { execucao_id: "e1", no_id: "triagem", dados: { titulo: "Revisar o catálogo" } }),
+        ev("p2", "entrega", "assistente-geral", "Catálogo revisado: os preços estão em reais.", { execucao_id: "e1", no_id: "triagem", dados: { registro: { pendencias: "fotografar a vitrine" } } }),
         ev("p3", "nota", "voce", "Lembrar do fornecedor Papelaria Central"),
         ev("p4", "nota", "sistema", "Agendamento salvo."),
       ],
     },
-    outra: { ...vidaNova(), eventos: [ev("o1", "entrega", "dot", "Catálogo de outra loja, fora do projeto.")] },
+    outra: { ...vidaNova(), eventos: [ev("o1", "entrega", "assistente-geral", "Catálogo de outra loja, fora do projeto.")] },
   };
   armazem.transacao(() => ({ vidas: vidas as never, resultado: undefined }));
 }
@@ -57,7 +58,7 @@ describe("o histórico pesquisável", () => {
     expect(buscarNoHistorico(armazem, "catalogo").length).toBeGreaterThanOrEqual(3);
     const doProjeto = buscarNoHistorico(armazem, "catal", { projeto: "loja" });
     expect(doProjeto.map((a) => a.tipo).sort()).toEqual(["documento", "entrega", "pedido"]);
-    expect(doProjeto.find((a) => a.tipo === "entrega")).toMatchObject({ titulo: "E-mails do dia · execução #1 · Dot", tarefa_id: TAREFA.id, ref: "e1" });
+    expect(doProjeto.find((a) => a.tipo === "entrega")).toMatchObject({ titulo: "E-mails do dia · execução #1 · Revisar o catálogo", tarefa_id: TAREFA.id, ref: "e1" });
 
     // A pendência do registro também entra no texto da entrega.
     expect(buscarNoHistorico(armazem, "vitrine").map((a) => a.tipo)).toEqual(["entrega"]);
@@ -119,7 +120,7 @@ async function rodarEtapa(armazem: Armazem, permissoes: ReturnType<typeof criarP
   let n = 0;
   armazem.transacao((r) => {
     const tarefa = r.espaco.tarefas.find((t) => t.id === TAREFA.id)!;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno };
     antes?.(ctx);
     return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Organize os pedidos.") }, resultado: undefined };
   });
@@ -141,21 +142,21 @@ describe("a etapa com checkpoint, registro e busca", () => {
     const { armazem, permissoes } = ambiente();
     const m = modelo([], "Continuei de onde parei.");
     const ia = await rodarEtapa(armazem, permissoes, m);
-    // O app fechou depois de o Dot salvar um arquivo e mandar um e-mail (o registro do hub ficou).
+    // O app fechou depois de a parte salvar um arquivo e mandar um e-mail (o registro do hub ficou).
     armazem.transacao((r) => {
       const v = r.vidas[TAREFA.id]!;
       const exec = v.execucao!.id;
-      const feito = (id: string, texto: string, ferramenta: string): Evento => ({ id, em: new Date().toISOString(), tipo: "ferramenta", autor: "dot", texto, execucao_id: exec, no_id: "triagem", dados: { ferramenta, ok: true } });
+      const feito = (id: string, texto: string, ferramenta: string): Evento => ({ id, em: new Date().toISOString(), tipo: "ferramenta", autor: "assistente-geral", texto, execucao_id: exec, no_id: "triagem", dados: { ferramenta, ok: true } });
       return { vidas: { [TAREFA.id]: { ...v, eventos: [...v.eventos, feito("f1", "Salvou ~/resumo.docx", "salvar_arquivo"), feito("f2", "Enviou o e-mail para ana@loja.com", "enviar_email")] } }, resultado: undefined };
     });
     await Promise.all(ia.rodar());
     expect(m.sistemas[0]).toContain("## Retomando esta etapa");
     expect(m.sistemas[0]).toContain("- Enviou o e-mail para ana@loja.com (já saiu: NÃO envie de novo)");
     const eventos = armazem.retrato().vidas[TAREFA.id]!.eventos;
-    expect(eventos.find((e) => e.dados?.retomada)).toMatchObject({ tipo: "nota", no_id: "triagem", texto: "Retomando a etapa de Dot de onde parou (2 ações já feitas)." });
+    expect(eventos.find((e) => e.dados?.retomada)).toMatchObject({ tipo: "nota", no_id: "triagem", texto: 'Retomando "Separar e resumir os e-mails" de onde parou (2 ações já feitas).' });
   });
 
-  it("numa tarefa de projeto, o agente busca no histórico do projeto", async () => {
+  it("numa tarefa de projeto, a IA da parte busca no histórico do projeto", async () => {
     const { armazem, permissoes, pasta } = ambiente();
     writeFileSync(join(pasta, ".hubagentes", "decisoes", "2026-11-20-frete.md"), "# Frete\n\nFrete grátis acima de R$ 200.\n");
     const r = armazem.retrato();

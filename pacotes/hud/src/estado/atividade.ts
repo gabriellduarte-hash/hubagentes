@@ -1,26 +1,28 @@
 /**
  * A conversa como chat de IA: cada execução vira um bloco com o carregamento em cima
  * (estado, progresso, o que está acontecendo agora) e a atividade embaixo, uma linha por
- * etapa (material, cada agente, aprovações, resultados).
+ * etapa (material, cada parte, aprovações, resultados).
  *
  * Tudo sai do que já está salvo: os eventos (com execucao_id e no_id) contam a história e,
  * na execução aberta, o plano (vida.execucao ou o fluxo da tarefa) completa as etapas que
  * ainda não começaram. Nada novo é gravado.
  */
-import { type Agente, assuntoDoPedido, type Evento, INSTRUCAO_AVULSA, type Rodada, situacao, type StatusPasso } from "@hubagentes/nucleo";
+import { assuntoDoPedido, type Evento, INSTRUCAO_AVULSA, type Rodada, situacao, type StatusPasso, tituloDaParte } from "@hubagentes/nucleo";
+import { catalogo } from "../dados/catalogo";
 import type { TarefaHud, VidaTarefa } from "./tipos";
 
 export type StatusAtividade = "pendente" | "trabalhando" | "esperando_voce" | "feito" | "interrompido";
-export type TipoAtividade = "entrada" | "agente" | "aprovacao" | "saida";
+export type TipoAtividade = "entrada" | "parte" | "aprovacao" | "saida";
 
 export interface Atividade {
   noId: string;
   tipo: TipoAtividade;
-  /** Rótulo do bloco, ou o nome do personagem. */
+  /** Rótulo do bloco, ou o título da parte. */
   nome: string;
-  cargoId?: string | undefined;
+  /** D82: a receita da parte (o tipo de trabalho). */
+  receita?: string | undefined;
   status: StatusAtividade;
-  /** O que o agente faz nesta etapa (instrução do bloco ou trabalho de sempre). */
+  /** O que a parte faz nesta etapa (as instruções do bloco ou o trabalho de sempre da receita). */
   tarefa?: string | undefined;
   padrao?: boolean;
   tentativa: number;
@@ -54,7 +56,7 @@ export interface BlocoExecucao {
   fim?: string | undefined;
   /** "Execução #3, iniciada por você." / "...pelo agendamento de hoje às 08:00." */
   abertura?: string | undefined;
-  /** A IA conectada por MCP que começou a execução (as etapas são dela, não da IA da equipe). */
+  /** A IA conectada por MCP que começou a execução (as etapas são dela, não do hub). */
   iniciadaPor?: string | undefined;
   atividades: Atividade[];
   feitas: number;
@@ -101,19 +103,24 @@ function montarBloco(
   eventos: readonly Evento[],
   vida: VidaTarefa,
   tarefa: TarefaHud,
-  agentes: readonly Agente[],
 ): BlocoExecucao {
   const linhas = new Map<string, Atividade>();
-  const nova = (noId: string, tipo: TipoAtividade, nome: string, cargoId?: string): Atividade => {
-    const a: Atividade = { noId, tipo, nome, cargoId, status: "pendente", tentativa: 1, eventos: [] };
+  const nova = (noId: string, tipo: TipoAtividade, nome: string, receita?: string): Atividade => {
+    const a: Atividade = { noId, tipo, nome, receita, status: "pendente", tentativa: 1, eventos: [] };
     linhas.set(noId, a);
     return a;
   };
-  const agenteDe = (id: string) => agentes.find((a) => a.id === id);
   const noDoCanvas = (id: string) => tarefa.nos.find((n) => n.id === id);
   const rotuloDoCanvas = (id: string, reserva: string) => {
     const n = noDoCanvas(id);
-    return n && n.data.tipo !== "agente" ? n.data.rotulo || reserva : reserva;
+    return n && n.data.tipo !== "parte" ? n.data.rotulo || reserva : reserva;
+  };
+  /** O nome da parte: o do evento "etapa" (como era na hora), o do fluxo, ou o da receita. */
+  const nomeDaParte = (id: string, ev?: Evento) => {
+    if (typeof ev?.dados?.titulo === "string" && ev.dados.titulo.trim()) return ev.dados.titulo.trim();
+    const n = noDoCanvas(id);
+    if (n?.data.tipo === "parte") return tituloDaParte(n.data, catalogo.get(n.data.receita));
+    return (ev && catalogo.get(ev.autor)?.nome) || "Parte";
   };
 
   // 1) O plano, quando a execução está aberta: mostra também o que ainda não começou.
@@ -122,12 +129,12 @@ function montarBloco(
     const ex = vida.execucao;
     for (const s of situacao(ex)) {
       const no = ex.planta.fluxo.nos.find((n) => n.id === s.no_id);
-      const agente = no?.tipo === "agente" ? ex.planta.agentes.find((a) => a.id === no.agente_id) : undefined;
-      const linha = nova(s.no_id, s.tipo, agente?.nome ?? s.nome, agente?.arquetipo);
+      const parte = no?.tipo === "parte" ? no : undefined;
+      const linha = nova(s.no_id, s.tipo, parte ? tituloDaParte(parte, catalogo.get(parte.receita)) : s.nome, parte?.receita);
       // D53: a etapa que ainda não começou já diz o que vai fazer ("na fila · …").
-      if (no?.tipo === "agente" && no.tarefa.trim()) linha.tarefa ??= no.tarefa;
-      if (no?.tipo === "agente" && no.versao_de) linha.versao = { n: no.versao_de.n, total: no.versao_de.total };
-      if (no?.tipo === "agente" && no.escolhe) linha.escolhe = true;
+      if (parte?.instrucoes.trim()) linha.tarefa ??= parte.instrucoes;
+      if (parte?.versao_de) linha.versao = { n: parte.versao_de.n, total: parte.versao_de.total };
+      if (parte?.escolhe) linha.escolhe = true;
       plano.set(s.no_id, DO_PASSO[s.status]);
     }
   } else if (vida.coleta?.rodada_id === rodada.id) {
@@ -136,10 +143,9 @@ function montarBloco(
     for (const id of ordemDoCanvas(tarefa)) {
       const no = noDoCanvas(id)!;
       const d = no.data;
-      if (d.tipo === "agente") {
-        const agente = agenteDe(d.agente_id);
-        const linha = nova(id, "agente", agente?.nome ?? "Agente", agente?.arquetipo);
-        if (d.tarefa.trim()) linha.tarefa ??= d.tarefa;
+      if (d.tipo === "parte") {
+        const linha = nova(id, "parte", tituloDaParte(d, catalogo.get(d.receita)), d.receita);
+        if (d.instrucoes.trim()) linha.tarefa ??= d.instrucoes;
         plano.set(id, "pendente");
       } else {
         nova(id, d.tipo, d.rotulo || "Sem nome");
@@ -189,8 +195,7 @@ function montarBloco(
       case "etapa":
       case "entrega": {
         if (!id) break;
-        const agente = agenteDe(ev.autor);
-        const a = linhas.get(id) ?? nova(id, "agente", agente?.nome ?? "Agente", agente?.arquetipo);
+        const a = linhas.get(id) ?? nova(id, "parte", nomeDaParte(id, ev), catalogo.has(ev.autor) ? ev.autor : undefined);
         a.eventos.push(ev);
         if (ev.tipo === "etapa") {
           a.tarefa = ev.texto;
@@ -213,7 +218,7 @@ function montarBloco(
         break;
       }
       case "ferramenta": {
-        // O uso de uma ferramenta fica na linha do agente que usou (etapa 3).
+        // O uso de uma ferramenta fica na linha da parte que usou (etapa 3).
         const a = id ? linhas.get(id) : undefined;
         if (a) a.eventos.push(ev);
         break;
@@ -302,7 +307,6 @@ function montarBloco(
 export function montarConversa(
   vida: VidaTarefa,
   tarefa: TarefaHud,
-  agentes: readonly Agente[],
 ): ItemConversa[] {
   const rodadas = new Map(vida.rodadas.map((r) => [r.id, r]));
   const porExecucao = new Map<string, Evento[]>();
@@ -320,7 +324,7 @@ export function montarConversa(
     if (id && rodadas.has(id)) {
       if (postos.has(id)) continue;
       postos.add(id);
-      itens.push({ tipo: "execucao", bloco: montarBloco(rodadas.get(id)!, porExecucao.get(id)!, vida, tarefa, agentes) });
+      itens.push({ tipo: "execucao", bloco: montarBloco(rodadas.get(id)!, porExecucao.get(id)!, vida, tarefa) });
     } else {
       itens.push({ tipo: "evento", evento: ev });
     }
@@ -329,12 +333,12 @@ export function montarConversa(
 }
 
 /** A execução aberta, resumida (para o menu e o cabeçalho da tarefa). */
-export function blocoAberto(vida: VidaTarefa | undefined, tarefa: TarefaHud, agentes: readonly Agente[]): BlocoExecucao | undefined {
+export function blocoAberto(vida: VidaTarefa | undefined, tarefa: TarefaHud): BlocoExecucao | undefined {
   if (!vida) return undefined;
   const aberta = vida.rodadas.findLast((r) => ABERTAS.includes(r.estado));
   if (!aberta) return undefined;
   const eventos = vida.eventos.filter((e) => e.execucao_id === aberta.id);
-  return montarBloco(aberta, eventos, vida, tarefa, agentes);
+  return montarBloco(aberta, eventos, vida, tarefa);
 }
 
 /** "45s", "3 min", "1 h 05 min". */
@@ -353,18 +357,18 @@ export function fraseDoMomento(bloco: BlocoExecucao): string {
   if (esperando?.tipo === "entrada") return `Esperando o material: ${esperando.nome}`;
   if (esperando?.tipo === "aprovacao") return `Esperando sua aprovação: ${esperando.nome}`;
   // Etapa 22: a revisão não liberou e espera a pessoa decidir.
-  if (esperando?.tipo === "agente") return `${esperando.nome} não liberou: decida como seguir`;
+  if (esperando?.tipo === "parte") return `A revisão não liberou: decida como seguir`;
   const trabalhando = bloco.atividades.filter((a) => a.status === "trabalhando");
-  if (trabalhando.length === 1) return `${trabalhando[0]!.nome} está trabalhando`;
+  if (trabalhando.length === 1) return `Trabalhando: ${trabalhando[0]!.nome}`;
   if (trabalhando.length > 1) {
     const nomes = trabalhando.map((a) => a.nome);
-    return `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)} estão trabalhando`;
+    return `Trabalhando em ${nomes.length} partes: ${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
   }
   return "Preparando a próxima etapa";
 }
 
 /**
- * D53: a etapa numa linha, para a pessoa ver o que o agente está fazendo (como num chat de IA),
+ * D53: a etapa numa linha, para a pessoa ver o que a IA está fazendo (como num chat de IA),
  * e não a instrução inteira que ele recebeu (com as regras internas da revisão e do envio).
  */
 export function resumoDaEtapa(tarefa: string | undefined, pedido?: string): string | undefined {

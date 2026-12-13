@@ -1,7 +1,7 @@
 /**
  * O gerenciador de pacotes do hub (Etapa 12, D78; arquitetura v0.3 §6.13, §8.10, §8.12–8.14).
  *
- * Instala agentes e skills de fora da equipe nativa, de duas fontes:
+ * Instala skills, tools e integrações de fora (as receitas nativas são internas), de duas fontes:
  * - uma pasta (modo de desenvolvimento): o hub lê a pasta onde ela está; "Recarregar" relê;
  * - um `.hubpkg` (distribuição): conferido (hubpkg.ts) e extraído em `<dados>/pacotes/<id>/<versão>`.
  *
@@ -10,16 +10,17 @@
  *   (ou uma pasta relida) que pede mais fica parada até a pessoa aprovar o que é novo.
  * - Dependências por faixa de versão: um pacote só entra se o que ele pede está instalado numa
  *   versão que serve; desativar, remover ou voltar a versão não pode quebrar quem depende.
- * - Toda mudança é simulada antes (a equipe inteira é montada de novo, com as mesmas regras dos
+ * - Toda mudança é simulada antes (o catálogo inteiro é montado de novo, com as mesmas regras dos
  *   nativos: papel, nome e capacidades únicos, skills presentes). Se não fecha, nada muda.
  * - Os nativos ficam de fora deste registro: não se desativam nem se removem.
  * - Remover apaga os arquivos do pacote e as permissões, nunca o trabalho: as tarefas, os
- *   resultados, o histórico e o agente na equipe (com a memória dele) ficam.
+ *   resultados e o histórico ficam.
+ * - D82: pacotes de agente não se instalam mais (o hub não tem agentes): o hub avisa o porquê.
  * - Um pacote com defeito não derruba o hub: fica marcado com o problema e o resto carrega.
  *
  * Etapa 13 (D79): tools e integrations trazem código. Além das permissões, a pessoa confirma que
- * confia no pacote (uma vez; vale para as versões seguintes), escolhe quais cargos recebem as
- * ferramentas e digita as credenciais que a definição declarou (guardadas no cofre). Quem roda o
+ * confia no pacote (uma vez; vale para as versões seguintes), escolhe se as partes recebem as
+ * ferramentas (padrão: todas) e digita as credenciais que a definição declarou (guardadas no cofre). Quem roda o
  * código é o isolado.ts, num processo separado.
  */
 import { randomUUID } from "node:crypto";
@@ -37,13 +38,11 @@ import {
   validarManifesto,
 } from "@hubagentes/contratos";
 import {
-  analisarPacoteDeAgente,
   analisarPacoteDeCodigo,
   analisarPacoteDeSkill,
   type Catalogo,
   ErroHub,
   montarEquipe,
-  type PacoteDeAgente,
   type PacoteDeCodigo,
   type PacoteDeSkill,
   substituirCatalogo,
@@ -93,7 +92,7 @@ interface LinhaPacote {
 interface LinhaCodigo {
   pacote_id: string;
   confiado_em: string;
-  /** JSON com os cargos escolhidos; NULL = o padrão (os agentes que dependem do pacote). */
+  /** JSON com as receitas escolhidas; NULL = o padrão (todas as partes). */
   cargos: string | null;
   /** JSON com as credenciais guardadas no cofre (para apagar ao remover). */
   credenciais: string;
@@ -113,7 +112,6 @@ interface LinhaVersao {
 /** Um pacote lido e validado (do disco ou de um .hubpkg ainda na memória). */
 interface Lido {
   manifesto: Manifesto;
-  agente?: PacoteDeAgente | undefined;
   skill?: PacoteDeSkill | undefined;
   codigo?: PacoteDeCodigo | undefined;
   avisos: string[];
@@ -166,7 +164,6 @@ export interface Exame {
     versao: string;
     publicador: { id: string; nome: string };
     descricao?: string | undefined;
-    agente?: { cargo: string; nome: string; personagem: string } | undefined;
     skill?: { nome: string; descricao: string } | undefined;
   };
   /** Etapa 13: tools e integrations. `confiado`: a pessoa já confia neste pacote (atualização). */
@@ -202,15 +199,14 @@ export interface InfoDePacote {
   /** Pacotes ativos que dependem deste. */
   dependentes: string[];
   assinatura?: { chave: string } | undefined;
-  agente?: { cargo: string; nome: string; personagem: string } | undefined;
   skill?: { nome: string } | undefined;
   /** Etapa 13: o código, quem usa as ferramentas e as credenciais (só se estão guardadas). */
   codigo?:
     | (ResumoDoCodigo & {
         confiado_em?: string | undefined;
-        /** Os cargos que recebem as ferramentas. */
+        /** As receitas que recebem as ferramentas (no padrão, todas: todas as partes). */
         cargos: string[];
-        /** A escolha é a padrão (os agentes que dependem do pacote)? */
+        /** A escolha é a padrão (todas as partes)? */
         cargos_padrao: boolean;
         /** O último problema ao rodar o código, se houve. */
         problema?: string | undefined;
@@ -228,10 +224,10 @@ export interface PacoteNativo {
   versao: string;
 }
 
-/** Os arquivos de um pacote ativo, para o painel montar a mesma equipe que o hub. */
+/** Os arquivos de um pacote ativo, para o painel montar o mesmo catálogo que o hub. */
 export interface ConteudoDePacote {
   id: string;
-  /** Só agentes e skills: os pacotes com código não mudam a equipe que o painel monta. */
+  /** Só skills (e as receitas de antes): os pacotes com código não mudam o catálogo que o painel monta. */
   tipo: "agent" | "skill";
   arquivos: Record<string, string>;
 }
@@ -267,7 +263,7 @@ const primeiraLinha = (erro: unknown) => (erro instanceof Error ? erro.message.s
 const problemasDoErro = (erro: unknown): string[] =>
   erro instanceof ErroHub && erro.detalhes.length ? [primeiraLinha(erro), ...erro.detalhes] : detalhes(erro);
 
-/** Lê e valida um pacote de agente ou skill (as mesmas funções dos nativos, com nativo = não). */
+/** Lê e valida um pacote de skill ou com código (as mesmas funções dos nativos, com nativo = não). */
 function lerPacote(arquivos: { ler(c: string): string | undefined; listar(): string[] }, origem: string): Lido {
   const texto = arquivos.ler("manifest.json");
   if (texto === undefined) throw new ErroHub(`${origem}: falta o manifest.json`);
@@ -279,8 +275,10 @@ function lerPacote(arquivos: { ler(c: string): string | undefined; listar(): str
   }
   const tipo = (dados as { type?: unknown } | null)?.type;
   if (tipo === "agent") {
-    const p = analisarPacoteDeAgente(arquivos, origem, { nativo: false });
-    return { manifesto: p.manifesto, agente: p, avisos: p.avisos };
+    throw new ErroHub(`${origem}: pacotes de agente não se instalam mais, porque o HUD de Criação não tem agentes`, [
+      "Cada tarefa é dividida em partes, e cada parte vai com a IA que mais combina.",
+      "Peça ao autor uma skill (um passo a passo) ou uma ferramenta.",
+    ]);
   }
   if (tipo === "skill") {
     const p = analisarPacoteDeSkill(arquivos, origem, { nativo: false });
@@ -291,7 +289,7 @@ function lerPacote(arquivos: { ler(c: string): string | undefined; listar(): str
     return { manifesto: p.manifesto, codigo: p, avisos: p.avisos };
   }
   const m = validarManifesto(dados, { nativo: false });
-  throw new ErroHub(`${origem}: esta versão do hub instala agentes, skills, tools e integrações`, [
+  throw new ErroHub(`${origem}: esta versão do hub instala skills, tools e integrações`, [
     ...m.problemas,
     ...(typeof tipo === "string" ? [`pacotes do tipo ${tipo} ainda não se instalam`] : []),
   ]);
@@ -335,8 +333,8 @@ const permissoesPedidas = (m: Manifesto): Permissao[] => [...m.permissions];
 const textoDa = (p: Permissao): PermissaoDoPacote => ({ id: p, texto: PERMISSOES[p] });
 
 /**
- * Monta a equipe: os nativos e, um a um, os candidatos que fecham (dependências e regras da
- * equipe). Quem não fecha fica de fora com o motivo. Repete até ninguém mais entrar, para a
+ * Monta o catálogo: os nativos e, um a um, os candidatos que fecham (dependências e regras do
+ * catálogo). Quem não fecha fica de fora com o motivo. Repete até ninguém mais entrar, para a
  * ordem de instalação não importar.
  */
 function montar(nativos: PacotesNativos, candidatos: readonly Candidato[]) {
@@ -348,7 +346,7 @@ function montar(nativos: PacotesNativos, candidatos: readonly Candidato[]) {
   ]);
   const equipe = (lista: readonly Candidato[]) =>
     montarEquipe(
-      [...nativos.agentes, ...lista.flatMap((c) => (c.lido.agente ? [c.lido.agente] : []))],
+      nativos.agentes,
       [...nativos.skills, ...lista.flatMap((c) => (c.lido.skill ? [c.lido.skill] : []))],
     );
   let restantes = [...candidatos];
@@ -408,7 +406,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
   const codigoDe = (id: string) => db.prepare("SELECT * FROM pacote_codigo WHERE pacote_id = ?").get(id) as unknown as LinhaCodigo | undefined;
   const confiado = (id: string) => codigoDe(id) !== undefined;
   const credenciaisGuardadas = (id: string) => new Set(JSON.parse(codigoDe(id)?.credenciais ?? "[]") as string[]);
-  const nomeDoCargo = (cargo: string) => op.catalogo.get(cargo)?.personagem.nome ?? cargo;
+  const nomeDoCargo = (cargo: string) => op.catalogo.get(cargo)?.nome ?? cargo;
 
   /** Lê um pacote instalado do disco. No .hubpkg extraído, confere os hashes de novo. */
   function lerInstalado(l: Pick<LinhaPacote, "id" | "origem" | "caminho">): Lido {
@@ -481,11 +479,11 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     return lista;
   }
 
-  /** Simula a equipe com uma troca. Devolve os problemas (do pacote e de quem deixaria de funcionar). */
+  /** Simula o catálogo com uma troca. Devolve os problemas (do pacote e de quem deixaria de funcionar). */
   async function simular(troca: { id: string; lido?: Lido | undefined }): Promise<string[]> {
     const r = montar(await obterNativos(), candidatosCom(troca));
     const problemas: string[] = [];
-    if (troca.lido && !r.aceitos.has(troca.id)) problemas.push(...(r.problemas.get(troca.id) ?? ["o pacote não fecha com a equipe"]));
+    if (troca.lido && !r.aceitos.has(troca.id)) problemas.push(...(r.problemas.get(troca.id) ?? ["o pacote não fecha com os outros pacotes"]));
     for (const id of aceitos) {
       if (id === troca.id || r.aceitos.has(id)) continue;
       problemas.push(`${id} deixaria de funcionar: ${(r.problemas.get(id) ?? []).join("; ") || "depende deste pacote"}`);
@@ -535,7 +533,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       return aberto;
     }
     const bruto = fonte.pasta.trim();
-    if (!bruto || !isAbsolute(bruto)) throw new ErroHub("Diga o caminho completo da pasta do pacote (por exemplo, /home/voce/meu-agente).");
+    if (!bruto || !isAbsolute(bruto)) throw new ErroHub("Diga o caminho completo da pasta do pacote (por exemplo, /home/voce/minha-skill).");
     const aberto: Aberto = { fonte: { pasta: bruto }, origem: "pasta" };
     try {
       if (!existsSync(bruto) || !statSync(bruto).isDirectory()) throw new ErroHub(`A pasta ${bruto} não existe.`);
@@ -561,7 +559,6 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     };
     if (!a.lido) return exame;
     const m = a.lido.manifesto;
-    const ag = a.lido.agente?.agente;
     exame.pacote = {
       id: m.id,
       nome: m.name,
@@ -569,7 +566,6 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       versao: m.version,
       publicador: { id: m.publisher.id, nome: m.publisher.name },
       descricao: m.description,
-      agente: ag ? { cargo: ag.id, nome: ag.nome, personagem: ag.personagem.nome } : undefined,
       skill: a.lido.skill ? { nome: a.lido.skill.cabecalho.name, descricao: a.lido.skill.cabecalho.description } : undefined,
     };
     exame.avisos.push(...a.lido.avisos);
@@ -637,17 +633,11 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     };
   }
 
-  /** Os cargos que recebem as ferramentas: os escolhidos, ou os agentes ativos que dependem do pacote. */
+  /** As receitas que recebem as ferramentas: as escolhidas, ou todas (D82: todas as partes). */
   function cargosDe(id: string): { cargos: string[]; padrao: boolean } {
     const c = codigoDe(id);
     if (c?.cargos) return { cargos: (JSON.parse(c.cargos) as string[]).filter((x) => op.catalogo.has(x)), padrao: false };
-    const cargos = linhas()
-      .filter((o) => aceitos.has(o.id))
-      .flatMap((o) => {
-        const l = lidos.get(o.id)?.lido;
-        return l?.agente && (id in l.manifesto.dependencies.tools || id in l.manifesto.dependencies.integrations) ? [l.agente.agente.id] : [];
-      });
-    return { cargos, padrao: true };
+    return { cargos: [...op.catalogo.keys()], padrao: true };
   }
 
   const disponiveisAgora = () => {
@@ -862,7 +852,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
         const lido = lerInstalado(l);
         conferirConsentimento(id, permissoesPedidas(lido.manifesto), permissoes, lido, confiar);
         const problemas = await simular({ id, lido });
-        if (problemas.length) throw new ErroHub("A pasta mudou e não fecha mais com a equipe", problemas);
+        if (problemas.length) throw new ErroHub("A pasta mudou e não fecha mais com os outros pacotes", problemas);
         const m = lido.manifesto;
         op.armazem.emLote(() => {
           db.prepare("UPDATE pacotes SET nome = ?, versao = ?, estado = 'ativo', atualizado_em = ? WHERE id = ?").run(m.name, m.version, agora(), id);
@@ -956,7 +946,6 @@ export function criarExtensoes(op: OpcoesExtensoes) {
           : (estado?.pendentes.length || estado?.confiar) && !estado.problemas.length
             ? "pendente"
             : "com_problema";
-    const ag = estado?.lido?.agente?.agente;
     const dependentes = linhas()
       .filter((o) => o.id !== id && aceitos.has(o.id) && lidos.get(o.id)?.lido)
       .filter((o) => TIPOS_DE_DEPENDENCIA.some((t) => id in lidos.get(o.id)!.lido!.manifesto.dependencies[t]))
@@ -1005,7 +994,6 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       dependencias: m ? dependenciasDe(m, disponiveisAgora()) : [],
       dependentes,
       assinatura: l.chave ? { chave: l.chave } : undefined,
-      agente: ag ? { cargo: ag.id, nome: ag.nome, personagem: ag.personagem.nome } : undefined,
       skill: estado?.lido?.skill ? { nome: estado.lido.skill.cabecalho.name } : undefined,
       codigo,
       instalado_em: l.instalado_em,
@@ -1014,23 +1002,23 @@ export function criarExtensoes(op: OpcoesExtensoes) {
     };
   }
 
-  /** Etapa 13: quais cargos recebem as ferramentas (null = o padrão). */
+  /** Etapa 13: quais receitas recebem as ferramentas (null = o padrão: todas as partes; [] = nenhuma). */
   async function definirUso(id: string, cargos: readonly string[] | null): Promise<InfoDePacote> {
     await carregarSePreciso();
     const l = exigirInstalado(id);
-    if (!temCodigo(l.tipo)) throw new ErroHub("Só pacotes com código (tools e integrações) têm ferramentas para dar aos agentes.");
+    if (!temCodigo(l.tipo)) throw new ErroHub("Só pacotes com código (tools e integrações) têm ferramentas para dar às partes.");
     if (!confiado(id)) throw new ErroHub("Ative o pacote primeiro (e confirme que confia nele).");
     const lista = cargos ? [...new Set(cargos)] : null;
     const fora = (lista ?? []).filter((c) => !op.catalogo.has(c));
-    if (fora.length) throw new ErroHub(`Estes cargos não estão na equipe: ${fora.join(", ")}.`);
+    if (fora.length) throw new ErroHub(`Estas receitas não existem: ${fora.join(", ")}.`);
     const texto = !lista
-      ? "Quem usa as ferramentas: o padrão (os agentes que dependem do pacote)"
+      ? "Quem usa as ferramentas: todas as partes (o padrão)"
       : lista.length
-        ? `Quem usa as ferramentas: ${lista.map(nomeDoCargo).join(", ")}`
-        : "Nenhum agente usa as ferramentas agora";
+        ? `Quem usa as ferramentas: só as partes de ${lista.map(nomeDoCargo).join(", ")}`
+        : "Nenhuma parte usa as ferramentas agora";
     op.armazem.emLote(() => {
       db.prepare("UPDATE pacote_codigo SET cargos = ? WHERE pacote_id = ?").run(lista ? JSON.stringify(lista) : null, id);
-      // Marcar vários agentes em seguida vira um evento só (o último estado), não um por clique.
+      // Mudar várias vezes em seguida vira um evento só (o último estado), não um por clique.
       const ultimo = db.prepare("SELECT id, acao, em FROM eventos_pacote WHERE pacote_id = ? ORDER BY id DESC LIMIT 1").get(id) as
         | { id: number; acao: string; em: string }
         | undefined;
@@ -1088,7 +1076,7 @@ export function criarExtensoes(op: OpcoesExtensoes) {
   }
 
   return {
-    /** Lê os pacotes instalados e monta a equipe (no início do hub). */
+    /** Lê os pacotes instalados e monta o catálogo (no início do hub). */
     carregar: async () => {
       carregou = true;
       await carregar();
@@ -1098,13 +1086,13 @@ export function criarExtensoes(op: OpcoesExtensoes) {
       const nat = await obterNativos();
       return {
         pacotes: linhas().map((l) => info(l.id)!),
+        // D82: as receitas nativas são internas (o planejador usa); a página mostra as skills.
         nativos: [
-          ...nat.agentes.map((p) => ({ id: p.manifesto.id, nome: p.manifesto.name, tipo: "agent" as const, versao: p.manifesto.version })),
           ...nat.skills.map((p) => ({ id: p.manifesto.id, nome: p.manifesto.name, tipo: "skill" as const, versao: p.manifesto.version })),
         ],
       };
     },
-    /** Os arquivos dos pacotes que estão na equipe agora (o painel valida e monta igual). */
+    /** Os arquivos dos pacotes que estão no catálogo agora (o painel valida e monta igual). */
     async conteudo(): Promise<ConteudoDePacote[]> {
       await carregarSePreciso();
       return linhas()

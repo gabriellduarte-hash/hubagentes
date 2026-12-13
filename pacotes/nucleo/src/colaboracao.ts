@@ -208,7 +208,7 @@ export function escolherIa(
       const s = sugerirIa(nec, [p], [], p === preferida, historico);
       if (!s) continue;
       const pontos = s.pontos + (p === preferida ? BONUS_DA_PREFERIDA : 0);
-      if (!achada || pontos > achada.pontos) achada = { ...s, pontos, motivo: p === preferida ? s.motivo.replace(/^a que está conectada/, "a IA da equipe") : s.motivo };
+      if (!achada || pontos > achada.pontos) achada = { ...s, pontos, motivo: p === preferida ? s.motivo.replace(/^a que está conectada/, "a IA principal") : s.motivo };
     }
     return achada;
   };

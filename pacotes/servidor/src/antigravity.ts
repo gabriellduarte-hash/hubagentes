@@ -127,7 +127,7 @@ function executar(comando: string[], args: string[], ms: number): Promise<{ codi
 }
 
 const ajuda = {
-  texto: "Abra IA da equipe > Antigravity e clique em Instalar o Antigravity.",
+  texto: "Na página IAs, no Antigravity, clique em Instalar o Antigravity.",
   link: PROVEDORES.antigravity.criarChave,
   rotulo: PROVEDORES.antigravity.rotuloCriar,
 };
@@ -137,7 +137,7 @@ function erroDoWorker(classe: string, mensagem: string): ErroMotor {
   const tipos: Record<string, TipoErroMotor> = { chave: "chave", cota: "cota", rede: "rede", config: "config" };
   const tipo = tipos[classe] ?? "resposta";
   if (tipo === "chave") {
-    return new ErroMotor("chave", `O Antigravity recusou a chave do Gemini: ${mensagem}`, undefined, { texto: "Confira a chave do Gemini em IA da equipe." });
+    return new ErroMotor("chave", `O Antigravity recusou a chave do Gemini: ${mensagem}`, undefined, { texto: "Confira a chave do Gemini na página IAs." });
   }
   if (tipo === "config") return new ErroMotor("config", mensagem, undefined, ajuda);
   return new ErroMotor(tipo, `O Antigravity não terminou a etapa: ${mensagem}`);

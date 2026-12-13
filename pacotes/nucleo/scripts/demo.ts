@@ -1,6 +1,6 @@
 /**
  * Demonstração do núcleo, sem IA: roda o exemplo da papelaria do começo ao fim,
- * fazendo o papel da IA anfitriã com entregas simuladas.
+ * fazendo o papel das IAs com entregas simuladas.
  *
  *   npm run demo                 instruções completas só da primeira tarefa
  *   npm run demo -- --completo   instruções completas de todas as tarefas
@@ -26,9 +26,9 @@ const completo = process.argv.includes("--completo");
 
 type Cor = "cyan" | "yellow" | "magenta" | "red" | "green";
 const COR: Record<Camada, Cor> = {
-  cargo: "cyan",
+  receita: "cyan",
   empresa: "yellow",
-  agente: "magenta",
+  preferencias: "magenta",
   limites: "red",
   tarefa: "green",
 };
@@ -53,8 +53,8 @@ function mostrar(montado: TextoMontado) {
 
 function simularEntrega(tarefa: Etapa): string {
   return (
-    `[entrega simulada de ${tarefa.agente.nome}, tentativa ${tarefa.tentativa}] ` +
-    "Aqui a IA anfitriã escreveria o trabalho pedido."
+    `[entrega simulada de "${tarefa.parte.titulo}", tentativa ${tarefa.tentativa}] ` +
+    "Aqui a IA da parte escreveria o trabalho pedido."
   );
 }
 
@@ -64,8 +64,8 @@ const entradas = await carregarEntradas(join(PASTA_EXEMPLOS, "papelaria.entradas
 
 titulo(`Planta: ${planta.nome}`);
 console.log(
-  `${planta.agentes.length} agentes · ${planta.fluxo.nos.length} blocos · ` +
-    `${planta.fluxo.ligacoes.length} ligações · catálogo com ${catalogo.size} cargos`,
+  `${planta.fluxo.nos.filter((n) => n.tipo === "parte").length} partes · ${planta.fluxo.nos.length} blocos · ` +
+    `${planta.fluxo.ligacoes.length} ligações · ${catalogo.size} receitas`,
 );
 const validacao = validarPlanta(planta, catalogo);
 for (const p of validacao.problemas) console.log(`${p.nivel === "erro" ? "✖" : "⚠"} ${p.mensagem}`);
@@ -87,19 +87,19 @@ for (let volta = 0; volta < 50; volta++) {
   if (resposta.tipo === "etapa") {
     const { etapa: tarefa } = resposta;
     numero++;
-    titulo(`Etapa ${numero}: ${tarefa.agente.nome} (${tarefa.agente.cargo}), tentativa ${tarefa.tentativa}`);
+    titulo(`Etapa ${numero}: ${tarefa.parte.titulo} (receita ${tarefa.parte.nome}), tentativa ${tarefa.tentativa}`);
     if (primeira || completo) {
-      console.log(apagado("Instruções do agente (o que a IA anfitriã recebe como \"quem você é\"):"));
+      console.log(apagado("Instruções (o que a IA da parte recebe como \"como trabalhar\"):"));
       mostrar(tarefa.instrucoes);
       console.log();
     } else {
       const linhas = tarefa.instrucoes.texto.split("\n").length;
-      console.log(apagado(`Instruções do agente: ${linhas} linhas (rode com --completo para ver todas).`));
+      console.log(apagado(`Instruções: ${linhas} linhas (rode com --completo para ver todas).`));
     }
     console.log(apagado("Pedido desta tarefa:"));
     mostrar(tarefa.pedido);
     ex = entregar(ex, tarefa.no_id, simularEntrega(tarefa));
-    console.log(`${styleText("green", "✔")} ${tarefa.agente.nome} entregou.`);
+    console.log(`${styleText("green", "✔")} "${tarefa.parte.titulo}" entregue.`);
     primeira = false;
     continue;
   }

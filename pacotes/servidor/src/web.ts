@@ -229,7 +229,7 @@ export async function buscarNaWeb(consulta: string, op: { chave?: string | undef
       throw new Error(
         op.chave
           ? "A busca não deu certo agora: a Tavily falhou e o DuckDuckGo pediu uma pausa. Tente de novo em alguns minutos."
-          : "O DuckDuckGo pediu uma pausa (muitas buscas seguidas). Tente de novo em alguns minutos. Se a equipe busca muito, dá para ligar a Tavily (opcional, grátis) em Ferramentas > Busca na web.",
+          : "O DuckDuckGo pediu uma pausa (muitas buscas seguidas). Tente de novo em alguns minutos. Se você busca muito, dá para ligar a Tavily (opcional, grátis) em Ferramentas > Busca na web.",
       );
     }
     throw erro;

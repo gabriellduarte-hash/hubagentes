@@ -2,9 +2,9 @@
  * Etapa 14: o simulador do hub (`hubagentes testar`). Testa um pacote como o hub vai usar, sem
  * tocar nos dados de nenhum hub e sem IA:
  *
- * - todo tipo: confere como o `validar` (o pacote, a equipe com os nativos e as skills);
- * - agent: monta a equipe e mostra as instruções que a IA recebe, como o hub monta;
- * - skill: mostra o que o agente vê antes de carregar e o que a ferramenta usar_skill devolve;
+ * - todo tipo: confere como o `validar` (o pacote, o catálogo com os nativos e as skills);
+ * - agent: D82, o hub não instala mais (não tem agentes): o `validar` já diz por quê;
+ * - skill: mostra o que a IA vê antes de carregar e o que a ferramenta usar_skill devolve;
  * - tool e integration: roda o código com as mesmas barreiras do hub (o mesmo isolado.ts), numa
  *   pasta de dados temporária, confere as ferramentas declaradas e roda os casos de
  *   `testes/*.json` (ou os que vierem nas opções).
@@ -13,11 +13,11 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type AcessoDaFerramenta } from "@hubagentes/contratos";
-import { Caderno, linhasDasSkills, montarEquipe, montarInstrucoes, novoAgenteDoCargo, type PacoteDeCodigo, skillsDoAgente, textoDaSkill } from "@hubagentes/nucleo";
+import { linhasDasSkills, type PacoteDeCodigo, textoDaSkill } from "@hubagentes/nucleo";
 import { arquivosDaPasta } from "@hubagentes/nucleo/node";
 import { z } from "zod";
 import { criarCodigoDasExtensoes, idDaFerramentaDeExtensao, type Isolamento, sondarIsolamento } from "./isolado";
-import { ehAgente, ehCodigo, ehSkill, type Linha, lerPacoteDaPasta, type PacoteLido, validarPastas } from "./pasta";
+import { ehCodigo, ehSkill, type Linha, lerPacoteDaPasta, type PacoteLido, validarPastas } from "./pasta";
 
 /** Um caso de teste (`testes/*.json`: um caso ou uma lista). */
 export const CasoDeTeste = z.strictObject({
@@ -222,30 +222,13 @@ export async function testarPacote(pasta: string, opcoes: OpcoesDoTeste = {}): P
     const ok = linhas.every((l) => l.ok) && casos.every((c) => c.ok);
     return { ok, pacote, linhas, casos, isolamento };
   }
-  if (ehAgente(p)) {
-    const catalogo = montarEquipe(validacao.agentes, validacao.skills);
-    const agente = novoAgenteDoCargo(p.agente);
-    const skills = skillsDoAgente(catalogo, agente);
-    const montado = montarInstrucoes(p.agente, agente, Caderno.parse({}), skills);
-    const a = p.agente;
-    linhas.push({
-      ok: true,
-      texto: `agente ${a.personagem.nome} (${a.nome}): ${a.capacidades.length} capacidade(s), ${a.ferramentas.length} ferramenta(s), ${skills.length} skill(s), ${a.perguntas.length} pergunta(s) para a pessoa`,
-      detalhes: [`capacidades: ${a.capacidades.join(", ")}`, ...(a.ferramentas.length ? [`ferramentas: ${a.ferramentas.join(", ")}`] : []), ...(skills.length ? [`skills: ${skills.map((s) => s.nome).join(", ")}`] : [])],
-    });
-    return { ok: true, pacote, linhas, casos: [], texto: montado.texto };
-  }
   if (ehSkill(p)) {
     const s = validacao.registro?.get(p.cabecalho.name);
     if (!s) return { ok: false, pacote, linhas, casos: [] };
     linhas.push({
       ok: true,
-      texto: `skill ${s.nome}: ${s.texto.length} caractere(s), ${Object.keys(s.arquivos).length} arquivo(s) de apoio; ${s.cargos.length ? `usada por padrão por ${s.cargos.join(", ")}` : "nenhum agente pede ainda"}`,
-      detalhes: [
-        "o agente vê antes de carregar:",
-        ...linhasDasSkills([s]).slice(-1),
-        ...(s.cargos.length ? [] : [`para um agente usar por padrão, ponha no manifest.json dele: "dependencies": { "skills": { "${s.id}": "^${s.versao}" } }`]),
-      ],
+      texto: `skill ${s.nome}: ${s.texto.length} caractere(s), ${Object.keys(s.arquivos).length} arquivo(s) de apoio; instalada, vale para todas as partes`,
+      detalhes: ["a IA vê antes de carregar:", ...linhasDasSkills([s]).slice(-1)],
     });
     return { ok: true, pacote, linhas, casos: [], texto: textoDaSkill(s) };
   }

@@ -7,9 +7,9 @@
  *   ChatGPT (Codex), entrar com o OpenRouter, Ollama no computador, ou colar qualquer chave (o
  *   hub reconhece de quem é).
  * - Depois, o teste automático aparece como uma lista: conta, modelos, resposta, ferramentas e
- *   streaming. Deu certo: sugestões de primeiro pedido. Detalhes ficam em IA da equipe.
+ *   streaming. Deu certo: sugestões de primeiro pedido. Detalhes ficam na página IAs.
  */
-import { ArrowRight, ArrowUpRight, Check, ChevronRight, KeyRound, LoaderCircle, LogIn, Mail, Minus, Search, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, ChevronRight, KeyRound, LoaderCircle, LogIn, Mail, Minus, Search, Sparkles, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { armazenamento } from "../estado/armazenamento";
@@ -23,9 +23,8 @@ import { ConectarTavily } from "./ConectarTavily";
 import { PerguntaDadosDeUso, registrarPrimeiroUso } from "./DadosDeUso";
 import { FormularioEmail } from "./Integracoes";
 import { PassoOllama } from "./PassoOllama";
-import { Personagem } from "./Personagem";
 import { SUGESTOES } from "./PedidoRapido";
-import { corDoCargo, cx } from "./util";
+import { corDaReceita, cx } from "./util";
 
 const PULADO = "hubagentes:primeiro-uso";
 
@@ -44,12 +43,12 @@ type Teste =
   | { estado: "ok"; provedor: Provedor; teste: ResultadoTeste }
   | { estado: "erro"; provedor: Provedor; tipo: string; mensagem: string; ajuda?: Ajuda | undefined };
 
-/** Uma fala do hub (o Loop), como num chat. */
+/** Uma fala do hub, como num chat. */
 function Fala({ children }: { children: ReactNode }) {
   return (
     <div className="fala">
       <span className="fala-avatar" aria-hidden="true">
-        <Personagem quem="loop" tamanho={18} />
+        <Sparkles size={16} strokeWidth={1.75} />
       </span>
       <div className="fala-corpo">{children}</div>
     </div>
@@ -154,7 +153,7 @@ function ListaDoTeste({ t, aoTentar, aoVoltar }: { t: Teste; aoTentar: () => voi
 }
 
 /**
- * D44: depois da IA, as ferramentas que a equipe mais usa, em passos opcionais: a busca na web
+ * D44: depois da IA, as ferramentas que o hub mais usa, em passos opcionais: a busca na web
  * pela Tavily (recomendada; sem ela, a busca funciona com limite) e o e-mail para envio (cada
  * envio pede a confirmação da pessoa). Conectar aqui é o mesmo que em Ferramentas.
  */
@@ -176,7 +175,7 @@ function PassosDeFerramentas() {
       <Opcao
         icone={<Search size={16} strokeWidth={1.75} />}
         titulo="Pesquisar na web com a Tavily"
-        detalhe={tavily ? "Conectada: a equipe busca com a sua conta" : "Resultados com o trecho que importa: preços, datas, números"}
+        detalhe={tavily ? "Conectada: o hub busca com a sua conta" : "Resultados com o trecho que importa: preços, datas, números"}
         selo={tavily ? "conectada" : "recomendado"}
         ativa={aberto === "busca"}
         aoClicar={() => setAberto(aberto === "busca" ? null : "busca")}
@@ -195,7 +194,7 @@ function PassosDeFerramentas() {
                   void carregarBusca();
                 }}
               />
-              <p className="dica">Sem conectar, a equipe busca do mesmo jeito, pela Tavily sem conta (com limite) e pelo DuckDuckGo.</p>
+              <p className="dica">Sem conectar, o hub busca do mesmo jeito, pela Tavily sem conta (com limite) e pelo DuckDuckGo.</p>
             </>
           )}
         </div>
@@ -245,10 +244,10 @@ async function registrarPassos() {
 const ONDE_PEGAR: Provedor[] = ["gemini", "groq", "openrouter", "github", "mistral", "openai"];
 
 /**
- * `embutido`: a mesma conversa dentro de IA da equipe ("Conectar outra IA"), sem o título, o
+ * `embutido`: a mesma conversa dentro da página IAs ("Conectar outra IA"), sem o título, o
  * "Pular" e as sugestões de pedido.
  */
-export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (pedido?: string, cargo?: string) => void; embutido?: boolean }) {
+export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (pedido?: string, receita?: string) => void; embutido?: boolean }) {
   const modo = useMotores((s) => s.modo);
   const conexoes = useMotores((s) => s.conexoes);
   const volta = useVoltaDoLogin();
@@ -360,7 +359,7 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
     void rodarTeste(p, async () => (await useMotores.getState().conectar(p, valor)).teste).then(() => setChave(""));
   }
 
-  /** Conecta o modelo escolhido. Na introdução, ele vira o da equipe; em IA da equipe, só se não houver outro. */
+  /** Conecta o modelo escolhido. Na introdução, ele vira a IA principal; na página IAs, só se não houver outra. */
   function conectarOllama(modelo: string) {
     void rodarTeste("ollama", async () => {
       const { caderno } = useLoja.getState();
@@ -391,7 +390,7 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
   const instalarClaude =
     ollama?.plataforma === "windows" ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash";
 
-  /** Conecta o Claude Code (o login é dele: o hub só confere e testa) e o põe na equipe. */
+  /** Conecta o Claude Code (o login é dele: o hub só confere e testa) e o torna a IA principal. */
   function conectarClaude() {
     void rodarTeste("claude_code", async () => {
       const r = claudeConectado ? { teste: await useMotores.getState().testar("claude_code") } : await useMotores.getState().conectar("claude_code", "");
@@ -405,8 +404,8 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
       {!embutido && (
         <header className="primeiro-uso-topo">
           <span className="rotulo-mono">Primeiro uso</span>
-          <h1>Conecte uma IA para a equipe trabalhar</h1>
-          <p className="dica">Leva um minuto. Dá para trocar depois em IA da equipe.</p>
+          <h1>Conecte uma IA para começar</h1>
+          <p className="dica">Leva um minuto. Dá para trocar depois na página IAs.</p>
         </header>
       )}
 
@@ -420,9 +419,9 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
                   : embutido
                     ? "Como você quer conectar?"
                   : claudeCode?.conta?.logado
-                    ? "Achei o Claude Code neste computador, já com a sua conta. Conecte e a equipe usa o seu plano do Claude."
+                    ? "Achei o Claude Code neste computador, já com a sua conta. Conecte e o hub usa o seu plano do Claude."
                   : codex?.instalado && !codex.conta?.tipo
-                    ? "Achei o Codex neste computador. Entre com a sua conta do ChatGPT e a equipe usa o seu plano."
+                    ? "Achei o Codex neste computador. Entre com a sua conta do ChatGPT e o hub usa o seu plano."
                     : ollama?.rodando
                       ? `Achei o Ollama rodando aqui, com ${ollama.modelos.length} modelo${ollama.modelos.length === 1 ? "" : "s"}.`
                       : "Como você quer conectar?"}
@@ -470,7 +469,7 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
                   ) : (
                     <>
                       <button type="button" className="botao botao-primario" disabled={procurando} onClick={conectarClaude}>
-                        {claudeConectado ? "Usar o Claude Code na equipe" : "Conectar o Claude Code"} <ArrowRight size={14} />
+                        {claudeConectado ? "Usar o Claude Code" : "Conectar o Claude Code"} <ArrowRight size={14} />
                       </button>
                       <p className="dica">O login fica no Claude Code; o hub nunca vê a sua senha.</p>
                     </>
@@ -649,7 +648,7 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
                   aoTerminar();
                 }}
               >
-                Usar {nomeCurto(teste.provedor)} na equipe
+                Usar {nomeCurto(teste.provedor)} como IA principal
               </button>
             )}
             <button type="button" className="botao" onClick={() => aoTerminar()}>
@@ -662,8 +661,8 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
           <>
             <Fala>
               <p>
-                Pronto. A equipe trabalha com {motor ? rotuloDoMotor(motor.provedor, motor.modelo) : nomeCurto(teste.provedor)}. Mais dois passos, se
-                quiser: para a equipe pesquisar com precisão e enviar e-mails por você.
+                Pronto. O hub trabalha com {motor ? rotuloDoMotor(motor.provedor, motor.modelo) : nomeCurto(teste.provedor)}. Mais dois passos, se
+                quiser: para pesquisar com precisão e enviar e-mails por você.
               </p>
             </Fala>
             <PassosDeFerramentas />
@@ -673,7 +672,7 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
             </Fala>
             <div className="sugestoes sugestoes-intro">
               {SUGESTOES.map((s) => (
-                <button key={s.texto} type="button" className="sugestao" style={corDoCargo(s.cargo)} onClick={() => (void registrarPassos(), aoTerminar(s.pedido, s.cargo))}>
+                <button key={s.texto} type="button" className="sugestao" style={corDaReceita(s.receita)} onClick={() => (void registrarPassos(), aoTerminar(s.pedido, s.receita))}>
                   <span className="sugestao-ponto" /> {s.texto}
                 </button>
               ))}
@@ -695,7 +694,7 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
             <span className="dica">
               <TriangleAlert size={12} /> Mais opções em{" "}
               <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "motores" })}>
-                IA da equipe
+                IAs
               </button>
             </span>
           )}

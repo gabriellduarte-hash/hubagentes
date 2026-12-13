@@ -3,12 +3,12 @@
  * Funções puras: fáceis de testar sem navegador.
  */
 import {
-  type Agente,
   type Caderno,
   type Fluxo,
   mapearLigacoes,
   type No,
   type Planta,
+  PORTA_DE_ENTRADA,
   type Tarefa,
 } from "@hubagentes/nucleo";
 import type { XYPosition } from "@xyflow/react";
@@ -30,6 +30,8 @@ export const cadernoVazio = (): Caderno => ({
   regras: [],
   glossario: [],
   documentos: [],
+  tom: {},
+  respostas: {},
 });
 
 /**
@@ -67,14 +69,14 @@ export function dePlanta(planta: Planta): Rascunho {
   return {
     nome: planta.nome,
     caderno: structuredClone(planta.caderno),
-    agentes: structuredClone(planta.agentes),
     nos: planta.fluxo.nos.map((no) => {
       const { id, posicao, ...dados } = no;
       return {
         id,
         type: no.tipo,
-        position: posicao ?? automaticas.get(id) ?? { x: 0, y: 0 },
-        data: dados,
+        // Cópias: mexer no rascunho não muda a planta de onde ele veio.
+        position: { ...(posicao ?? automaticas.get(id) ?? { x: 0, y: 0 }) },
+        data: structuredClone(dados),
       } as NoCanvas;
     }),
     ligacoes: planta.fluxo.ligacoes.flatMap(({ de, para }) => {
@@ -89,10 +91,9 @@ export function dePlanta(planta: Planta): Rascunho {
 /** Converte o rascunho em Planta. Não valida: campos vazios continuam vazios. */
 export function paraPlanta(r: Rascunho): Planta {
   return {
-    versao: 1,
+    versao: 2,
     nome: r.nome,
     caderno: r.caderno,
-    agentes: r.agentes,
     fluxo: {
       nos: r.nos.map(
         (n) => ({ id: n.id, ...n.data, posicao: { x: Math.round(n.position.x), y: Math.round(n.position.y) } }) as No,
@@ -104,22 +105,15 @@ export function paraPlanta(r: Rascunho): Planta {
 
 /** Fluxo do núcleo → nós e ligações do canvas (posições automáticas quando faltarem). */
 export function fluxoParaCanvas(fluxo: Fluxo): Pick<Rascunho, "nos" | "ligacoes"> {
-  const { nos, ligacoes } = dePlanta({ versao: 1, nome: "-", caderno: cadernoVazio(), agentes: [], fluxo });
+  const { nos, ligacoes } = dePlanta({ versao: 2, nome: "-", caderno: cadernoVazio(), fluxo });
   return { nos, ligacoes };
 }
 
-/** Só os agentes que aparecem nos blocos da tarefa. */
-export function agentesUsados(agentes: readonly Agente[], nos: readonly NoCanvas[]): Agente[] {
-  const ids = new Set(nos.flatMap((n) => (n.data.tipo === "agente" ? [n.data.agente_id] : [])));
-  return agentes.filter((a) => ids.has(a.id));
-}
-
-/** A tarefa vista como rascunho de Planta: caderno global + agentes que ela usa + fluxo. */
-export function rascunhoDaTarefa(tarefa: TarefaHud, caderno: Caderno, agentes: readonly Agente[]): Rascunho {
+/** A tarefa vista como rascunho de Planta: caderno global + fluxo. */
+export function rascunhoDaTarefa(tarefa: TarefaHud, caderno: Caderno): Rascunho {
   return {
     nome: tarefa.nome,
     caderno,
-    agentes: agentesUsados(agentes, tarefa.nos),
     nos: tarefa.nos,
     ligacoes: tarefa.ligacoes,
   };
@@ -127,7 +121,7 @@ export function rascunhoDaTarefa(tarefa: TarefaHud, caderno: Caderno, agentes: r
 
 /** Tarefa do HUD → Tarefa do núcleo (para exportar). */
 export function tarefaParaExportar(t: TarefaHud): Tarefa {
-  const { fluxo } = paraPlanta({ nome: t.nome, caderno: cadernoVazio(), agentes: [], nos: t.nos, ligacoes: t.ligacoes });
+  const { fluxo } = paraPlanta({ nome: t.nome, caderno: cadernoVazio(), nos: t.nos, ligacoes: t.ligacoes });
   return {
     id: t.id,
     nome: t.nome,
@@ -143,6 +137,7 @@ export function tarefaParaExportar(t: TarefaHud): Tarefa {
     ...(t.peso && t.peso !== 1 ? { peso: t.peso } : {}),
     ...(t.modo && t.modo !== "automatico" ? { modo: t.modo } : {}),
     ...(t.servicos && Object.keys(t.servicos).length ? { servicos: t.servicos } : {}),
+    ...(t.autonomia ? { autonomia: t.autonomia } : {}),
   };
 }
 
@@ -169,15 +164,17 @@ export function idLivre(base: string, existentes: Iterable<string>): string {
   for (let n = 2; ; n++) if (!usados.has(`${base}-${n}`)) return `${base}-${n}`;
 }
 
-export const BLOCO_PADRAO: { [T in Exclude<TipoNo, "agente">]: DadosDe<T> } = {
+export const BLOCO_PADRAO: { [T in TipoNo]: DadosDe<T> } = {
   entrada: { tipo: "entrada", rotulo: "Material de entrada" },
+  // D82: uma parte nova começa com a receita geral; a pessoa escreve o que fazer.
+  parte: { tipo: "parte", receita: PORTA_DE_ENTRADA, titulo: "Nova parte", instrucoes: "" },
   aprovacao: { tipo: "aprovacao", rotulo: "Revisar" },
   saida: { tipo: "saida", rotulo: "Resultado", formato: "texto" },
 };
 
 export const NOME_DO_TIPO: Record<TipoNo, string> = {
   entrada: "entrada",
-  agente: "agente",
+  parte: "parte",
   aprovacao: "aprovação",
   saida: "saída",
 };
@@ -209,8 +206,8 @@ export function motivoParaNaoLigar(r: Pick<Rascunho, "nos" | "ligacoes">, de: st
   if (origem.data.tipo === "saida") return "A saída é o fim do fluxo: não leva a outro bloco.";
   if (r.ligacoes.some((l) => l.source === de && l.target === para)) return "Essa ligação já existe.";
   if (destino.data.tipo === "aprovacao") {
-    if (origem.data.tipo !== "agente") return "A aprovação vem logo depois de um agente.";
-    if (r.ligacoes.some((l) => l.target === para)) return "Cada aprovação revisa um agente só.";
+    if (origem.data.tipo !== "parte") return "A aprovação vem logo depois de uma parte.";
+    if (r.ligacoes.some((l) => l.target === para)) return "Cada aprovação revisa uma parte só.";
   }
   if (alcanca(r.ligacoes, para, de)) return "Essa ligação faria o fluxo andar em círculo.";
   return null;

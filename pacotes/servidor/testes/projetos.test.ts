@@ -87,7 +87,7 @@ describe("criar um projeto", () => {
     const r = armazem.retrato();
     const { recusadas } = armazem.aplicar([{ secao: "projetos", base: r.revisoes.projetos ?? 0, valor: [] }]);
     expect(recusadas).toEqual(["projetos"]);
-    armazem.substituir({ versao: 2, caderno: r.espaco.caderno, agentes: r.espaco.agentes, tarefas: [] });
+    armazem.substituir({ versao: 2, caderno: r.espaco.caderno, tarefas: [] });
     expect(armazem.retrato().espaco.projetos.map((p) => p.nome)).toEqual(["Loja"]);
   });
 });
@@ -146,9 +146,9 @@ describe("as propostas", () => {
     const { pasta, permissoes, armazem } = ambiente();
     const p = criarProjeto(armazem, permissoes, { nome: "Loja", pasta });
     const base = lerDocumento(p, "PROJETO.md")!.hash;
-    proporMudanca(armazem, p.id, { documento: "PROJETO.md", conteudo: "v1", motivo: "", autor: "dot", tarefa_id: "t", base });
-    const segunda = proporMudanca(armazem, p.id, { documento: "PROJETO.md", conteudo: "v2", motivo: "objetivo novo", autor: "dot", tarefa_id: "t", base });
-    const terceira = proporMudanca(armazem, p.id, { documento: "decisoes/2026-12-01-x.md", conteudo: "# X", motivo: "", autor: "dot", tarefa_id: "t", base: null });
+    proporMudanca(armazem, p.id, { documento: "PROJETO.md", conteudo: "v1", motivo: "", autor: "assistente-geral", tarefa_id: "t", base });
+    const segunda = proporMudanca(armazem, p.id, { documento: "PROJETO.md", conteudo: "v2", motivo: "objetivo novo", autor: "assistente-geral", tarefa_id: "t", base });
+    const terceira = proporMudanca(armazem, p.id, { documento: "decisoes/2026-12-01-x.md", conteudo: "# X", motivo: "", autor: "assistente-geral", tarefa_id: "t", base: null });
     expect(armazem.retrato().espaco.projetos[0]!.propostas.map((x) => x.conteudo)).toEqual(["v2", "# X"]);
 
     expect(decidirProposta(armazem, p.id, segunda.id, true)).toMatchObject({ aceita: true, caminho: conhecimento(pasta, "PROJETO.md") });
@@ -162,7 +162,7 @@ describe("as propostas", () => {
   it("aceitar depois de uma edição de fora não apaga a edição", () => {
     const { pasta, permissoes, armazem } = ambiente();
     const p = criarProjeto(armazem, permissoes, { nome: "Loja", pasta });
-    const proposta = proporMudanca(armazem, p.id, { documento: "PROJETO.md", conteudo: "do agente", motivo: "", autor: "dot", base: hashDe(readFileSync(conhecimento(pasta, "PROJETO.md"))) });
+    const proposta = proporMudanca(armazem, p.id, { documento: "PROJETO.md", conteudo: "da IA", motivo: "", autor: "assistente-geral", base: hashDe(readFileSync(conhecimento(pasta, "PROJETO.md"))) });
     writeFileSync(conhecimento(pasta, "PROJETO.md"), "da pessoa");
     const r = decidirProposta(armazem, p.id, proposta.id, true);
     expect(r).toMatchObject({ aceita: true, conflito: expect.stringMatching(/PROJETO\.conflito-\d{8}-\d{6}\.md$/) });
@@ -212,7 +212,7 @@ async function etapaNoProjeto(roteiro: Parameters<typeof modeloComRoteiro>[0] | 
   let n = 0;
   armazem.transacao((r) => {
     const tarefa = r.espaco.tarefas[0]!;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno };
     return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Organize os pedidos.") }, resultado: undefined };
   });
   await Promise.all(ia.rodar());
@@ -221,7 +221,7 @@ async function etapaNoProjeto(roteiro: Parameters<typeof modeloComRoteiro>[0] | 
 
 const usos = (armazem: Armazem) => armazem.retrato().vidas[TAREFA.id]!.eventos.filter((e) => e.tipo === "ferramenta");
 
-describe("o agente na tarefa de um projeto", () => {
+describe("a parte na tarefa de um projeto", () => {
   it("recebe a pasta de conhecimento nas instruções, atualiza o estado e propõe uma decisão", async () => {
     const { armazem, pasta, sistemas } = await etapaNoProjeto([
       { nome: "atualizar_projeto", argumentos: { documento: "estado", conteudo: "# Estado atual\n\n## Em andamento\n\n- Pedidos organizados" } },
@@ -234,7 +234,7 @@ describe("o agente na tarefa de um projeto", () => {
     expect(estado).toContain("- Pedidos organizados");
     expect(lerPropriedades(estado).propriedades).toMatchObject({ tipo: "estado", projeto: "Loja" });
     const [proposta] = armazem.retrato().espaco.projetos[0]!.propostas;
-    expect(proposta).toMatchObject({ documento: expect.stringMatching(/^decisoes\/\d{4}-\d{2}-\d{2}-planilha-unica-de-pedidos\.md$/), motivo: "evitar duplicidade", autor: "dot", tarefa_id: TAREFA.id, base: null });
+    expect(proposta).toMatchObject({ documento: expect.stringMatching(/^decisoes\/\d{4}-\d{2}-\d{2}-planilha-unica-de-pedidos\.md$/), motivo: "evitar duplicidade", autor: "assistente-geral", tarefa_id: TAREFA.id, base: null });
     expect(proposta!.conteudo).toContain("# Planilha única de pedidos");
     expect(existsSync(conhecimento(pasta, proposta!.documento))).toBe(false); // só depois de aceita
     const [primeiro, segundo] = usos(armazem);
@@ -304,7 +304,7 @@ describe("as rotas dos projetos", () => {
     const aberto = (await (await fetch(`${hub.url}/api/arquivo?caminho=${encodeURIComponent(docs.documentos[0]!.absoluto)}`)).json()) as { texto: string };
     expect(aberto.texto).toContain("# Loja");
 
-    const proposta = proporMudanca(armazem, "loja", { documento: "CONVENCOES.md", conteudo: "# Convenções\n\n- R$", motivo: "", autor: "dot", base: lerDocumento({ pasta }, "CONVENCOES.md")!.hash });
+    const proposta = proporMudanca(armazem, "loja", { documento: "CONVENCOES.md", conteudo: "# Convenções\n\n- R$", motivo: "", autor: "assistente-geral", base: lerDocumento({ pasta }, "CONVENCOES.md")!.hash });
     const aceita = (await (await post(`/api/projetos/loja/propostas/${proposta.id}/aceitar`)).json()) as { aceita: boolean; curto: string };
     expect(aceita).toMatchObject({ aceita: true, curto: expect.stringContaining("CONVENCOES.md") });
     expect(readFileSync(conhecimento(pasta, "CONVENCOES.md"), "utf8")).toBe("# Convenções\n\n- R$");

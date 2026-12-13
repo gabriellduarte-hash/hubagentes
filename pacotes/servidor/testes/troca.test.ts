@@ -1,5 +1,5 @@
 /**
- * Etapa 27: a conversa que trabalha sozinha, no hub. Nenhuma etapa espera colar: sem IA na equipe,
+ * Etapa 27: a conversa que trabalha sozinha, no hub. Nenhuma etapa espera colar: sem IA principal,
  * vai a conectada; a IA que falha passa a etapa para a próxima; a troca que muda o custo espera
  * um clique da pessoa; e, no automático, cada etapa pode ir para a IA que mais combina com ela.
  */
@@ -41,7 +41,7 @@ function montar(
   buscar: typeof fetch,
   chaves: readonly string[],
   caderno: Record<string, unknown> = {},
-  agentes: Record<string, unknown> = {},
+  partes: Record<string, unknown> = {},
   tarefa: Partial<Tarefa> = {},
 ) {
   const armazem = armazemDeTeste();
@@ -50,8 +50,11 @@ function montar(
   const r = armazem.retrato();
   armazem.aplicar([
     { secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, ...caderno } },
-    { secao: "agentes", base: r.revisoes.agentes!, valor: r.espaco.agentes.map((a) => ({ ...a, ...((agentes[a.id] as object) ?? {}) })) },
-    { secao: "tarefas", base: r.revisoes.tarefas!, valor: [{ ...TAREFA, ...tarefa }] },
+    {
+      secao: "tarefas",
+      base: r.revisoes.tarefas!,
+      valor: [{ ...TAREFA, ...tarefa, fluxo: { ...TAREFA.fluxo, nos: TAREFA.fluxo.nos.map((n) => ({ ...n, ...((partes[n.id] as object) ?? {}) })) } }],
+    },
   ]);
   const ia = criarIa({ armazem, catalogo, cofre, permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), buscar, esperas: [0, 0] });
   abrirExecucao(armazem);
@@ -61,7 +64,9 @@ function montar(
 function abrirExecucao(armazem: Armazem) {
   let n = 0;
   armazem.transacao((r) => {
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+    // A tarefa como ficou guardada (com a IA de cada parte): a execução copia a planta dela.
+    const tarefa = r.espaco.tarefas.find((t) => t.id === TAREFA.id)!;
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno };
     return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "3 e-mails de clientes") }, resultado: undefined };
   });
 }
@@ -78,28 +83,28 @@ async function esperar(condicao: () => unknown, ia: { rodar(): Promise<void>[] }
 }
 
 describe("Etapa 27: nenhuma etapa espera colar", () => {
-  it("sem IA na equipe, a etapa vai com a IA conectada e a conversa diz", async () => {
+  it("sem IA principal, a etapa vai com a IA conectada e a conversa diz", async () => {
     const { buscar } = iasFalsas();
     const { armazem, ia } = montar(buscar, ["groq"]);
     try {
       await esperar(() => entregaDe(armazem, "triagem"), ia);
-      expect(entregaDe(armazem, "triagem")).toMatchObject({ texto: "Feito com groq.", dados: { escolha: "a equipe não tem IA" } });
+      expect(entregaDe(armazem, "triagem")).toMatchObject({ texto: "Feito com groq.", dados: { escolha: "nenhuma IA principal escolhida" } });
       await esperar(() => entregaDe(armazem, "financeiro"), ia);
       // Uma nota por execução: as outras etapas sem IA seguem com a mesma, sem repetir.
-      expect(notas(armazem)).toEqual(["A equipe não tem uma IA escolhida: Dot trabalha com Groq (usa ferramentas e economia)."]);
-      expect(entregaDe(armazem, "financeiro")).toMatchObject({ texto: "Feito com groq.", dados: { escolha: "a equipe não tem IA" } });
+      expect(notas(armazem)).toEqual(['Nenhuma IA principal escolhida: "Separar e resumir os e-mails" vai com Groq (usa ferramentas e economia).']);
+      expect(entregaDe(armazem, "financeiro")).toMatchObject({ texto: "Feito com groq.", dados: { escolha: "nenhuma IA principal escolhida" } });
     } finally {
       ia.parar();
     }
   });
 
-  it("a IA da equipe falha (fora do ar) e a próxima conectada assume, com a troca escrita", async () => {
+  it("a IA principal falha (fora do ar) e a próxima conectada assume, com a troca escrita", async () => {
     const { buscar, usadas } = iasFalsas(["groq"]);
     const { armazem, ia } = montar(buscar, ["groq", "gemini"], { motor_padrao: { provedor: "groq", modelo: "openai/gpt-oss-120b" } });
     try {
       await esperar(() => entregaDe(armazem, "triagem"), ia);
       expect(entregaDe(armazem, "triagem")).toMatchObject({ texto: "Feito com gemini.", dados: { escolha: "Groq falhou" } });
-      expect(notas(armazem).find((n) => n.startsWith("Groq não conseguiu"))).toMatch(/^Groq não conseguiu fazer a etapa de Dot \(.+\)\. Gemini assumiu esta etapa\.$/);
+      expect(notas(armazem).find((n) => n.startsWith("Groq não conseguiu"))).toMatch(/^Groq não conseguiu fazer "Separar e resumir os e-mails" \(.+\)\. Gemini assumiu esta etapa\.$/);
       expect(usadas.indexOf("gemini")).toBeGreaterThan(0);
       expect(Object.keys(ia.estado().falhas)).toEqual([]);
     } finally {
@@ -109,8 +114,9 @@ describe("Etapa 27: nenhuma etapa espera colar", () => {
 
   it("a troca que passa a cobrar espera um clique; depois, a execução segue sem perguntar de novo", async () => {
     const { buscar, usadas } = iasFalsas();
-    // O Dot trabalha com a Groq, que não está conectada; só a OpenAI (paga) está.
-    const { armazem, ia } = montar(buscar, ["openai"], {}, { dot: { motor: { provedor: "groq", modelo: "openai/gpt-oss-120b" } } });
+    // As partes do e-mail vão com a Groq, que não está conectada; só a OpenAI (paga) está.
+    const groq = { motor: { provedor: "groq", modelo: "openai/gpt-oss-120b" } };
+    const { armazem, ia } = montar(buscar, ["openai"], {}, { triagem: groq, respostas: groq });
     try {
       await Promise.all(ia.rodar());
       const [falha] = Object.values(ia.estado().falhas);
@@ -121,8 +127,8 @@ describe("Etapa 27: nenhuma etapa espera colar", () => {
       ia.trocarIa(TAREFA.id, "triagem", "openai");
       await esperar(() => entregaDe(armazem, "respostas"), ia);
       expect(entregaDe(armazem, "triagem")).toMatchObject({ texto: "Feito com openai.", dados: { escolha: "você escolheu" } });
-      expect(notas(armazem)).toContain("Você permitiu: a etapa de Dot vai com OpenAI.");
-      // A etapa seguinte do Dot usa a OpenAI permitida, sem outro pedido.
+      expect(notas(armazem)).toContain('Você permitiu: "Separar e resumir os e-mails" vai com OpenAI.');
+      // A parte seguinte, também com a Groq, usa a OpenAI permitida, sem outro pedido.
       expect(entregaDe(armazem, "respostas")?.texto).toBe("Feito com openai.");
       expect(Object.keys(ia.estado().falhas)).toEqual([]);
       expect(() => ia.trocarIa(TAREFA.id, "triagem", "openai")).toThrow("Esta etapa não está mais esperando.");
@@ -133,11 +139,11 @@ describe("Etapa 27: nenhuma etapa espera colar", () => {
 });
 
 describe("Etapa 27: a escolha automática das IAs", () => {
-  const EQUIPE = { motor_padrao: { provedor: "openrouter", modelo: "openrouter/free" } };
+  const PRINCIPAL = { motor_padrao: { provedor: "openrouter", modelo: "openrouter/free" } };
 
-  it("no automático, a etapa de raciocínio do Byte vai para o Gemini; o Dot fica com a IA da equipe", async () => {
+  it("no automático, a parte de raciocínio (financeiro) vai para o Gemini; a triagem fica com a IA principal", async () => {
     const { buscar } = iasFalsas();
-    const { armazem, ia } = montar(buscar, ["openrouter", "gemini"], EQUIPE);
+    const { armazem, ia } = montar(buscar, ["openrouter", "gemini"], PRINCIPAL);
     try {
       await esperar(() => entregaDe(armazem, "financeiro"), ia);
       expect(entregaDe(armazem, "triagem")?.texto).toBe("Feito com openrouter.");
@@ -149,9 +155,9 @@ describe("Etapa 27: a escolha automática das IAs", () => {
     }
   });
 
-  it("com \"só a IA da equipe\", todas as etapas ficam com ela", async () => {
+  it("com \"só a IA principal\", todas as etapas ficam com ela", async () => {
     const { buscar } = iasFalsas();
-    const { armazem, ia } = montar(buscar, ["openrouter", "gemini"], { ...EQUIPE, politica: { escolha_ia: "equipe" } });
+    const { armazem, ia } = montar(buscar, ["openrouter", "gemini"], { ...PRINCIPAL, politica: { escolha_ia: "equipe" } });
     try {
       await esperar(() => entregaDe(armazem, "financeiro"), ia);
       expect(entregaDe(armazem, "financeiro")?.texto).toBe("Feito com openrouter.");
@@ -163,14 +169,14 @@ describe("Etapa 27: a escolha automática das IAs", () => {
 });
 
 describe("Etapa 29: o modo da tarefa decide quem troca a IA", () => {
-  const EQUIPE = { motor_padrao: { provedor: "openrouter", modelo: "openrouter/free" } };
+  const PRINCIPAL = { motor_padrao: { provedor: "openrouter", modelo: "openrouter/free" } };
 
-  it("no Manual, nada de escolha automática: cada etapa fica com a IA da equipe", async () => {
+  it("no Manual, nada de escolha automática: cada etapa fica com a IA principal", async () => {
     const { buscar } = iasFalsas();
-    const { armazem, ia } = montar(buscar, ["openrouter", "gemini"], EQUIPE, {}, { modo: "manual" });
+    const { armazem, ia } = montar(buscar, ["openrouter", "gemini"], PRINCIPAL, {}, { modo: "manual" });
     try {
       await esperar(() => entregaDe(armazem, "financeiro"), ia);
-      // No Automático, o Byte iria com o Gemini (teste acima); no Manual, fica com a da equipe.
+      // No Automático, o financeiro iria com o Gemini (teste acima); no Manual, fica com a principal.
       expect(entregaDe(armazem, "financeiro")?.texto).toBe("Feito com openrouter.");
       expect(entregaDe(armazem, "financeiro")?.dados?.escolha).toBeUndefined();
     } finally {
@@ -185,7 +191,7 @@ describe("Etapa 29: o modo da tarefa decide quem troca a IA", () => {
       await Promise.all(ia.rodar());
       const [falha] = Object.values(ia.estado().falhas);
       expect(falha).toMatchObject({ noId: "triagem", alternativa: { provedor: "groq", permissao: "modo" } });
-      expect(falha?.mensagem).toBe("A equipe não tem uma IA conectada para esta etapa. Groq pode fazer a etapa. No modo Assistido desta tarefa, a troca de IA espera você.");
+      expect(falha?.mensagem).toBe("Nenhuma IA principal conectada para esta etapa. Groq pode fazer a etapa. No modo Assistido desta tarefa, a troca de IA espera você.");
       expect(usadas).toEqual([]);
 
       ia.trocarIa(TAREFA.id, "triagem", "groq");

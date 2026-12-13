@@ -11,8 +11,6 @@ import { PaginaDesempenho } from "./componentes/PaginaDesempenho";
 import { PaginaProjeto, PaginaProjetos } from "./componentes/PaginaProjetos";
 import { PaginaOperacoes } from "./componentes/PaginaOperacoes";
 import { PaginaConexoes } from "./componentes/PaginaConexoes";
-import { PaginaAgente } from "./componentes/PaginaAgente";
-import { PaginaEquipe } from "./componentes/PaginaEquipe";
 import { PaginaExtensoes } from "./componentes/PaginaExtensoes";
 import { PaginaFerramentas } from "./componentes/PaginaFerramentas";
 import { PaginaMotores } from "./componentes/PaginaMotores";
@@ -26,7 +24,7 @@ import { concluirConexaoPendente, useMotores } from "./motores/conexoes";
 import { ligarExecutor } from "./motores/executor";
 import { useVisualizador, Visualizador } from "./visualizador/Visualizador";
 
-/** De quanto em quanto tempo o agendador confere os horários (com o hubagentes aberto). */
+/** De quanto em quanto tempo o agendador confere os horários (com o HUD de Criação aberto). */
 const INTERVALO_AGENDADOR = 30_000;
 
 function Notificacao() {
@@ -115,7 +113,7 @@ export function App() {
         useLoja.getState().navegar({ pagina: "motores" });
         useLoja
           .getState()
-          .avisar(`OpenRouter conectado e testado${r.daEquipe ? ": a equipe já trabalha com ele" : ""}.`);
+          .avisar(`OpenRouter conectado e testado${r.daEquipe ? ": já é a IA principal" : ""}.`);
       } catch (erro: unknown) {
         const texto = erro instanceof Error ? erro.message : "Não deu para conectar o OpenRouter.";
         if (volta === "inicio") {
@@ -160,10 +158,6 @@ export function App() {
   const pagina =
     rota.pagina === "tarefa" ? (
       <PaginaTarefa id={rota.id} aba={rota.aba} />
-    ) : rota.pagina === "equipe" ? (
-      <PaginaEquipe />
-    ) : rota.pagina === "agente" ? (
-      <PaginaAgente id={rota.id} />
     ) : rota.pagina === "caderno" ? (
       <PaginaCaderno />
     ) : rota.pagina === "motores" ? (
@@ -200,7 +194,7 @@ export function App() {
             </button>
             <span className="marca marca-movel">
               <span className="marca-sinal" aria-hidden="true" />
-              hubagentes
+              HUD de Criação
             </span>
           </div>
           {pagina}

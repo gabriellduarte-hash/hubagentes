@@ -37,7 +37,7 @@ describe("Codex como motor (rodada v5)", () => {
       armazem.aplicar([{ secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, motor_padrao: { provedor: "codex", modelo: "padrão" } } }]);
       let n = 0;
       armazem.transacao((atual) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `c-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `c-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno };
         return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "3 e-mails") }, resultado: undefined };
       });
       const [promessa] = ia.rodar();
@@ -69,7 +69,7 @@ describe("Codex como motor (rodada v5)", () => {
       armazem.aplicar([{ secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, motor_padrao: { provedor: "codex", modelo: "padrão" } } }]);
       let n = 0;
       armazem.transacao((atual) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `d-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `d-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno };
         return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "3 e-mails") }, resultado: undefined };
       });
       const [promessa] = ia.rodar();
@@ -103,7 +103,7 @@ describe("Codex como motor (rodada v5)", () => {
       armazem.aplicar([{ secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, motor_padrao: { provedor: "codex", modelo: "padrão" } } }]);
       let n = 0;
       armazem.transacao((atual) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `d-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `d-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno };
         return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "3 e-mails") }, resultado: undefined };
       });
       await Promise.all(ia.rodar());

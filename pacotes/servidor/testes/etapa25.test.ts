@@ -99,7 +99,7 @@ describe("Etapa 25: a comparação, com IAs de mentira", () => {
       pastaSaidas: saidas,
       node: NODE,
       motorDe: async (p): Promise<MotorDaComparacao> => ({ motor: motores[p]!, chave: "k", modelo: `${p}-modelo` }),
-      instrucoes: () => "Você é o Patch.",
+      instrucoes: () => "O seu trabalho: Desenvolvedor.",
       registrarUso: (u) => usos.push(u),
     });
     const c = comparacoes.comecar(["groq", "mistral", "openrouter"]);
@@ -153,7 +153,7 @@ describe("Etapa 25: a comparação, com IAs de mentira", () => {
       pastaSaidas: pastaTemporaria(),
       node: NODE,
       motorDe: async () => ({ motor: lenta, chave: "k", modelo: "m" }),
-      instrucoes: () => "Você é o Patch.",
+      instrucoes: () => "O seu trabalho: Desenvolvedor.",
     });
     comparacoes.comecar(["groq", "mistral"]);
     for (let i = 0; i < 200 && comparacoes.atual()!.ias[0]!.estado !== "rodando"; i++) await new Promise((ok) => setTimeout(ok, 10));
@@ -207,10 +207,10 @@ describe("Etapa 25: no hub, com o Claude Code pelo Tool Gateway", () => {
         mudanca: { documentou: true, mexeuNosTestes: false },
       });
       expect(cc!.resposta).toMatch(/antes: \[resumo: 5 de 8 passaram, 3 falharam\]; depois: \[resumo: 8 de 8 passaram, 0 falharam\]/);
-      // As instruções são as do Patch da equipe.
-      expect(cc!.resposta).toMatch(/instruções: .*Patch/);
+      // As instruções são as da receita de desenvolvimento.
+      expect(cc!.resposta).toMatch(/instruções: .*O seu trabalho: Desenvolvedor/);
       expect(existsSync(fim.relatorio!)).toBe(true);
-      // O consumo entra na tabela de uso, como o de uma etapa do Patch.
+      // O consumo entra na tabela de uso, como o de uma etapa.
       expect(armazem.consumo("2000-01-01", { execucao_id: c.id })).toMatchObject([{ provedor: "claude_code", chamadas: 1, entrada: 40, saida: 9 }]);
       expect(gateway.abertos()).toBe(0);
     } finally {

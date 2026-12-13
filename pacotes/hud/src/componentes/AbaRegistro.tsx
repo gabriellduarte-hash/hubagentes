@@ -7,6 +7,7 @@ import { type EstadoRodada, type Evento, formatarQuando, type Rodada } from "@hu
 import { CalendarClock, ChevronDown, ChevronRight, Play } from "lucide-react";
 import { useState } from "react";
 import { useLoja } from "../estado/loja";
+import { catalogo, nomeDoTrabalho } from "../dados/catalogo";
 import type { TarefaHud, VidaTarefa } from "../estado/tipos";
 import { Segmentado } from "./campos";
 import { cx } from "./util";
@@ -42,14 +43,13 @@ function duracao(r: Rodada): string {
 const QUEM: Record<string, string> = { sistema: "Sistema", voce: "Você" };
 
 function Rastro({ eventos }: { eventos: Evento[] }) {
-  const agentes = useLoja((s) => s.agentes);
   const agora = new Date();
   return (
     <ol className="rastro">
       {eventos.map((ev) => (
         <li key={ev.id}>
           <time>{formatarQuando(new Date(ev.em), agora)}</time>
-          <strong>{QUEM[ev.autor] ?? agentes.find((a) => a.id === ev.autor)?.nome ?? "Agente"}</strong>
+          <strong>{QUEM[ev.autor] ?? (catalogo.has(ev.autor) ? `IA · ${nomeDoTrabalho(ev.autor)}` : "IA")}</strong>
           <span className="rastro-tipo">{ev.tipo.replace("_", " ")}</span>
           <span className="rastro-texto">{ev.texto.split("\n")[0]}</span>
         </li>

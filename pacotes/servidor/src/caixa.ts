@@ -25,7 +25,7 @@ export interface PedidoDePermissao {
   detalhe?: string;
   /** Algo que merece atenção antes de permitir (D36): um destinatário que não está no pedido. */
   alerta?: string;
-  /** D64: o que o agente quer, em palavras ("enviar pelo Gmail para"). Sem nada, a tela monta pela ação. */
+  /** D64: o que a IA quer, em palavras ("enviar pelo Gmail para"). Sem nada, a tela monta pela ação. */
   verbo?: string;
   /** D64: o rótulo do botão "sempre". null: sem o botão. Sem nada: "Sempre nesta pasta" (as pastas). */
   sempre?: string | null;
@@ -230,7 +230,7 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
     dados = gerado.dados;
   } else if (ext === ".pdf") {
     // D53: PDF pelo Chromium do app desktop. Fora dele, o agente sabe o que fazer.
-    if (!ctx.gerarPdf) throw new Error("Gerar PDF só funciona no app do hubagentes. Salve em .docx (o Word salva como PDF).");
+    if (!ctx.gerarPdf) throw new Error("Gerar PDF só funciona no app do HUD de Criação. Salve em .docx (o Word salva como PDF).");
     dados = await ctx.gerarPdf(htmlParaImprimir(args.conteudo, basename(caminho, ext)));
   } else if (TEXTO.has(ext)) {
     dados = new TextEncoder().encode(args.conteudo);

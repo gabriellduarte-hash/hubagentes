@@ -1,9 +1,9 @@
 /**
- * Etapa 11: numa etapa de verdade, o agente vê as skills dele nas instruções, recebe a ferramenta
+ * Etapa 11: numa etapa de verdade, a parte vê as skills da receita nas instruções, recebe a ferramenta
  * usar_skill e carrega o passo a passo quando precisa. O servidor MCP do hub tem a mesma ferramenta.
  */
 import { join } from "node:path";
-import { comecarRodada, type ContextoVida, receberEntrada, vidaNova } from "@hubagentes/nucleo";
+import { comecarRodada, type ContextoVida, criarCatalogo, receberEntrada, vidaNova } from "@hubagentes/nucleo";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
@@ -31,19 +31,17 @@ function modelo(roteiro: { nome: string; argumentos: Record<string, unknown> }[]
   return { buscar, chamadas };
 }
 
-async function rodar(m: ReturnType<typeof modelo>, mudarAgente?: (a: { arquetipo: string }) => object) {
+async function rodar(m: ReturnType<typeof modelo>, semSkills = false) {
   const armazem = armazemDeTeste();
-  if (mudarAgente) {
-    const r = armazem.retrato();
-    armazem.aplicar([{ secao: "agentes", base: r.revisoes.agentes ?? 0, valor: r.espaco.agentes.map((a) => ({ ...a, ...mudarAgente(a) })) }]);
-  }
+  // Sem o registro das skills: nenhuma receita tem skill.
+  const cat = semSkills ? criarCatalogo([...catalogo.values()]) : catalogo;
   const casa = pastaTemporaria();
-  const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes: criarPermissoes(join(casa, ".dados"), casa), pastaSaidas: pastaTemporaria(), buscar: m.buscar, esperas: [0, 0] });
+  const ia = criarIa({ armazem, catalogo: cat, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes: criarPermissoes(join(casa, ".dados"), casa), pastaSaidas: pastaTemporaria(), buscar: m.buscar, esperas: [0, 0] });
   await ia.conectar("groq", "gsk_x");
   let n = 0;
   armazem.transacao((r) => {
     const tarefa = r.espaco.tarefas.find((t) => t.id === TAREFA.id)!;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo: cat, tarefa, caderno: r.espaco.caderno };
     return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Organize os e-mails.") }, resultado: undefined };
   });
   await Promise.all(ia.rodar());
@@ -51,7 +49,7 @@ async function rodar(m: ReturnType<typeof modelo>, mudarAgente?: (a: { arquetipo
 }
 
 describe("Etapa 11: as skills numa etapa", () => {
-  it("o Dot vê as skills dele, recebe usar_skill e carrega o passo a passo e um arquivo de apoio", async () => {
+  it("a parte vê as skills da receita, recebe usar_skill e carrega o passo a passo e um arquivo de apoio", async () => {
     const m = modelo(
       [
         { nome: "usar_skill", argumentos: { nome: "email-profissional" } },
@@ -72,15 +70,15 @@ describe("Etapa 11: as skills numa etapa", () => {
     expect(usos[0]!.dados).toMatchObject({ ok: true, skill: "email-profissional" });
   });
 
-  it("pedir uma skill que não é do agente falha com a lista das dele", async () => {
+  it("pedir uma skill que não é da parte falha com a lista das dela", async () => {
     const m = modelo([{ nome: "usar_skill", argumentos: { nome: "investigacao-de-erro" } }], "Feito sem ela.");
     await rodar(m);
     expect(m.chamadas.at(-1)!.resultados[0]).toMatch(/"investigacao-de-erro" não é uma das suas skills\. As suas: email-profissional, resumo-executivo\./);
   });
 
-  it("sem nenhuma skill (todas desligadas), nem a seção nem a ferramenta", async () => {
+  it("sem nenhuma skill, nem a seção nem a ferramenta", async () => {
     const m = modelo([], "Feito.");
-    await rodar(m, (a) => (a.arquetipo === "assistente-geral" ? { skills: { fora: ["email-profissional", "resumo-executivo"] } } : {}));
+    await rodar(m, true);
     expect(m.chamadas[0]!.sistema).not.toContain("Suas skills");
     expect(m.chamadas[0]!.ferramentas).not.toContain("usar_skill");
   });

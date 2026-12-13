@@ -1,28 +1,93 @@
 /**
- * Painel da direita. Mostra o bloco ou agente selecionado; em "Visão geral", a lista de
- * problemas da tarefa aberta (clicar num problema leva até o bloco).
+ * Painel da direita. Mostra o bloco selecionado; em "Visão geral", a lista de problemas da tarefa
+ * aberta (clicar num problema leva até o bloco). D82: o bloco de trabalho é uma parte (tipo de
+ * trabalho, título, instruções e IA), sem agente.
  */
-import type { Problema } from "@hubagentes/nucleo";
+import { montarInstrucoes, type Problema, tituloDaParte } from "@hubagentes/nucleo";
 import { CircleCheck, CircleX, Trash, TriangleExclamationPoint, X } from "lucide-react";
+import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { catalogo, nomeDoTrabalho, receitas } from "../dados/catalogo";
 import { useDiagnostico } from "../estado/contexto";
 import { tarefaAtual, useLoja } from "../estado/loja";
 import type { NoCanvas } from "../estado/tipos";
 import { Campo, Cartao, Segmentado } from "./campos";
 import { Conexoes } from "./Conexoes";
-import { InspetorAgente } from "./InspetorAgente";
-import { Personagem } from "./Personagem";
-import { LegendaCamadas } from "./PreviaInstrucoes";
-import { corDoCargo, cx, FORMATOS, nomeDoBloco, plural } from "./util";
+import { IconeDaReceita } from "./IconeDaReceita";
+import { IaDaParte } from "./PartesEIas";
+import { LegendaCamadas, PreviaInstrucoes } from "./PreviaInstrucoes";
+import { corDaReceita, cx, FORMATOS, nomeDoBloco, plural } from "./util";
 
 const FORMATO_OPCOES = (Object.keys(FORMATOS) as (keyof typeof FORMATOS)[]).map((valor) => ({
   valor,
   rotulo: FORMATOS[valor].rotulo,
 }));
 
-function InspetorBloco({ no }: { no: Exclude<NoCanvas, { type: "agente" }> }) {
+/** A parte selecionada: o tipo de trabalho, o título, as instruções, a IA e o texto que a IA recebe. */
+function InspetorParte({ no }: { no: Extract<NoCanvas, { type: "parte" }> }) {
   const acoes = useLoja.getState;
-  const agentes = useLoja((s) => s.agentes);
+  const caderno = useLoja((s) => s.caderno);
+  const tarefa = useLoja((s) => tarefaAtual(s));
+  const [verTexto, setVerTexto] = useState(false);
+  const d = no.data;
+  const receita = catalogo.get(d.receita);
+  const mudar = (mudanca: { receita?: string; titulo?: string; instrucoes?: string }) => tarefa && acoes().mudarEtapa(tarefa.id, no.id, mudanca);
+  return (
+    <>
+      <Cartao titulo="Parte">
+        <Campo rotulo="Tipo de trabalho" dica={receita?.descricao}>
+          {(id) => (
+            <select id={id} value={d.receita} onChange={(e) => mudar({ receita: e.target.value })}>
+              {!receita && <option value={d.receita}>{d.receita}</option>}
+              {receitas.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {nomeDoTrabalho(r.id)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Campo>
+        <Campo rotulo="Título" dica="Uma linha, para a conversa e o canvas.">
+          {(id) => (
+            <input id={id} value={d.titulo ?? ""} placeholder={tituloDaParte({ ...d, titulo: undefined }, receita)} onChange={(e) => mudar({ titulo: e.target.value })} />
+          )}
+        </Campo>
+        <Campo rotulo="Instruções" dica="O que esta parte faz. Vazio: o trabalho de sempre deste tipo.">
+          {(id) => (
+            <textarea
+              id={id}
+              rows={4}
+              value={d.instrucoes}
+              placeholder={receita?.tarefa_padrao ?? ""}
+              onChange={(e) => mudar({ instrucoes: e.target.value })}
+            />
+          )}
+        </Campo>
+        <div className="campo">
+          <span className="rotulo">IA e modelo</span>
+          {tarefa && <IaDaParte tarefa={tarefa} noId={no.id} motor={d.motor} parte={d} />}
+        </div>
+        <Conexoes noId={no.id} />
+      </Cartao>
+      {receita && (
+        <Cartao titulo="O texto que a IA recebe">
+          <button type="button" className="botao botao-fantasma botao-p" onClick={() => setVerTexto(!verTexto)}>
+            {verTexto ? "Esconder" : "Ver as instruções montadas"}
+          </button>
+          {verTexto && <PreviaInstrucoes partes={[{ titulo: nomeDoTrabalho(d.receita), texto: montarInstrucoes(receita, caderno) }]} />}
+        </Cartao>
+      )}
+      <div className="zona-perigo">
+        <button type="button" className="botao botao-perigo" onClick={() => acoes().removerNo(no.id)}>
+          <Trash size={14} /> Remover esta parte
+        </button>
+      </div>
+    </>
+  );
+}
+
+function InspetorBloco({ no }: { no: Exclude<NoCanvas, { type: "parte" }> }) {
+  const acoes = useLoja.getState;
   const origem = useLoja((s) => {
     const tarefa = tarefaAtual(s);
     const l = tarefa?.ligacoes.find((x) => x.target === no.id);
@@ -57,7 +122,7 @@ function InspetorBloco({ no }: { no: Exclude<NoCanvas, { type: "agente" }> }) {
         {d.tipo === "aprovacao" && (
           <p className="dica">
             A execução para aqui e espera você aprovar ou pedir ajuste do que{" "}
-            <strong>{origem ? nomeDoBloco(origem, agentes) : "o agente anterior"}</strong> entregou.
+            <strong>{origem ? nomeDoBloco(origem) : "a parte anterior"}</strong> entregou.
           </p>
         )}
         {d.tipo === "saida" && (
@@ -100,8 +165,8 @@ function VisaoGeral() {
   const numeros = useLoja(
     useShallow((s) => {
       const tarefa = tarefaAtual(s);
-      const agentes = new Set(tarefa?.nos.flatMap((n) => (n.data.tipo === "agente" ? [n.data.agente_id] : [])));
-      return { agentes: agentes.size, blocos: tarefa?.nos.length ?? 0, ligacoes: tarefa?.ligacoes.length ?? 0 };
+      const partes = tarefa?.nos.filter((n) => n.data.tipo === "parte").length ?? 0;
+      return { partes, blocos: tarefa?.nos.length ?? 0, ligacoes: tarefa?.ligacoes.length ?? 0 };
     }),
   );
   const { selecionar, navegar } = useLoja.getState();
@@ -109,8 +174,7 @@ function VisaoGeral() {
   // Selecionar um bloco já faz o canvas trazê-lo para a área visível (ver Canvas.tsx).
   function irPara(p: Problema) {
     if (p.no_id) selecionar({ tipo: "no", id: p.no_id });
-    else if (p.agente_id) selecionar({ tipo: "agente", id: p.agente_id });
-    else if (p.mensagem.includes("Caderno")) navegar({ pagina: "caderno" });
+    else if (p.mensagem.includes("Caderno") || p.mensagem.includes("Preferências")) navegar({ pagina: "caderno" });
   }
 
   const ordenados = [...d.problemas].sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === "erro" ? -1 : 1));
@@ -120,8 +184,8 @@ function VisaoGeral() {
       <Cartao titulo="Este fluxo">
         <dl className="numeros">
           <div>
-            <dt>Agentes</dt>
-            <dd>{numeros.agentes}</dd>
+            <dt>Partes</dt>
+            <dd>{numeros.partes}</dd>
           </div>
           <div>
             <dt>Blocos</dt>
@@ -165,17 +229,17 @@ function VisaoGeral() {
       <Cartao titulo="Como montar">
         <ol className="passos">
           <li>
-            <strong>Contrate</strong> um cargo no painel "Peças": arraste para o canvas ou clique.
+            <strong>Ponha</strong> uma parte no painel "Peças": escolha o tipo de trabalho e arraste para o canvas ou clique.
           </li>
           <li>
-            <strong>Responda</strong> as perguntas do cargo aqui no painel. É isso que deixa o agente com a cara da
-            empresa.
+            <strong>Escreva</strong> o título e as instruções da parte aqui no painel. O jeito da empresa (tom, regras,
+            assinatura) vem das Preferências.
           </li>
           <li>
             <strong>Ligue</strong> os blocos: puxe da bolinha da direita de um bloco até a da esquerda de outro.
           </li>
           <li>
-            <strong>Confira</strong> na aba "Instruções" de cada agente o texto que a IA vai receber.
+            <strong>Confira</strong> em cada parte o texto que a IA vai receber.
           </li>
         </ol>
       </Cartao>
@@ -183,8 +247,8 @@ function VisaoGeral() {
       <Cartao titulo="Camadas das instruções">
         <LegendaCamadas />
         <p className="dica">
-          Em conflito, vale a camada mais específica: tarefa, depois agente, depois empresa, depois cargo. Os limites
-          ("nunca") valem sempre.
+          Em conflito, vale a camada mais específica: tarefa, depois preferências, depois empresa, depois o tipo de
+          trabalho. Os limites ("nunca") valem sempre.
         </p>
       </Cartao>
     </>
@@ -192,44 +256,36 @@ function VisaoGeral() {
 }
 
 export function Inspetor() {
-  const { selecao, no, agente, nome } = useLoja(
+  const { selecao, no, nome } = useLoja(
     useShallow((s) => {
       const tarefa = tarefaAtual(s);
       const sel = s.selecao;
       return {
         selecao: sel,
         no: sel.tipo === "no" ? tarefa?.nos.find((n) => n.id === sel.id) : undefined,
-        agente: sel.tipo === "agente" ? s.agentes.find((a) => a.id === sel.id) : undefined,
         nome: tarefa?.nome ?? "",
       };
     }),
   );
-  const agentes = useLoja((s) => s.agentes);
   const selecionar = useLoja((s) => s.selecionar);
 
   let sobretitulo = "Visão geral do fluxo";
   let titulo = nome || "Tarefa sem nome";
   let corpo = <VisaoGeral />;
   let chave = "geral";
-  let cargoDoTitulo: string | undefined;
+  let receitaDoTitulo: string | undefined;
 
   if (selecao.tipo === "nada") {
     chave = "fechado";
-  } else if (selecao.tipo === "agente" && agente) {
-    sobretitulo = "Agente da equipe";
-    titulo = agente.nome || "Sem nome";
-    cargoDoTitulo = agente.arquetipo;
-    corpo = <InspetorAgente agenteId={agente.id} />;
-    chave = `agente:${agente.id}`;
-  } else if (no?.type === "agente") {
-    sobretitulo = "Etapa de agente";
-    titulo = nomeDoBloco(no, agentes);
-    cargoDoTitulo = agentes.find((a) => a.id === no.data.agente_id)?.arquetipo;
-    corpo = <InspetorAgente agenteId={no.data.agente_id} noId={no.id} />;
+  } else if (no?.type === "parte") {
+    sobretitulo = `Parte · ${nomeDoTrabalho(no.data.receita)}`;
+    titulo = nomeDoBloco(no);
+    receitaDoTitulo = no.data.receita;
+    corpo = <InspetorParte no={no} />;
     chave = `no:${no.id}`;
   } else if (no) {
     sobretitulo = { entrada: "Bloco de entrada", aprovacao: "Bloco de aprovação", saida: "Bloco de saída" }[no.type];
-    titulo = nomeDoBloco(no, agentes);
+    titulo = nomeDoBloco(no);
     corpo = <InspetorBloco no={no} />;
     chave = `no:${no.id}`;
   } else if (selecao.tipo !== "geral") {
@@ -241,9 +297,9 @@ export function Inspetor() {
     <aside className="inspetor" data-aberto="true" aria-label="Inspetor">
       <header className="inspetor-topo">
         <div className="inspetor-titulo">
-          {cargoDoTitulo && (
-            <span className="avatar" style={corDoCargo(cargoDoTitulo)}>
-              <Personagem cargo={cargoDoTitulo} tamanho={32} />
+          {receitaDoTitulo && (
+            <span className="avatar" style={corDaReceita(receitaDoTitulo)}>
+              <IconeDaReceita receita={receitaDoTitulo} tamanho={18} />
             </span>
           )}
           <div>

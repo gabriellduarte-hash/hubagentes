@@ -614,7 +614,7 @@ h2,
   margin: 0 4px;
 }
 
-/* Avatar: o personagem colorido direto no fundo, sem moldura (a cor é o destaque). */
+/* Avatar: o ícone colorido direto no fundo, sem moldura (a cor é o destaque). */
 .avatar {
   display: grid;
   place-items: center;
@@ -986,7 +986,7 @@ h2,
   text-transform: uppercase;
 }
 
-/* Cada tipo de bloco tem um ponto de cor na etiqueta; o do agente é a cor do personagem. */
+/* Cada tipo de bloco tem um ponto de cor na etiqueta; o da parte é a cor do tipo de trabalho. */
 .etiqueta::before {
   content: "";
   width: 6px;
@@ -995,7 +995,7 @@ h2,
   background: var(--cor-etiqueta, var(--cinza));
 }
 
-.bloco-agente {
+.bloco-parte {
   --cor-etiqueta: var(--tom);
 }
 
@@ -1040,19 +1040,19 @@ h2,
   color: var(--aviso);
 }
 
-.bloco-agente-id {
+.bloco-parte-id {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.bloco-agente-id strong {
+.bloco-parte-id strong {
   display: block;
   font-size: 14px;
   font-weight: 600;
 }
 
-.bloco-agente-id small {
+.bloco-parte-id small {
   display: block;
   color: var(--texto-3);
   font-size: 12px;
@@ -1569,13 +1569,13 @@ textarea:focus {
 }
 
 /* ───────────────────────── Prévia das instruções ───────────────────────── */
-[data-camada="cargo"] {
+[data-camada="receita"] {
   --cor-camada: var(--c-cargo);
 }
 [data-camada="empresa"] {
   --cor-camada: var(--c-empresa);
 }
-[data-camada="agente"] {
+[data-camada="preferencias"] {
   --cor-camada: var(--c-agente);
 }
 [data-camada="limites"] {
@@ -1869,7 +1869,7 @@ textarea:focus {
   color: var(--texto-3);
 }
 
-/* Pílula de um personagem: o avatar e o nome sobre a cor dele, bem clara. */
+/* Pílula de um tipo de trabalho: o ícone e o nome sobre a cor dele, bem clara. */
 .pilula-agente {
   display: inline-flex;
   align-items: center;
@@ -3118,12 +3118,6 @@ input.nome-tarefa {
   font: 600 10px/1.4 var(--fonte);
 }
 
-/* O hub fala pelo Loop, em preto (ou branco no escuro): o "sistema" do preto e branco. */
-.avatar-hub .personagem {
-  color: var(--texto);
-  --olho: var(--fundo);
-}
-
 .acoes-balao {
   display: flex;
   flex-wrap: wrap;
@@ -3911,45 +3905,6 @@ input.nome-tarefa {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-/* O campo da conversa: "@pa" mostra os agentes para falar só com um. */
-.mencoes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.mencao {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px 2px 3px;
-  border: 1px solid var(--borda);
-  border-radius: 999px;
-  background: var(--superficie);
-  color: var(--texto);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.mencao[aria-selected="true"] {
-  border-color: var(--borda-forte);
-  background: var(--superficie-2);
-}
-
-.mencao:hover {
-  border-color: var(--borda-forte);
-}
-
-.mencao .quem-faz-avatar {
-  width: 18px;
-  height: 18px;
-}
-
-.mencao small {
-  color: var(--texto-3);
-  font-size: 11px;
 }
 
 .entrada-para {
@@ -5754,7 +5709,7 @@ p.revisao-volta {
   font-size: 13px;
 }
 
-.perfis-equipe .personagem {
+.perfis-equipe .icone-receita {
   color: var(--tom);
 }
 
@@ -5919,7 +5874,7 @@ p.revisao-volta {
   gap: 6px;
 }
 
-.plano-quem .personagem {
+.plano-quem .icone-receita {
   color: var(--tom);
 }
 
@@ -6123,7 +6078,7 @@ p.revisao-volta {
   color: var(--texto-2);
 }
 
-.quem-usa-item .personagem {
+.quem-usa-item .icone-receita {
   color: var(--tom);
 }
 
@@ -6441,37 +6396,11 @@ select:focus {
   gap: 10px;
 }
 
-.cartao-agente {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
-  width: 100%;
-  padding: 14px;
-  border: var(--traco) solid var(--borda-forte);
-  border-radius: var(--raio);
-  background: var(--superficie);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    box-shadow 0.12s,
-    transform 0.12s;
-}
-
-.cartao-agente:hover {
-  background: var(--superficie-2);
-}
-
-.cartao-agente.ativo {
-  box-shadow: var(--selecao);
-}
-
 .onde {
   color: var(--texto-3);
   font-size: 12px;
 }
 
-/* O jeito do personagem, à mão (Caveat). */
-/* O jeito do personagem, no itálico da serifada. */
 .lema {
   color: var(--texto-2);
   font: 400 14px/1.45 var(--fonte);
@@ -6491,244 +6420,70 @@ select:focus {
   font-weight: 550;
 }
 
-.seletor-cargos {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 6px;
-}
-
-.seletor-cargos .cargo {
-  cursor: pointer;
-}
-
-/* ───────────────────────── Personagens ─────────────────────────
-   Silhuetas em SVG (Personagem.tsx). Os olhos piscam sozinhos; o gesto de cada um
-   aparece ao passar o mouse no cartão e fica em loop enquanto o agente trabalha.
-   Com "reduzir movimento" no sistema, nada se mexe. */
-.personagem {
+/* ───────────────────────── Ícone do tipo de trabalho (D82) ─────────────────────────
+   No lugar dos personagens: um ícone da receita da parte, na cor dela (corDaReceita).
+   Trabalhando, pulsa de leve; com "reduzir movimento" no sistema, fica parado. */
+.icone-receita {
   display: block;
   flex-shrink: 0;
-  overflow: visible;
-  /* O personagem é a cor; olhos em branco e furos na cor do fundo. */
   color: var(--tom, var(--texto));
 }
 
-.personagem .p-olho {
-  fill: var(--olho, #fff);
+.icone-trabalhando {
+  animation: pulsar-icone 1.4s ease-in-out infinite;
 }
 
-.personagem .p-furo {
-  fill: var(--furo, var(--superficie));
-}
-
-/* Só as partes que se mexem giram e escalam em volta do próprio centro. Nos outros
-   elementos (os dentes da engrenagem, com rotate(g 24 24)), o padrão do SVG fica. */
-.personagem :is(.p-olho, .p-corpo, .p-bola, .p-antena, .p-brilho, .p-topo, .p-meio, .p-engrenagem, .p-canto, .p-miolo, .p-olhar) {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-/* Piscar: cada um no seu ritmo, para a equipe não piscar em coro. */
-.personagem .p-olho {
-  animation: piscar 5.2s infinite;
-  animation-delay: var(--atraso, 0s);
-}
-
-.p-nix {
-  --atraso: 0.4s;
-}
-
-.p-patch {
-  --atraso: 2.1s;
-}
-
-.p-byte {
-  --atraso: 3.3s;
-}
-
-.p-loop {
-  --atraso: 1.2s;
-}
-
-@keyframes piscar {
+@keyframes pulsar-icone {
   0%,
-  93%,
   100% {
-    transform: scaleY(1);
+    opacity: 1;
+    transform: scale(1);
   }
 
-  95.5% {
-    transform: scaleY(0.12);
-  }
-}
-
-/* Gestos: só no hover do cartão e, em loop, enquanto o agente trabalha. Fora disso, parado. */
-:is(.cartao-cargo, .membro, .cargo, .cartao-agente, .modelo, .lado-peca, .bloco, .chip-estatico, .balao-avatar):hover .personagem,
-.personagem[data-estado="trabalhando"] {
-  &.p-nix .p-corpo {
-    animation: flutuar 1.6s ease-in-out infinite;
-  }
-
-  &.p-patch .p-bola {
-    animation: sinal 1.1s ease-in-out infinite;
-  }
-
-  &.p-byte .p-antena-e {
-    transform-origin: 50% 100%;
-    animation: antena-e 0.9s ease-in-out infinite;
-  }
-
-  &.p-byte .p-antena-d {
-    transform-origin: 50% 100%;
-    animation: antena-d 0.9s ease-in-out infinite;
-  }
-
-  &.p-glitch .p-brilho {
-    animation: brilhar 1.4s ease-in-out infinite;
-  }
-
-  &.p-nova .p-topo {
-    animation: pular 1.1s ease-in-out infinite;
-  }
-
-  &.p-nova .p-meio {
-    animation: pular-meio 1.1s ease-in-out infinite;
-  }
-
-  &.p-hex .p-engrenagem {
-    animation: engrenar 2.4s linear infinite;
-  }
-
-  &.p-quark .p-corpo {
-    animation: nuvem 2.2s ease-in-out infinite;
-  }
-
-  &.p-dot .p-canto {
-    animation: focar 1.2s ease-in-out infinite;
-  }
-
-  &.p-dot .p-miolo {
-    animation: pulsar 1.2s ease-in-out infinite;
-  }
-
-  &.p-loop .p-olhar {
-    animation: olhar 2s ease-in-out infinite;
-  }
-}
-
-/* Para onde cada canto da mira anda ao focar. */
-.p-dot .p-canto-1 {
-  --dx: 2.5px;
-  --dy: 2.5px;
-}
-
-.p-dot .p-canto-2 {
-  --dx: -2.5px;
-  --dy: 2.5px;
-}
-
-.p-dot .p-canto-3 {
-  --dx: 2.5px;
-  --dy: -2.5px;
-}
-
-.p-dot .p-canto-4 {
-  --dx: -2.5px;
-  --dy: -2.5px;
-}
-
-@keyframes flutuar {
   50% {
-    transform: translateY(-2.5px);
-  }
-}
-
-@keyframes sinal {
-  50% {
-    transform: scale(1.35);
-  }
-}
-
-@keyframes antena-e {
-  50% {
-    transform: rotate(-14deg);
-  }
-}
-
-@keyframes antena-d {
-  50% {
-    transform: rotate(14deg);
-  }
-}
-
-@keyframes brilhar {
-  0% {
-    transform: rotate(0deg) scale(1);
-  }
-
-  45% {
-    transform: rotate(45deg) scale(0.78);
-  }
-
-  70% {
-    transform: rotate(90deg) scale(1.12);
-  }
-
-  100% {
-    transform: rotate(90deg) scale(1);
-  }
-}
-
-@keyframes pular {
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
-@keyframes pular-meio {
-  50% {
-    transform: translateY(-1.5px);
-  }
-}
-
-@keyframes engrenar {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes nuvem {
-  50% {
-    transform: translateX(1.5px) scale(1.05, 0.96);
-  }
-}
-
-@keyframes focar {
-  50% {
-    transform: translate(var(--dx), var(--dy));
-  }
-}
-
-@keyframes pulsar {
-  50% {
-    transform: scale(0.82);
-  }
-}
-
-@keyframes olhar {
-  25% {
-    transform: translateX(-3px);
-  }
-
-  75% {
-    transform: translateX(3px);
+    opacity: 0.55;
+    transform: scale(0.9);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .personagem * {
-    animation: none !important;
+  .icone-trabalhando {
+    animation: none;
   }
+}
+
+/* Preferências: as perguntas de cada tipo de trabalho, uma lista que abre uma de cada vez. */
+.preferencias-receitas {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preferencias-receitas > li {
+  display: grid;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+}
+
+.preferencias-receita {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.preferencias-receita small {
+  margin-left: auto;
 }
 
 /* ───────────────────────── Telas menores ───────────────────────── */

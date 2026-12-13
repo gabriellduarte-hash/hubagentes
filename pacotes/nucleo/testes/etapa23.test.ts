@@ -39,7 +39,7 @@ describe("Etapa 23: o contrato da v0.4 (núcleo)", () => {
       "ferramentas do hub",
       "pode ser parada no meio",
       "continua a conversa ao refazer a etapa",
-      "laço de agente próprio",
+      "trabalha sozinho, com as próprias ferramentas",
       "pede aprovação dos comandos dela",
       "entende imagens",
       "janela de 200 mil tokens",

@@ -1,11 +1,11 @@
 /**
- * Desempenho (D40): como a equipe está indo, nos últimos 7 ou 30 dias, e o que ajustar.
+ * Desempenho (D40): como as tarefas e as IAs estão indo, nos últimos 7 ou 30 dias, e o que ajustar.
  *
  * - Sugestões: as regras simples do núcleo (IA que falha muito, Ollama lento, retrabalho, avisos
- *   do hub, revisões do Hex). Cada uma diz o número que a disparou e onde resolver.
+ *   do hub, revisões antes de sair). Cada uma diz o número que a disparou e onde resolver.
  * - Números: execuções, chamadas de IA, quantas deram certo, tempo médio e tokens.
- * - Por agente e por IA: as mesmas contas, separadas.
- * - Comparar as IAs (Etapa 25): a mesma tarefa do Patch em cada IA conectada, com o relatório.
+ * - Por tarefa e por IA: as mesmas contas, separadas (D82: sem agentes).
+ * - Comparar as IAs (Etapa 25): a mesma tarefa de código em cada IA conectada, com o relatório.
  *
  * Os números vêm do hub (o consumo de cada chamada e a conversa das tarefas). Sem o hub, não há
  * o que mostrar: o painel avisa.
@@ -13,23 +13,20 @@
 import { type Desempenho, nomeCurto, PROVEDORES, politicaDe, type Provedor, type Sugestao, sugestoesDeDesempenho } from "@hubagentes/nucleo";
 import { ArrowRight, Lightbulb, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { cargos } from "../dados/catalogo";
 import { CompararIas } from "./CompararIas";
 import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
-import { Personagem } from "./Personagem";
-import { corDoCargo, cx } from "./util";
+import { cx } from "./util";
 
 const numero = (n: number) => n.toLocaleString("pt-BR");
 const porcento = (parte: number, todo: number) => `${Math.round((100 * parte) / Math.max(1, todo))}%`;
 const tempo = (ms: number) => (!ms ? "—" : ms >= 60_000 ? `${(ms / 60_000).toFixed(1).replace(".", ",")} min` : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0).replace(".", ",")} s`);
 const nomeDaIa = (p: string) => (p in PROVEDORES ? nomeCurto(p as Provedor) : p);
 
-const ONDE: Record<NonNullable<Sugestao["onde"]>, { rotulo: string; pagina: "motores" | "equipe" | "ferramentas" | "caderno" }> = {
-  motores: { rotulo: "Abrir IA da equipe", pagina: "motores" },
-  equipe: { rotulo: "Abrir Equipe", pagina: "equipe" },
+const ONDE: Record<NonNullable<Sugestao["onde"]>, { rotulo: string; pagina: "motores" | "ferramentas" | "caderno" }> = {
+  motores: { rotulo: "Abrir IAs", pagina: "motores" },
   ferramentas: { rotulo: "Abrir Ferramentas", pagina: "ferramentas" },
-  caderno: { rotulo: "Abrir Caderno", pagina: "caderno" },
+  caderno: { rotulo: "Abrir Preferências", pagina: "caderno" },
 };
 
 /** Uma taxa de falha com o estado em texto e ícone (nunca só a cor). */
@@ -58,7 +55,7 @@ function UsoDoContexto({ ia }: { ia: { contexto_medio?: number; janela?: number;
 export function PaginaDesempenho() {
   const modo = useMotores((s) => s.modo);
   const trabalhando = useMotores((s) => Object.keys(s.trabalhos).length);
-  const agentes = useLoja((s) => s.agentes);
+  const tarefas = useLoja((s) => s.tarefas);
   const caderno = useLoja((s) => s.caderno);
   const [dias, setDias] = useState(7);
   const [dados, setDados] = useState<Desempenho | null>(null);
@@ -81,17 +78,16 @@ export function PaginaDesempenho() {
     if (modo === "hub") void carregar();
   }, [modo, dias, trabalhando]);
 
-  const agente = (id: string) => agentes.find((a) => a.id === id);
-  const nomeDoAgente = (id: string) => agente(id)?.nome ?? id;
-  const sugestoes = dados ? sugestoesDeDesempenho(dados, { nomes: nomeDoAgente, ias: nomeDaIa, politica: politicaDe(caderno) }) : [];
-  const ids = dados ? [...new Set([...dados.por_agente.map((a) => a.agente_id), ...Object.keys(dados.conversa.por_agente)])] : [];
+  const nomeDaTarefa = (id: string) => tarefas.find((t) => t.id === id)?.nome ?? "Tarefa apagada";
+  const sugestoes = dados ? sugestoesDeDesempenho(dados, { nomes: nomeDaTarefa, ias: nomeDaIa, politica: politicaDe(caderno) }) : [];
+  const ids = dados ? Object.keys(dados.conversa.por_tarefa) : [];
 
   return (
     <div className="pagina pagina-desempenho">
       <header className="pagina-topo">
         <div>
           <h1>Desempenho</h1>
-          <p className="dica">Como a equipe está indo, e o que ajustar. Os números vêm do hub: cada chamada de IA e a conversa das tarefas.</p>
+          <p className="dica">Como as tarefas e as IAs estão indo, e o que ajustar. Os números vêm do hub: cada chamada de IA e a conversa das tarefas.</p>
         </div>
         {modo === "hub" && (
           <div className="desempenho-periodo" role="group" aria-label="Período">
@@ -160,18 +156,14 @@ export function PaginaDesempenho() {
             </div>
           </section>
 
-          <section className="cartao" aria-label="Por agente">
-            <h2 className="secao-titulo">Por agente</h2>
+          <section className="cartao" aria-label="Por tarefa">
+            <h2 className="secao-titulo">Por tarefa</h2>
             {ids.length ? (
               <div className="tabela-rolavel">
                 <table className="desempenho-tabela">
                   <thead>
                     <tr>
-                      <th scope="col">Agente</th>
-                      <th scope="col">Chamadas</th>
-                      <th scope="col">Falhas</th>
-                      <th scope="col">Tempo médio</th>
-                      <th scope="col">Tokens</th>
+                      <th scope="col">Tarefa</th>
                       <th scope="col">Entregas</th>
                       <th scope="col">Refeitas</th>
                       <th scope="col">Com aviso</th>
@@ -179,29 +171,12 @@ export function PaginaDesempenho() {
                   </thead>
                   <tbody>
                     {ids.map((id) => {
-                      const uso = dados.por_agente.find((a) => a.agente_id === id);
-                      const conversa = dados.conversa.por_agente[id];
-                      const a = agente(id);
-                      const cargo = cargos.find((c) => c.id === a?.arquetipo);
+                      const conversa = dados.conversa.por_tarefa[id];
                       return (
                         <tr key={id}>
                           <th scope="row">
-                            <span className="desempenho-quem">
-                              {cargo && (
-                                <span className="quem-faz-avatar" style={corDoCargo(cargo.id)}>
-                                  <Personagem cargo={cargo.id} tamanho={14} />
-                                </span>
-                              )}
-                              {nomeDoAgente(id)}
-                              {cargo && <small>{cargo.nome}</small>}
-                            </span>
+                            <span className="desempenho-quem">{nomeDaTarefa(id)}</span>
                           </th>
-                          <td>{numero(uso?.etapas ?? 0)}</td>
-                          <td>
-                            <Falhas falhas={uso?.falhas ?? 0} total={uso?.etapas ?? 0} />
-                          </td>
-                          <td>{tempo(uso?.ms_medio ?? 0)}</td>
-                          <td>{numero(uso?.tokens ?? 0)}</td>
                           <td>{numero(conversa?.entregas ?? 0)}</td>
                           <td>{conversa?.refeitas ? `${numero(conversa.refeitas)} (${porcento(conversa.refeitas, conversa.entregas)})` : "0"}</td>
                           <td>{numero(conversa?.avisos ?? 0)}</td>
@@ -212,7 +187,7 @@ export function PaginaDesempenho() {
                 </table>
               </div>
             ) : (
-              <p className="dica">Nenhum agente trabalhou neste período.</p>
+              <p className="dica">Nenhuma tarefa rodou neste período.</p>
             )}
           </section>
 
@@ -258,7 +233,7 @@ export function PaginaDesempenho() {
             )}
             {dados.conversa.revisoes.total > 0 && (
               <p className="dica">
-                Revisões do Hex antes de sair: {numero(dados.conversa.revisoes.total)}, {numero(dados.conversa.revisoes.com_ajuste)} pediram ajuste.
+                Revisões antes de sair: {numero(dados.conversa.revisoes.total)}, {numero(dados.conversa.revisoes.com_ajuste)} pediram ajuste.
               </p>
             )}
           </section>

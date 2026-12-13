@@ -7,6 +7,9 @@
  */
 import {
   aprovacoesDaTarefa,
+  type Autonomia,
+  autonomiaDe,
+  NIVEIS_DE_AUTONOMIA,
   daTarefa,
   descreverAprovacao,
   type Evento,
@@ -31,16 +34,16 @@ import {
   Paperclip,
   ShieldCheck,
   ShieldEllipsis,
-  Users,
+  ListChecks,
   Workflow,
   Wrench,
   X,
 } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { catalogo } from "../dados/catalogo";
+import { catalogo, nomeDoTrabalho } from "../dados/catalogo";
 import { type Atividade, type BlocoExecucao as Bloco, duracao, montarConversa } from "../estado/atividade";
-import { membrosDaTarefa, ordemDoFluxo, pendenciasDaTarefa, servicosUsados } from "../estado/equipeDaTarefa";
+import { ordemDoFluxo, partesDaTarefa, pendenciasDaTarefa, servicosUsados } from "../estado/partesDaTarefa";
 import { useLoja } from "../estado/loja";
 import { type AbaDoPainel, usePainel } from "../estado/painel";
 import type { Aba, TarefaHud, VidaTarefa } from "../estado/tipos";
@@ -48,17 +51,18 @@ import { fraseViva, useMotores } from "../motores/conexoes";
 import { nomeCurto } from "../motores/provedores";
 import { abrirArquivoSalvo } from "../visualizador/Visualizador";
 import { proximasFormatadas } from "./AgendaCampos";
-import { Personagem } from "./Personagem";
-import { EquipeEIas } from "./EquipeEIas";
+import { IconeDaReceita } from "./IconeDaReceita";
+import { PartesEIas } from "./PartesEIas";
 import { ServicosEditor } from "./ServicosEditor";
-import { cx } from "./util";
+import { Segmentado } from "./campos";
+import { cx, nomeDoBloco } from "./util";
 
 const VIDA_VAZIA: VidaTarefa = { eventos: [], rodadas: [] };
 
 const ABAS: { aba: AbaDoPainel; rotulo: string; icone: typeof Info }[] = [
   { aba: "detalhes", rotulo: "Detalhes", icone: Info },
   { aba: "plano", rotulo: "Plano", icone: ListOrdered },
-  { aba: "agentes", rotulo: "Equipe e IAs", icone: Users },
+  { aba: "partes", rotulo: "Partes e IAs", icone: ListChecks },
   { aba: "ferramentas", rotulo: "Ferramentas e autonomia", icone: Wrench },
   { aba: "arquivos", rotulo: "Arquivos", icone: Paperclip },
   { aba: "atividade", rotulo: "Atividade", icone: Activity },
@@ -91,8 +95,8 @@ function focarNaConversa(tarefaId: string, aba: Aba, execucaoId: string) {
 }
 
 function Detalhes({ tarefa, aba, blocos }: { tarefa: TarefaHud; aba: Aba; blocos: readonly Bloco[] }) {
-  const motorEquipe = useLoja((s) => s.caderno.motor_padrao);
-  const iaDaEquipe = useMotores((s) => (motorEquipe && s.conexoes[motorEquipe.provedor] ? motorEquipe : undefined));
+  const motorPrincipal = useLoja((s) => s.caderno.motor_padrao);
+  const iaPrincipal = useMotores((s) => (motorPrincipal && s.conexoes[motorPrincipal.provedor] ? motorPrincipal : undefined));
   const conectado = useLoja((s) => s.conexao !== "local");
   // Etapa 27: com o hub, qualquer IA conectada faz as etapas (o hub escolhe por etapa).
   const outrasIas = useMotores(useShallow((s) => (s.modo === "hub" ? (Object.keys(s.conexoes) as Provedor[]) : [])));
@@ -157,31 +161,31 @@ function Detalhes({ tarefa, aba, blocos }: { tarefa: TarefaHud; aba: Aba; blocos
 
       <div className="modo-manual">
         <Info size={14} />
-        {iaDaEquipe ? (
+        {iaPrincipal ? (
           <p>
-            <strong>A equipe trabalha com {nomeCurto(iaDaEquipe.provedor)}.</strong> As etapas dos agentes saem sozinhas
+            <strong>O hub trabalha com {nomeCurto(iaPrincipal.provedor)}.</strong> As partes saem sozinhas
             {conectado ? ", mesmo com o painel fechado" : " enquanto o painel estiver aberto"}. Material e aprovações ficam
             com você.
             {automatica && outrasIas.length > 1 && " Quando outra IA conectada combina mais com uma etapa (código, imagens, material longo), ela faz essa etapa."}
           </p>
         ) : outrasIas.length ? (
           <p>
-            <strong>A equipe ainda não tem uma IA escolhida.</strong> O hub faz cada etapa com a IA conectada que mais combina
+            <strong>Ainda não há uma IA principal.</strong> O hub faz cada etapa com a IA conectada que mais combina
             com ela ({outrasIas.map(nomeCurto).join(", ")}), e a conversa diz qual foi.{" "}
             <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "motores" })}>
-              Escolher a IA da equipe
+              Escolher a IA principal
             </button>
           </p>
         ) : (
           <p>
-            <strong>Nenhuma IA conectada.</strong> Conecte uma e a equipe faz as etapas sozinha.{" "}
+            <strong>Nenhuma IA conectada.</strong> Conecte uma e o hub faz as partes sozinho.{" "}
             <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "motores" })}>
               Conectar uma IA grátis
             </button>
             {conectado ? (
               <>
                 {" "}
-                ou peça para a sua IA conectada por MCP: {`"rode a tarefa ${tarefa.nome} do hubagentes"`}.
+                ou peça para a sua IA conectada por MCP: {`"rode a tarefa ${tarefa.nome} do HUD de Criação"`}.
               </>
             ) : (
               "."
@@ -194,18 +198,11 @@ function Detalhes({ tarefa, aba, blocos }: { tarefa: TarefaHud; aba: Aba; blocos
 }
 
 function Plano({ tarefa, blocos }: { tarefa: TarefaHud; blocos: readonly Bloco[] }) {
-  const agentes = useLoja((s) => s.agentes);
   const ordem = useMemo(() => ordemDoFluxo(tarefa), [tarefa]);
   // O estado de cada etapa: o da execução aberta; sem ela, o da última.
   const bloco = blocos.find((b) => b.aberta) ?? blocos.at(-1);
-  const nome = (id: string) => {
-    const no = tarefa.nos.find((n) => n.id === id);
-    if (!no) return id;
-    if (no.data.tipo !== "agente") return no.data.rotulo;
-    const agenteId = no.data.agente_id;
-    return agentes.find((a) => a.id === agenteId)?.nome ?? "Agente";
-  };
-  if (!ordem.length) return <p className="dica">O fluxo está vazio. Abra a aba Fluxo para montar a equipe.</p>;
+  const nome = (id: string) => nomeDoBloco(tarefa.nos.find((n) => n.id === id));
+  if (!ordem.length) return <p className="dica">O fluxo está vazio. Abra a aba Fluxo para montar o trabalho.</p>;
   return (
     <>
       {bloco && (
@@ -218,26 +215,25 @@ function Plano({ tarefa, blocos }: { tarefa: TarefaHud; blocos: readonly Bloco[]
         {ordem.map(({ id, antes }, i) => {
           const no = tarefa.nos.find((n) => n.id === id)!;
           const atividade = bloco?.atividades.find((a) => a.noId === id);
-          const agente = no.data.tipo === "agente" ? agentes.find((a) => a.id === (no.data.tipo === "agente" ? no.data.agente_id : "")) : undefined;
+          const receita = no.data.tipo === "parte" ? no.data.receita : undefined;
           const anterior = ordem[i - 1]?.id;
           const dependencias = antes.length > 1 || (antes.length === 1 && antes[0] !== anterior) ? antes : [];
-          const instrucao = no.data.tipo === "agente" ? no.data.tarefa.trim() : no.data.tipo === "entrada" ? (no.data.descricao ?? "") : "";
+          // A instrução só aparece quando o título é outro (sem título, o título já é o começo dela).
+          const instrucao = no.data.tipo === "parte" ? (no.data.titulo?.trim() ? no.data.instrucoes.trim() : "") : no.data.tipo === "entrada" ? (no.data.descricao ?? "") : "";
           return (
             <li key={id} className={cx("painel-etapa", atividade && `etapa-${atividade.status}`)}>
               <span className="painel-etapa-numero">{i + 1}</span>
               <div>
                 <span className="painel-etapa-topo">
-                  {agente ? <Personagem cargo={agente.arquetipo} tamanho={16} /> : null}
+                  {receita ? <IconeDaReceita receita={receita} tamanho={13} /> : null}
                   <strong>{nome(id)}</strong>
-                  {agente && <small>{catalogo.get(agente.arquetipo)?.nome}</small>}
+                  {receita && <small>{nomeDoTrabalho(receita)}</small>}
                   {no.data.tipo === "aprovacao" && <small>você aprova</small>}
                   {no.data.tipo === "entrada" && <small>material</small>}
                   {no.data.tipo === "saida" && <small>resultado</small>}
                 </span>
                 {instrucao ? (
                   <span className="painel-etapa-texto">{instrucao.length > 140 ? `${instrucao.slice(0, 140)}…` : instrucao}</span>
-                ) : no.data.tipo === "agente" ? (
-                  <span className="painel-etapa-texto">O trabalho de sempre do cargo.</span>
                 ) : null}
                 {dependencias.length > 0 && <small className="painel-etapa-depende">depois de {dependencias.map(nome).join(" e ")}</small>}
               </div>
@@ -254,22 +250,33 @@ function Plano({ tarefa, blocos }: { tarefa: TarefaHud; blocos: readonly Bloco[]
 }
 
 /**
- * Etapa 30 (wireframe v0.2, §6 e §8): o que os agentes desta tarefa podem usar de cada serviço, e
- * as ferramentas de cada um. Vale o mais restrito entre a equipe, o agente e a tarefa; desligar uma
- * ferramenta só numa etapa fica no editor de "Equipe e IAs".
+ * Etapa 30 (wireframe v0.2, §6 e §8): o que as partes desta tarefa podem usar de cada serviço, e
+ * as ferramentas de cada uma. Vale o mais restrito entre as regras gerais e a tarefa; desligar uma
+ * ferramenta só numa parte fica no editor de "Partes e IAs".
  */
 function Ferramentas({ tarefa }: { tarefa: TarefaHud }) {
-  const agentes = useLoja((s) => s.agentes);
   const caderno = useLoja((s) => s.caderno);
   const ia = useMotores(useShallow((s) => ({ modo: s.modo, conexoes: s.conexoes, historico: s.historico })));
-  const membros = membrosDaTarefa(tarefa, agentes, caderno, ia);
+  const partes = partesDaTarefa(tarefa, caderno, ia);
   const usados = servicosUsados(
-    membros.map((m) => catalogo.get(m.agente.arquetipo)),
+    partes.map((m) => catalogo.get(m.receita)),
     caderno,
   );
+  const modos = modosDosServicos({ caderno, tarefa });
   return (
     <>
-      <p className="dica">O que a equipe desta tarefa pode usar de cada serviço. Um nível nunca libera o que o de cima restringiu.</p>
+      <div className="campo">
+        <span className="rotulo">Autonomia desta tarefa</span>
+        <Segmentado
+          rotulo="Autonomia desta tarefa"
+          opcoes={AUTONOMIAS}
+          valor={autonomiaDe(tarefa, undefined)}
+          aoMudar={(a) => useLoja.getState().mudarAutonomia(tarefa.id, a)}
+          pequeno
+        />
+        <small className="dica">{NIVEIS_DE_AUTONOMIA[autonomiaDe(tarefa, undefined)].descricao}</small>
+      </div>
+      <p className="dica">O que as partes desta tarefa podem usar de cada serviço. Um nível nunca libera o que o de cima restringiu.</p>
       <ServicosEditor
         rotulo="Serviços desta tarefa"
         valores={tarefa.servicos}
@@ -277,14 +284,13 @@ function Ferramentas({ tarefa }: { tarefa: TarefaHud }) {
         usados={usados}
         aoMudar={(s, modo) => useLoja.getState().mudarServicoDaTarefa(tarefa.id, s, modo)}
       />
-      {membros.length > 0 && <h3 className="painel-subtitulo">Por agente</h3>}
+      {partes.length > 0 && <h3 className="painel-subtitulo">Por parte</h3>}
       <ul className="painel-lista">
-        {membros.map((m) => {
-          const ferramentas = ferramentasDoCargo(catalogo.get(m.agente.arquetipo)?.ferramentas ?? []);
-          const modos = modosDosServicos({ caderno, agente: m.agente, tarefa });
+        {partes.map((m) => {
+          const ferramentas = ferramentasDoCargo(catalogo.get(m.receita)?.ferramentas ?? []);
           return (
-            <li key={m.agente.id} className="painel-ferramentas">
-              <strong>{m.agente.nome}</strong>
+            <li key={m.no} className="painel-ferramentas">
+              <strong>{m.titulo}</strong>
               {ferramentas.length ? (
                 <ul className="painel-etiquetas">
                   {ferramentas.map((f) => {
@@ -307,11 +313,11 @@ function Ferramentas({ tarefa }: { tarefa: TarefaHud }) {
         })}
       </ul>
       <p className="dica">
-        O padrão da equipe e as pastas liberadas ficam em{" "}
+        O padrão geral e as pastas liberadas ficam em{" "}
         <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "ferramentas" })}>
           Ferramentas
         </button>
-        ; o de cada agente, na página Equipe.
+        .
       </p>
     </>
   );
@@ -324,7 +330,12 @@ interface ArquivoDaTarefa {
   em: string;
 }
 
-/** Os arquivos da tarefa, os mais novos primeiro: anexados, salvos pela equipe e os resultados. */
+/** Os níveis que já valem (o autônomo chega com as operações). */
+const AUTONOMIAS = (Object.keys(NIVEIS_DE_AUTONOMIA) as Autonomia[])
+  .filter((a) => NIVEIS_DE_AUTONOMIA[a].disponivel)
+  .map((valor) => ({ valor, rotulo: NIVEIS_DE_AUTONOMIA[valor].nome }));
+
+/** Os arquivos da tarefa, os mais novos primeiro: anexados, salvos pelas IAs e os resultados. */
 export function arquivosDaTarefa(vida: VidaTarefa): ArquivoDaTarefa[] {
   const numero = new Map(vida.rodadas.map((r) => [r.id, r.numero]));
   const vistos = new Set<string>();
@@ -350,10 +361,10 @@ export function arquivosDaTarefa(vida: VidaTarefa): ArquivoDaTarefa[] {
 function Arquivos({ vida }: { vida: VidaTarefa }) {
   const temHub = useLoja((s) => s.conexao !== "local");
   const arquivos = useMemo(() => arquivosDaTarefa(vida), [vida]);
-  if (!arquivos.length) return <p className="dica">Nenhum arquivo ainda. Os anexos do pedido e o que a equipe salvar aparecem aqui.</p>;
+  if (!arquivos.length) return <p className="dica">Nenhum arquivo ainda. Os anexos do pedido e o que as IAs salvarem aparecem aqui.</p>;
   const grupos: { tipo: ArquivoDaTarefa["tipo"]; titulo: string }[] = [
     { tipo: "resultado", titulo: "Resultados" },
-    { tipo: "salvo", titulo: "Salvos pela equipe" },
+    { tipo: "salvo", titulo: "Salvos pelas IAs" },
     { tipo: "anexo", titulo: "Anexados por você" },
   ];
   return (
@@ -387,18 +398,17 @@ function Arquivos({ vida }: { vida: VidaTarefa }) {
         );
       })}
       {arquivos.some((a) => a.tipo === "anexo") && (
-        <p className="dica">O original de cada anexo fica guardado no hub: o agente pode consultar ou mandar num e-mail.</p>
+        <p className="dica">O original de cada anexo fica guardado no hub: a IA pode consultar ou mandar num e-mail.</p>
       )}
     </>
   );
 }
 
 function AtividadeRecente({ tarefa, aba, vida }: { tarefa: TarefaHud; aba: Aba; vida: VidaTarefa }) {
-  const agentes = useLoja((s) => s.agentes);
   const recentes = vida.eventos.slice(-40).reverse();
   const numero = new Map(vida.rodadas.map((r) => [r.id, r.numero]));
   const agora = new Date();
-  const autor = (ev: Evento) => (ev.autor === "voce" ? "Você" : ev.autor === "sistema" ? "Hub" : (agentes.find((a) => a.id === ev.autor)?.nome ?? ev.autor));
+  const autor = (ev: Evento) => (ev.autor === "voce" ? "Você" : ev.autor === "sistema" ? "Hub" : catalogo.has(ev.autor) ? `IA · ${nomeDoTrabalho(ev.autor)}` : "IA");
   if (!recentes.length) return <p className="dica">Nada ainda.</p>;
   return (
     <ol className="painel-atividade">
@@ -442,7 +452,7 @@ function Permissoes({ tarefa, aba, vida, blocos }: { tarefa: TarefaHud; aba: Aba
   const aprovadas = aprovacoesDaTarefa(tarefa, vida);
   const rotulo = (noId: string) => {
     const no = tarefa.nos.find((n) => n.id === noId);
-    return no && no.data.tipo !== "agente" ? no.data.rotulo : "Aprovação";
+    return no && no.data.tipo !== "parte" ? no.data.rotulo : "Aprovação";
   };
   const ver = () => aberto && focarNaConversa(tarefa.id, aba, aberto.id);
   return (
@@ -474,7 +484,7 @@ function Permissoes({ tarefa, aba, vida, blocos }: { tarefa: TarefaHud; aba: Aba
             <li key={pedido.id}>
               <ShieldEllipsis size={14} />
               <span>
-                {pedido.agente} quer usar {pedido.ferramenta === "enviar_email" ? "o e-mail" : pedido.ferramenta.replace(/^mcp__/, "").replace(/__/g, " ")}:{" "}
+                {pedido.parte} quer usar {pedido.ferramenta === "enviar_email" ? "o e-mail" : pedido.ferramenta.replace(/^mcp__/, "").replace(/__/g, " ")}:{" "}
                 <code>{pedido.caminho}</code>
                 {pedido.alerta && <small className="permissao-alerta"> {pedido.alerta}</small>}
               </span>
@@ -530,13 +540,12 @@ function Permissoes({ tarefa, aba, vida, blocos }: { tarefa: TarefaHud; aba: Aba
 
 export function PainelDaTarefa({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
   const vida = useLoja((s) => s.vidas[tarefa.id]) ?? VIDA_VAZIA;
-  const agentes = useLoja((s) => s.agentes);
   const { abaDoPainel, mostrar, alternar } = usePainel(useShallow((s) => ({ abaDoPainel: s.aba, mostrar: s.mostrar, alternar: s.alternar })));
   const { pedidos, falhas } = useMotores(useShallow((s) => ({ pedidos: s.pedidos, falhas: s.falhas })));
   const pendentes = pendenciasDaTarefa(tarefa, vida, pedidos, falhas).total;
   const blocos = useMemo(
-    () => montarConversa(vida, tarefa, agentes).flatMap((i) => (i.tipo === "execucao" ? [i.bloco] : [])),
-    [vida, tarefa, agentes],
+    () => montarConversa(vida, tarefa).flatMap((i) => (i.tipo === "execucao" ? [i.bloco] : [])),
+    [vida, tarefa],
   );
   const atual = ABAS.find((a) => a.aba === abaDoPainel) ?? ABAS[0]!;
   return (
@@ -565,7 +574,7 @@ export function PainelDaTarefa({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba })
         <h2 className="painel-titulo">{atual.rotulo}</h2>
         {atual.aba === "detalhes" && <Detalhes tarefa={tarefa} aba={aba} blocos={blocos} />}
         {atual.aba === "plano" && <Plano tarefa={tarefa} blocos={blocos} />}
-        {atual.aba === "agentes" && <EquipeEIas tarefa={tarefa} />}
+        {atual.aba === "partes" && <PartesEIas tarefa={tarefa} />}
         {atual.aba === "ferramentas" && <Ferramentas tarefa={tarefa} />}
         {atual.aba === "arquivos" && <Arquivos vida={vida} />}
         {atual.aba === "atividade" && <AtividadeRecente tarefa={tarefa} aba={aba} vida={vida} />}

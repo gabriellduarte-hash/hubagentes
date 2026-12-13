@@ -95,7 +95,7 @@ export function analisarPacoteDeCodigo(arquivos: ArquivosDoPacote, origem: strin
  */
 export function montarEquipe(pacotes: readonly PacoteDeAgente[], skills?: readonly PacoteDeSkill[]): Catalogo {
   const r = validarEquipe(pacotes.map((p) => ({ pacote: p.manifesto.id, nativo: p.nativo, agente: p.agente })));
-  if (!r.ok) throw new ErroHub("A equipe tem agentes repetidos", r.problemas);
+  if (!r.ok) throw new ErroHub("Há receitas repetidas entre os pacotes", r.problemas);
   const registro = skills
     ? montarRegistroDeSkills(
         skills,

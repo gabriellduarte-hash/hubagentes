@@ -367,7 +367,7 @@ export function relatorioDaComparacao(c: Comparacao): string {
   const partes = [
     `# Comparação das IAs (${quando})`,
     "",
-    `A mesma tarefa do Patch em cada IA: o projeto de demonstração "${NOME_DO_PROJETO_DEMO}", com testes falhando. Cada IA trabalhou na própria cópia. O hub rodou os testes originais antes e depois, e comparou os arquivos.`,
+    `A mesma tarefa de código em cada IA: o projeto de demonstração "${NOME_DO_PROJETO_DEMO}", com testes falhando. Cada IA trabalhou na própria cópia. O hub rodou os testes originais antes e depois, e comparou os arquivos.`,
     "",
     `Antes: ${textoDosTestes(c.antes)} testes passavam.${c.estado === "parada" ? " A comparação foi parada antes do fim." : ""}`,
     "",

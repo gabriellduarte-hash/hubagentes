@@ -211,7 +211,7 @@ describe("o agente com o Google", () => {
     await ia.conectar("groq", "gsk_x");
     let n = 0;
     armazem.transacao((r) => {
-      const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+      const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno };
       return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Resuma os e-mails e mande para destino@empresa.com.br") }, resultado: undefined };
     });
     const [promessa] = ia.rodar();
@@ -256,7 +256,7 @@ describe("as rotas do Google", () => {
     const login = new URL(url);
     expect(login.searchParams.get("redirect_uri")).toBe(`http://127.0.0.1:${new URL(hub.url).port}/oauth/google-mcp`);
     const volta = await fetch(`${login.searchParams.get("redirect_uri")}?state=${login.searchParams.get("state")}&code=abc`);
-    expect(await volta.text()).toContain("ana@gmail.com estão ligados ao hubagentes");
+    expect(await volta.text()).toContain("ana@gmail.com estão ligados ao HUD de Criação");
     estado = (await (await fetch(`${hub.url}/api/google`)).json()) as typeof estado;
     expect(estado.conectado).toBe(true);
     const conexoes = (await (await fetch(`${hub.url}/api/conexoes`)).json()) as { conexoes: { id: string; conectada: boolean; conta?: string }[] };

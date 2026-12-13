@@ -165,7 +165,7 @@ describe("Etapa 24: no hub, com o Tool Gateway", () => {
       armazem.aplicar([{ secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, politica: { ...r.espaco.caderno.politica, escolha_ia: "equipe" } } }]);
       let n = 0;
       armazem.transacao((atual) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno };
         return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "3 e-mails de clientes") }, resultado: undefined };
       });
       await Promise.all(ia.rodar());

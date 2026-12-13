@@ -1,7 +1,7 @@
 /**
  * Sincronia com o hub local (quando o HUD é servido por `npm run hub`).
  *
- * O estado é dividido em seções: caderno, agentes, tarefas e a vida de cada tarefa.
+ * O estado é dividido em seções: caderno, tarefas e a vida de cada tarefa.
  * Para cada seção, guardamos a "base": a revisão e o conteúdo que vieram do hub.
  * - Mudou aqui e não lá: mandamos (PATCH) dizendo a base.
  * - Mudou lá e não aqui: aplicamos.
@@ -11,7 +11,7 @@
  *
  * Sem hub (HUD aberto sozinho), nada disto liga: tudo fica no navegador, como antes.
  */
-import type { Agente, Caderno, Projeto, Tarefa, Vida } from "@hubagentes/nucleo";
+import type { Caderno, Projeto, Tarefa, Vida } from "@hubagentes/nucleo";
 import { aplicarExtensoes, type ConteudoDePacote } from "../dados/catalogo";
 import { ativarModoHub, atualizarIaDoHub } from "../motores/conexoes";
 import { tarefaDoEspaco, tarefaParaExportar } from "./conversao";
@@ -21,7 +21,7 @@ import type { TarefaHud } from "./tipos";
 interface RetratoHub {
   revisao: number;
   revisoes: Record<string, number>;
-  espaco: { caderno: Caderno; agentes: Agente[]; tarefas: Tarefa[]; projetos?: Projeto[] };
+  espaco: { caderno: Caderno; tarefas: Tarefa[]; projetos?: Projeto[] };
   vidas: Record<string, Vida>;
 }
 
@@ -50,7 +50,6 @@ function secoesLocais(s: Loja) {
   const m = new Map<string, { json: string; valor: unknown }>();
   const incluir = (secao: string, valor: unknown) => m.set(secao, { json: estavel(valor), valor });
   incluir("caderno", s.caderno);
-  incluir("agentes", s.agentes);
   incluir("tarefas", s.tarefas.map(tarefaParaExportar));
   for (const [id, vida] of Object.entries(s.vidas)) incluir(`vidas/${id}`, vida);
   return m;
@@ -60,7 +59,6 @@ function secoesDoHub(r: RetratoHub) {
   const m = new Map<string, { json: string; valor: unknown; rev: number }>();
   const incluir = (secao: string, valor: unknown) => m.set(secao, { json: estavel(valor), valor, rev: r.revisoes[secao] ?? 0 });
   incluir("caderno", r.espaco.caderno);
-  incluir("agentes", r.espaco.agentes);
   incluir("tarefas", r.espaco.tarefas);
   // Etapa 15: os projetos só vêm do hub (o painel nunca manda: criar mexe no disco).
   incluir("projetos", r.espaco.projetos ?? []);
@@ -93,7 +91,6 @@ function aplicarNaLoja(mudar: Map<string, unknown>) {
   const s = useLoja.getState();
   const novo: Partial<Loja> = {};
   if (mudar.has("caderno")) novo.caderno = mudar.get("caderno") as Caderno;
-  if (mudar.has("agentes")) novo.agentes = mudar.get("agentes") as Agente[];
   if (mudar.has("tarefas")) novo.tarefas = mesclarTarefas(s.tarefas, mudar.get("tarefas") as Tarefa[]);
   if (mudar.has("projetos")) novo.projetos = (mudar.get("projetos") as Projeto[] | undefined) ?? [];
   const vidas = { ...s.vidas };
@@ -173,7 +170,7 @@ async function enviar() {
     // O motivo mais comum é um hub ligado antes de uma atualização (esquema antigo).
     if (corpo.recusadas.length) {
       avisar(
-        `O hub não aceitou: ${corpo.recusadas.join(", ")}. Se você atualizou o hubagentes, reinicie o hub (Ctrl+C e npm run hub).`,
+        `O hub não aceitou: ${corpo.recusadas.join(", ")}. Se você atualizou o HUD de Criação, reinicie o hub (Ctrl+C e npm run hub).`,
         "erro",
       );
     }
@@ -215,8 +212,8 @@ async function buscar() {
 }
 
 /**
- * Etapa 12: traz os pacotes instalados no hub (agentes e skills de fora) e monta a mesma equipe
- * aqui. O painel redesenha com a equipe nova (versaoDoCatalogo).
+ * Etapa 12: traz os pacotes instalados no hub (skills de fora) e monta o mesmo catálogo aqui. O
+ * painel redesenha com o catálogo novo (versaoDoCatalogo).
  */
 export async function carregarExtensoes(): Promise<void> {
   try {
@@ -224,10 +221,10 @@ export async function carregarExtensoes(): Promise<void> {
     if (!resposta.ok) return;
     const { pacotes } = (await resposta.json()) as { pacotes: ConteudoDePacote[] };
     const r = aplicarExtensoes(pacotes);
-    if (!r.ok) console.warn("Pacotes instalados no hub não fecharam com a equipe deste painel:", r.erro);
+    if (!r.ok) console.warn("Pacotes instalados no hub não fecharam com o catálogo deste painel:", r.erro);
     useLoja.setState((s) => ({ versaoDoCatalogo: s.versaoDoCatalogo + 1 }));
   } catch {
-    // sem hub, ou hub antigo: fica a equipe nativa
+    // sem hub, ou hub antigo: fica o catálogo nativo
   }
 }
 
@@ -242,7 +239,7 @@ export async function conectarAoHub(): Promise<void> {
     return;
   }
 
-  // Os agentes instalados entram na equipe antes do estado chegar (as tarefas podem usá-los).
+  // As skills instaladas entram no catálogo antes do estado chegar (as tarefas podem usá-las).
   await carregarExtensoes();
   const s = useLoja.getState();
   if (r.espaco.tarefas.length === 0 && s.tarefas.length > 0) {
@@ -256,7 +253,7 @@ export async function conectarAoHub(): Promise<void> {
   }
   useLoja.setState({ conexao: "conectado" });
   useLoja.subscribe(agendarEnvio);
-  // Com o hub, quem guarda as chaves e faz as etapas com a IA da equipe é ele (D25).
+  // Com o hub, quem guarda as chaves e faz as etapas com as IAs é ele (D25).
   await ativarModoHub();
 
   const eventos = new EventSource("/api/eventos");

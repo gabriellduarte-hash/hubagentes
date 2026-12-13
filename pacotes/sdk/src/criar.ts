@@ -2,7 +2,8 @@
  * Etapa 14: os modelos prontos do `hubagentes criar`. Cada modelo sai válido (passa no
  * `hubagentes validar` e no `hubagentes testar`) e com textos de exemplo para trocar.
  *
- * - agent: manifest.json, agent/agent.yaml e README.md;
+ * D82: sem o modelo de agente (o HUD de Criação não tem agentes).
+ *
  * - skill: manifest.json, SKILL.md e README.md;
  * - tool: manifest.json, codigo.yaml, servidor.mjs, o ajudante hubagentes-mcp.mjs (com os
  *   tipos), testes/exemplos.json e README.md. Sem rede e sem credenciais;
@@ -13,7 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { PUBLICADOR_NATIVO, VERSAO_HPS } from "@hubagentes/contratos";
 import { ErroHub } from "@hubagentes/nucleo";
 
-export const TIPOS_DE_MODELO = ["agent", "skill", "tool", "integration"] as const;
+export const TIPOS_DE_MODELO = ["skill", "tool", "integration"] as const;
 export type TipoDeModelo = (typeof TIPOS_DE_MODELO)[number];
 
 export interface OpcoesDeCriar {
@@ -25,8 +26,6 @@ export interface OpcoesDeCriar {
   /** O publicador, em domínio invertido (padrão: dev.local). */
   publicador?: string;
   nomeDoPublicador?: string;
-  /** Agente: o nome do personagem (único na equipe). */
-  personagem?: string;
 }
 
 export interface PacoteCriado {
@@ -69,84 +68,17 @@ function manifesto(o: Required<Pick<OpcoesDeCriar, "tipo" | "nome" | "publicador
 }
 
 const DESCRICOES: Record<TipoDeModelo, string> = {
-  agent: "O que este agente faz, em uma frase (troque este texto).",
   skill: "O passo a passo que esta skill ensina, em uma frase (troque este texto).",
   tool: "O que estas ferramentas fazem, em uma frase (troque este texto).",
   integration: "O serviço que esta integração liga ao hub, em uma frase (troque este texto).",
 };
-
-function agente(o: Required<OpcoesDeCriar>): Record<string, string> {
-  const area = o.nome.replace(/-/g, "_").replace(/[^a-z_]/g, "") || "agente";
-  return {
-    "manifest.json": manifesto(o, {
-      entrypoint: { definition: "agent/agent.yaml" },
-      runtime: { type: "declarative" },
-      permissions: ["files.read", "artifacts.create"],
-    }),
-    "agent/agent.yaml": `# A definição do agente (HPS ${VERSAO_HPS}). Troque os textos de exemplo pelos do seu agente.
-# Confira com "hubagentes validar <pasta>" e veja as instruções que a IA recebe com "hubagentes testar <pasta>".
-id: ${o.nome} # o papel: igual ao fim do id do pacote
-nome: ${titulo(o.nome)}
-personagem:
-  nome: ${o.personagem} # único na equipe (Nix, Patch, Glitch, Byte, Nova, Hex, Quark e Dot já existem)
-  lema: Uma frase sobre o jeito dele de trabalhar.
-icone: estrela
-descricao: O que este agente faz, em uma linha.
-tarefa_padrao: O trabalho de sempre, quando a etapa não disser outra coisa.
-personalidade:
-  tom: claro e objetivo
-  formalidade: media # baixa, media ou alta
-missao: Para que este agente existe, em uma frase.
-sabe_fazer:
-  - a primeira coisa que ele faz bem
-recebe:
-  - o que costuma chegar para ele
-entrega:
-  - o que ele entrega
-nunca: # escritos sem o "nunca" na frente
-  - inventar fatos, números ou fontes
-checklist: # o agente confere antes de entregar
-  - A entrega responde ao pedido?
-perguntas: # o hub pergunta à pessoa no lugar de pedir um prompt
-  - id: contexto
-    pergunta: O que este agente precisa saber da sua empresa?
-    ajuda: "Exemplo: os produtos, os clientes, o jeito de escrever."
-    obrigatoria: false
-capacidades: # área.ação; cada capacidade tem um dono só na equipe (o Dot delega por aqui)
-  - extensao.${area}
-ferramentas: # cada ferramenta pede uma permissão no manifest.json (ler_arquivo e listar_pasta: files.read)
-  - ler_arquivo
-  - listar_pasta
-`,
-    "README.md": `# ${titulo(o.nome)}
-
-Um agente para o hubagentes, criado com \`hubagentes criar agent ${o.nome}\`.
-
-- \`manifest.json\`: o id, a versão, o publicador e as permissões.
-- \`agent/agent.yaml\`: quem o agente é, o que faz, o que nunca faz e as capacidades.
-
-Para usar uma skill, ponha em \`dependencies.skills\` do manifest.json (\`"<id da skill>": "^1.0.0"\`).
-
-## Testar e empacotar
-
-\`\`\`
-hubagentes validar ${o.nome}
-hubagentes testar ${o.nome}
-hubagentes empacotar ${o.nome}
-\`\`\`
-
-O \`testar\` mostra as instruções que a IA recebe, montadas como o hub monta. Instale o
-\`.hubpkg\` no hub em Extensões > Instalar de um arquivo.
-`,
-  };
-}
 
 function skill(o: Required<OpcoesDeCriar>): Record<string, string> {
   return {
     "manifest.json": manifesto(o, { entrypoint: { skill: "SKILL.md" }, runtime: { type: "declarative" } }),
     "SKILL.md": `---
 name: ${o.nome}
-description: O que esta skill ensina e quando usar. O agente lê só esta linha antes de carregar o resto (troque este texto).
+description: O que esta skill ensina e quando usar. A IA lê só esta linha antes de carregar o resto (troque este texto).
 ---
 
 # ${titulo(o.nome)}
@@ -160,15 +92,12 @@ description: O que esta skill ensina e quando usar. O agente lê só esta linha 
 `,
     "README.md": `# ${titulo(o.nome)}
 
-Uma skill para o hubagentes, criada com \`hubagentes criar skill ${o.nome}\`: um passo a passo que
-os agentes carregam quando a etapa combina (ferramenta \`usar_skill\`).
+Uma skill para o HUD de Criação, criada com \`hubagentes criar skill ${o.nome}\`: um passo a passo
+que as IAs carregam quando a parte combina (ferramenta \`usar_skill\`). Instalada, vale para todas
+as partes.
 
 - \`SKILL.md\`: o cabeçalho (o nome e quando usar) e o passo a passo, até 20 mil caracteres.
-- Arquivos de apoio (.md, .txt, .csv, .json, .yaml) na pasta vão junto; o agente pede pelo nome.
-
-Para um agente usar por padrão, ponha no manifest.json dele:
-\`"dependencies": { "skills": { "${o.publicador}.skill.${o.nome}": "^0.1.0" } }\`.
-Na página do agente, a pessoa também liga e desliga skills.
+- Arquivos de apoio (.md, .txt, .csv, .json, .yaml) na pasta vão junto; a IA pede pelo nome.
 
 ## Testar e empacotar
 
@@ -190,7 +119,7 @@ Num processo separado, com o Node em modo de permissões:
 - rede só para os endereços da lista \`rede\` (sem a lista, sem rede);
 - nada do ambiente do hub: só as credenciais que a pessoa guardou, cada uma na variável declarada.
 
-Os agentes recebem só as ferramentas do codigo.yaml, com o título e a descrição de lá.
+As IAs recebem só as ferramentas do codigo.yaml, com o título e a descrição de lá.
 \`ler\` roda sozinho; \`escrever\` e \`enviar\` perguntam à pessoa a cada uso.
 
 O \`servidor.mjs\` usa o \`hubagentes-mcp.mjs\` (o ajudante do SDK, sem dependências), que cuida do
@@ -377,6 +306,7 @@ ${LEIA_O_CODIGO}
 /** Cria a pasta do pacote com o modelo do tipo. Não sobrescreve: a pasta precisa estar vazia. */
 export function criarPacote(opcoes: OpcoesDeCriar): PacoteCriado {
   const { tipo, nome } = opcoes;
+  if ((tipo as string) === "agent") throw new ErroHub("Pacotes de agente não existem mais: o HUD de Criação não tem agentes. Crie uma skill (um passo a passo) ou uma ferramenta (tool).");
   if (!(TIPOS_DE_MODELO as readonly string[]).includes(tipo)) throw new ErroHub(`Tipo de pacote desconhecido: ${tipo}. Use ${TIPOS_DE_MODELO.join(", ")}.`);
   if (!NOME.test(nome) || nome.length > 40) throw new ErroHub(`O nome "${nome}" não serve: use minúsculas, números e hífen, como analista-de-vendas (até 40 caracteres).`);
   const publicador = opcoes.publicador ?? PUBLICADOR_PADRAO;
@@ -388,11 +318,10 @@ export function criarPacote(opcoes: OpcoesDeCriar): PacoteCriado {
     pasta: opcoes.pasta ?? ".",
     publicador,
     nomeDoPublicador: opcoes.nomeDoPublicador?.trim() || publicador,
-    personagem: opcoes.personagem?.trim() || titulo(nome).split(" ")[0]!,
   };
   const destino = resolve(completas.pasta, nome);
   if (existsSync(destino) && readdirSync(destino).length) throw new ErroHub(`A pasta ${destino} já existe e não está vazia.`);
-  const arquivos = tipo === "agent" ? agente(completas) : tipo === "skill" ? skill(completas) : codigo(completas, tipo === "integration");
+  const arquivos = tipo === "skill" ? skill(completas) : codigo(completas, tipo === "integration");
   for (const [caminho, conteudo] of Object.entries(arquivos)) {
     const alvo = join(destino, caminho);
     mkdirSync(dirname(alvo), { recursive: true });

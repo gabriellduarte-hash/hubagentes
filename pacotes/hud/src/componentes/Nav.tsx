@@ -1,15 +1,14 @@
 /**
  * Menu da esquerda (v5, D33), no jeito de uma IDE: discreto, uma linha por item. Etapa 28: em cima o
- * dia a dia (Início, Projetos, Equipe, Agenda, Operações), no meio as tarefas e embaixo a Gestão (IA,
- * Ferramentas, Conexões, Extensões, Caderno) e o Desempenho. As tarefas são uma lista de conversas; a situação aparece só quando importa (um ponto que chama, girando ou a
+ * dia a dia (Início, Projetos, Agenda, Operações), no meio as tarefas e embaixo a Gestão (IAs,
+ * Ferramentas, Conexões, Extensões, Preferências) e o Desempenho (D82: sem Equipe). As tarefas são uma lista de conversas; a situação aparece só quando importa (um ponto que chama, girando ou a
  * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
  */
 import { analisarPlanta, canalDaVersao, daTarefa, formatarQuando, proximosDisparos, VERSAO } from "@hubagentes/nucleo";
-import { Building, CalendarDays, Cpu, Download, Ellipsis, FolderOpen, Gauge, House, Plug, Zap, LifeBuoy, LoaderCircle, Moon, Plus, Puzzle, RefreshCw, Sparkles, Sun, Upload, Users, Wrench } from "lucide-react";
+import { Building, CalendarDays, Cpu, Download, Ellipsis, FolderOpen, Gauge, House, Plug, Zap, LifeBuoy, LoaderCircle, Moon, Plus, Puzzle, RefreshCw, Sparkles, Sun, Upload, Wrench } from "lucide-react";
 import { MenuDaTarefa } from "./MenuDaTarefa";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import type { Agente } from "@hubagentes/nucleo";
 import { blocoAberto } from "../estado/atividade";
 import { espacoParaExportar, temaEfetivo, useLoja } from "../estado/loja";
 import { type Falha, useMotores } from "../motores/conexoes";
@@ -26,11 +25,10 @@ export interface Situacao {
 export function situacaoDaTarefa(
   t: TarefaHud,
   vida: VidaTarefa | undefined,
-  agentes: readonly Agente[],
   agora: Date,
   falha: Falha | undefined,
 ): Situacao {
-  const aberto = blocoAberto(vida, t, agentes);
+  const aberto = blocoAberto(vida, t);
   if (aberto) {
     const progresso = { feitas: aberto.feitas, total: aberto.total };
     const contagem = `${aberto.feitas}/${aberto.total}`;
@@ -54,11 +52,10 @@ function baixar(nomeArquivo: string, conteudo: string) {
 }
 
 export function Nav() {
-  const { tarefas, vidas, agentes, rota, tema, aberta, conexao } = useLoja(
+  const { tarefas, vidas, rota, tema, aberta, conexao } = useLoja(
     useShallow((s) => ({
       tarefas: s.tarefas,
       vidas: s.vidas,
-      agentes: s.agentes,
       rota: s.rota,
       tema: s.tema,
       aberta: s.navAberta,
@@ -68,8 +65,8 @@ export function Nav() {
   const acoes = useLoja.getState;
   const pedidosAbertos = useMotores((s) => Object.keys(s.pedidos).length);
   const propostas = useLoja((s) => s.projetos.reduce((n, p) => n + p.propostas.length, 0));
-  const motorDaEquipe = useLoja((s) => s.caderno.motor_padrao);
-  const temIaDaEquipe = useMotores((s) => !!motorDaEquipe && !!s.conexoes[motorDaEquipe.provedor]);
+  const motorPrincipal = useLoja((s) => s.caderno.motor_padrao);
+  const temIaPrincipal = useMotores((s) => !!motorPrincipal && !!s.conexoes[motorPrincipal.provedor]);
   const falhas = useMotores((s) => s.falhas);
   const arquivo = useRef<HTMLInputElement>(null);
   const [mais, setMais] = useState(false);
@@ -118,7 +115,7 @@ export function Nav() {
 
   function exportar() {
     baixar("hubagentes-espaco.json", `${JSON.stringify(espacoParaExportar(acoes()), null, 2)}\n`);
-    acoes().avisar("Espaço exportado: caderno, equipe e tarefas.");
+    acoes().avisar("Espaço exportado: preferências e tarefas.");
   }
 
   async function importar(e: ChangeEvent<HTMLInputElement>) {
@@ -127,8 +124,9 @@ export function Nav() {
     if (!escolhido) return;
     try {
       const dados: unknown = JSON.parse(await escolhido.text());
-      const eEspaco = typeof dados === "object" && dados !== null && (dados as { versao?: unknown }).versao === 2;
-      if (eEspaco && !window.confirm("Este arquivo é um espaço inteiro. Ele substitui caderno, equipe e tarefas atuais. Continuar?")) return;
+      const versao = typeof dados === "object" && dados !== null ? (dados as { versao?: unknown }).versao : undefined;
+      const eEspaco = typeof dados === "object" && dados !== null && Array.isArray((dados as { tarefas?: unknown }).tarefas) && (versao === 2 || versao === 3);
+      if (eEspaco && !window.confirm("Este arquivo é um espaço inteiro. Ele substitui as preferências e as tarefas atuais. Continuar?")) return;
       if (!eEspaco) analisarPlanta(dados, escolhido.name); // valida antes de mexer em algo
       acoes().importar(dados, escolhido.name);
     } catch (erro) {
@@ -136,12 +134,12 @@ export function Nav() {
     }
   }
 
-  type PaginaDoMenu = "equipe" | "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "conexoes" | "agenda" | "extensoes";
+  type PaginaDoMenu = "caderno" | "motores" | "ferramentas" | "desempenho" | "projetos" | "operacoes" | "conexoes" | "agenda" | "extensoes";
   const ir = (pagina: PaginaDoMenu | "inicio") => acoes().navegar({ pagina });
-  const item = (pagina: PaginaDoMenu, Icone: typeof Users, texto: string, extra?: ReactNode) => (
+  const item = (pagina: PaginaDoMenu, Icone: typeof House, texto: string, extra?: ReactNode) => (
     <button
       type="button"
-      className={cx("nav-item", (rota.pagina === pagina || (pagina === "projetos" && rota.pagina === "projeto") || (pagina === "equipe" && rota.pagina === "agente")) && "ativo")}
+      className={cx("nav-item", (rota.pagina === pagina || (pagina === "projetos" && rota.pagina === "projeto")) && "ativo")}
       aria-current={rota.pagina === pagina ? "page" : undefined}
       onClick={() => ir(pagina)}
     >
@@ -155,7 +153,7 @@ export function Nav() {
       <div className="nav-topo">
         <button type="button" className="marca" onClick={() => ir("inicio")} aria-label="Início">
           <span className="marca-sinal" aria-hidden="true" />
-          hubagentes
+          HUD de Criação
         </button>
         <button type="button" className="botao botao-icone botao-fantasma" onClick={() => acoes().abrirCriacao()} title="Nova tarefa" aria-label="Nova tarefa">
           <Plus size={16} strokeWidth={1.75} />
@@ -170,12 +168,11 @@ export function Nav() {
         FolderOpen,
         "Projetos",
         propostas > 0 ? (
-          <span className="nav-estado nav-estado-falta" title="Um agente propôs uma mudança num projeto">
+          <span className="nav-estado nav-estado-falta" title="Uma IA propôs uma mudança num projeto">
             {propostas}
           </span>
         ) : undefined,
       )}
-      {item("equipe", Users, "Equipe")}
       {item("agenda", CalendarDays, "Agenda")}
       {item("operacoes", Zap, "Operações")}
 
@@ -185,7 +182,7 @@ export function Nav() {
       <ul className="nav-tarefas">
         {tarefas.length === 0 && <li className="vazio">Nada por aqui ainda.</li>}
         {tarefas.map((t) => {
-          const s = situacaoDaTarefa(t, vidas[t.id], agentes, agora, daTarefa(falhas, t.id)[0]);
+          const s = situacaoDaTarefa(t, vidas[t.id], agora, daTarefa(falhas, t.id)[0]);
           const ativa = rota.pagina === "tarefa" && rota.id === t.id;
           return (
             <li key={t.id} className="nav-tarefa-item">
@@ -211,15 +208,15 @@ export function Nav() {
         })}
       </ul>
 
-      {/* Etapa 28 (§12 do wireframe): o que configura a equipe fica junto, embaixo. */}
+      {/* Etapa 28 (§12 do wireframe): o que configura o hub fica junto, embaixo. */}
       <div className="nav-rodape">
         <h2 className="secao-titulo nav-secao">Gestão</h2>
         {item(
           "motores",
           Cpu,
-          "IA",
-          temIaDaEquipe ? (
-            <span className="nav-estado" title="A equipe tem uma IA conectada">
+          "IAs",
+          temIaPrincipal ? (
+            <span className="nav-estado" title="A IA principal está conectada">
               <span className="ponto ponto-ok" />
             </span>
           ) : (
@@ -233,21 +230,21 @@ export function Nav() {
           Wrench,
           "Ferramentas",
           pedidosAbertos > 0 ? (
-            <span className="nav-estado nav-estado-falta" title="Um agente pediu sua permissão">
+            <span className="nav-estado nav-estado-falta" title="Uma IA pediu sua permissão">
               {pedidosAbertos}
             </span>
           ) : undefined,
         )}
         {item("conexoes", Plug, "Conexões")}
         {item("extensoes", Puzzle, "Extensões")}
-        {item("caderno", Building, "Caderno")}
+        {item("caderno", Building, "Preferências")}
         {item("desempenho", Gauge, "Desempenho")}
         <div className="nav-base">
           <span
             className={cx("conexao", `conexao-${conexao}`)}
             title={
               conexao === "local"
-                ? "Os dados ficam só neste navegador. Para a equipe trabalhar sozinha, rode npm run hub e abra o endereço que ele mostrar."
+                ? "Os dados ficam só neste navegador. Para as IAs trabalharem sozinhas, rode npm run hub e abra o endereço que ele mostrar."
                 : "Sincronizado com o hub local."
             }
           >
@@ -268,7 +265,7 @@ export function Nav() {
               <Ellipsis size={14} />
             </button>
           </span>
-          <span className="nav-versao" title={versaoDoHub && versaoDoHub !== VERSAO ? `O hub é a ${versaoDoHub} e este painel é a ${VERSAO}: reinicie o hub.` : "A versão do hubagentes"}>
+          <span className="nav-versao" title={versaoDoHub && versaoDoHub !== VERSAO ? `O hub é a ${versaoDoHub} e este painel é a ${VERSAO}: reinicie o hub.` : "A versão do HUD de Criação"}>
             {canalDaVersao() === "beta" ? "beta " : ""}
             {VERSAO}
             {versaoDoHub && versaoDoHub !== VERSAO && <span className="nav-versao-aviso"> · hub {versaoDoHub}</span>}

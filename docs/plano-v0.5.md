@@ -263,21 +263,21 @@ A ordem tem dois motivos:
 - **a rede de segurança (33) vem antes das ferramentas próprias (34)** porque autonomia só vale se
   der para desfazer.
 
-### Etapa 32. Sem agentes
+### Etapa 32. Sem agentes (feita, D84)
 
 É o maior pedaço: a palavra "agente" aparece em cerca de 160 arquivos do código (73 no painel, 36 no
 núcleo, 34 no servidor).
 
-- [ ] Cada etapa do fluxo vira uma parte: objetivo, instruções, IA (automática ou escolhida) e
+- [x] Cada etapa do fluxo vira uma parte: objetivo, instruções, IA (automática ou escolhida) e
       ferramentas
-- [ ] As tarefas que existem migram sozinhas (com cópia do banco antes, como em toda migração), e as
+- [x] As tarefas que existem migram sozinhas (com cópia do banco antes, como em toda migração), e as
       instruções do agente entram na parte
-- [ ] Sai do painel: Equipe, a página do agente, os personagens e o "@Agente". Entra a página IAs
-- [ ] Tom, regras e assinatura viram preferências gerais
-- [ ] Os textos dos agentes nativos viram receitas internas do planejador
-- [ ] Pacotes do tipo agente: o hub avisa e não instala. O `hubagentes criar agente` sai do SDK
-- [ ] As Operações (D60) deixam de ter um agente como dono
-- [ ] O nome que aparece passa a ser **HUD de Criação** (§8). README, docs e textos do app sem
+- [x] Sai do painel: Equipe, a página do agente, os personagens e o "@Agente". Entra a página IAs
+- [x] Tom, regras e assinatura viram preferências gerais
+- [x] Os textos dos agentes nativos viram receitas internas do planejador
+- [x] Pacotes do tipo agente: o hub avisa e não instala. O `hubagentes criar agente` sai do SDK
+- [x] As Operações (D60) deixam de ter um agente como dono
+- [x] O nome que aparece passa a ser **HUD de Criação** (§8). README, docs e textos do app sem
       agentes
 
 **Pronto quando:** as tarefas de antes rodam igual e nenhuma tela fala de agente.

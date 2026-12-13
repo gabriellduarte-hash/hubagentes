@@ -1,8 +1,8 @@
 /**
- * A IA da equipe no hub (D25): o hub faz sozinho as etapas dos agentes que têm IA, mesmo
- * com o painel fechado, e guarda as chaves no cofre do sistema.
+ * As IAs no hub (D25; D82): o hub faz sozinho as partes das tarefas, mesmo com o painel
+ * fechado, e guarda as chaves no cofre do sistema.
  *
- * - Quem faz: a IA do agente, ou a IA da equipe (caderno.motor_padrao); "manual" nunca.
+ * - Quem faz: a IA da parte, ou a IA principal (caderno.motor_padrao), ou a que o hub escolher.
  * - Execução começada por uma IA conectada por MCP (Claude Code, por exemplo) fica com ela:
  *   o hub não disputa a etapa.
  * - Material de entrada e aprovações continuam com a pessoa.
@@ -10,7 +10,7 @@
  *   limite por minuto); senão a etapa para com o motivo e o que fazer, e espera a pessoa.
  * - Antes de entregar, confere se a etapa ainda é a mesma: se alguém entregou ou cancelou no
  *   meio, a resposta é descartada.
- * - Ferramentas (etapa 3): o agente usa as do cargo que já existem (ler, listar, salvar). Cada
+ * - Ferramentas (etapa 3): a IA da parte usa as da receita (ler, listar, salvar...). Cada
  *   uso passa pelo motor de permissões; quando precisa perguntar, a etapa para até a pessoa
  *   responder no painel. Cada uso vira uma linha na conversa.
  */
@@ -52,7 +52,6 @@ import {
   modeloReserva,
   montarInstrucoes,
   motorEfetivo,
-  novoAgenteDoCargo,
   ATUALIZAR_PROJETO,
   emailsNoTexto,
   ORDEM_PROVEDORES,
@@ -71,7 +70,7 @@ import {
   pecasDaEtapa,
   BUSCAR_NO_PROJETO,
   USAR_SKILL,
-  skillsDoAgente,
+  skillsDaReceita,
   textoDaSkill,
   checkpointDaEtapa,
   notaDeRetomada,
@@ -180,7 +179,8 @@ export interface PedidoIa extends Omit<PedidoDePermissao, "caminho"> {
   id: string;
   tarefaId: string;
   noId: string;
-  agente: string;
+  /** A parte que pediu (o título dela). */
+  parte: string;
   /** Caminho curto ("~/...") para a tela. */
   caminho: string;
   caminhoCompleto: string;
@@ -227,7 +227,7 @@ export interface EstadoIa {
 export interface ResultadoConexao {
   conexao: ConexaoIa;
   teste: ResultadoTeste;
-  /** Virou a IA da equipe (não havia outra). */
+  /** Virou a IA principal (não havia outra). */
   daEquipe: boolean;
 }
 
@@ -250,7 +250,7 @@ export interface OpcoesIa {
   limite?: number;
   /** DNS simulado nos testes (ler_pagina confere os endereços). */
   resolver?: (host: string) => Promise<{ address: string }[]>;
-  /** Servidores MCP de fora, cujas ferramentas os agentes podem usar (etapa 8). */
+  /** Servidores MCP de fora, cujas ferramentas as IAs podem usar (etapa 8). */
   mcp?: ClientesMcp;
   /** Etapa 13: o código das tools e integrações instaladas (isolado.ts), pelo cargo. */
   extensoes?: CodigoDasExtensoes;
@@ -305,14 +305,14 @@ export interface IaDoHub {
   interromper(tarefaId: string, noId: string): boolean;
   /** Os limites mudaram: etapas paradas por limite tentam de novo. */
   limitesMudaram(): void;
-  /** O Dot monta o plano de um pedido, com a IA dele (etapa 5). */
+  /** A IA principal monta o plano de um pedido (etapa 5). */
   planejar(pedido: string): Promise<PlanoDaEquipe>;
   /**
    * O roteiro de um pedido (D37), já com quem faz cada etapa (D38). `cargo`: quem a pessoa escolheu
    * (a IA dele monta). Sem ele, o automático: a IA do Dot monta e distribui pela equipe; o que ficar
    * sem dono vai para `sugerido`.
    */
-  roteiro(pedido: string, anexos: readonly string[], cargo?: string, sugerido?: string): Promise<Roteiro>;
+  roteiro(pedido: string, anexos: readonly string[], receita?: string, sugerido?: string): Promise<Roteiro>;
   /** O que já existe no computador: Codex (e se está logado) e Ollama (e os modelos). */
   detectar(): Promise<Deteccao>;
   /** Etapa 24: instala (ou atualiza) o Antigravity na versão testada, no Python do hub. */
@@ -434,25 +434,25 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     ).map((l) => l.provedor);
   }
 
-  /** Etapa 21: a IA que fez cada bloco de agente que vem antes deste (atravessando aprovações e entradas). */
+  /** Etapa 21: a IA que fez cada parte que vem antes desta (atravessando aprovações e entradas). */
   function iasAntes(execucao: NonNullable<Vida["execucao"]>, noId: string): { no: string; provedor: Provedor }[] {
     const { nos, ligacoes } = execucao.planta.fluxo;
     const vistos = new Set<string>();
-    const agentes: string[] = [];
+    const partes: string[] = [];
     const fila = ligacoes.filter((l) => l.para === noId).map((l) => l.de);
     while (fila.length) {
       const id = fila.shift()!;
       if (vistos.has(id)) continue;
       vistos.add(id);
       const no = nos.find((n) => n.id === id);
-      if (no?.tipo === "agente") agentes.push(id);
+      if (no?.tipo === "parte") partes.push(id);
       else fila.push(...ligacoes.filter((l) => l.para === id).map((l) => l.de));
     }
-    if (!agentes.length) return [];
+    if (!partes.length) return [];
     return (
       op.armazem.db
-        .prepare(`SELECT no_id AS no, provedor FROM uso WHERE execucao_id = ? AND no_id IN (${agentes.map(() => "?").join(",")}) GROUP BY no_id`)
-        .all(execucao.id, ...agentes) as { no: string; provedor: Provedor }[]
+        .prepare(`SELECT no_id AS no, provedor FROM uso WHERE execucao_id = ? AND no_id IN (${partes.map(() => "?").join(",")}) GROUP BY no_id`)
+        .all(execucao.id, ...partes) as { no: string; provedor: Provedor }[]
     );
   }
 
@@ -486,7 +486,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const t = atual.espaco.tarefas.find((x) => x.id === tarefaId);
       const v = atual.vidas[tarefaId];
       if (!t || !v?.execucao) return { resultado: undefined };
-      const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+      const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
       return {
         vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", texto, { execucao_id: v.execucao.id, no_id: etapa.no_id, dados: { troca_de_ia: provedor } }) },
         resultado: undefined,
@@ -502,7 +502,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     const chaveEtapa = chaveDaEtapa(tarefaId, etapa.no_id);
     if (falhas.get(chaveEtapa)?.tentativa === etapa.tentativa) return;
     const nome = nomeCurto(outra.provedor);
-    const antes = motor ? `${nomeCurto(motor.provedor)} não está conectada.` : "A equipe não tem uma IA conectada para esta etapa.";
+    const antes = motor ? `${nomeCurto(motor.provedor)} não está conectada.` : "Nenhuma IA principal conectada para esta etapa.";
     falhas.set(chaveEtapa, {
       tarefaId,
       noId: etapa.no_id,
@@ -559,7 +559,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   /** Etapa 23: quem atende um pedido de ajuda, pelo que o adaptador declara (Codex e Claude Code fazem etapas inteiras). */
   function adaptadorParaAjuda(provedor: Provedor, quem: string): MotorDeExecucao {
     if (!capacidadesDaIa(provedor).ajudaColegas) {
-      throw new Error(`${quem} usa ${PROVEDORES[provedor].nome}, que faz etapas inteiras mas não atende pedidos de ajuda. Termine com o que tem.`);
+      throw new Error(`A ajuda (${quem}) usaria ${PROVEDORES[provedor].nome}, que faz etapas inteiras mas não atende pedidos de ajuda. Termine com o que tem.`);
     }
     return adaptadorDe(provedor);
   }
@@ -621,7 +621,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     if (!d.pythonOk) throw new ErroMotor("config", d.python ? `O Antigravity precisa do Python 3.10 ou mais novo; o do hub é o ${d.python}.` : "O hub não achou o Python dele.", undefined, ajuda);
     if (!d.instalado) throw new ErroMotor("config", "O Antigravity ainda não está instalado no hub.", undefined, ajuda);
     const chave = op.cofre.chave("gemini");
-    if (!chave) throw new ErroMotor("chave", "O Antigravity usa a chave do Gemini: conecte o Gemini antes.", undefined, { texto: "Em IA da equipe, conecte o Gemini com a sua chave." });
+    if (!chave) throw new ErroMotor("chave", "O Antigravity usa a chave do Gemini: conecte o Gemini antes.", undefined, { texto: "Na página IAs, conecte o Gemini com a sua chave." });
     let pedacos = 0;
     const r = await op.antigravity.rodar({
       chave,
@@ -676,15 +676,16 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     // pessoa; no Manual, nem a escolha automática vale (cada etapa vai com a IA que ela escolheu).
     const modo: ModoDaTarefa = tarefa.modo ?? "automatico";
     {
-      const doAgente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
-      // Etapa 21: a IA do bloco (escolhida no roteiro ou no fluxo) vale antes da do agente.
+      // D82: a parte (o bloco do fluxo) e a receita dela.
       const doNo = vida.execucao?.planta.fluxo.nos.find((n) => n.id === etapa.no_id);
-      const proprio = (doNo?.tipo === "agente" ? doNo.motor : undefined) ?? (doAgente?.motor === "manual" ? undefined : doAgente?.motor);
-      let motor = proprio ?? motorEfetivo(doAgente, r.espaco.caderno);
+      const parte = doNo?.tipo === "parte" ? doNo : undefined;
+      const receita = op.catalogo.get(etapa.parte.receita);
+      // Etapa 21: a IA da parte (escolhida no roteiro ou no fluxo) vale antes da principal.
+      const proprio = parte?.motor;
+      let motor = motorEfetivo(parte, r.espaco.caderno);
       const daEquipe = r.espaco.caderno.motor_padrao;
       // Etapa 27: o que a etapa precisa, para o hub escolher a IA quando é ele quem escolhe.
-      const cargoDaEtapa = op.catalogo.get(doAgente?.arquetipo ?? "");
-      const necessidades = necessidadesDaEtapa(cargoDaEtapa, { tokens: estimarTokens(etapa.pedido.texto) });
+      const necessidades = necessidadesDaEtapa(receita, { tokens: estimarTokens(etapa.pedido.texto) });
       const conectadas = ORDEM_PROVEDORES.filter((p) => chaveDe(p) !== undefined);
       /** Por que a etapa vai com esta IA, quando foi o hub que escolheu (aparece na conversa). */
       let escolha: string | undefined;
@@ -707,12 +708,12 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           escolha = `escolhida para esta etapa: ${melhor.motivo}`;
         }
       }
-      // Etapa 21, a revisão independente: o Hex revisa com uma IA diferente das que fizeram o trabalho.
+      // Etapa 21, a revisão independente: a revisão vai com uma IA diferente das que fizeram o trabalho.
       let revisaoIndependente: string | undefined;
-      // Etapa 26: o Hex que escolhe entre as versões é um juiz de fora: vai com uma IA que não fez
+      // Etapa 26: a parte que escolhe entre as versões é um juiz de fora: vai com uma IA que não fez
       // nenhuma delas, sempre que houver uma conectada (mesmo sem a revisão independente).
-      const escolheEntreVersoes = doNo?.tipo === "agente" && doNo.escolhe === true;
-      if (!trocada && ((politica.revisao_independente && doAgente?.arquetipo === REVISOR) || escolheEntreVersoes) && motor && vida.execucao) {
+      const escolheEntreVersoes = parte?.escolhe === true;
+      if (!trocada && ((politica.revisao_independente && etapa.parte.receita === REVISOR) || escolheEntreVersoes) && motor && vida.execucao) {
         const feitoPor = escolheEntreVersoes
           ? iasAntes(vida.execucao, etapa.no_id).map((x) => x.provedor)
           : provedoresDaExecucao(vida.execucao.id, etapa.no_id);
@@ -734,8 +735,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       }
       // Etapa 27: nenhuma etapa espera colar. Sem IA, ou com a IA da etapa desconectada, vai a
       // conectada que mais combina; se ela muda os dados de lugar ou o custo, a pessoa decide antes.
-      // (O agente em "modo manual" foi escolha da pessoa: espera.)
-      if (!trocada && doAgente?.motor !== "manual" && (!motor || chaveDe(motor.provedor) === undefined)) {
+      if (!trocada && (!motor || chaveDe(motor.provedor) === undefined)) {
         const ligada = daEquipe && chaveDe(daEquipe.provedor) !== undefined ? daEquipe.provedor : undefined;
         const achada = escolherIa(necessidades, conectadas, { preferida: ligada, de: motor?.provedor, historico: historicoDasIas() });
         if (!achada) return undefined; // nenhuma IA conectada: a tela mostra "Conectar uma IA"
@@ -746,10 +746,10 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         }
         const antes = motor;
         motor = motorDaIa(outra.provedor, daEquipe);
-        escolha = antes ? `${nomeCurto(antes.provedor)} não está conectada` : "a equipe não tem IA";
+        escolha = antes ? `${nomeCurto(antes.provedor)} não está conectada` : "nenhuma IA principal escolhida";
         // Uma vez por execução para cada troca: as outras etapas na mesma situação seguem sem repetir.
         notaDaTroca = {
-          texto: `${antes ? `${nomeCurto(antes.provedor)} não está conectada` : "A equipe não tem uma IA escolhida"}: ${etapa.agente.nome} trabalha com ${nomeCurto(motor.provedor)} (${outra.motivo}).`,
+          texto: `${antes ? `${nomeCurto(antes.provedor)} não está conectada` : "Nenhuma IA principal escolhida"}: "${etapa.parte.titulo}" vai com ${nomeCurto(motor.provedor)} (${outra.motivo}).`,
           marca: `${vida.execucao?.id}#sem-ia#${antes?.provedor ?? "-"}#${motor.provedor}`,
         };
       }
@@ -779,19 +779,19 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           mensagem: estouro,
           ajuda: {
             texto: estouro.includes("minutos")
-              ? "Aumente o tempo por execução em IA da equipe > Avançado e clique em Tentar de novo."
+              ? "Aumente o tempo por execução na página IAs, em Avançado, e clique em Tentar de novo."
               : estouro.includes("por execução")
-                ? "Aumente o orçamento por execução em IA da equipe > Avançado e clique em Tentar de novo."
-                : "Aumente o limite em IA da equipe, no Consumo, ou espere virar o dia (ou o mês).",
+                ? "Aumente o orçamento por execução na página IAs, em Avançado, e clique em Tentar de novo."
+                : "Aumente o limite na página IAs, no Consumo, ou espere virar o dia (ou o mês).",
           },
         });
         avisar();
         return undefined;
       }
       const execucaoId = vida.execucao!.id;
-      // Perfil (etapa 4): na IA da equipe com "pelo trabalho de cada um", o modelo vem do perfil do cargo.
-      const perfil = !doAgente?.motor && (r.espaco.caderno.motor_padrao?.por_perfil || (escolha && motor.provedor !== daEquipe?.provedor))
-        ? (op.catalogo.get(doAgente?.arquetipo ?? "")?.perfil_modelo ?? "equilibrado")
+      // Perfil (etapa 4): na IA principal com "pelo trabalho de cada parte", o modelo vem do perfil da receita.
+      const perfil = !proprio && (r.espaco.caderno.motor_padrao?.por_perfil || (escolha && motor.provedor !== daEquipe?.provedor))
+        ? (receita?.perfil_modelo ?? "equilibrado")
         : undefined;
 
       const controle = new AbortController();
@@ -815,31 +815,30 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       avisar();
       if (notaDaTroca) avisarUmaVez(tarefa.id, etapa, motor.provedor, notaDaTroca.texto, notaDaTroca.marca);
 
-      const agente = r.espaco.agentes.find((a) => a.id === etapa.agente.id);
-      // Etapa 30: o que cada serviço permite nesta etapa (o mais restrito entre a equipe, o agente e
-      // a tarefa) e as ferramentas que a etapa desligou. Só tiram: nada além do que o cargo dá.
-      const modos = modosDosServicos({ caderno: r.espaco.caderno, agente, tarefa });
-      const fora = doNo?.tipo === "agente" ? doNo.ferramentas_fora : undefined;
-      const doCargo = ferramentasDaEtapa(ferramentasDoCargo(op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []), modos, fora);
+      // Etapa 30: o que cada serviço permite nesta etapa (o mais restrito entre o padrão geral e a
+      // tarefa) e as ferramentas que a parte desligou. Só tiram: nada além do que a receita dá.
+      const modos = modosDosServicos({ caderno: r.espaco.caderno, tarefa });
+      const fora = parte?.ferramentas_fora;
+      const doCargo = ferramentasDaEtapa(ferramentasDoCargo(receita?.ferramentas ?? []), modos, fora);
       // Etapa 15: na tarefa de um projeto, a pasta de conhecimento vai nas instruções (lida do
-      // disco agora) e o agente ganha o atualizar_projeto.
+      // disco agora) e a parte ganha o atualizar_projeto.
       let noProjeto: ProjetoDaEtapa | undefined;
       try {
         noProjeto = projetoDaEtapa(r, tarefa, true, op.permissoes.casa);
       } catch {
         noProjeto = undefined;
       }
-      // Todo agente pode pedir ajuda a um colega por capacidade (etapa 5); quem ajuda, não.
+      // Toda parte pode pedir ajuda a outra IA por capacidade (etapa 5); quem ajuda, não.
       // D38: sem profundidade de ajuda na política, ninguém pede ajuda.
-      // Etapa 18: a autonomia do agente (a dele, ou a do cargo: assistido). O reativo não chama colegas.
-      const autonomia = autonomiaDe(agente, op.catalogo.get(agente?.arquetipo ?? ""));
-      // D64: as ferramentas do Google da pessoa, pelo que o cargo faz (Gmail e Agenda para quem cuida
+      // Etapa 18: a autonomia da tarefa (ou a da receita: assistido). A reativa não pede ajuda.
+      const autonomia = autonomiaDe(tarefa, receita);
+      // D64: as ferramentas do Google da pessoa, pelo que a receita faz (Gmail e Agenda para quem cuida
       // de e-mail, Drive para quem lê arquivos). Já lidas: a etapa não espera o Google.
-      const servicosGoogle = servicosDoCargo(op.catalogo.get(agente?.arquetipo ?? ""));
+      const servicosGoogle = servicosDoCargo(receita);
       const doGoogle = op.google?.ferramentas().filter((f) => servicosGoogle.includes(f.servico)) ?? [];
-      const minhasSkills = agente ? skillsDoAgente(op.catalogo, agente) : [];
+      const minhasSkills = skillsDaReceita(op.catalogo, etapa.parte.receita);
       // Com o Gmail pelo MCP e sem a conta de e-mail de antes (SMTP ou o login da D45), o enviar_email
-      // falharia: some, e o agente envia pelo Gmail (send_message), com a mesma aprovação.
+      // falharia: some, e a parte envia pelo Gmail (send_message), com a mesma aprovação.
       const semContaDeEmail = !lerConfig<{ email?: ContaEmail }>(op.armazem.pasta).email || op.cofre.chave("email") === undefined;
       const usaGmailMcp = doGoogle.some((f) => f.nomeOriginal === "send_message") && semContaDeEmail;
       const ferramentas = ferramentasDaEtapa(
@@ -881,16 +880,16 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         usaAprovacoes && modos.email.modo === "automatico" ? aprovacoes.filter((a) => a.ferramenta === "enviar_email").map((a) => a.alvo) : [];
       let enviouEmail = false;
       // Etapa 16, o checkpoint: a etapa já tinha feito algo antes de parar (o app fechou, a IA
-      // falhou)? O agente recebe a lista e continua de onde parou, sem repetir um envio.
+      // falhou)? A IA recebe a lista e continua de onde parou, sem repetir um envio.
       const retomada = checkpointDaEtapa(vida, execucaoId, etapa.no_id);
       if (retomada) {
         op.armazem.transacao((atual) => {
           const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
           const v = atual.vidas[tarefa.id];
           if (!t || !v) return { resultado: undefined };
-          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
           const n = retomada.acoes.length;
-          const texto = `Retomando a etapa de ${etapa.agente.nome} de onde parou (${n === 1 ? "1 ação já feita" : `${n} ações já feitas`}).`;
+          const texto = `Retomando "${etapa.parte.titulo}" de onde parou (${n === 1 ? "1 ação já feita" : `${n} ações já feitas`}).`;
           return { vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", texto, { execucao_id: execucaoId, no_id: etapa.no_id, dados: { retomada: n } }) }, resultado: undefined };
         });
       }
@@ -903,7 +902,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           retomada: retomada ? notaDeRetomada(retomada) : undefined,
           notas: [
             notaDeAnexos(anexosDaExecucao(vida, execucaoId).map((a) => a.nome), doCargo.map((f) => f.id)),
-            notaDeFerramentas(doCargo.length > 0, agente?.arquetipo, ferramentas.includes(PEDIR_AJUDA)),
+            notaDeFerramentas(doCargo.length > 0, etapa.parte.receita, ferramentas.includes(PEDIR_AJUDA)),
           ],
           busca: noProjeto ? buscaDaEtapa(noProjeto.projeto, etapa, execucaoId) : undefined,
         }),
@@ -919,12 +918,12 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       if (outras.length || revisaoIndependente) {
         const texto = revisaoIndependente
           ? `${revisaoIndependente}. O hub passou o trabalho e o contexto (${pacote.uso.tokens.toLocaleString("pt-BR")} tokens).`
-          : `Passagem pelo hub: o trabalho feito com ${outras.map(nomeDaIa).join(" e ")} segue para ${etapa.agente.nome}, com ${nomeDaIa(motor.provedor)}. Foram o pedido, as entregas e o contexto (${pacote.uso.tokens.toLocaleString("pt-BR")} tokens).`;
+          : `Passagem pelo hub: o trabalho feito com ${outras.map(nomeDaIa).join(" e ")} segue para "${etapa.parte.titulo}", com ${nomeDaIa(motor.provedor)}. Foram o pedido, as entregas e o contexto (${pacote.uso.tokens.toLocaleString("pt-BR")} tokens).`;
         op.armazem.transacao((atual) => {
           const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
           const v = atual.vidas[tarefa.id];
           if (!t || !v) return { resultado: undefined };
-          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
           return {
             vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", texto, { execucao_id: execucaoId, no_id: etapa.no_id, dados: { passagem: { de: outras, para: motor.provedor, contexto: pacote.uso.tokens } } }) },
             resultado: undefined,
@@ -944,9 +943,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           const v = atual.vidas[tarefa.id];
           const agoraEtapa = v && etapasAtuais(v, op.catalogo).find((e) => e.no_id === etapa.no_id);
           if (!t || !v || agoraEtapa?.tentativa !== etapa.tentativa) return { resultado: undefined };
-          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
           return {
-            vidas: { [t.id]: registrarFerramenta(v, ctx, { no_id: etapa.no_id, agente_id: etapa.agente.id, texto, dados }) },
+            vidas: { [t.id]: registrarFerramenta(v, ctx, { no_id: etapa.no_id, autor: etapa.parte.receita, texto, dados }) },
             resultado: undefined,
           };
         });
@@ -961,7 +960,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             id,
             tarefaId: tarefa.id,
             noId: etapa.no_id,
-            agente: etapa.agente.nome,
+            parte: etapa.parte.titulo,
             caminho: curto(pedido.caminho, op.permissoes.casa),
             caminhoCompleto: pedido.caminho,
             desde: agora().toISOString(),
@@ -1006,11 +1005,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         };
 
       /**
-       * Delegação (etapa 5; D38): acha quem oferece a capacidade e roda a parte dele. Pela
-       * política, cada agente pede ajuda até `ajudas` vezes, e a ajuda vai até `profundidade`
-       * níveis (o colega também pode pedir a um terceiro). Ninguém da cadeia é chamado de novo.
+       * Delegação (etapa 5; D38): acha a receita que oferece a capacidade e roda o pedido com ela,
+       * na IA principal. Pela política, cada parte pede ajuda até `ajudas` vezes, e a ajuda vai até
+       * `profundidade` níveis (quem ajuda também pode pedir). Nenhuma receita da cadeia volta.
        */
-      const pedirAjudaPor = (quem: { cargo: string; nome: string }, nivel: number, cadeia: readonly string[]) => {
+      const pedirAjudaPor = (quem: { receita: string; nome: string }, nivel: number, cadeia: readonly string[]) => {
         let pedidosFeitos = 0;
         return async (args: { capacidade: string; pedido: string }): Promise<string> => {
           if (++pedidosFeitos > politica.ajudas) {
@@ -1022,38 +1021,37 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           const cargo =
             cargos.find((c) => c.capacidades.includes(args.capacidade)) ?? cargos.find((c) => c.capacidades.some((x) => x.startsWith(`${area}.`)));
           if (!cargo) {
-            throw new Error(`Ninguém na equipe oferece "${args.capacidade}". Capacidades: ${cargos.flatMap((c) => c.capacidades).join(", ")}.`);
+            throw new Error(`Nenhuma IA do hub oferece "${args.capacidade}". Capacidades: ${cargos.flatMap((c) => c.capacidades).join(", ")}.`);
           }
-          if (cargo.id === quem.cargo) throw new Error("Essa capacidade é sua: faça você mesmo.");
-          if (cadeia.includes(cargo.id)) throw new Error(`${cargo.personagem.nome} já está nesta etapa: termine com o que tem.`);
-          const ajudante =
-            atual.espaco.agentes.find((a) => a.arquetipo === cargo.id) ??
-            novoAgenteDoCargo(cargo, atual.espaco.agentes.map((a) => a.id));
-          const motorAjuda = motorEfetivo(ajudante, atual.espaco.caderno) ?? motor;
+          if (cargo.id === quem.receita) throw new Error("Essa capacidade é sua: faça você mesmo.");
+          if (cadeia.includes(cargo.id)) throw new Error(`A ajuda de ${cargo.nome} já está nesta etapa: termine com o que tem.`);
+          // A ajuda vai com a IA principal (ou a da própria parte, sem principal).
+          const ajudante = cargo.nome;
+          const motorAjuda = motorEfetivo(undefined, atual.espaco.caderno) ?? motor;
           const chaveAjuda = chaveDe(motorAjuda.provedor);
-          if (chaveAjuda === undefined) throw new Error(`${ajudante.nome} usa ${PROVEDORES[motorAjuda.provedor].nome}, que não está conectada.`);
+          if (chaveAjuda === undefined) throw new Error(`A ajuda (${ajudante}) usaria ${PROVEDORES[motorAjuda.provedor].nome}, que não está conectada.`);
           trabalho.fase = "delegando";
           trabalho.ferramenta = "pedir_ajuda";
-          trabalho.alvo = ajudante.nome;
+          trabalho.alvo = ajudante;
           avisar();
           const resumo = args.pedido.length > 90 ? `${args.pedido.slice(0, 90)}…` : args.pedido;
-          registrarUso(`${nivel > 1 ? `${quem.nome} pediu` : "Pediu"} ajuda ao ${ajudante.nome} (${args.capacidade}): ${resumo}`, {
+          registrarUso(`${nivel > 1 ? `A ajuda (${quem.nome}) pediu` : "Pediu"} ajuda (${ajudante}, ${args.capacidade}): ${resumo}`, {
             ferramenta: "pedir_ajuda",
-            ajudante: ajudante.id,
+            ajudante: cargo.id,
             capacidade: args.capacidade,
             nivel,
             ok: true,
           });
           // Mais um nível de ajuda, se a política deixar.
           const podePedir = nivel < politica.profundidade;
-          const pedirDele = podePedir ? pedirAjudaPor({ cargo: cargo.id, nome: ajudante.nome }, nivel + 1, [...cadeia, cargo.id]) : undefined;
-          // Etapa 30: quem ajuda segue o que a tarefa e o agente dele permitem de cada serviço.
-          const modosAjuda = modosDosServicos({ caderno: atual.espaco.caderno, agente: ajudante, tarefa });
+          const pedirDele = podePedir ? pedirAjudaPor({ receita: cargo.id, nome: ajudante }, nivel + 1, [...cadeia, cargo.id]) : undefined;
+          // Etapa 30: quem ajuda segue o que o padrão geral e a tarefa permitem de cada serviço.
+          const modosAjuda = modosDosServicos({ caderno: atual.espaco.caderno, tarefa });
           const ferramentasAjuda = ferramentasDaEtapa([...ferramentasDoCargo(cargo.ferramentas), ...(pedirDele ? [PEDIR_AJUDA] : [])], modosAjuda);
-          const base = `${montarInstrucoes(cargo, ajudante, atual.espaco.caderno).texto}\n\nVocê está ajudando ${quem.nome} numa etapa da tarefa "${tarefa.nome}". Entregue só o que foi pedido, direto, para ${quem.nome} continuar.`;
+          const base = `${montarInstrucoes(cargo, atual.espaco.caderno).texto}\n\nVocê está ajudando numa etapa da tarefa "${tarefa.nome}" ("${quem.nome}"). Entregue só o que foi pedido, direto, para a etapa continuar.`;
           const inicioAjuda = Date.now();
           try {
-            const r = await adaptadorParaAjuda(motorAjuda.provedor, ajudante.nome).rodar({
+            const r = await adaptadorParaAjuda(motorAjuda.provedor, ajudante).rodar({
               provedor: motorAjuda.provedor,
               chave: chaveAjuda,
               modelo: motorAjuda.modelo,
@@ -1064,18 +1062,18 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               sinal,
               buscar,
             });
-            usar(r.modelo, r.tokens.entrada, r.tokens.saida, r.ms, r.usos.length, true, ajudante.id, motorAjuda.provedor);
-            registrarUso(`${ajudante.nome} respondeu (${r.texto.length.toLocaleString("pt-BR")} caracteres)`, {
+            usar(r.modelo, r.tokens.entrada, r.tokens.saida, r.ms, r.usos.length, true, false, motorAjuda.provedor);
+            registrarUso(`A ajuda (${ajudante}) respondeu (${r.texto.length.toLocaleString("pt-BR")} caracteres)`, {
               ferramenta: "pedir_ajuda",
-              ajudante: ajudante.id,
+              ajudante: cargo.id,
               nivel,
               ok: true,
               via: viaDoMotor(motorAjuda.provedor, r.modelo),
             });
-            return `Resposta de ${ajudante.nome} (${cargo.nome}):\n\n${r.texto}`;
+            return `Resposta da ajuda (${ajudante}):\n\n${r.texto}`;
           } catch (erro) {
-            usar(motorAjuda.modelo, 0, 0, Date.now() - inicioAjuda, 0, false, ajudante.id, motorAjuda.provedor);
-            throw new Error(`${ajudante.nome} não conseguiu ajudar: ${erro instanceof Error ? erro.message : String(erro)}`);
+            usar(motorAjuda.modelo, 0, 0, Date.now() - inicioAjuda, 0, false, false, motorAjuda.provedor);
+            throw new Error(`A ajuda (${ajudante}) não deu certo: ${erro instanceof Error ? erro.message : String(erro)}`);
           } finally {
             trabalho.fase = "pensando";
             trabalho.alvo = undefined;
@@ -1083,15 +1081,15 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           }
         };
       };
-      const delegar = pedirAjudaPor({ cargo: agente?.arquetipo ?? "", nome: etapa.agente.nome }, 1, [agente?.arquetipo ?? ""]);
+      const delegar = pedirAjudaPor({ receita: etapa.parte.receita, nome: etapa.parte.titulo }, 1, [etapa.parte.receita]);
 
-      /** Etapa 11: o passo a passo de uma skill do agente (ou um arquivo de apoio), para a IA seguir. */
+      /** Etapa 11: o passo a passo de uma skill da parte (ou um arquivo de apoio), para a IA seguir. */
       const usarSkill = (argumentos: Record<string, unknown>): string => {
         const nome = String(argumentos.nome ?? "").trim();
         const arquivoDaSkill = typeof argumentos.arquivo === "string" ? argumentos.arquivo : undefined;
         const skill = minhasSkills.find((s) => s.nome === nome);
         if (!skill) {
-          registrarUso(`Pediu a skill "${nome}", que não é de ${etapa.agente.nome}`, { ferramenta: "usar_skill", ok: false, parametros: parametrosDoUso(argumentos) });
+          registrarUso(`Pediu a skill "${nome}", que não é desta parte`, { ferramenta: "usar_skill", ok: false, parametros: parametrosDoUso(argumentos) });
           throw new Error(`"${nome}" não é uma das suas skills. As suas: ${minhasSkills.map((s) => s.nome).join(", ")}.`);
         }
         registrarUso(`Usou a skill ${skill.titulo}${arquivoDaSkill ? ` (${arquivoDaSkill})` : ""}`, {
@@ -1345,7 +1343,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
             projeto: noProjeto && {
               atualizar: (args) => {
-                const feito = atualizarProjeto(op.armazem, { projeto: noProjeto.projeto, foto: noProjeto.foto, tarefaId: tarefa.id, autor: etapa.agente.id }, args);
+                const feito = atualizarProjeto(op.armazem, { projeto: noProjeto.projeto, foto: noProjeto.foto, tarefaId: tarefa.id, autor: etapa.parte.receita }, args);
                 // A proposta abre na página do projeto; o estado gravado (ou a cópia de conflito), no visualizador.
                 return { paraModelo: feito.paraModelo, resumo: feito.resumo, caminho: feito.caminho, ...(feito.proposta ? {} : { arquivo: feito.caminho }) };
               },
@@ -1423,9 +1421,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
 
       const fazer = async () => {
         const adaptador = adaptadorDe(motor.provedor);
-        // Etapa 13: as ferramentas das extensões com código que a pessoa deu a este cargo (liga os
+        // Etapa 13: as ferramentas das extensões com código que a pessoa deu a esta receita (liga os
         // processos que faltam). Um pacote que não liga fica de fora, marcado na página Extensões.
-        const daExtensao = agente && op.extensoes ? await op.extensoes.ferramentas(agente.arquetipo).catch(() => []) : [];
+        const daExtensao = op.extensoes ? await op.extensoes.ferramentas(etapa.parte.receita).catch(() => []) : [];
         const comExtensoes = daExtensao.length ? [...ferramentas, ...ferramentasDaEtapa(daExtensao.map((f) => f.ferramenta), modos, fora)] : ferramentas;
         // Codex e Claude Code (laço próprio): a etapa inteira numa vez, na pasta de trabalho.
         if (adaptador.capacidades.lacoProprio) {
@@ -1536,18 +1534,17 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         ms: number,
         nFerramentas: number,
         ok: boolean,
-        agenteId: string = etapa.agente.id,
+        daParte = true,
         provedor: Provedor = motor.provedor,
       ) => {
-        // Etapa 17: o uso do contexto vale para a chamada do próprio agente (não para a de quem ajudou).
-        const doAgente = agenteId === etapa.agente.id && provedor === motor.provedor;
+        // Etapa 17: o uso do contexto vale para a chamada da própria parte (não para a de quem ajudou).
+        const doAgente = daParte && provedor === motor.provedor;
         try {
           op.armazem.registrarUso({
             em: agora().toISOString(),
             tarefa_id: tarefa.id,
             execucao_id: execucaoId,
             no_id: etapa.no_id,
-            agente_id: agenteId,
             provedor,
             modelo: modeloUsado,
             tokens_entrada: entrada,
@@ -1580,9 +1577,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
           const v = atual.vidas[tarefa.id];
           if (!t || !v) return { resultado: undefined };
-          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+          const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
           return {
-            vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", `Você parou a etapa de ${etapa.agente.nome}.`, { execucao_id: execucaoId, no_id: etapa.no_id, dados: { interrompida: true } }) },
+            vidas: { [t.id]: registrarNaTarefa(v, ctx, "nota", `Você parou "${etapa.parte.titulo}".`, { execucao_id: execucaoId, no_id: etapa.no_id, dados: { interrompida: true } }) },
             resultado: undefined,
           };
         });
@@ -1601,22 +1598,22 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                 return { resultado: undefined };
               }
               // D37: com roteiro confirmado, confere as etapas de envio (mais preciso que a frase).
-              // D38: no fluxo da equipe, só as etapas deste bloco.
+              // D38: num fluxo com várias partes, só as etapas desta.
               const roteiro = v.execucao?.roteiro;
               const partes = roteiro ? partesDoNo(roteiro, etapa.no_id) : undefined;
               // D44: quem não envia sozinho (sem a ferramenta) deixa o envio com o hub (desde a D50, o
               // Codex também usa as ferramentas do hub): o
               // resultado pede a confirmação da pessoa, então não é "etapa não feita".
-              const envia = (op.catalogo.get(agente?.arquetipo ?? "")?.ferramentas ?? []).includes("enviar_email");
+              const envia = (receita?.ferramentas ?? []).includes("enviar_email");
               const faltando = roteiro && envia ? etapasNaoFeitas(roteiro, resposta.usos, partes) : [];
-              // D36: o agente diz que mandou um e-mail, mas nenhum saiu pelo hub? A conversa avisa
-              // (no fluxo da equipe, só no bloco que tem envio: os outros nem deveriam enviar).
+              // D36: a IA diz que mandou um e-mail, mas nenhum saiu pelo hub? A conversa avisa
+              // (num fluxo com várias partes, só na que tem envio: as outras nem deveriam enviar).
               const enviaAqui = !partes || partes.some((n) => roteiro?.etapas[n - 1]?.tipo === "enviar_email");
               const inventouEnvio = enviaAqui && !enviouEmail && dizQueEnviouEmail(resposta.texto);
               const aviso = faltando.length
                 ? `${faltando.map((f) => `A etapa ${f.numero} do roteiro não foi feita: ${f.etapa.descricao}.`).join(" ")} Para enviar, use "Enviar por e-mail" no resultado: o endereço já vem preenchido.`
                 : inventouEnvio
-                  ? `${etapa.agente.nome} escreveu que enviou um e-mail, mas nenhum e-mail saiu pelo hub. Para enviar, use "Enviar por e-mail" no resultado.`
+                  ? `${nomeCurto(motor.provedor)} escreveu que enviou um e-mail, mas nenhum e-mail saiu pelo hub. Para enviar, use "Enviar por e-mail" no resultado.`
                   : undefined;
               // Etapa 16: o "Registro da etapa" sai do resultado e fica no evento, para o histórico.
               const { entrega, registro } = separarRegistro(resposta.texto);
@@ -1628,7 +1625,6 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                   catalogo: op.catalogo,
                   tarefa: t,
                   caderno: atual.espaco.caderno,
-                  agentes: atual.espaco.agentes,
                   via: viaDoMotor(motor.provedor, resposta.modelo),
                 },
                 entrega,
@@ -1655,7 +1651,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                       texto: "Tente de novo, ou escolha um modelo mais rápido.",
                     })
                   : new ErroMotor("resposta", erro instanceof Error ? erro.message : String(erro));
-            // Etapa 27, a troca em cadeia (antes D40, só para a IA da equipe): a IA da etapa falhou antes
+            // Etapa 27, a troca em cadeia (antes D40, só para a IA principal): a IA da etapa falhou antes
             // de usar uma ferramenta? A próxima conectada assume, até duas trocas, e a conversa diz.
             // Se a próxima muda os dados de lugar ou o custo, a pessoa decide (o botão na falha).
             const anterior = trocas.get(chaveEtapa);
@@ -1674,13 +1670,13 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             const proxima = achada && { ...achada, permissao: permissaoNoModo(achada, modo) };
             if (proxima && (!proxima.permissao || permitida(execucaoId, proxima.provedor))) {
               const para = motorDaIa(proxima.provedor, equipe);
-              const quem = proxima.provedor === equipe?.provedor ? `A IA da equipe, ${nomeCurto(para.provedor)},` : nomeCurto(para.provedor);
+              const quem = proxima.provedor === equipe?.provedor ? `A IA principal, ${nomeCurto(para.provedor)},` : nomeCurto(para.provedor);
               trocas.set(chaveEtapa, { tentativa: etapa.tentativa, para, tentadas, motivo: `${nomeCurto(motor.provedor)} falhou` });
               avisarUmaVez(
                 tarefa.id,
                 etapa,
                 para.provedor,
-                `${nomeCurto(motor.provedor)} não conseguiu fazer a etapa de ${etapa.agente.nome} (${e.message.replace(/\.$/, "")}). ${quem} assumiu esta etapa.`,
+                `${nomeCurto(motor.provedor)} não conseguiu fazer "${etapa.parte.titulo}" (${e.message.replace(/\.$/, "")}). ${quem} assumiu esta etapa.`,
               );
               return;
             }
@@ -1704,7 +1700,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               try {
                 rodar();
               } catch (erro) {
-                console.error("IA da equipe:", erro instanceof Error ? erro.message : erro);
+                console.error("IA:", erro instanceof Error ? erro.message : erro);
               }
             }, 0);
           })
@@ -1722,7 +1718,6 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     return propria;
   }
 
-  /** O que o agente precisa saber para usar as ferramentas: as pastas e os colegas. */
   /**
    * Os arquivos anexados ao pedido (D35): o texto já está no material. Sem esta nota, modelos
    * menores tentam abrir o arquivo pelo nome nas pastas da pessoa e não acham.
@@ -1739,11 +1734,12 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     return linhas.join("\n");
   }
 
-  function notaDeFerramentas(arquivos: boolean, cargoDele?: string, ajuda = true): string {
+  /** O que a IA precisa saber para usar as ferramentas: as pastas e a quem pedir ajuda. */
+  function notaDeFerramentas(arquivos: boolean, receitaDela?: string, ajuda = true): string {
     const pastas = op.permissoes.pastas();
     const colegas = [...op.catalogo.values()]
-      .filter((c) => c.id !== cargoDele)
-      .map((c) => `${c.capacidades.join(", ")} (${c.personagem.nome})`)
+      .filter((c) => c.id !== receitaDela && c.capacidades.length)
+      .map((c) => `${c.capacidades.join(", ")} (${c.nome})`)
       .join("; ");
     const linhas = ["## Ferramentas"];
     if (ajuda) {
@@ -1763,7 +1759,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     return linhas.join("\n");
   }
 
-  /** Sem IA da equipe ainda: esta passa a ser (o caminho mais curto para a equipe trabalhar). */
+  /** Sem IA principal ainda: esta passa a ser (o caminho mais curto para as tarefas rodarem). */
   function virarDaEquipe(provedor: Provedor, modelo: string): boolean {
     const r = op.armazem.retrato();
     const atual = r.espaco.caderno.motor_padrao;
@@ -1775,8 +1771,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   }
 
   /**
-   * Etapa 25: comparar as IAs. Cada uma vai com o modelo que o Patch usaria nela (o dele, ou o do
-   * perfil de código), e o consumo entra na tabela de uso como o de uma etapa.
+   * Etapa 25: comparar as IAs. Cada uma vai com o modelo que uma parte de código usaria nela (o da
+   * IA principal, ou o do perfil de código), e o consumo entra na tabela de uso como o de uma etapa.
    */
   const comparacoes = criarComparacoes({
     pastaDados: op.armazem.pasta,
@@ -1787,8 +1783,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const chave = chaveDe(provedor);
       if (chave === undefined) throw new ErroMotor("config", `${nomeCurto(provedor)} não está conectada.`);
       const r = op.armazem.retrato();
-      const patch = r.espaco.agentes.find((a) => a.arquetipo === COMPARADO);
-      const dele = motorEfetivo(patch, r.espaco.caderno);
+      const dele = motorEfetivo(undefined, r.espaco.caderno);
       const base = dele?.provedor === provedor ? dele.modelo : modeloPadraoDe(provedor);
       let modelo = base;
       if (dele?.provedor !== provedor || dele.por_perfil) {
@@ -1803,19 +1798,16 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     },
     instrucoes: () => {
       const r = op.armazem.retrato();
-      const cargo = op.catalogo.get(COMPARADO);
-      const patch = r.espaco.agentes.find((a) => a.arquetipo === COMPARADO);
-      if (!cargo || !patch) return "Você é o Patch, o desenvolvedor da equipe: conserta o código sem quebrar o resto, com mudanças pequenas, testadas e explicadas.";
-      return montarInstrucoes(cargo, patch, r.espaco.caderno).texto;
+      const receita = op.catalogo.get(COMPARADO);
+      if (!receita) return "Você conserta o código sem quebrar o resto, com mudanças pequenas, testadas e explicadas.";
+      return montarInstrucoes(receita, r.espaco.caderno).texto;
     },
     registrarUso: (u) => {
-      const patch = op.armazem.retrato().espaco.agentes.find((a) => a.arquetipo === COMPARADO);
       op.armazem.registrarUso({
         em: agora().toISOString(),
         tarefa_id: `comparacao:${u.comparacaoId}`,
         execucao_id: u.comparacaoId,
         no_id: u.provedor,
-        agente_id: patch?.id ?? COMPARADO,
         provedor: u.provedor,
         modelo: u.modelo,
         tokens_entrada: u.entrada,
@@ -2003,7 +1995,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       trocas.set(chaveEtapa, { tentativa: etapa.tentativa, para, tentadas, motivo: "você escolheu" });
       if (vida?.execucao) permitidas.set(vida.execucao.id, new Set([...(permitidas.get(vida.execucao.id) ?? []), provedor]));
       falhas.delete(chaveEtapa);
-      avisarUmaVez(tarefaId, etapa, provedor, `Você permitiu: a etapa de ${etapa.agente.nome} vai com ${nomeCurto(provedor)}.`);
+      avisarUmaVez(tarefaId, etapa, provedor, `Você permitiu: "${etapa.parte.titulo}" vai com ${nomeCurto(provedor)}.`);
       avisar();
       rodar();
     },
@@ -2034,10 +2026,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       pedido.resolver(permitir);
     },
 
-    async roteiro(pedido, anexos, cargo, sugerido) {
+    async roteiro(pedido, anexos, receita, sugerido) {
       const r = op.armazem.retrato();
-      const agente = r.espaco.agentes.find((a) => a.arquetipo === (cargo ?? PORTA_DE_ENTRADA));
-      const motor = motorEfetivo(agente, r.espaco.caderno);
+      const motor = motorEfetivo(undefined, r.espaco.caderno);
       const chave = motor ? chaveDe(motor.provedor) : undefined;
       // O Codex, o Claude Code e o Antigravity (laço próprio, Etapa 23) não conversam pelo formato
       // de chat: o roteiro fica o simples, sem IA.
@@ -2055,20 +2046,19 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         buscar,
         sinal: AbortSignal.timeout(90_000),
         agora: agora(),
-        equipe: cargo ? undefined : op.catalogo,
+        receitas: receita ? undefined : op.catalogo,
         conversar: conversaDe(motor.provedor, chave, AbortSignal.timeout(90_000)),
       });
-      return distribuir(montado, { catalogo: op.catalogo, politica: politicaDe(r.espaco.caderno), escolhido: cargo, sugerido });
+      return distribuir(montado, { catalogo: op.catalogo, politica: politicaDe(r.espaco.caderno), escolhido: receita, sugerido });
     },
 
     async planejar(pedido) {
       const r = op.armazem.retrato();
-      const dot = r.espaco.agentes.find((a) => a.arquetipo === "assistente-geral");
-      const motor = motorEfetivo(dot, r.espaco.caderno);
+      const motor = motorEfetivo(undefined, r.espaco.caderno);
       const chave = motor ? chaveDe(motor.provedor) : undefined;
       if (!motor || chave === undefined) {
-        throw new ErroMotor("config", "Conecte uma IA para o Dot montar o plano.", undefined, {
-          texto: "Abra IA da equipe e conecte uma IA grátis; ou escolha você quem faz.",
+        throw new ErroMotor("config", "Conecte uma IA para o hub montar o plano.", undefined, {
+          texto: "Abra a página IAs e conecte uma (há opções grátis); ou monte as partes você mesmo.",
         });
       }
       const inicio = Date.now();
@@ -2089,7 +2079,6 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         op.armazem.registrarUso({
           em: agora().toISOString(),
           tarefa_id: "(plano)",
-          agente_id: dot?.id,
           provedor: motor.provedor,
           modelo: motor.modelo,
           tokens_entrada: 0,

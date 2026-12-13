@@ -4098,3 +4098,49 @@ custo.
   - o "Registro da etapa" e a marca do e-mail já enviado na retomada já existem (D57).
 - **O Hermes Agent** (Nous Research) entra como comparação no plano (§9). Vale trazer a entrega
   do resultado onde a pessoa está e as skills que vêm do uso. Não vale trazer um agente próprio.
+
+## D84. Etapa 32: o hub sem agentes, na prática (2026-12-13)
+
+**Contexto.** A Etapa 32 do plano da v0.5 (D82, D83): tirar os agentes do código, da tela e dos
+documentos sem quebrar as tarefas de antes. Estas são as escolhas feitas na implementação, para
+o Gabriel conferir.
+
+**Decisão.**
+- **Os dados de antes migram sozinhos,** com a cópia de segurança do banco antes (D46):
+  - cada bloco de agente vira uma parte. A receita é o cargo do agente, as instruções do bloco
+    ficam, e a IA que a pessoa tinha escolhido para o agente vai para a parte;
+  - os ajustes de cada agente vão para as Preferências: o primeiro tom escolhido, todas as regras
+    (sem repetir; um "nunca" de um agente passa a valer para tudo) e as respostas, por tipo de
+    trabalho (a primeira resposta de cada pergunta vale);
+  - a autonomia de um agente vai para as tarefas em que ele trabalhava (a mais cuidadosa, se
+    eram vários);
+  - nada some das conversas: os eventos de cada agente passam a ter a receita dele como autor;
+  - `politica.agentes_por_tarefa` vira `partes_por_tarefa`. O valor `"equipe"` de `escolha_ia`
+    fica nos dados (quer dizer "sempre a IA principal").
+- **Os nomes na tela:**
+  - cada parte aparece pelo título. Sem título, pela primeira frase das instruções; sem
+    instruções, pelo tipo de trabalho: Geral, Pesquisa, Dados e planilhas, Código, Conteúdo,
+    Planejamento, Revisão ou Diagnóstico técnico. Uma receita de fora da lista usa o nome dela;
+  - as páginas ficam IAs (rota `motores`) e Preferências (rota `caderno`), e a aba do painel da
+    tarefa passa a ser Partes;
+  - as frases ao vivo dizem a parte entre aspas: `Trabalhando em "Separar e resumir os e-mails"
+    com Gemini`, `"Rascunhar as respostas" parou: ...`.
+- **Saem:** a página Equipe, a página do agente, os personagens (os desenhos e as animações), o
+  "@Agente" no campo da conversa, o pedido para um agente só e o "mude o plano" pelos nomes dos
+  agentes. O "mude o plano: ..." continua, com a IA refazendo o plano.
+- **As skills instaladas valem para todas as partes.** Antes, a pessoa ligava agente por agente.
+  As receitas nativas continuam pedindo as skills delas.
+- **Pacotes de agente não se instalam.** O hub e o SDK avisam e explicam como transformar o que o
+  agente sabia numa skill ou numa ferramenta. O `hubagentes criar agent` saiu. O tipo `agent`
+  continua no formato só para as receitas internas.
+- **O nome HUD de Criação** aparece no painel, nas páginas do login do Google, nas mensagens do
+  hub, no título da janela e na bandeja do app desktop. O `productName` do instalador fica
+  `hubagentes`: trocar mudaria a pasta de dados do app e o nome dos instaladores (D83).
+- **Nos termos do beta e na política de privacidade,** só as frases sobre agentes mudaram. O nome
+  do produto nesses textos publicados fica para o Gabriel decidir.
+- **Uma correção que os testes acharam:** abrir uma planta no canvas usava o mesmo objeto de
+  posição da planta original. Agora a posição e os dados do bloco são copiados.
+
+**Por quê.** O "pronto quando" da etapa: as tarefas de antes rodam igual e nenhuma tela fala de
+agente. A migração no JSON cru (antes de validar) serve para os três caminhos: o banco do hub, o
+que ficou no navegador e um arquivo importado.

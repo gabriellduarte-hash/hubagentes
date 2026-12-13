@@ -3,7 +3,7 @@
  * ligações com id), porque é o que o canvas edita. Para validar, executar ou exportar,
  * convertemos para os formatos do núcleo (ver conversao.ts).
  */
-import type { Agendamento, Agente, Caderno, ModoDaTarefa, ModosDosServicos, No, Vida } from "@hubagentes/nucleo";
+import type { Agendamento, Autonomia, Caderno, ModoDaTarefa, ModosDosServicos, No, Vida } from "@hubagentes/nucleo";
 import type { Edge, Node } from "@xyflow/react";
 
 type SemIdPosicao<T> = T extends unknown ? Omit<T, "id" | "posicao"> : never;
@@ -20,7 +20,6 @@ export type LigacaoCanvas = Edge;
 export interface Rascunho {
   nome: string;
   caderno: Caderno;
-  agentes: Agente[];
   nos: NoCanvas[];
   ligacoes: LigacaoCanvas[];
 }
@@ -43,8 +42,10 @@ export interface TarefaHud {
   peso?: number | undefined;
   /** Etapa 29: Automático (sem nada), Assistido ou Manual. */
   modo?: ModoDaTarefa | undefined;
-  /** Etapa 30: o modo de cada serviço nesta tarefa (sem nada: segue a equipe e os agentes). */
+  /** Etapa 30: o modo de cada serviço nesta tarefa (sem nada: segue o padrão geral). */
   servicos?: ModosDosServicos | undefined;
+  /** D82: o quanto as IAs desta tarefa fazem sozinhas (sem nada: o da receita, ou assistido). */
+  autonomia?: Autonomia | undefined;
   nos: NoCanvas[];
   ligacoes: LigacaoCanvas[];
 }
@@ -57,7 +58,6 @@ export type Aba = "conversa" | "fluxo" | "agenda" | "registro";
 export type Rota =
   | { pagina: "inicio" }
   | { pagina: "tarefa"; id: string; aba: Aba }
-  | { pagina: "equipe" }
   | { pagina: "caderno" }
   | { pagina: "motores" }
   | { pagina: "ferramentas" }
@@ -67,13 +67,10 @@ export type Rota =
   | { pagina: "conexoes" }
   | { pagina: "agenda" }
   | { pagina: "extensoes" }
-  | { pagina: "projeto"; id: string }
-  /** Etapa 11: a página de um agente da equipe (skills, permissões, rotinas, histórico). */
-  | { pagina: "agente"; id: string };
+  | { pagina: "projeto"; id: string };
 
 /** O que o painel da direita (inspetor) está mostrando. "nada" = fechado. */
 export type Selecao =
   | { tipo: "nada" }
   | { tipo: "geral" }
-  | { tipo: "no"; id: string }
-  | { tipo: "agente"; id: string };
+  | { tipo: "no"; id: string };

@@ -9,7 +9,7 @@ import { criarOperador, type ResultadoDoComando } from "../src/operacoes";
 import { criarPermissoes } from "../src/permissoes";
 import { armazemDeTeste, catalogo, pastaTemporaria, TAREFA } from "./apoio";
 
-/** O hub com o Patch na equipe, a tarefa de correção e uma pasta de repositório autorizada como código. */
+/** O hub com a tarefa de correção e uma pasta de repositório autorizada como código. */
 function ambiente() {
   const armazem = armazemDeTeste();
   const casa = pastaTemporaria();
@@ -18,7 +18,6 @@ function ambiente() {
   const permissoes = criarPermissoes(join(casa, ".dados"), casa);
   permissoes.autorizar(repo, true, true);
   const r = armazem.retrato();
-  const patch = { id: "patch", arquetipo: "desenvolvedor", nome: "Patch", tom: {}, respostas: {}, regras: [] };
   const correcao: Tarefa = {
     id: "corrigir",
     nome: "Corrigir os testes de loja",
@@ -27,12 +26,9 @@ function ambiente() {
     fuso: "America/Sao_Paulo",
     ativa: true,
     criada_em: new Date().toISOString(),
-    fluxo: fluxoDoModelo(modeloDeCorrecao("loja", "npm test"), () => "patch"),
+    fluxo: fluxoDoModelo(modeloDeCorrecao("loja", "npm test")),
   };
-  armazem.aplicar([
-    { secao: "agentes", base: r.revisoes.agentes ?? 0, valor: [...r.espaco.agentes, patch] },
-    { secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [TAREFA, correcao] },
-  ]);
+  armazem.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [TAREFA, correcao] }]);
   return { armazem, permissoes, repo, casa };
 }
 
@@ -56,9 +52,9 @@ function operador(armazem: Armazem, permissoes: ReturnType<typeof criarPermissoe
 const eventos = (armazem: Armazem, id: string) => armazem.eventosDaOperacao(id, 50).reverse();
 const vida = (armazem: Armazem, tarefa: string): Vida | undefined => armazem.retrato().vidas[tarefa];
 
-describe("o Patch acompanha um repositório (o primeiro caso)", () => {
+describe("uma operação acompanha um repositório (o primeiro caso)", () => {
   function criar(armazem: Armazem, op: ReturnType<typeof operador>["op"], repo: string) {
-    return op.criar({ nome: "Testes da loja", dono: "patch", objetivo: "manter os testes passando", gatilho: { tipo: "commit", repositorio: repo }, acao: { tipo: "verificar", comando: "npm test", tarefa_se_falhar: "corrigir" } });
+    return op.criar({ nome: "Testes da loja", objetivo: "manter os testes passando", gatilho: { tipo: "commit", repositorio: repo }, acao: { tipo: "verificar", comando: "npm test", tarefa_se_falhar: "corrigir" } });
   }
 
   it("a primeira olhada só anota; um commit novo roda os testes sem IA; passou, só registra", async () => {
@@ -85,7 +81,7 @@ describe("o Patch acompanha um repositório (o primeiro caso)", () => {
     expect(eventos(armazem, o.id)).toHaveLength(2);
   });
 
-  it("falhou: a tarefa do Patch começa com a saída; quando ela termina, os testes rodam de novo", async () => {
+  it("falhou: a tarefa de correção começa com a saída; quando ela termina, os testes rodam de novo", async () => {
     const { armazem, permissoes, repo } = ambiente();
     const { op, estado } = operador(armazem, permissoes);
     const o = criar(armazem, op, repo);
@@ -103,7 +99,7 @@ describe("o Patch acompanha um repositório (o primeiro caso)", () => {
     expect(v.eventos.some((e) => e.dados?.via)).toBe(false);
     expect(eventos(armazem, o.id).map((e) => e.tipo)).toEqual(["gatilho", "verificacao", "acao"]);
 
-    // A pessoa aprovou e o Patch terminou: a operação verifica de novo.
+    // A pessoa aprovou e a correção terminou: a operação verifica de novo.
     estado.agora = new Date("2026-12-01T10:30:00Z");
     armazem.transacao((r) => {
       const atual = r.vidas.corrigir!;

@@ -12,8 +12,8 @@ import { armazemDeTeste, catalogo, pastaTemporaria, TAREFA } from "./apoio";
 
 type Corpo = { messages: { role: string; content: string | null }[] };
 
-/** O Dot de mentira: chama a ferramenta do roteiro e entrega com o resultado. */
-function dotFalso(chamada: { nome: string; argumentos: Record<string, unknown> }) {
+/** A IA de mentira: chama a ferramenta do roteiro e entrega com o resultado. */
+function iaFalsa(chamada: { nome: string; argumentos: Record<string, unknown> }) {
   return (async (url: string | URL | Request, init?: RequestInit) => {
     if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     if (String(url).includes("api.github")) return new Response("?", { status: 500 });
@@ -31,7 +31,7 @@ function dotFalso(chamada: { nome: string; argumentos: Record<string, unknown> }
 function abrir(armazem: Armazem) {
   let n = 0;
   armazem.transacao((r) => {
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `i-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `i-${++n}`, catalogo, tarefa: r.espaco.tarefas.find((t) => t.id === TAREFA.id) ?? TAREFA, caderno: r.espaco.caderno };
     return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Mande o resumo para a Márcia.") }, resultado: undefined };
   });
 }
@@ -61,7 +61,7 @@ describe("e-mail com envio de verdade (etapa 8)", () => {
   for (const aprovar of [true, false]) {
     it(aprovar ? "envia só depois da aprovação, que mostra a mensagem" : "negado: nada sai", async () => {
       enviados.length = 0;
-      const { armazem, ia, cofre } = montar(dotFalso({ nome: "enviar_email", argumentos: { para: "marcia@papelaria.com", assunto: "Resumo do dia", corpo: "3 e-mails urgentes." } }), { criarTransporte });
+      const { armazem, ia, cofre } = montar(iaFalsa({ nome: "enviar_email", argumentos: { para: "marcia@papelaria.com", assunto: "Resumo do dia", corpo: "3 e-mails urgentes." } }), { criarTransporte });
       await ia.conectar("groq", "gsk_x");
       mudarConfig(armazem.pasta, { email: { host: "smtp.exemplo.com", porta: 465, seguro: true, usuario: "eu@exemplo.com" } });
       cofre.guardar("email", "senha-de-app");
@@ -95,7 +95,7 @@ describe("D53: envio aprovado ao agendar", () => {
       // Cada caso com a sua caixa de saída: as etapas seguintes da tarefa continuam rodando depois.
       const enviados: Record<string, unknown>[] = [];
       const criarTransporte = () => ({ verify: async () => true, sendMail: async (m: Record<string, unknown>) => (enviados.push(m), { messageId: "x" }) });
-      const { armazem, ia, cofre } = montar(dotFalso({ nome: "enviar_email", argumentos: { para: caso.para, assunto: "Posts de Natal", corpo: "Seguem os posts." } }), { criarTransporte });
+      const { armazem, ia, cofre } = montar(iaFalsa({ nome: "enviar_email", argumentos: { para: caso.para, assunto: "Posts de Natal", corpo: "Seguem os posts." } }), { criarTransporte });
       await ia.conectar("groq", "gsk_x");
       mudarConfig(armazem.pasta, { email: { host: "smtp.exemplo.com", porta: 465, seguro: true, usuario: "eu@exemplo.com" } });
       cofre.guardar("email", "senha-de-app");
@@ -104,7 +104,7 @@ describe("D53: envio aprovado ao agendar", () => {
       armazem.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas!, valor: [tarefa] }]);
       let n = 0;
       armazem.transacao((atual) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `a-${++n}`, catalogo, tarefa, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `a-${++n}`, catalogo, tarefa, caderno: atual.espaco.caderno };
         return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx, caso.gatilho, new Date()), ctx, "Os posts de Natal.") }, resultado: undefined };
       });
       const [promessa] = ia.rodar();
@@ -128,7 +128,7 @@ describe("D53: envio aprovado ao agendar", () => {
 describe("GitHub (etapa 8)", () => {
   it("ler é direto; abrir issue pede aprovação e manda o pedido certo", async () => {
     const chamadas: { metodo: string; url: string; corpo?: unknown }[] = [];
-    const modelo = dotFalso({ nome: "github", argumentos: { acao: "criar_issue", repo: "gabriel/hubagentes", titulo: "Erro no resumo", texto: "O total veio errado." } });
+    const modelo = iaFalsa({ nome: "github", argumentos: { acao: "criar_issue", repo: "gabriel/hubagentes", titulo: "Erro no resumo", texto: "O total veio errado." } });
     const buscar = (async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url).startsWith("https://api.github.com")) {
         chamadas.push({ metodo: init?.method ?? "GET", url: String(url), corpo: init?.body ? JSON.parse(String(init.body)) : undefined });
@@ -136,12 +136,18 @@ describe("GitHub (etapa 8)", () => {
       }
       return modelo(url, init);
     }) as typeof fetch;
-    // O Byte não tem github; o Dot também não: a tarefa usa o Patch? Aqui, damos a ferramenta ao Dot pelo cargo do Hex.
+    // As receitas da papelaria não têm github: aqui, a primeira parte passa a ser de revisão (que tem).
     const { armazem, ia, cofre } = montar(buscar);
     await ia.conectar("groq", "gsk_x");
     cofre.guardar("github_api", "ghp_teste");
     const r = armazem.retrato();
-    armazem.aplicar([{ secao: "agentes", base: r.revisoes.agentes!, valor: r.espaco.agentes.map((a) => (a.id === "dot" ? { ...a, arquetipo: "revisor-qualidade" } : a)) }]);
+    armazem.aplicar([
+      {
+        secao: "tarefas",
+        base: r.revisoes.tarefas!,
+        valor: r.espaco.tarefas.map((t) => ({ ...t, fluxo: { ...t.fluxo, nos: t.fluxo.nos.map((n) => (n.tipo === "parte" && n.receita === "assistente-geral" ? { ...n, receita: "revisor-qualidade" } : n)) } })),
+      },
+    ]);
     abrir(armazem);
     const [promessa] = ia.rodar();
     const pedido = await esperarPedido(ia);
@@ -169,8 +175,8 @@ describe("cliente MCP (etapa 8)", () => {
     await expect(mcp.adicionar({ nome: "Nome Ruim", tipo: "stdio", comando: "x", confiavel: false })).rejects.toThrow(/nome curto/);
   });
 
-  it("o agente usa a ferramenta de fora depois de a pessoa permitir", async () => {
-    const { armazem, ia } = montar(dotFalso({ nome: "mcp__teste__eco", argumentos: { texto: "do Dot" } }), { mcp });
+  it("a IA da parte usa a ferramenta de fora depois de a pessoa permitir", async () => {
+    const { armazem, ia } = montar(iaFalsa({ nome: "mcp__teste__eco", argumentos: { texto: "do Dot" } }), { mcp });
     await ia.conectar("groq", "gsk_x");
     abrir(armazem);
     const [promessa] = ia.rodar();

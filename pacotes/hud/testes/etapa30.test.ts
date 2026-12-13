@@ -7,22 +7,22 @@ import { CONJUNTOS_DE_FERRAMENTAS, resumoDosServicos } from "@hubagentes/nucleo"
 import { beforeEach, describe, expect, it } from "vitest";
 import { catalogo } from "../src/dados/catalogo";
 import { tarefaParaExportar } from "../src/estado/conversao";
-import { servicosUsados } from "../src/estado/equipeDaTarefa";
+import { servicosUsados } from "../src/estado/partesDaTarefa";
 import { useLoja } from "../src/estado/loja";
 
 const inicial = useLoja.getState();
-beforeEach(() => useLoja.setState({ ...inicial, agentes: [], tarefas: [], vidas: {} }, true));
+beforeEach(() => useLoja.setState({ ...inicial, tarefas: [], vidas: {} }, true));
 
 const loja = () => useLoja.getState();
 const tarefa = () => loja().tarefas[0]!;
 const vida = () => loja().vidas[tarefa().id]!;
 const foraDe = (noId: string) => {
   const dados = tarefa().nos.find((n) => n.id === noId)?.data;
-  return dados?.tipo === "agente" ? dados.ferramentas_fora : undefined;
+  return dados?.tipo === "parte" ? dados.ferramentas_fora : undefined;
 };
 const foraNaExecucao = (noId: string) => {
   const no = vida().execucao?.planta.fluxo.nos.find((n) => n.id === noId);
-  return no?.tipo === "agente" ? no.ferramentas_fora : undefined;
+  return no?.tipo === "parte" ? no.ferramentas_fora : undefined;
 };
 
 describe("o modo de cada serviço na tarefa", () => {
@@ -40,7 +40,7 @@ describe("o modo de cada serviço na tarefa", () => {
     expect("servicos" in tarefaParaExportar(tarefa())).toBe(false);
   });
 
-  it("os serviços que a equipe da tarefa usa vêm das ferramentas dos cargos", () => {
+  it("os serviços que as partes da tarefa usam vêm das ferramentas das receitas", () => {
     const caderno = loja().caderno;
     expect(servicosUsados([catalogo.get("assistente-geral")], caderno)).toEqual(["arquivos", "email", "agenda", "drive", "colegas"]);
     expect(servicosUsados([catalogo.get("desenvolvedor")], { politica: { ...caderno.politica, profundidade: 0 } as never })).toEqual(
@@ -75,14 +75,14 @@ describe("as ferramentas de cada etapa", () => {
   it("\"usar em todas as etapas\" copia a lista; \"Restaurar sugestões\" religa tudo", () => {
     loja().carregarExemplo();
     const id = tarefa().id;
-    const agentes = tarefa().nos.filter((n) => n.data.tipo === "agente").map((n) => n.id);
+    const partes = tarefa().nos.filter((n) => n.data.tipo === "parte").map((n) => n.id);
     loja().mudarFerramentasDaEtapa(id, "triagem", ["enviar_email", "pedir_ajuda"]);
     loja().copiarFerramentas(id, "triagem");
-    expect(agentes.map(foraDe)).toEqual(agentes.map(() => ["enviar_email", "pedir_ajuda"]));
+    expect(partes.map(foraDe)).toEqual(partes.map(() => ["enviar_email", "pedir_ajuda"]));
     loja().mudarIaDaEtapa(id, "triagem", { provedor: "groq", modelo: "m" });
     loja().restaurarSugestoes(id);
-    expect(agentes.map(foraDe)).toEqual(agentes.map(() => undefined));
+    expect(partes.map(foraDe)).toEqual(partes.map(() => undefined));
     const triagem = tarefa().nos.find((n) => n.id === "triagem")?.data;
-    expect(triagem?.tipo === "agente" && triagem.motor).toBeFalsy();
+    expect(triagem?.tipo === "parte" && triagem.motor).toBeFalsy();
   });
 });

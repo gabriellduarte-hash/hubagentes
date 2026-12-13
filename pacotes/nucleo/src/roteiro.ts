@@ -1,13 +1,13 @@
 /**
  * O roteiro do pedido (D37): antes de começar, o hub monta como entendeu o pedido, em etapas,
  * com para quem e quando. A pessoa só confere ("Entendi assim: … Posso começar?") e corrige se
- * precisar; o roteiro vai inteiro para o agente, e no fim o hub confere se as etapas de envio
+ * precisar; o roteiro vai inteiro para a IA, e no fim o hub confere se as etapas de envio
  * foram feitas.
  *
  * Duas formas de montar:
  * - simples: pelas palavras do pedido, na hora e sem IA (separa as frases, acha os endereços,
  *   os anexos e o horário);
- * - com a IA da equipe: entende melhor o que foi pedido e aponta dúvidas. O que a IA devolve é
+ * - com a IA principal: entende melhor o que foi pedido e aponta dúvidas. O que a IA devolve é
  *   conferido: endereço só se estiver no pedido, anexo só se existir, horário só se o pedido
  *   falar em horário.
  */
@@ -161,26 +161,26 @@ const tituloCurto = (s: string) => (s.length <= 70 ? s : `${s.slice(0, 70).repla
 const NOMES_DIA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
 /**
- * `equipe` (D38): no "automático", a IA também diz quem faz cada etapa e o que depende do quê.
- * Sem ela (a pessoa escolheu quem faz), o roteiro é só o quê e quando.
+ * `receitas` (D38, D82): no "automático", a IA também diz a receita de cada etapa e o que depende
+ * do quê. Sem elas (a receita já foi escolhida), o roteiro é só o quê e quando.
  */
-export function instrucoesDoRoteiro(anexos: readonly string[], agora = new Date(), equipe?: Catalogo): string {
-  const comEquipe = equipe
+export function instrucoesDoRoteiro(anexos: readonly string[], agora = new Date(), receitas?: Catalogo): string {
+  const comReceitas = receitas
     ? [
         "",
-        "A equipe (id: quem é, o que faz):",
-        ...[...equipe.values()].map(
+        "As receitas de trabalho (id: o que faz):",
+        ...[...receitas.values()].map(
           (c) =>
-            `- ${c.id} (${c.personagem.nome}, ${c.nome}): ${c.descricao}${c.ferramentas.includes("buscar_web") ? " Pesquisa na web." : ""}${c.ferramentas.includes("enviar_email") ? " Envia e-mails." : ""}`,
+            `- ${c.id} (${c.nome}): ${c.descricao}${c.ferramentas.includes("buscar_web") ? " Pesquisa na web." : ""}${c.ferramentas.includes("enviar_email") ? " Envia e-mails." : ""}`,
         ),
-        "- cargo: quem faz cada etapa (o id da lista). Prefira UM cargo para o pedido todo; divida só quando o pedido junta trabalhos de áreas diferentes. Quem envia e-mail é quem \"Envia e-mails\".",
+        "- receita: a de cada etapa (o id da lista). Prefira UMA receita para o pedido todo; divida só quando o pedido junta trabalhos de áreas diferentes. O envio de e-mail é da receita que \"Envia e-mails\".",
         // Etapa 22: sem isso, quem escreve inventava os fatos (modelos, preços) e a revisão barrava o envio.
-        "- Se o pedido precisa de fatos de fora (produtos, modelos, preços, links, dados atuais) que não vieram no pedido nem nos anexos, e quem faz o trabalho não \"Pesquisa na web\", comece com uma etapa de pesquisa de quem \"Pesquisa na web\"; a etapa seguinte usa só o que a pesquisa confirmou.",
+        "- Se o pedido precisa de fatos de fora (produtos, modelos, preços, links, dados atuais) que não vieram no pedido nem nos anexos, e a receita do trabalho não \"Pesquisa na web\", comece com uma etapa de pesquisa com a receita que \"Pesquisa na web\"; a etapa seguinte usa só o que a pesquisa confirmou.",
         "- depende_de: os números das etapas cujo resultado esta etapa usa (a primeira: []). Etapas que não dependem uma da outra rodam ao mesmo tempo.",
       ]
     : [];
   return [
-    "Você monta o ROTEIRO de um pedido feito a uma equipe de agentes: como o pedido foi entendido, em etapas, para a pessoa conferir antes de começar. Não faça o trabalho: só o roteiro.",
+    "Você monta o ROTEIRO de um pedido feito ao HUD de Criação: como o pedido foi entendido, em etapas, para a pessoa conferir antes de começar. Não faça o trabalho: só o roteiro.",
     `Hoje é ${NOMES_DIA[agora.getDay()]}, ${dataLocal(agora)}.`,
     `Arquivos anexados ao pedido: ${anexos.length ? anexos.join(", ") : "nenhum"}.`,
     "",
@@ -191,11 +191,11 @@ export function instrucoesDoRoteiro(anexos: readonly string[], agora = new Date(
     '  {"tipo":"semanal","dias":["seg","qua"],"hora":"09:00"} (dias: dom, seg, ter, qua, qui, sex, sab)',
     '  {"tipo":"mensal","dia":5,"hora":"10:00"} ou {"tipo":"uma_vez","data":"AAAA-MM-DD","hora":"14:00"}',
     "- duvidas: só o que estiver de fato ambíguo ou faltando para fazer o pedido, como pergunta curta (no máximo 3). Sem dúvida, lista vazia.",
-    ...comEquipe,
+    ...comReceitas,
     "",
     "Responda SÓ com um JSON, sem texto em volta:",
-    equipe
-      ? '{"titulo":"…","etapas":[{"tipo":"fazer","descricao":"…","cargo":"pesquisador","depende_de":[]},{"tipo":"enviar_email","descricao":"…","para":["…"],"anexar":[],"cargo":"assistente-geral","depende_de":[1]}],"quando":{"tipo":"agora"},"duvidas":[]}'
+    receitas
+      ? '{"titulo":"…","etapas":[{"tipo":"fazer","descricao":"…","receita":"pesquisador","depende_de":[]},{"tipo":"enviar_email","descricao":"…","para":["…"],"anexar":[],"receita":"assistente-geral","depende_de":[1]}],"quando":{"tipo":"agora"},"duvidas":[]}'
       : '{"titulo":"…","etapas":[{"tipo":"fazer","descricao":"…"},{"tipo":"enviar_email","descricao":"…","para":["…"],"anexar":[]}],"quando":{"tipo":"agora"},"duvidas":[]}',
   ].join("\n");
 }
@@ -209,6 +209,8 @@ const RoteiroDaIa = z.object({
         descricao: z.string().trim().min(1),
         para: z.array(z.string()).catch([]).default([]),
         anexar: z.array(z.string()).catch([]).default([]),
+        receita: z.string().trim().optional().catch(undefined),
+        // De antes da D82, o roteiro dizia "cargo".
         cargo: z.string().trim().optional().catch(undefined),
         depende_de: z.array(z.coerce.number().int()).optional().catch(undefined),
       }),
@@ -225,7 +227,7 @@ const RoteiroDaIa = z.object({
  * Lê o JSON da IA e confere contra o pedido: endereço só do pedido, anexo só se existir,
  * agendamento só se o pedido falar de horário (e válido).
  */
-export function lerRoteiro(resposta: string, pedido: string, anexos: readonly string[], agora = new Date(), equipe?: Catalogo): Roteiro {
+export function lerRoteiro(resposta: string, pedido: string, anexos: readonly string[], agora = new Date(), receitas?: Catalogo): Roteiro {
   const json = resposta.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1");
   let dados: unknown;
   try {
@@ -238,12 +240,12 @@ export function lerRoteiro(resposta: string, pedido: string, anexos: readonly st
   const enderecos = emailsDoPedido(pedido);
   const nomes = new Map(anexos.map((a) => [a.toLowerCase(), a]));
   const duvidas = [...r.data.duvidas];
-  // D38: quem faz (só cargos da equipe, pelo id ou pelo nome do personagem) e de quem depende.
-  const cargoDe = (c: string | undefined) =>
-    c && equipe ? (equipe.get(c)?.id ?? [...equipe.values()].find((x) => x.personagem.nome.toLowerCase() === c.toLowerCase())?.id) : undefined;
-  const dono = (e: { cargo?: string | undefined; depende_de?: number[] | undefined }) => {
-    const cargo = cargoDe(e.cargo);
-    return { ...(cargo ? { cargo } : {}), ...(equipe && e.depende_de ? { depende_de: e.depende_de.filter((n) => n >= 1 && n <= 8) } : {}) };
+  // D38: a receita (só as que existem, pelo id ou pelo nome) e de que etapas depende.
+  const receitaDe = (c: string | undefined) =>
+    c && receitas ? (receitas.get(c)?.id ?? [...receitas.values()].find((x) => x.nome.toLowerCase() === c.toLowerCase())?.id) : undefined;
+  const dono = (e: { receita?: string | undefined; cargo?: string | undefined; depende_de?: number[] | undefined }) => {
+    const receita = receitaDe(e.receita ?? e.cargo);
+    return { ...(receita ? { receita } : {}), ...(receitas && e.depende_de ? { depende_de: e.depende_de.filter((n) => n >= 1 && n <= 8) } : {}) };
   };
   const etapas: EtapaDoRoteiro[] = r.data.etapas.slice(0, 6).map((e) => {
     if (e.tipo !== "enviar_email") return { tipo: "fazer", descricao: e.descricao, para: [], anexar: [], ...dono(e) };
@@ -285,19 +287,19 @@ export interface OpcoesRoteiro {
   buscar?: Buscar;
   sinal?: AbortSignal;
   agora?: Date;
-  /** No "automático" (D38): a IA também distribui as etapas pela equipe. */
-  equipe?: Catalogo | undefined;
+  /** No "automático" (D38): a IA também diz a receita de cada etapa. */
+  receitas?: Catalogo | undefined;
   /** D39: a conversa por outro caminho (o Claude pela API, no hub). */
   conversar?: ConversaExterna | undefined;
 }
 
-/** O roteiro com a IA da equipe (até 2 tentativas). Lança ErroMotor se não sair. */
+/** O roteiro com a IA principal (até 2 tentativas). Lança ErroMotor se não sair. */
 export async function montarRoteiro(op: OpcoesRoteiro): Promise<Roteiro> {
   const agora = op.agora ?? new Date();
   // Modelos que "pensam" (qwen3) respondem muito mais rápido sem pensar: um roteiro não precisa.
   const semPensar = /qwen3/i.test(op.modelo) ? " /no_think" : "";
   const mensagens: MensagemChat[] = [
-    { role: "system", content: instrucoesDoRoteiro(op.anexos, agora, op.equipe) },
+    { role: "system", content: instrucoesDoRoteiro(op.anexos, agora, op.receitas) },
     { role: "user", content: `${textoDaPessoa(op.pedido) || op.pedido}${semPensar}` },
   ];
   const opcoes = { ...(op.buscar ? { buscar: op.buscar } : {}), ...(op.sinal ? { sinal: op.sinal } : {}) };
@@ -305,7 +307,7 @@ export async function montarRoteiro(op: OpcoesRoteiro): Promise<Roteiro> {
   for (let tentativa = 1; tentativa <= 2; tentativa++) {
     const resposta = op.conversar ? await op.conversar(op.modelo, mensagensSimples(mensagens)) : await conversar(op.provedor, op.chave, op.modelo, mensagens, opcoes);
     try {
-      return lerRoteiro(resposta.texto, op.pedido, op.anexos, agora, op.equipe);
+      return lerRoteiro(resposta.texto, op.pedido, op.anexos, agora, op.receitas);
     } catch (erro) {
       problema = erro instanceof Error ? erro.message : String(erro);
       mensagens.push({ role: "assistant", content: resposta.texto }, { role: "user", content: `Problema: ${problema}. Responda de novo, só com o JSON.` });
@@ -323,7 +325,7 @@ export async function montarRoteiro(op: OpcoesRoteiro): Promise<Roteiro> {
 export function etapasNaoFeitas(
   roteiro: Roteiro,
   usos: readonly { ferramenta: string; argumentos: Record<string, unknown>; ok: boolean }[],
-  /** No fluxo da equipe (D38): só as etapas deste bloco. */
+  /** No trabalho dividido (D38): só as etapas deste bloco. */
   partes?: readonly number[],
 ): { numero: number; etapa: EtapaDoRoteiro }[] {
   const enviados = usos.filter((u) => u.ferramenta === "enviar_email" && u.ok).flatMap((u) => emailsNoTexto(String(u.argumentos.para ?? "")));
@@ -336,19 +338,19 @@ export function etapasNaoFeitas(
 }
 
 /**
- * Um pedido agendado vira uma tarefa própria (D37): o agente → o resultado, com o pedido e o
- * roteiro como instrução fixa do bloco (não há material novo a cada vez).
+ * Um pedido agendado vira uma tarefa própria (D37): a parte → o resultado, com o pedido e o
+ * roteiro como instrução fixa da parte (não há material novo a cada vez).
  */
-export function modeloDoRoteiro(roteiro: Roteiro, cargo: string, pedido: string): Modelo {
+export function modeloDoRoteiro(roteiro: Roteiro, receita: string, pedido: string): Modelo {
   const etapas = roteiro.etapas.map((e, i) => `${i + 1}. ${e.descricao}${e.para.length ? ` (para ${e.para.join(", ")})` : ""}`);
   return {
     id: "roteiro",
     nome: roteiro.titulo,
     descricao: roteiro.quando.descricao,
-    cargo,
+    receita,
     agendamento: roteiro.quando.agendamento ?? { tipo: "manual" },
     etapas: [
-      { id: "trabalho", tipo: "agente", cargo, tarefa: `${textoDaPessoa(pedido) || pedido}\n\nRoteiro confirmado:\n${etapas.join("\n")}`, de: [] },
+      { id: "trabalho", tipo: "parte", receita, titulo: roteiro.titulo, instrucoes: `${textoDaPessoa(pedido) || pedido}\n\nRoteiro confirmado:\n${etapas.join("\n")}`, de: [] },
       { id: "resultado", tipo: "saida", rotulo: "Resultado", formato: "texto", de: ["trabalho"] },
     ],
   };

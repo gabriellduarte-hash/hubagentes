@@ -2,18 +2,19 @@ import { describe, expect, it } from "vitest";
 import { fluxoDoModelo, lerPlano, MAXIMO_DE_ETAPAS, modeloDoPlano, Planta, validarPlanta } from "../src";
 import { catalogo } from "./apoio";
 
-const etapa = (id: string, cargo: string, depende_de: string[] = []) => ({ id, cargo, instrucao: `Faça ${id}.`, depende_de });
+const etapa = (id: string, receita: string, depende_de: string[] = []) => ({ id, receita, instrucao: `Faça ${id}.`, depende_de });
 
-describe("orquestrador: o plano do Dot (etapa 5)", () => {
+describe("planejador: o plano (etapa 5)", () => {
   it("lê o JSON mesmo embrulhado em ```json e com texto em volta", () => {
-    const texto = 'Aqui está:\n```json\n{"titulo":"Relatório","etapas":[{"id":"Pesquisa de Preços","cargo":"pesquisador","instrucao":"Pesquise."}],"formato":"documento"}\n```\nPronto.';
+    const texto = 'Aqui está:\n```json\n{"titulo":"Relatório","etapas":[{"id":"Pesquisa de Preços","receita":"pesquisador","instrucao":"Pesquise."}],"formato":"documento"}\n```\nPronto.';
     const plano = lerPlano(texto, catalogo);
-    expect(plano.etapas[0]).toMatchObject({ id: "pesquisa-de-precos", cargo: "pesquisador" });
+    expect(plano.etapas[0]).toMatchObject({ id: "pesquisa-de-precos", receita: "pesquisador" });
     expect(plano.formato).toBe("documento");
   });
 
-  it("aceita o nome do personagem no lugar do cargo e recusa cargo que não existe", () => {
-    expect(lerPlano(JSON.stringify({ titulo: "x", etapas: [etapa("a", "Byte")] }), catalogo).etapas[0]!.cargo).toBe("analista-dados");
+  it("aceita o nome da receita (e o campo cargo, de antes) e recusa receita que não existe", () => {
+    expect(lerPlano(JSON.stringify({ titulo: "x", etapas: [etapa("a", "Analista de Dados")] }), catalogo).etapas[0]!.receita).toBe("analista-dados");
+    expect(lerPlano(JSON.stringify({ titulo: "x", etapas: [{ id: "a", cargo: "pesquisador", instrucao: "x" }] }), catalogo).etapas[0]!.receita).toBe("pesquisador");
     expect(() => lerPlano(JSON.stringify({ titulo: "x", etapas: [etapa("a", "astronauta")] }), catalogo)).toThrow(/astronauta/);
   });
 
@@ -41,9 +42,8 @@ describe("orquestrador: o plano do Dot (etapa 5)", () => {
       catalogo,
     );
     const modelo = modeloDoPlano(plano);
-    const fluxo = fluxoDoModelo(modelo, (cargo) => `ag-${cargo}`);
-    const agentes = ["pesquisador", "analista-dados", "criador-conteudo"].map((c) => ({ id: `ag-${c}`, arquetipo: c, nome: c }));
-    const r = validarPlanta(Planta.parse({ versao: 1, nome: plano.titulo, caderno: { empresa: "X" }, agentes, fluxo }), catalogo);
+    const fluxo = fluxoDoModelo(modelo);
+    const r = validarPlanta(Planta.parse({ versao: 2, nome: plano.titulo, caderno: { empresa: "X" }, fluxo }), catalogo);
     expect(r.ok).toBe(true);
     expect(fluxo.ligacoes).toEqual(
       expect.arrayContaining([
@@ -53,7 +53,7 @@ describe("orquestrador: o plano do Dot (etapa 5)", () => {
         { de: "aprovar", para: "resultado" },
       ]),
     );
-    // Dois resultados finais: sem aprovação (ela precisa de um agente só antes), a saída junta os dois.
+    // Dois resultados finais: sem aprovação (ela precisa de uma parte só antes), a saída junta os dois.
     const dois = modeloDoPlano({ ...plano, etapas: [plano.etapas[0]!, { ...plano.etapas[2]!, depende_de: [] }] });
     expect(dois.etapas.some((e) => e.tipo === "aprovacao")).toBe(false);
     expect(dois.etapas.at(-1)).toMatchObject({ tipo: "saida", de: ["pesquisa", "texto"] });

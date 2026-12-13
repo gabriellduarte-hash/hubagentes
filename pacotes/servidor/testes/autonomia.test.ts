@@ -31,7 +31,7 @@ function modelo(passo?: { nome: string; argumentos: Record<string, unknown> }) {
 
 function montar(
   m: ReturnType<typeof modelo>,
-  opcoes: { tarefa?: Tarefa; aprovacoes?: AprovacaoPrevia[]; autonomia?: "reativo" | "coordenado"; politica?: Record<string, unknown>; dot?: Record<string, unknown> } = {},
+  opcoes: { tarefa?: Tarefa; aprovacoes?: AprovacaoPrevia[]; autonomia?: "reativo" | "coordenado"; politica?: Record<string, unknown> } = {},
 ) {
   const armazem = armazemDeTeste();
   const casa = pastaTemporaria();
@@ -42,8 +42,8 @@ function montar(
   permissoes.autorizar(pasta, true);
   const r = armazem.retrato();
   armazem.aplicar([
-    { secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [opcoes.tarefa ?? AGENDADA] },
-    { secao: "agentes", base: r.revisoes.agentes ?? 0, valor: r.espaco.agentes.map((a) => (a.id === "dot" ? { ...a, ...(opcoes.autonomia ? { autonomia: opcoes.autonomia } : {}), ...opcoes.dot } : a)) },
+    // D82: a autonomia é da tarefa (antes, de cada agente).
+    { secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [{ ...(opcoes.tarefa ?? AGENDADA), ...(opcoes.autonomia ? { autonomia: opcoes.autonomia } : {}) }] },
     ...(opcoes.politica ? [{ secao: "caderno", base: r.revisoes.caderno ?? 0, valor: { ...r.espaco.caderno, politica: opcoes.politica } }] : []),
   ]);
   const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes, pastaSaidas: pastaTemporaria(), buscar: m.buscar, esperas: [0, 0] });
@@ -55,7 +55,7 @@ function abrir(armazem: Armazem, op: { agendamento: boolean; aprovacoes?: Aprova
   let n = 0;
   armazem.transacao((r) => {
     const tarefa = r.espaco.tarefas[0]!;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno, agentes: r.espaco.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno };
     let vida = receberEntrada(comecarRodada({ ...vidaNova(), aprovacoes: op.aprovacoes ?? [] }, ctx), ctx, "Atualize o resumo.md.");
     const execucao = vida.execucao!;
     if (op.iniciadaHa) vida = { ...vida, execucao: { ...execucao, iniciada_em: new Date(Date.now() - op.iniciadaHa * 60_000).toISOString() } };
@@ -190,7 +190,7 @@ describe("Etapa 30: ferramentas e autonomia por tarefa", () => {
     return undefined;
   };
 
-  it("serviço bloqueado na tarefa: o agente nem recebe as ferramentas dele", async () => {
+  it("serviço bloqueado na tarefa: a IA da parte nem recebe as ferramentas dele", async () => {
     const m = modelo();
     const { armazem, ia } = montar(m, { tarefa: { ...AGENDADA, servicos: { arquivos: "bloqueado" } } });
     await ia.conectar("groq", "gsk_x");
@@ -210,7 +210,7 @@ describe("Etapa 30: ferramentas e autonomia por tarefa", () => {
     expect(m.oferecidas[0]).toEqual(["ler_arquivo", "listar_pasta", "salvar_arquivo", "usar_skill"]);
   });
 
-  it("vale o mais restrito: a equipe bloqueia o e-mail e a tarefa não consegue liberar", async () => {
+  it("vale o mais restrito: o padrão geral bloqueia o e-mail e a tarefa não consegue liberar", async () => {
     const m = modelo();
     const { armazem, ia } = montar(m, { politica: { servicos: { email: "bloqueado" } }, tarefa: { ...AGENDADA, servicos: { email: "automatico" } } });
     await ia.conectar("groq", "gsk_x");
@@ -244,9 +244,9 @@ describe("Etapa 30: ferramentas e autonomia por tarefa", () => {
     expect(readFileSync(join(pasta, "novo.md"), "utf8")).toBe("novo");
   });
 
-  it("manual no agente: o que não pergunta sozinho (pedir ajuda) espera a pessoa", async () => {
+  it("manual na tarefa: o que não pergunta sozinho (pedir ajuda) espera a pessoa", async () => {
     const PEDIR = { nome: "pedir_ajuda", argumentos: { capacidade: "dados.planilhas", pedido: "Some as vendas." } };
-    const { armazem, ia } = montar(modelo(PEDIR), { dot: { servicos: { colegas: "manual" } } });
+    const { armazem, ia } = montar(modelo(PEDIR), { tarefa: { ...AGENDADA, servicos: { colegas: "manual" } } });
     await ia.conectar("groq", "gsk_x");
     abrir(armazem, { agendamento: false });
     const [promessa] = ia.rodar();
@@ -288,7 +288,7 @@ describe("Etapa 31: o cartão da operação", () => {
     await promessa;
     expect(Object.values(ia.estado().falhas)[0]).toMatchObject({ noId: "triagem", mensagem: "Você parou esta etapa." });
     const nota = armazem.retrato().vidas[TAREFA.id]!.eventos.findLast((e) => e.tipo === "nota");
-    expect(nota).toMatchObject({ texto: "Você parou a etapa de Dot.", no_id: "triagem", dados: { interrompida: true } });
+    expect(nota).toMatchObject({ texto: 'Você parou "Separar e resumir os e-mails".', no_id: "triagem", dados: { interrompida: true } });
     expect(ia.interromper(TAREFA.id, "triagem")).toBe(false);
     ia.parar();
   });

@@ -29,7 +29,7 @@ export function InspetorCaderno() {
 
   return (
     <>
-      <p className="dica destaque-dica">Tudo aqui vale para todos os agentes da equipe.</p>
+      <p className="dica destaque-dica">Tudo aqui vale para todas as tarefas e todas as IAs.</p>
 
       <Cartao titulo="Empresa">
         <Campo rotulo="Nome da empresa" obrigatoria>
@@ -43,7 +43,7 @@ export function InspetorCaderno() {
       </Cartao>
 
       <Cartao titulo="Pontos-chave" extra={<span className="pilula">{caderno.pontos_chave.length}</span>}>
-        <p className="dica">Fatos que todo agente precisa saber: preços, prazos, horários, políticas.</p>
+        <p className="dica">Fatos que toda IA precisa saber: preços, prazos, horários, políticas.</p>
         <ListaTextos
           itens={caderno.pontos_chave}
           aoMudar={(pontos_chave) => atualizar({ pontos_chave })}

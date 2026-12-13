@@ -21,12 +21,6 @@ function tresIas() {
   return { buscar, chamadas };
 }
 
-const AGENTES = [
-  { id: "nova", arquetipo: "estrategista", nome: "Nova", tom: {}, respostas: {}, regras: [] },
-  { id: "patch", arquetipo: "desenvolvedor", nome: "Patch", tom: {}, respostas: {}, regras: [] },
-  { id: "hex", arquetipo: "revisor-qualidade", nome: "Hex", tom: {}, respostas: {}, regras: [] },
-];
-
 const FLUXO: Tarefa = {
   id: "colab",
   nome: "Página de produto",
@@ -38,10 +32,10 @@ const FLUXO: Tarefa = {
   fluxo: {
     nos: [
       { id: "pedido", tipo: "entrada", rotulo: "Pedido" },
-      { id: "planejar", tipo: "agente", agente_id: "nova", tarefa: "Planeje a página.", motor: { provedor: "groq", modelo: "openai/gpt-oss-120b" } },
-      { id: "implementar", tipo: "agente", agente_id: "patch", tarefa: "Implemente o plano e teste.", motor: { provedor: "mistral", modelo: "mistral-small-latest" } },
-      { id: "revisar", tipo: "agente", agente_id: "patch", tarefa: "Revise o código.", motor: { provedor: "groq", modelo: "openai/gpt-oss-120b" } },
-      { id: "hex", tipo: "agente", agente_id: "hex", tarefa: "" },
+      { id: "planejar", tipo: "parte", receita: "estrategista", titulo: "Planejar a página", instrucoes: "Planeje a página.", motor: { provedor: "groq", modelo: "openai/gpt-oss-120b" } },
+      { id: "implementar", tipo: "parte", receita: "desenvolvedor", titulo: "Implementar o plano", instrucoes: "Implemente o plano e teste.", motor: { provedor: "mistral", modelo: "mistral-small-latest" } },
+      { id: "revisar", tipo: "parte", receita: "desenvolvedor", titulo: "Revisar o código", instrucoes: "Revise o código.", motor: { provedor: "groq", modelo: "openai/gpt-oss-120b" } },
+      { id: "hex", tipo: "parte", receita: "revisor-qualidade", titulo: "Revisão final", instrucoes: "" },
       { id: "resultado", tipo: "saida", rotulo: "Resultado", formato: "texto" },
     ],
     ligacoes: [
@@ -55,16 +49,13 @@ const FLUXO: Tarefa = {
 };
 
 describe("a colaboração entre IAs (Etapa 21)", () => {
-  it("planeja com uma, implementa com outra, revisa com a primeira, e o Hex revisa com uma terceira", async () => {
+  it("planeja com uma, implementa com outra, revisa com a primeira, e a revisão final vai com uma terceira", async () => {
     const armazem = armazemDeTeste();
     const r = armazem.retrato();
-    armazem.aplicar([
-      { secao: "agentes", base: r.revisoes.agentes ?? 0, valor: [...r.espaco.agentes, ...AGENTES] },
-      { secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [FLUXO] },
-    ]);
+    armazem.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [FLUXO] }]);
     const { buscar, chamadas } = tresIas();
     const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), buscar, esperas: [0, 0] });
-    await ia.conectar("groq", "gsk_a"); // a primeira conectada vira a IA da equipe
+    await ia.conectar("groq", "gsk_a"); // a primeira conectada vira a IA principal
     await ia.conectar("mistral", "mis_b");
     await ia.conectar("gemini", "gem_c");
     const atual = armazem.retrato();
@@ -74,7 +65,7 @@ describe("a colaboração entre IAs (Etapa 21)", () => {
     let n = 0;
     armazem.transacao((rr) => {
       const tarefa = rr.espaco.tarefas[0]!;
-      const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: rr.espaco.caderno, agentes: rr.espaco.agentes };
+      const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: rr.espaco.caderno };
       return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Uma página para o caderno A5.") }, resultado: undefined };
     });
     for (let i = 0; i < 10; i++) {
@@ -93,7 +84,7 @@ describe("a colaboração entre IAs (Etapa 21)", () => {
     expect(vida.rodadas[0]!.estado).toBe("concluida");
     const passagens = vida.eventos.filter((e) => e.dados?.passagem);
     expect(passagens.map((e) => e.no_id)).toEqual(["implementar", "revisar", "hex"]);
-    expect(passagens[0]!.texto).toMatch(/^Passagem pelo hub: o trabalho feito com Groq segue para Patch, com Mistral\. Foram o pedido, as entregas e o contexto \(\d+/);
+    expect(passagens[0]!.texto).toMatch(/^Passagem pelo hub: o trabalho feito com Groq segue para "Implementar o plano", com Mistral\. Foram o pedido, as entregas e o contexto \(\d+/);
     expect(passagens[2]!.texto).toMatch(/^Revisão independente: Groq fez o trabalho; a revisão vai com Gemini/);
     const usos = armazem.db.prepare("SELECT no_id, provedor FROM uso WHERE execucao_id IS NOT NULL ORDER BY id").all() as { no_id: string; provedor: string }[];
     expect(usos.map((u) => [u.no_id, u.provedor])).toEqual([
@@ -104,13 +95,13 @@ describe("a colaboração entre IAs (Etapa 21)", () => {
     ]);
   });
 
-  it("sem a revisão independente, o Hex fica com a IA dele (sem passagem registrada se for a mesma)", async () => {
+  it("sem a revisão independente, a revisão fica com a IA principal (sem passagem registrada se for a mesma)", async () => {
     const armazem = armazemDeTeste();
     const r = armazem.retrato();
     const simples: Tarefa = {
       ...FLUXO,
       fluxo: {
-        nos: [FLUXO.fluxo.nos[0]!, { id: "planejar", tipo: "agente", agente_id: "nova", tarefa: "Planeje." }, { id: "hex", tipo: "agente", agente_id: "hex", tarefa: "" }, FLUXO.fluxo.nos[5]!],
+        nos: [FLUXO.fluxo.nos[0]!, { id: "planejar", tipo: "parte", receita: "estrategista", instrucoes: "Planeje." }, { id: "hex", tipo: "parte", receita: "revisor-qualidade", instrucoes: "" }, FLUXO.fluxo.nos[5]!],
         ligacoes: [
           { de: "pedido", para: "planejar" },
           { de: "planejar", para: "hex" },
@@ -118,10 +109,7 @@ describe("a colaboração entre IAs (Etapa 21)", () => {
         ],
       },
     };
-    armazem.aplicar([
-      { secao: "agentes", base: r.revisoes.agentes ?? 0, valor: [...r.espaco.agentes, ...AGENTES] },
-      { secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [simples] },
-    ]);
+    armazem.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: [simples] }]);
     const { buscar, chamadas } = tresIas();
     const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), buscar, esperas: [0, 0] });
     await ia.conectar("groq", "gsk_a");
@@ -129,7 +117,7 @@ describe("a colaboração entre IAs (Etapa 21)", () => {
     let n = 0;
     armazem.transacao((rr) => {
       const tarefa = rr.espaco.tarefas[0]!;
-      const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: rr.espaco.caderno, agentes: rr.espaco.agentes };
+      const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: rr.espaco.caderno };
       return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Um plano.") }, resultado: undefined };
     });
     for (let i = 0; i < 10; i++) {

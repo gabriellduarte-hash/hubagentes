@@ -48,7 +48,7 @@ export function validarManifesto(dados: unknown, opcoes: OpcoesDeValidacao = {})
   const versaoHub = opcoes.versaoHub ?? VERSAO_HUB;
 
   if (opcoes.nativo && m.publisher.id !== PUBLICADOR_NATIVO) {
-    problemas.push(`manifest.json › publisher.id: agente nativo precisa ser publicado por ${PUBLICADOR_NATIVO}`);
+    problemas.push(`manifest.json › publisher.id: receita nativa precisa ser publicada por ${PUBLICADOR_NATIVO}`);
   }
   if (!opcoes.nativo && (m.publisher.id === PUBLICADOR_NATIVO || m.publisher.id.startsWith(`${PUBLICADOR_NATIVO}.`))) {
     problemas.push(`manifest.json › publisher.id: ${PUBLICADOR_NATIVO} é reservado aos pacotes nativos do hub`);
@@ -89,7 +89,7 @@ export function validarDefinicaoDeAgente(manifesto: Manifesto, definicao: unknow
   const papel = nomeDoPacote(manifesto);
   if (a.id !== papel) problemas.push(`${onde} › id: o papel "${a.id}" precisa ser igual ao fim do id do pacote ("${papel}")`);
   if (!a.capacidades.length) {
-    problemas.push(`${onde} › capacidades: declare pelo menos uma capacidade; é a especialidade do agente, e nenhum outro pode oferecê-la`);
+    problemas.push(`${onde} › capacidades: declare pelo menos uma capacidade; é a especialidade da receita, e nenhuma outra pode oferecê-la`);
   }
   const pedidas = new Set<Permissao>(manifesto.permissions);
   const usadas = new Set<Permissao>(PERMISSOES_BASICAS);
@@ -105,7 +105,7 @@ export function validarDefinicaoDeAgente(manifesto: Manifesto, definicao: unknow
     }
   }
   for (const p of pedidas) {
-    if (!usadas.has(p)) avisos.push(`manifest.json › permissions: ${p} foi pedida, mas nenhuma ferramenta do agente usa`);
+    if (!usadas.has(p)) avisos.push(`manifest.json › permissions: ${p} foi pedida, mas nenhuma ferramenta da receita usa`);
   }
   return { ok: problemas.length === 0, problemas, avisos, valor: a };
 }
@@ -145,7 +145,7 @@ export function validarEquipe(agentes: readonly AgenteDaEquipe[]): Resultado<voi
   const capacidades = new Map<string, string>();
   for (const { pacote, nativo, agente } of agentes) {
     const papel = papeis.get(agente.id);
-    if (papel) problemas.push(`${pacote}: o papel "${agente.id}" já é de ${papel}. Cada papel tem um agente só.`);
+    if (papel) problemas.push(`${pacote}: o papel "${agente.id}" já é de ${papel}. Cada papel tem uma receita só.`);
     else papeis.set(agente.id, pacote);
 
     const nome = agente.personagem.nome.trim().toLowerCase();

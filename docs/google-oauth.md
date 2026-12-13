@@ -1,6 +1,6 @@
 # Entrar com o Google: criar o cliente OAuth (uma vez)
 
-Para a equipe enviar e-mails pelo Gmail sem senha de app, o hub usa o login do Google (OAuth,
+Para enviar e-mails pelo Gmail sem senha de app, o hub usa o login do Google (OAuth,
 D45). Quem cuida do hub cria, uma vez, um projeto no Google Cloud com um **cliente OAuth do tipo
 "App para computador"**. Depois, qualquer pessoa entra com o Google no próprio hub.
 

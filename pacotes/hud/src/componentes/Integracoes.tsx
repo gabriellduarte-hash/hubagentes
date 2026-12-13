@@ -260,7 +260,7 @@ function Email() {
       {dados?.conectada ? (
         <>
           <p className="dica">
-            A equipe pode enviar e-mails pela sua conta ({dados.conta?.tipo === "google" ? "Gmail, entrou com o Google" : dados.conta?.host}).{" "}
+            O hub pode enviar e-mails pela sua conta ({dados.conta?.tipo === "google" ? "Gmail, entrou com o Google" : dados.conta?.host}).{" "}
             <strong>Cada envio pede a sua confirmação</strong>, mostrando a mensagem. Nos resultados, aparece "Enviar agora".
           </p>
           <div className="linha-botoes">
@@ -300,7 +300,7 @@ function Github() {
       {dados?.conectado ? (
         <>
           <p className="dica">
-            O Patch, o Hex e o Quark leem repositórios, issues e PRs. <strong>Abrir issue, comentar e abrir PR pedem a sua aprovação.</strong> O
+            As IAs leem repositórios, issues e PRs. <strong>Abrir issue, comentar e abrir PR pedem a sua aprovação.</strong> O
             push continua com você.
           </p>
           <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => void chamar("/api/github/desconectar", {})}>
@@ -310,7 +310,7 @@ function Github() {
       ) : (
         <>
           <ol className="ia-passos">
-            <li>Crie um token fine-grained no GitHub, só para os repositórios que a equipe pode ver.</li>
+            <li>Crie um token fine-grained no GitHub, só para os repositórios que as IAs podem ver.</li>
             <li>Em Permissions: Issues e Pull requests (Read and write), Contents (Read-only).</li>
             <li>Copie o token (começa com github_pat_) e cole aqui.</li>
           </ol>
@@ -443,7 +443,7 @@ function ServidoresMcp() {
         <h2>Servidores MCP de fora</h2>
       </summary>
       <p className="dica">
-        Ferramentas de outros servidores MCP (um banco, um calendário, um sistema da empresa) para os agentes. Cada uso pede a sua
+        Ferramentas de outros servidores MCP (um banco, um calendário, um sistema da empresa) para as IAs. Cada uso pede a sua
         permissão, a não ser que você marque o servidor como confiável. Quem pede login abre a página do serviço; o acesso fica no
         cofre do sistema.
       </p>

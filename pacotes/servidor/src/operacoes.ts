@@ -12,8 +12,8 @@
  * volta) e a janela (os eventos de uma janela de tempo viram uma ação só).
  *
  * A ação **tarefa** começa uma execução com o que aconteceu como material. A ação **verificar**
- * roda o comando (os testes) sem IA: passou, só registra; falhou, começa a tarefa de correção (o
- * Patch) e, quando ela termina, verifica de novo.
+ * roda o comando (os testes) sem IA: passou, só registra; falhou, começa a tarefa de correção e,
+ * quando ela termina, verifica de novo.
  */
 import { execFile, spawn } from "node:child_process";
 import { type Dirent, readdirSync, statSync } from "node:fs";
@@ -237,7 +237,6 @@ export function criarOperador(op: OpcoesOperador) {
         catalogo: op.catalogo,
         tarefa,
         caderno: r.espaco.caderno,
-        agentes: r.espaco.agentes,
         origem: `operação "${o.nome}"`,
         paralelo: true,
       };
@@ -311,7 +310,7 @@ export function criarOperador(op: OpcoesOperador) {
       guardarEstado(o.id, estado, novos.length > 0 || agirAgora);
       if (agirAgora) await agir({ ...o, estado }, paraAgir.length ? paraAgir : [{ texto: "Verificação pedida pela pessoa." }]);
 
-      // Depois da correção (a tarefa do Patch terminou), verifica de novo.
+      // Depois da correção (a tarefa de correção terminou), verifica de novo.
       const depois = op.armazem.retrato().espaco.operacoes.find((x) => x.id === id);
       if (depois?.acao.tipo === "verificar" && depois.acao.tarefa_se_falhar && depois.estado.correcao_vista) {
         const vida = op.armazem.retrato().vidas[depois.acao.tarefa_se_falhar];

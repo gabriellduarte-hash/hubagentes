@@ -13,7 +13,7 @@ export const PERMISSOES = {
   "git.use": "Usar o Git do projeto; commit sempre com aprovação",
   "email.send": "Enviar e-mail pela conta conectada, com aprovação",
   "github.api": "Ler e publicar no GitHub; publicar com aprovação",
-  "agents.delegate": "Pedir ajuda a outro agente da equipe",
+  "agents.delegate": "Pedir ajuda a outra IA",
   "python.run": "Rodar Python isolado",
   "mcp.external": "Usar ferramentas de servidores MCP de fora",
   "credentials.use": "Usar uma credencial do cofre, só a declarada",

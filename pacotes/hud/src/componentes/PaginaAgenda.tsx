@@ -52,7 +52,7 @@ export function PaginaAgenda() {
           <span className="sobretitulo">O que roda sozinho</span>
           <h1>Agenda</h1>
           <p className="dica">
-            As tarefas agendadas e as próximas execuções. No horário, a equipe começa sozinha; o que precisa de você (material,
+            As tarefas agendadas e as próximas execuções. No horário, o hub começa sozinho; o que precisa de você (material,
             aprovação, permissão) espera na conversa da tarefa.
           </p>
         </div>

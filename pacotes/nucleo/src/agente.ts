@@ -187,18 +187,18 @@ export const FERRAMENTAS = {
 export type IdFerramenta = keyof typeof FERRAMENTAS;
 
 /**
- * Delegação por capacidade (etapa 5, arquitetura §7.2): o agente pede uma capacidade, não um
- * colega; o hub acha quem oferece e roda a parte dele. Quem ajuda não pode pedir ajuda de novo.
+ * Delegação por capacidade (etapa 5, arquitetura §7.2): a parte pede uma capacidade, não uma IA;
+ * o hub acha a receita que oferece e roda o pedido. Quem ajuda não pode pedir ajuda de novo.
  */
 export const PEDIR_AJUDA: Ferramenta = {
   id: "pedir_ajuda",
-  nome: "Pedir ajuda a um colega",
+  nome: "Pedir ajuda a outra IA",
   descricao:
-    "Pede a outro especialista da equipe uma parte do trabalho que não é sua (por exemplo, dados.analise para números, pesquisa.web para buscar informações). Diga a capacidade e exatamente o que precisa; a resposta volta para você continuar.",
+    "Pede a outra IA uma parte do trabalho que não é desta etapa (por exemplo, dados.analise para números, pesquisa.web para buscar informações). Diga a capacidade e exatamente o que precisa; a resposta volta para você continuar.",
   acesso: "externo",
   entrada: z.object({
     capacidade: z.string().trim().min(1, "diga a capacidade").describe("A capacidade de que você precisa, como dados.analise ou pesquisa.web."),
-    pedido: z.string().trim().min(1, "diga o que precisa").describe("O que o colega deve fazer, com o contexto necessário."),
+    pedido: z.string().trim().min(1, "diga o que precisa").describe("O que a outra IA deve fazer, com o contexto necessário."),
   }),
 };
 

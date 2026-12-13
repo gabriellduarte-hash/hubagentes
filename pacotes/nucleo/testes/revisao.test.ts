@@ -1,6 +1,6 @@
 /**
- * Etapa 22: a revisão que se resolve sem a pessoa levar recado. O caso real (2026-12-06): o Glitch
- * escreveu as copys com modelos de relógio sem fonte, o Hex barrou e o envio morreu num texto
+ * Etapa 22: a revisão que se resolve sem a pessoa levar recado. O caso real (2026-12-06): a parte
+ * que escreveu as copys usou modelos de relógio sem fonte, a revisão barrou e o envio morreu num texto
  * pedindo para a pessoa avisar. Agora o hub devolve o trabalho sozinho e, se ainda faltar, a
  * pessoa decide com um clique.
  */
@@ -60,10 +60,7 @@ const NOTAS_DO_HEX = [
 
 function montar(politica: Record<string, unknown> = {}) {
   const modelo = modeloDaEquipe(roteiro, PEDIDO);
-  const fluxo = fluxoDoModelo(modelo, (cargo) => cargo);
-  const cargos = [...new Set(modelo.etapas.flatMap((e) => (e.tipo === "agente" ? [e.cargo] : [])))];
-  const agentes = cargos.map((c) => ({ id: c, arquetipo: c, nome: catalogo.get(c)!.personagem.nome }));
-  const planta = Planta.parse({ versao: 1, nome: modelo.nome, caderno: { empresa: "Seculus" }, agentes, fluxo });
+  const planta = Planta.parse({ versao: 2, nome: modelo.nome, caderno: { empresa: "Seculus" }, fluxo: fluxoDoModelo(modelo) });
   const tarefa: Tarefa = {
     id: "t",
     nome: modelo.nome,
@@ -81,7 +78,6 @@ function montar(politica: Record<string, unknown> = {}) {
     catalogo,
     tarefa,
     caderno: { ...planta.caderno, politica } as never,
-    agentes: planta.agentes,
   };
   const vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, PEDIDO, [], roteiro);
   return { ctx, vida };
@@ -90,8 +86,8 @@ function montar(politica: Record<string, unknown> = {}) {
 const atual = (vida: Vida) => etapasAtuais(vida, catalogo).map((e) => e.no_id);
 
 describe("Etapa 22: a revisão devolve o trabalho sozinha", () => {
-  it("o roteiro é: Glitch escreve (r1), Hex revisa (r2), Dot envia (r3)", () => {
-    expect(roteiro.etapas.map((e) => [e.tipo, e.cargo])).toEqual([
+  it("o roteiro é: escrever (r1), revisar (r2), enviar (r3)", () => {
+    expect(roteiro.etapas.map((e) => [e.tipo, e.receita])).toEqual([
       ["fazer", "criador-conteudo"],
       ["revisar", "revisor-qualidade"],
       ["enviar_email", "assistente-geral"],
@@ -106,27 +102,27 @@ describe("Etapa 22: a revisão devolve o trabalho sozinha", () => {
     expect(notasDaRevisao("**PRECISA DE AJUSTE:** falta o endereço")).toBe("falta o endereço");
   });
 
-  it("pediu ajuste: volta para o Glitch com as notas e a dica de pedir pesquisa, sem a pessoa copiar nada", () => {
+  it("pediu ajuste: volta para quem escreveu com as notas e a dica de pedir pesquisa, sem a pessoa copiar nada", () => {
     let { ctx, vida } = montar();
     expect(atual(vida)).toEqual(["r1"]);
     vida = entregarEtapa(vida, ctx, "Copys v1 com Weekender Snoopy");
     expect(atual(vida)).toEqual(["r2"]);
     vida = entregarEtapa(vida, ctx, NOTAS_DO_HEX);
 
-    // O Glitch está trabalhando de novo, com o que a revisão apontou.
+    // Quem escreveu está trabalhando de novo, com o que a revisão apontou.
     const [refazer] = etapasAtuais(vida, catalogo);
     expect(refazer?.no_id).toBe("r1");
     expect(refazer?.tentativa).toBe(2);
     expect(refazer?.pedido.texto).toContain("## Ajustes pedidos");
     expect(refazer?.pedido.texto).toContain("Copys v1 com Weekender Snoopy");
-    expect(refazer?.pedido.texto).toContain("Hex (Revisor de Qualidade), na revisão, não liberou o trabalho");
+    expect(refazer?.pedido.texto).toContain("A revisão não liberou o trabalho e devolveu para você ajustar");
     expect(refazer?.pedido.texto).toContain("Modelos sem fonte");
-    // O Glitch não pesquisa na web: o hub lembra de pedir a quem pesquisa.
+    // A receita de quem escreve não pesquisa na web: o hub lembra de pedir a quem pesquisa.
     expect(refazer?.pedido.texto).toContain("capacidade pesquisa.web");
     expect(refazer?.pedido.texto).toContain("Não invente.");
 
     const devolucao = vida.eventos.findLast((e) => e.tipo === "ajuste");
-    expect(devolucao).toMatchObject({ autor: "revisor-qualidade", no_id: "r2", texto: "Devolvi para Glitch (Criador de Conteúdo) ajustar (volta 1 de 2)." });
+    expect(devolucao).toMatchObject({ autor: "revisor-qualidade", no_id: "r2", texto: 'Devolvi para ajustar: "Escrever as 5 copys com os modelos" (volta 1 de 2).' });
     expect(devolucao?.dados).toMatchObject({ volta: 1, limite: 2 });
     expect(vida.rodadas.at(-1)?.estado).toBe("em_andamento");
     expect(aprovacoesPendentes(vida)).toEqual([]);
@@ -148,7 +144,7 @@ describe("Etapa 22: a revisão devolve o trabalho sozinha", () => {
     expect(String(pedido?.dados?.conteudo)).toContain("Só a pessoa: links de compra");
   });
 
-  it("enviar a versão possível: o envio recebe a versão que o Hex deixou", () => {
+  it("enviar a versão possível: o envio recebe a versão que a revisão deixou", () => {
     let { ctx, vida } = montar({ voltas_revisao: 0 });
     vida = entregarEtapa(vida, ctx, "Copys v1");
     vida = entregarEtapa(vida, ctx, NOTAS_DO_HEX);
@@ -161,7 +157,7 @@ describe("Etapa 22: a revisão devolve o trabalho sozinha", () => {
     expect(vida.eventos.findLast((e) => e.tipo === "aprovado")?.texto).toBe("Seguir com a versão que pode sair.");
   });
 
-  it("responder o que falta: a resposta vai direto ao Glitch, e o Hex confere de novo", () => {
+  it("responder o que falta: a resposta vai direto a quem escreveu, e a revisão confere de novo", () => {
     let { ctx, vida } = montar({ voltas_revisao: 0 });
     vida = entregarEtapa(vida, ctx, "Copys v1");
     vida = entregarEtapa(vida, ctx, NOTAS_DO_HEX);
@@ -170,8 +166,8 @@ describe("Etapa 22: a revisão devolve o trabalho sozinha", () => {
     expect(refazer?.no_id).toBe("r1");
     expect(refazer?.pedido.texto).toContain("A pessoa respondeu: Tire a seleção de modelos; use o link loja.exemplo/peanuts.");
     expect(refazer?.pedido.texto).toContain("Modelos sem fonte");
-    expect(vida.eventos.findLast((e) => e.tipo === "ajuste")).toMatchObject({ autor: "voce", dados: { devolvido_para: ["Glitch (Criador de Conteúdo)"] } });
-    // Desta vez o Hex libera: segue para o envio.
+    expect(vida.eventos.findLast((e) => e.tipo === "ajuste")).toMatchObject({ autor: "voce", dados: { devolvido_para: ["Escrever as 5 copys com os modelos"] } });
+    // Desta vez a revisão libera: segue para o envio.
     vida = entregarEtapa(vida, ctx, "Copys v2 com o link");
     vida = entregarEtapa(vida, ctx, "Copys v2 com o link, revisadas");
     expect(atual(vida)).toEqual(["r3"]);

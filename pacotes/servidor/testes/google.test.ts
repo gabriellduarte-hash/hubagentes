@@ -74,7 +74,7 @@ describe("entrar com o Google (D45)", () => {
 
     const pagina = await fetch(volta);
     expect(pagina.status).toBe(200);
-    expect(await pagina.text()).toContain("O hubagentes já envia pelo Gmail de gabriel@gmail.com");
+    expect(await pagina.text()).toContain("O HUD de Criação já envia pelo Gmail de gabriel@gmail.com");
     const troca = google.chamadas.find((c) => c.form?.get("grant_type") === "authorization_code")!;
     expect(troca.form?.get("code")).toBe("codigo-do-google");
     expect(createHash("sha256").update(troca.form!.get("code_verifier")!).digest("base64url")).toBe(q.get("code_challenge"));
@@ -86,7 +86,7 @@ describe("entrar com o Google (D45)", () => {
 
     // Um resultado pronto vai pela API do Gmail, com a conta que entrou.
     let n = 0;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `g-${++n}`, catalogo, tarefa: TAREFA, caderno: planta.caderno, agentes: planta.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `g-${++n}`, catalogo, tarefa: TAREFA, caderno: planta.caderno };
     let vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Liste o resumo financeiro e envie para marcia@papelaria.com");
     vida = entregarEtapa(vida, ctx, "triagem");
     vida = entregarEtapa(vida, ctx, "Para: a@x.com\nAssunto: Pedido\n\nOlá!");

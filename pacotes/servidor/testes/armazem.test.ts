@@ -8,11 +8,12 @@ import { armazemDeTeste, pastaTemporaria, planta, TAREFA } from "./apoio";
 describe("armazém", () => {
   it("começa vazio e guarda o que foi importado", () => {
     const novo = new Armazem(pastaTemporaria());
-    expect(novo.retrato()).toMatchObject({ revisao: 0, espaco: { tarefas: [], agentes: [] }, vidas: {} });
+    expect(novo.retrato()).toMatchObject({ revisao: 0, espaco: { tarefas: [] }, vidas: {} });
+    expect(novo.retrato().espaco).not.toHaveProperty("agentes");
     const a = armazemDeTeste();
     const r = a.retrato();
     expect(r.espaco.tarefas.map((t) => t.id)).toEqual(["emails"]);
-    expect(r.espaco.agentes.map((x) => x.nome)).toEqual(["Dot", "Byte"]);
+    expect(r.espaco.tarefas[0]!.fluxo.nos.filter((n) => n.tipo === "parte")).toHaveLength(3);
     // Outro objeto Armazem na mesma pasta lê o mesmo arquivo (é o que o processo MCP faz).
     expect(new Armazem(a.pasta).retrato()).toEqual(r);
   });
@@ -38,7 +39,8 @@ describe("armazém", () => {
     const rascunho = [{ ...TAREFA, nome: "" }];
     expect(a.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas!, valor: rascunho }]).recusadas).toEqual([]);
     const lixo = a.aplicar([
-      { secao: "agentes", base: a.retrato().revisoes.agentes!, valor: [{ nome: 3 }] },
+      // D82: a seção dos agentes não existe mais.
+      { secao: "agentes", base: 0, valor: [{ nome: 3 }] },
       { secao: "segredo", base: 0, valor: 1 },
     ]);
     expect(lixo.recusadas).toEqual(["agentes", "segredo"]);
@@ -74,7 +76,7 @@ describe("armazém", () => {
   it("dois processos no mesmo banco: o que um grava o outro lê (etapa 4)", () => {
     const pasta = pastaTemporaria();
     const servidor = new Armazem(pasta);
-    servidor.substituir({ versao: 2, caderno: planta.caderno, agentes: planta.agentes, tarefas: [TAREFA] });
+    servidor.substituir({ versao: 2, caderno: planta.caderno, tarefas: [TAREFA] });
     const mcp = new Armazem(pasta);
     mcp.transacao(() => ({ vidas: { emails: vidaNova() }, resultado: null }));
     expect(Object.keys(servidor.retrato().vidas)).toEqual(["emails"]);
@@ -87,7 +89,7 @@ describe("armazém", () => {
       formato: 1,
       revisao: 7,
       caderno: { rev: 3, valor: planta.caderno },
-      agentes: { rev: 4, valor: planta.agentes },
+      agentes: { rev: 4, valor: [{ id: "dot", arquetipo: "assistente-geral", nome: "Dot", tom: { formalidade: "alta" }, respostas: {}, regras: [] }] },
       tarefas: { rev: 5, valor: [TAREFA] },
       vidas: { emails: { rev: 7, valor: vidaNova() } },
     };
@@ -95,7 +97,10 @@ describe("armazém", () => {
     const a = new Armazem(pasta);
     const r = a.retrato();
     expect(r.revisao).toBe(7);
-    expect(r.revisoes).toMatchObject({ caderno: 3, agentes: 4, tarefas: 5, "vidas/emails": 7 });
+    expect(r.revisoes).toMatchObject({ caderno: 3, tarefas: 5, "vidas/emails": 7 });
+    // D82: os agentes de antes viram o tom do caderno, e a seção some.
+    expect(r.revisoes).not.toHaveProperty("agentes");
+    expect(r.espaco.caderno.tom.formalidade).toBe("alta");
     expect(r.espaco.tarefas[0]?.id).toBe("emails");
     expect(existsSync(join(pasta, "espaco.json"))).toBe(false);
     expect(JSON.parse(readFileSync(join(pasta, "espaco.json.migrado"), "utf8")).revisao).toBe(7);

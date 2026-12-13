@@ -494,13 +494,13 @@ automática da Etapa 26.
 O plano está em [plano-v0.5.md](plano-v0.5.md), com o exemplo que guia tudo (a planilha de vendas
 → gráficos → apresentação em PDF, toda segunda) e o "pronto quando" de cada etapa.
 
-### Etapa 32. Sem agentes
+### Etapa 32. Sem agentes (D84)
 
-- [ ] Cada etapa do fluxo vira uma parte (objetivo, instruções, IA, ferramentas); as tarefas migram sozinhas
-- [ ] Saem Equipe, a página do agente, os personagens e o "@Agente"; entra a página IAs
-- [ ] Tom, regras e assinatura viram preferências gerais; os agentes nativos viram receitas do planejador
-- [ ] Sem pacotes do tipo agente nem `hubagentes criar agente`; as Operações sem agente dono
-- [ ] O nome que aparece vira HUD de Criação (D83); README e docs sem agentes
+- [x] Cada etapa do fluxo vira uma parte (objetivo, instruções, IA, ferramentas); as tarefas migram sozinhas
+- [x] Saem Equipe, a página do agente, os personagens e o "@Agente"; entra a página IAs
+- [x] Tom, regras e assinatura viram preferências gerais; os agentes nativos viram receitas do planejador
+- [x] Sem pacotes do tipo agente nem `hubagentes criar agente`; as Operações sem agente dono
+- [x] O nome que aparece vira HUD de Criação (D83); README e docs sem agentes
 
 ### Etapa 33. A rede de segurança
 

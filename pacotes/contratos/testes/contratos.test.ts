@@ -118,7 +118,7 @@ describe("manifesto (HPS 1.0)", () => {
     const falso = manifesto({ id: "com.hubagentes.agent.analista-vendas", publisher: { id: "com.hubagentes", name: "hubagentes" } });
     expect(problemas(validarManifesto(falso))).toMatch(/reservado aos pacotes nativos/);
     expect(validarManifesto(falso, { nativo: true }).ok).toBe(true);
-    expect(problemas(validarManifesto(manifesto(), { nativo: true }))).toMatch(/nativo precisa ser publicado por com\.hubagentes/);
+    expect(problemas(validarManifesto(manifesto(), { nativo: true }))).toMatch(/nativa precisa ser publicada por com\.hubagentes/);
   });
 });
 
@@ -129,7 +129,7 @@ describe("definição do agente", () => {
     const comSobra = validarManifesto(manifesto({ permissions: ["files.read", "data.query", "network.web"] })).valor!;
     const r = validarDefinicaoDeAgente(comSobra, agente());
     expect(problemas(r)).toBe("");
-    expect(r.avisos.join("\n")).toMatch(/network\.web foi pedida, mas nenhuma ferramenta do agente usa/);
+    expect(r.avisos.join("\n")).toMatch(/network\.web foi pedida, mas nenhuma ferramenta da receita usa/);
   });
 
   it("cada ferramenta precisa da permissão dela, e só ferramentas do hub", () => {

@@ -1,4 +1,4 @@
-# hubagentes no Windows
+# HUD de Criação (hubagentes) no Windows
 
 Este guia tem três partes:
 
@@ -57,7 +57,7 @@ Na máquina limpa não precisa de Node: o app já traz tudo.
    onde a busca foi.
 5. **Anexo e resultado.** Anexe um .docx ou .xlsx, peça um relatório e confira o arquivo em
    Documentos\hubagentes. Se os seus Documentos estiverem no OneDrive, a pasta fica lá.
-6. **Pedido em equipe.** Algo que junte áreas: o cartão mostra quem faz cada etapa.
+6. **Pedido em várias partes.** Algo que junte áreas: o cartão mostra as partes e a IA de cada uma.
 7. **Ferramentas.**
    - Autorize uma pasta de trabalho.
    - Tente autorizar `C:\`: o hub tem que recusar.

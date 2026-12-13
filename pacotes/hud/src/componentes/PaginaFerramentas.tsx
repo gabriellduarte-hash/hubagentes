@@ -1,22 +1,22 @@
 /**
- * Ferramentas (etapa 3, arquitetura §8 e §14): o que os agentes podem fazer no computador e
+ * Ferramentas (etapa 3, arquitetura §8 e §14): o que as IAs podem fazer no computador e
  * em quais pastas. As pastas ficam no hub (são deste computador); o motor de permissões do
  * hub decide cada uso: permite, pergunta ou nega.
  */
 import { FERRAMENTAS, FERRAMENTAS_PREVISTAS, type Ferramenta, type ModoDoServico, politicaDe, type Servico } from "@hubagentes/nucleo";
 import { ArrowUpRight, FolderOpen, FolderPlus, ShieldCheck, Trash } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
-import { cargos } from "../dados/catalogo";
+import { nomeDoTrabalho, receitas } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
 import { Integracoes } from "./Integracoes";
 import { ConectarTavily } from "./ConectarTavily";
 import { CartaoDadosDeUso } from "./DadosDeUso";
 import { CartaoDiagnostico } from "./Diagnostico";
-import { Personagem } from "./Personagem";
+import { IconeDaReceita } from "./IconeDaReceita";
 import { LegendaDosModos, ServicosEditor } from "./ServicosEditor";
-import { servicosUsados } from "../estado/equipeDaTarefa";
-import { corDoCargo, cx } from "./util";
+import { servicosUsados } from "../estado/partesDaTarefa";
+import { corDaReceita, cx } from "./util";
 
 interface Pasta {
   caminho: string;
@@ -39,15 +39,15 @@ async function pedirAoHub(caminho: string, corpo?: unknown): Promise<Pasta[]> {
   return dados.pastas ?? [];
 }
 
-/** Quem da equipe pode usar a ferramenta (pelo que o cargo declara). */
+/** Que tipos de trabalho usam a ferramenta (pelo que a receita declara). */
 function QuemUsa({ id }: { id: string }) {
-  const quem = cargos.filter((c) => c.ferramentas.includes(id));
-  if (!quem.length) return <span className="dica">ninguém ainda</span>;
+  const quem = receitas.filter((c) => c.ferramentas.includes(id));
+  if (!quem.length) return <span className="dica">nenhum tipo de trabalho ainda</span>;
   return (
     <span className="quem-usa">
       {quem.map((c) => (
-        <span key={c.id} className="quem-usa-item" style={corDoCargo(c.id)} title={`${c.personagem.nome}, ${c.nome}`}>
-          <Personagem cargo={c.id} tamanho={16} /> {c.personagem.nome}
+        <span key={c.id} className="quem-usa-item" style={corDaReceita(c.id)} title={c.descricao}>
+          <IconeDaReceita receita={c.id} tamanho={13} /> {nomeDoTrabalho(c.id)}
         </span>
       ))}
     </span>
@@ -91,12 +91,12 @@ function Pastas() {
   return (
     <details className="cartao ferramentas-pastas recolhivel" aria-label="Pastas autorizadas">
       <summary className="cartao-topo">
-        <h2>Pastas que a equipe pode usar</h2>
+        <h2>Pastas que as IAs podem usar</h2>
         {pastas?.length ? <span className="pilula">{pastas.length}</span> : <span className="pilula pilula-aviso">nenhuma</span>}
       </summary>
       <p className="dica">
-        Dentro delas, os agentes leem e criam arquivos sem perguntar. Fora delas, ou para substituir um arquivo que já existe,
-        eles pedem a sua permissão na conversa.
+        Dentro delas, as IAs leem e criam arquivos sem perguntar. Fora delas, ou para substituir um arquivo que já existe,
+        elas pedem a sua permissão na conversa.
       </p>
       {pastas === null && !erro ? (
         <p className="dica">Carregando…</p>
@@ -136,7 +136,7 @@ function Pastas() {
           <input type="checkbox" checked={escrita} onChange={(e) => setEscrita(e.target.checked)} />
           Pode salvar arquivos aqui
         </label>
-        <label className="motor-lembrar" title="O Patch edita e roda comandos de teste sem perguntar; commits sempre pedem aprovação.">
+        <label className="motor-lembrar" title="A IA edita e roda comandos de teste sem perguntar; commits sempre pedem aprovação.">
           <input type="checkbox" checked={codigo} onChange={(e) => setCodigo(e.target.checked)} />
           É um projeto de código
         </label>
@@ -150,7 +150,7 @@ function Pastas() {
 }
 
 /**
- * Busca na web (D41, D44): a Tavily é a principal. Sem configurar nada, a equipe já busca pela
+ * Busca na web (D41, D44): a Tavily é a principal. Sem configurar nada, o hub já busca pela
  * Tavily sem conta (com limite) e, de reserva, pelo DuckDuckGo. A conta grátis da Tavily dá
  * buscas estáveis, só da pessoa: o cartão recomenda, sem obrigar. "Fazer uma busca de teste"
  * mostra que funciona e por onde foi.
@@ -210,12 +210,12 @@ function BuscaNaWeb() {
       </summary>
       {conectada ? (
         <p className="dica">
-          A equipe busca pela Tavily, com a sua conta. Se ela falhar ou as buscas grátis acabarem, o hub busca pelo DuckDuckGo, sem você fazer
+          O hub busca pela Tavily, com a sua conta. Se ela falhar ou as buscas grátis acabarem, o hub busca pelo DuckDuckGo, sem você fazer
           nada. Só o texto da busca sai do computador.
         </p>
       ) : (
         <p className="dica">
-          A equipe já busca na web sem você configurar nada: pela Tavily, no modo sem conta (com limite), e pelo DuckDuckGo de reserva. Só o texto
+          O hub já busca na web sem você configurar nada: pela Tavily, no modo sem conta (com limite), e pelo DuckDuckGo de reserva. Só o texto
           da busca sai do computador, nunca os seus arquivos.
         </p>
       )}
@@ -290,7 +290,7 @@ function PedidosPendentes() {
           <li key={p.id} onClick={() => useLoja.getState().navegar({ pagina: "tarefa", id: tarefaId, aba: "conversa" })}>
             <span className="lista-linhas-nome">
               <strong>
-                {p.agente}: {p.caminho}
+                {p.parte}: {p.caminho}
               </strong>
               <small>{tarefas.find((t) => t.id === tarefaId)?.nome ?? tarefaId}</small>
             </span>
@@ -306,10 +306,10 @@ function PedidosPendentes() {
 }
 
 /**
- * Etapa 30 (wireframe v0.2, §8): o padrão da equipe para cada serviço. Cada agente e cada tarefa
- * podem restringir mais, nunca liberar o que está aqui.
+ * Etapa 30 (wireframe v0.2, §8): o padrão geral para cada serviço. Cada tarefa (e cada parte dela)
+ * pode restringir mais, nunca liberar o que está aqui.
  */
-function ServicosDaEquipe() {
+function ServicosGerais() {
   const caderno = useLoja((s) => s.caderno);
   const politica = politicaDe(caderno);
   const mudar = (servico: Servico, modo: ModoDoServico | undefined) => {
@@ -324,10 +324,10 @@ function ServicosDaEquipe() {
         <span className={restritos ? "pilula pilula-aviso" : "pilula"}>{restritos ? `${restritos} ${restritos === 1 ? "restrito" : "restritos"}` : "tudo automático"}</span>
       </summary>
       <p className="dica">
-        O padrão da equipe. Cada agente (na página Equipe) e cada tarefa (no painel, em Ferramentas e autonomia) podem restringir mais,
+        O padrão geral. Cada tarefa (no painel, em Ferramentas e autonomia) pode restringir mais,
         nunca liberar o que está aqui.
       </p>
-      <ServicosEditor rotulo="Padrão da equipe" valores={politica.servicos} aoMudar={mudar} usados={servicosUsados(cargos, caderno)} />
+      <ServicosEditor rotulo="Padrão geral" valores={politica.servicos} aoMudar={mudar} usados={servicosUsados(receitas, caderno)} />
       <LegendaDosModos />
     </details>
   );
@@ -342,7 +342,7 @@ export function PaginaFerramentas() {
       <header className="pagina-topo">
         <div>
           <h1>Ferramentas</h1>
-          <p className="dica">O que a equipe pode usar neste computador. Quem confere e executa é o hub; o que é sensível pede a sua permissão.</p>
+          <p className="dica">O que as IAs podem usar neste computador. Quem confere e executa é o hub; o que é sensível pede a sua permissão.</p>
         </div>
       </header>
 
@@ -350,7 +350,7 @@ export function PaginaFerramentas() {
         <>
           <PedidosPendentes />
           <Pastas />
-          <ServicosDaEquipe />
+          <ServicosGerais />
           <BuscaNaWeb />
       <CartaoDadosDeUso />
       <CartaoDiagnostico />

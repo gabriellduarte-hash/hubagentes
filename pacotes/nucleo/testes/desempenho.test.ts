@@ -15,31 +15,30 @@ const vazio = (): Desempenho => ({
   desde: DESDE,
   dias: 7,
   total: { etapas: 0, falhas: 0, ms_medio: 0, tokens: 0, ferramentas: 0 },
-  por_agente: [],
   por_ia: [],
   por_dia: [],
-  conversa: { por_agente: {}, revisoes: { total: 0, com_ajuste: 0 }, execucoes: 0 },
+  conversa: { por_tarefa: {}, revisoes: { total: 0, com_ajuste: 0 }, execucoes: 0 },
 });
-const ctx = { nomes: (id: string) => ({ dot: "Dot", byte: "Byte", hex: "Hex" })[id] ?? id, ias: (p: string) => ({ groq: "Groq", ollama: "Ollama" })[p] ?? p };
+const ctx = { nomes: (id: string) => ({ vendas: "Vendas", contas: "Contas" })[id] ?? id, ias: (p: string) => ({ groq: "Groq", ollama: "Ollama" })[p] ?? p };
 
 describe("desempenho: os números da conversa (D40)", () => {
-  it("conta entregas, etapas refeitas, avisos do hub e as revisões do Hex que pediram ajuste", () => {
+  it("conta, por tarefa, entregas, etapas refeitas, avisos do hub e as revisões que pediram ajuste", () => {
     const vida: Vida = {
       rodadas: [],
       eventos: [
         ev("execucao_iniciada", "voce"),
-        ev("entrega", "byte", "planilha v1"),
-        ev("etapa", "byte", "refaça", { tentativa: 2 }),
-        ev("entrega", "byte", "planilha v2"),
-        ev("entrega", "dot", "resumo", { aviso: "A etapa 3 do roteiro não foi feita" }),
-        ev("entrega", "hex", "PRECISA DE AJUSTE: o total não confere"),
-        ev("entrega", "hex", "Versão final"),
-        ev("entrega", "byte", "antiga", undefined, "2026-11-01T10:00:00.000Z"), // fora do período
+        ev("entrega", "analista-dados", "planilha v1"),
+        ev("etapa", "analista-dados", "refaça", { tentativa: 2 }),
+        ev("entrega", "analista-dados", "planilha v2"),
+        ev("entrega", "revisor-qualidade", "PRECISA DE AJUSTE: o total não confere"),
+        ev("entrega", "revisor-qualidade", "Versão final"),
+        ev("entrega", "analista-dados", "antiga", undefined, "2026-11-01T10:00:00.000Z"), // fora do período
       ],
     };
-    const n = numerosDaConversa({ t: vida }, [{ id: "byte", arquetipo: "analista-dados" }, { id: "dot", arquetipo: "assistente-geral" }, { id: "hex", arquetipo: "revisor-qualidade" }], DESDE);
-    expect(n.por_agente.byte).toEqual({ entregas: 2, refeitas: 1, avisos: 0 });
-    expect(n.por_agente.dot).toEqual({ entregas: 1, refeitas: 0, avisos: 1 });
+    const outra: Vida = { rodadas: [], eventos: [ev("entrega", "assistente-geral", "resumo", { aviso: "A etapa 3 do roteiro não foi feita" })] };
+    const n = numerosDaConversa({ vendas: vida, contas: outra }, DESDE);
+    expect(n.por_tarefa.vendas).toEqual({ entregas: 4, refeitas: 1, avisos: 0 });
+    expect(n.por_tarefa.contas).toEqual({ entregas: 1, refeitas: 0, avisos: 1 });
     expect(n.revisoes).toEqual({ total: 2, com_ajuste: 1 });
     expect(n.execucoes).toBe(1);
   });
@@ -57,16 +56,16 @@ describe("desempenho: as regras simples (D40)", () => {
       { provedor: "groq", modelo: "openai/gpt-oss-120b", etapas: 6, falhas: 3, ms_medio: 4000, tokens: 5000, ferramentas: 1 },
       { provedor: "ollama", modelo: "qwen3:8b", etapas: 6, falhas: 1, ms_medio: 240_000, tokens: 4000, ferramentas: 2 },
     ];
-    d.conversa.por_agente = { byte: { entregas: 4, refeitas: 2, avisos: 0 }, dot: { entregas: 3, refeitas: 0, avisos: 2 } };
+    d.conversa.por_tarefa = { vendas: { entregas: 4, refeitas: 2, avisos: 0 }, contas: { entregas: 3, refeitas: 0, avisos: 2 } };
     d.conversa.revisoes = { total: 2, com_ajuste: 2 };
     d.conversa.execucoes = 5;
     const s = sugestoesDeDesempenho(d, ctx).map((x) => x.texto);
     expect(s).toEqual([
       expect.stringContaining("Groq (openai/gpt-oss-120b) falhou em 50% das chamadas (3 de 6)"),
       expect.stringContaining("No Ollama, cada chamada levou em média 4,0 min"),
-      expect.stringContaining("Você pediu ajuste em 50% das entregas de Byte"),
-      expect.stringContaining("Dot entregou 2 vezes com aviso do hub"),
-      expect.stringContaining("O Hex pediu ajuste em 2 de 2 revisões"),
+      expect.stringContaining('Você pediu ajuste em 50% das entregas da tarefa "Vendas"'),
+      expect.stringContaining('A tarefa "Contas" teve 2 entregas com aviso do hub'),
+      expect.stringContaining("A revisão pediu ajuste em 2 de 2 revisões"),
     ]);
     // Com a reserva desligada, a sugestão manda ligar.
     const semReserva = sugestoesDeDesempenho(d, { ...ctx, politica: politicaDe({ politica: { reserva: false } as never }) });

@@ -1,17 +1,16 @@
 /**
  * "Entendi assim" (D37; D38): antes de começar, o roteiro do pedido em poucas linhas, as etapas
- * numeradas, quem faz cada uma, para quem vai e quando. A pessoa confirma, corrige ou cancela.
- * O roteiro inteiro vai para os agentes; aqui só aparece o que precisa ser conferido.
+ * numeradas, o tipo de trabalho de cada uma, para quem vai e quando. A pessoa confirma, corrige ou
+ * cancela. O roteiro inteiro vai para as IAs; aqui só aparece o que precisa ser conferido.
  *
- * Orquestrador unificado (D38): o mesmo cartão serve para um agente só (individual) e para a
- * equipe. Quando a equipe divide, cada etapa mostra quem faz; etapas que não dependem uma da
- * outra começam juntas; a revisão do Hex antes de algo sair aparece marcada (é da política).
+ * Orquestrador unificado (D38; D82): o mesmo cartão serve para o trabalho numa parte só e para o
+ * trabalho dividido em partes. Dividido, cada etapa mostra o tipo de trabalho; etapas que não
+ * dependem uma da outra começam juntas; a revisão antes de algo sair aparece marcada (é da política).
  *
  * Primeiro aparece o roteiro simples (pelas palavras do pedido, na hora); com uma IA conectada,
  * a versão da IA chega em seguida e toma o lugar. Dá para começar antes dela chegar.
  */
 import {
-  cargoDoRoteiro,
   distribuir,
   enviosDoRoteiro,
   nivelDoRoteiro,
@@ -20,14 +19,15 @@ import {
   quandoEmPalavras,
   type Roteiro,
   roteiroIndividual,
+  receitaDoRoteiro,
   roteiroSimples, necessidadesDaEtapa, nomeDaIa, ORDEM_PROVEDORES, sugerirIa } from "@hubagentes/nucleo";
-import { CircleHelp, Clock, LoaderCircle, Mail, Paperclip, ShieldCheck, Users, Cpu } from "lucide-react";
+import { CircleHelp, Clock, LoaderCircle, Mail, Paperclip, ShieldCheck, Split, Cpu } from "lucide-react";
 import { useRef, useState } from "react";
-import { catalogo, cargos } from "../dados/catalogo";
+import { catalogo, nomeDoTrabalho } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
-import { Personagem } from "./Personagem";
-import { corDoCargo } from "./util";
+import { IconeDaReceita } from "./IconeDaReceita";
+import { corDaReceita } from "./util";
 
 export interface EstadoRoteiro {
   roteiro: Roteiro;
@@ -37,16 +37,16 @@ export interface EstadoRoteiro {
 }
 
 /**
- * Quem faz (D38):
- * - escolhido: a pessoa escolheu um agente (ele faz o trabalho; o envio e a revisão seguem as regras);
+ * O tipo de trabalho (D38; D82):
+ * - escolhido: a pessoa escolheu o tipo de trabalho (vale para tudo; o envio e a revisão seguem as regras);
  * - sugerido: no automático, o palpite pelo pedido, para o que a IA não distribuir;
- * - fixo: numa tarefa que já existe, o agente dela faz tudo (o fluxo da tarefa não muda).
+ * - fixo: numa tarefa que já existe, o fluxo dela faz tudo (não muda).
  */
 export interface QuemFazORoteiro {
   escolhido?: string | undefined;
   sugerido?: string | undefined;
   fixo?: boolean;
-  /** Etapa 29: ajusta o roteiro pelas palavras antes de dividir (o plano novo pelos nomes citados). */
+  /** Etapa 29: ajusta o roteiro pelas palavras antes de dividir. */
   ajustar?: ((roteiro: Roteiro) => Roteiro) | undefined;
 }
 
@@ -98,30 +98,29 @@ function ordemDaEtapa(depende: readonly number[] | undefined, numero: number): s
 
 export function RoteiroProposto(props: {
   estado: EstadoRoteiro;
-  /** Quem a pessoa escolheu (ou o palpite): o rosto do cartão quando um agente faz tudo. */
-  cargoId: string;
+  /** O tipo de trabalho escolhido (ou o palpite): o ícone do cartão quando uma parte faz tudo. */
+  receita: string;
   temAnexos: boolean;
   aoComecar: (roteiro: Roteiro) => void;
   aoAgendar: (roteiro: Roteiro) => void;
   aoCorrigir: (correcao: string) => void;
   aoCancelar: () => void;
-  /** Com a equipe: criar a tarefa e ver o fluxo no canvas antes de começar. */
+  /** Dividido em partes: criar a tarefa e ver o fluxo no canvas antes de começar. */
   aoVerNoCanvas?: ((roteiro: Roteiro) => void) | undefined;
 }) {
   const { roteiro, revisando, aviso } = props.estado;
   const [corrigindo, setCorrigindo] = useState(false);
   const [correcao, setCorrecao] = useState("");
-  const equipe = nivelDoRoteiro(roteiro) === "equipe";
-  const quemFaz = cargoDoRoteiro(roteiro) ?? props.cargoId;
-  const cargo = cargos.find((c) => c.id === quemFaz);
+  const dividido = nivelDoRoteiro(roteiro) === "equipe";
+  const quemFaz = receitaDoRoteiro(roteiro) ?? props.receita;
   const agendado = roteiro.quando.tipo === "agendado" && !!roteiro.quando.agendamento;
-  const pessoas = new Set(roteiro.etapas.map((e) => e.cargo)).size;
+  const tipos = new Set(roteiro.etapas.map((e) => e.receita)).size;
   // Etapa 21: com mais de uma IA conectada, o hub sugere a IA de cada etapa (só sugestão).
   const conexoes = useMotores((s) => s.conexoes);
   const conectadas = ORDEM_PROVEDORES.filter((p) => conexoes[p]);
-  const sugestaoDe = (cargoId: string) => {
+  const sugestaoDe = (receita: string) => {
     if (conectadas.length < 2) return undefined;
-    const s = sugerirIa(necessidadesDaEtapa(cargos.find((c) => c.id === cargoId)), conectadas);
+    const s = sugerirIa(necessidadesDaEtapa(catalogo.get(receita)), conectadas);
     return s ? `sugestão: ${nomeDaIa(s.provedor)} (${s.motivo})` : undefined;
   };
 
@@ -135,20 +134,21 @@ export function RoteiroProposto(props: {
   return (
     <section className="roteiro" aria-label="Roteiro do pedido">
       <header className="roteiro-topo">
-        {equipe ? (
+        {dividido ? (
           <>
             <span className="quem-faz-avatar roteiro-equipe">
-              <Users size={13} strokeWidth={1.75} />
+              <Split size={13} strokeWidth={1.75} />
             </span>
-            <strong>A equipe vai fazer assim</strong>
-            <small className="dica">{pessoas} agentes</small>
+            <strong>Vou dividir assim</strong>
+            <small className="dica">{tipos} tipos de trabalho</small>
           </>
         ) : (
           <>
-            <span className="quem-faz-avatar" style={corDoCargo(quemFaz)}>
-              <Personagem cargo={quemFaz} tamanho={14} />
+            <span className="quem-faz-avatar" style={corDaReceita(quemFaz)}>
+              <IconeDaReceita receita={quemFaz} tamanho={14} />
             </span>
-            <strong>{cargo ? `${cargo.personagem.nome} entendeu assim` : "Entendi assim"}</strong>
+            <strong>Entendi assim</strong>
+            <small className="dica">{nomeDoTrabalho(quemFaz)}</small>
           </>
         )}
         {revisando ? (
@@ -160,8 +160,8 @@ export function RoteiroProposto(props: {
 
       <ol className="roteiro-etapas">
         {roteiro.etapas.map((e, i) => {
-          const dono = cargos.find((c) => c.id === e.cargo);
-          const ordem = equipe ? ordemDaEtapa(e.depende_de, i + 1) : undefined;
+          const dono = e.receita && catalogo.get(e.receita) ? e.receita : undefined;
+          const ordem = dividido ? ordemDaEtapa(e.depende_de, i + 1) : undefined;
           return (
             <li key={`${i}-${e.descricao}`}>
               <span>{e.descricao}</span>
@@ -176,23 +176,23 @@ export function RoteiroProposto(props: {
                   )}
                 </span>
               )}
-              {equipe && dono && (
-                <span className="roteiro-quem" style={corDoCargo(dono.id)}>
+              {dividido && dono && (
+                <span className="roteiro-quem" style={corDaReceita(dono)}>
                   <span className="quem-faz-avatar">
-                    <Personagem cargo={dono.id} tamanho={12} />
+                    <IconeDaReceita receita={dono} tamanho={12} />
                   </span>
-                  {dono.personagem.nome}
+                  {nomeDoTrabalho(dono)}
                   {e.automatica && (
-                    <span className="roteiro-tag" title="A política da equipe manda revisar o que sai do hub. Dá para desligar em IA da equipe > Avançado.">
+                    <span className="roteiro-tag" title="As regras mandam revisar o que sai do hub. Dá para desligar em IAs > Avançado.">
                       <ShieldCheck size={11} /> revisão antes de sair
                     </span>
                   )}
                   {ordem && <span className="roteiro-ordem">· {ordem}</span>}
                 </span>
               )}
-              {equipe && dono && sugestaoDe(dono.id) && (
-                <span className="roteiro-ia" title="A sugestão do hub pelo que a etapa precisa. Para usar, escolha a IA no bloco, no fluxo da tarefa.">
-                  <Cpu size={11} /> {sugestaoDe(dono.id)}
+              {dividido && dono && sugestaoDe(dono) && (
+                <span className="roteiro-ia" title="A sugestão do hub pelo que a etapa precisa. Para usar, escolha a IA na parte, no fluxo da tarefa.">
+                  <Cpu size={11} /> {sugestaoDe(dono)}
                 </span>
               )}
             </li>
@@ -212,7 +212,7 @@ export function RoteiroProposto(props: {
         </p>
       )}
       {agendado && props.temAnexos && (
-        <p className="dica">Os arquivos anexados não se repetem no agendamento: a cada vez, o agente trabalha com o texto do pedido.</p>
+        <p className="dica">Os arquivos anexados não se repetem no agendamento: a cada vez, a IA trabalha com o texto do pedido.</p>
       )}
 
       {roteiro.duvidas.length > 0 && (
@@ -276,7 +276,7 @@ export function RoteiroProposto(props: {
           <button type="button" className="botao botao-p" onClick={() => setCorrigindo(true)}>
             Corrigir
           </button>
-          {equipe && props.aoVerNoCanvas && !agendado && (
+          {dividido && props.aoVerNoCanvas && !agendado && (
             <button type="button" className="botao botao-fantasma botao-p" onClick={() => props.aoVerNoCanvas?.(roteiro)}>
               Ver no canvas
             </button>

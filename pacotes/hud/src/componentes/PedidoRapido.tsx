@@ -1,27 +1,27 @@
 /**
- * Pedido direto à equipe (D17), na página inicial, como a caixa de um chat (v5, D33): escreva ou
- * solte um arquivo e Enter. "Quem faz" fica num seletor só (automático por padrão).
+ * Pedido direto (D17), na página inicial, como a caixa de um chat (v5, D33): escreva ou solte um
+ * arquivo e Enter. O tipo de trabalho fica num seletor só (automático por padrão).
  *
- * Orquestrador unificado (D38): Enter abre o roteiro ("Entendi assim") já com quem faz cada etapa.
- * Se um agente faz tudo, vira uma execução na tarefa "Pedidos para <nome>"; se a equipe divide,
- * vira uma tarefa com o fluxo da equipe (cada etapa um bloco, as independentes ao mesmo tempo).
+ * Orquestrador unificado (D38; D82): Enter abre o roteiro ("Entendi assim") já dividido em partes,
+ * quando ajuda. Uma parte só vira uma execução na tarefa de pedidos daquele trabalho; várias viram
+ * uma tarefa com o fluxo (cada parte um bloco, as independentes ao mesmo tempo).
  */
-import { cargoDoRoteiro, emailsDoPedido, motorEfetivo, nivelDoRoteiro, PORTA_DE_ENTRADA, type Roteiro } from "@hubagentes/nucleo";
+import { emailsDoPedido, motorEfetivo, nivelDoRoteiro, receitaDoRoteiro, type Roteiro } from "@hubagentes/nucleo";
 import { ArrowRight, ArrowUp, Check, ChevronDown, Mail, Sparkles, TriangleAlert } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { materialCom, referenciasDosAnexos } from "../arquivos/ler";
-import { cargos } from "../dados/catalogo";
+import { nomeDoTrabalho, receitas } from "../dados/catalogo";
 import { armazenamento } from "../estado/armazenamento";
 import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
 import { conversaPorChat, rotuloDoMotor } from "../motores/provedores";
 import { BotaoAnexar, ListaAnexos, useAnexos } from "./Anexos";
-import { Personagem } from "./Personagem";
+import { IconeDaReceita } from "./IconeDaReceita";
 import { RoteiroProposto, useRoteiro } from "./RoteiroProposto";
-import { corDoCargo, cx } from "./util";
+import { corDaReceita, cx } from "./util";
 
-/** Palavras que sugerem quem faz (D22). Em empate, vale a ordem daqui. */
-const PISTAS: [cargo: string, pistas: RegExp][] = [
+/** Palavras que sugerem o tipo de trabalho (D22). Em empate, vale a ordem daqui. */
+const PISTAS: [receita: string, pistas: RegExp][] = [
   ["revisor-qualidade", /revis|corrig|ortogra|gramát|portugu[eê]s|confer|checa|valid/gi],
   ["analista-dados", /planilha|tabela|dados|números?\b|boleto|contas?\b|pagar|receber|financ|fatura|extrato|nota fiscal|custo|orçamento|caixa\b|estatíst|média|gráfico|\bcsv\b|excel/gi],
   ["desenvolvedor", /código|codigo|\bbug|programa|script|função|\bapi\b|deploy|\bgit|commit|pull request|typescript|python|javascript|\bsite\b|teste unit/gi],
@@ -33,17 +33,17 @@ const PISTAS: [cargo: string, pistas: RegExp][] = [
 ];
 
 /**
- * O cargo com mais pistas no pedido e nos nomes dos arquivos. Sem pista nenhuma, o Dot: ele é
- * a porta de entrada da equipe e encaminha (D22).
+ * A receita com mais pistas no pedido e nos nomes dos arquivos. Sem pista nenhuma, a geral: ela é
+ * a porta de entrada e encaminha (D22).
  */
-export function sugerirCargo(texto: string): string | undefined {
+export function sugerirReceita(texto: string): string | undefined {
   if (!texto.trim()) return undefined;
   let melhor = "assistente-geral";
   let pontos = 0;
-  for (const [cargo, pistas] of PISTAS) {
+  for (const [receita, pistas] of PISTAS) {
     const n = texto.match(pistas)?.length ?? 0;
     if (n > pontos) {
-      melhor = cargo;
+      melhor = receita;
       pontos = n;
     }
   }
@@ -53,18 +53,18 @@ export function sugerirCargo(texto: string): string | undefined {
 const EMAIL_LEMBRADO = "hubagentes:email-de-entrega";
 
 /** Sugestões de primeiro pedido (um clique preenche a caixa). */
-export const SUGESTOES: { texto: string; cargo: string; pedido: string }[] = [
-  { texto: "Resumir um documento", cargo: "assistente-geral", pedido: "Resuma o documento anexo em 5 tópicos, com o que eu preciso decidir." },
-  { texto: "Comparar fornecedores", cargo: "pesquisador", pedido: "Compare 3 fornecedores de papel A4 para uma papelaria pequena: preço, prazo e condições." },
-  { texto: "Planilha das contas", cargo: "analista-dados", pedido: "Monte a planilha das contas do mês a partir do extrato anexo, com o total por categoria." },
-  { texto: "Revisar um texto", cargo: "revisor-qualidade", pedido: "Revise o texto abaixo: ortografia, clareza e tom.\n\n" },
+export const SUGESTOES: { texto: string; receita: string; pedido: string }[] = [
+  { texto: "Resumir um documento", receita: "assistente-geral", pedido: "Resuma o documento anexo em 5 tópicos, com o que eu preciso decidir." },
+  { texto: "Comparar fornecedores", receita: "pesquisador", pedido: "Compare 3 fornecedores de papel A4 para uma papelaria pequena: preço, prazo e condições." },
+  { texto: "Planilha das contas", receita: "analista-dados", pedido: "Monte a planilha das contas do mês a partir do extrato anexo, com o total por categoria." },
+  { texto: "Revisar um texto", receita: "revisor-qualidade", pedido: "Revise o texto abaixo: ortografia, clareza e tom.\n\n" },
 ];
 
-/** O "Quem faz": automático (o roteiro diz quem faz cada etapa) ou alguém da equipe. */
-function QuemFaz(props: {
+/** O tipo de trabalho: automático (o roteiro divide em partes) ou um só, escolhido. */
+function TipoDeTrabalho(props: {
   escolhido: string | undefined;
   sugerido: string | undefined;
-  aoEscolher: (cargo: string | undefined) => void;
+  aoEscolher: (receita: string | undefined) => void;
 }) {
   const [aberto, setAberto] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
@@ -80,7 +80,7 @@ function QuemFaz(props: {
     };
   }, [aberto]);
   const atual = props.escolhido ?? props.sugerido;
-  const cargo = cargos.find((c) => c.id === atual);
+  const receita = receitas.find((c) => c.id === atual);
   const escolher = (c: string | undefined) => {
     props.aoEscolher(c);
     setAberto(false);
@@ -93,15 +93,15 @@ function QuemFaz(props: {
         aria-haspopup="listbox"
         aria-expanded={aberto}
         onClick={() => setAberto(!aberto)}
-        aria-label={`Quem faz: ${cargo?.personagem.nome ?? "automático"}`}
-        title="Quem faz"
+        aria-label={`Tipo de trabalho: ${receita ? nomeDoTrabalho(receita.id) : "automático"}`}
+        title="Tipo de trabalho"
       >
-        {cargo ? (
+        {receita ? (
           <>
-            <span className="quem-faz-avatar" style={corDoCargo(cargo.id)}>
-              <Personagem cargo={cargo.id} tamanho={14} />
+            <span className="quem-faz-avatar" style={corDaReceita(receita.id)}>
+              <IconeDaReceita receita={receita.id} tamanho={14} />
             </span>
-            {cargo.personagem.nome}
+            {nomeDoTrabalho(receita.id)}
           </>
         ) : (
           <>
@@ -112,27 +112,27 @@ function QuemFaz(props: {
         <ChevronDown size={13} />
       </button>
       {aberto && (
-        <ul className="quem-faz-lista" role="listbox" aria-label="Quem faz">
+        <ul className="quem-faz-lista" role="listbox" aria-label="Tipo de trabalho">
           <li role="option" aria-selected={!props.escolhido}>
             <button type="button" onClick={() => escolher(undefined)}>
               <Sparkles size={14} strokeWidth={1.75} />
               <span>
                 <strong>Automático</strong>
-                <small>Um agente ou a equipe, conforme o pedido</small>
+                <small>Uma parte só ou várias, conforme o pedido</small>
               </span>
               {!props.escolhido && <Check size={14} className="quem-faz-marca" />}
             </button>
           </li>
           <li className="quem-faz-divisa" role="presentation" />
-          {cargos.map((c) => (
+          {receitas.map((c) => (
             <li key={c.id} role="option" aria-selected={props.escolhido === c.id}>
               <button type="button" onClick={() => escolher(c.id)}>
-                <span className="quem-faz-avatar" style={corDoCargo(c.id)}>
-                  <Personagem cargo={c.id} tamanho={14} />
+                <span className="quem-faz-avatar" style={corDaReceita(c.id)}>
+                  <IconeDaReceita receita={c.id} tamanho={14} />
                 </span>
                 <span>
-                  <strong>{c.personagem.nome}</strong>
-                  <small>{c.nome}</small>
+                  <strong>{nomeDoTrabalho(c.id)}</strong>
+                  <small>{c.descricao}</small>
                 </span>
                 {props.escolhido === c.id && <Check size={14} className="quem-faz-marca" />}
               </button>
@@ -146,20 +146,20 @@ function QuemFaz(props: {
 
 export function PedidoRapido({
   inicial = "",
-  inicialCargo,
+  inicialReceita,
   sugestoes = false,
   projeto,
 }: {
   inicial?: string;
-  inicialCargo?: string | undefined;
+  inicialReceita?: string | undefined;
   sugestoes?: boolean;
-  /** Etapa 15: o pedido vira tarefa deste projeto (os agentes recebem a pasta de conhecimento). */
+  /** Etapa 15: o pedido vira tarefa deste projeto (as IAs recebem a pasta de conhecimento). */
   projeto?: string | undefined;
 }) {
   const [texto, setTexto] = useState(inicial);
   const anexos = useAnexos();
-  // Uma sugestão já diz quem faz; sem ela, "Automático".
-  const [escolhido, setEscolhido] = useState<string | undefined>(inicialCargo);
+  // Uma sugestão já diz o tipo de trabalho; sem ela, "Automático".
+  const [escolhido, setEscolhido] = useState<string | undefined>(inicialReceita);
   const [porEmail, setPorEmail] = useState(false);
   const [email, setEmail] = useState(() => armazenamento.ler(EMAIL_LEMBRADO) ?? "");
   const campo = useRef<HTMLTextAreaElement>(null);
@@ -167,28 +167,25 @@ export function PedidoRapido({
   const pista = `${texto} ${anexos.anexos.map((a) => a.nome).join(" ")}`;
   const caderno = useLoja((s) => s.caderno);
   const conexoes = useMotores((s) => s.conexoes);
-  const sugerido = sugerirCargo(pista);
-  const cargoId = escolhido ?? sugerido;
-  const cargo = cargos.find((c) => c.id === cargoId);
+  const sugerido = sugerirReceita(pista);
+  const receitaId = escolhido ?? sugerido;
+  const receita = receitas.find((c) => c.id === receitaId);
   const material = materialCom(texto, anexos.anexos);
   const emailValido = !porEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   // D36: o pedido já diz para quem mandar? Se o campo disser outro endereço, avisa.
   const doPedido = emailsDoPedido(texto);
   const emailDivergente = porEmail && emailValido && !!email.trim() && doPedido.length > 0 && !doPedido.includes(email.trim().toLowerCase());
-  const pronto = !!material.trim() && !!cargo && emailValido && !anexos.lendo;
-  // Com qual IA o personagem vai trabalhar (a dele ou a da equipe), e se ela está conectada.
-  const agentes = useLoja((s) => s.agentes);
-  const agente = cargo ? agentes.find((a) => a.arquetipo === cargo.id) : undefined;
-  const motor = motorEfetivo(agente, caderno);
+  const pronto = !!material.trim() && !!receita && emailValido && !anexos.lendo;
+  // Com qual IA o trabalho começa (a principal), e se ela está conectada. Quem monta o roteiro
+  // (e divide em partes) também é ela; o hub ainda pode escolher outra IA para cada parte.
+  const motor = motorEfetivo(undefined, caderno);
   const iaPronta = !!motor && !!conexoes[motor.provedor];
-  // D38: no automático, quem monta o roteiro (e divide pela equipe) é a IA do Dot.
-  const motorDoRoteiro = escolhido ? motor : motorEfetivo(agentes.find((a) => a.arquetipo === PORTA_DE_ENTRADA), caderno);
-  const iaDoRoteiro = !!motorDoRoteiro && !!conexoes[motorDoRoteiro.provedor] && conversaPorChat(motorDoRoteiro.provedor);
+  const iaDoRoteiro = iaPronta && conversaPorChat(motor!.provedor);
 
   // D37: antes de começar, o roteiro ("Entendi assim") para a pessoa conferir.
   const roteiro = useRoteiro();
   const nomesDosAnexos = anexos.anexos.map((a) => a.nome);
-  // Trocou quem faz ou os anexos: o roteiro aberto deixa de valer.
+  // Trocou o tipo de trabalho ou os anexos: o roteiro aberto deixa de valer.
   // biome-ignore lint/correctness/useExhaustiveDependencies: fecha só quando essas escolhas mudam
   useEffect(() => roteiro.fechar(), [escolhido, anexos.anexos.length]);
 
@@ -201,9 +198,9 @@ export function PedidoRapido({
     roteiro.abrir(material, nomesDosAnexos, quem(), iaDoRoteiro);
   }
 
-  /** Um agente faz tudo: a tarefa de pedidos dele. A equipe divide: uma tarefa com o fluxo da equipe. */
+  /** Uma parte só: a tarefa de pedidos daquele trabalho. Várias: uma tarefa com o fluxo das partes. */
   function iniciar(confirmado: Roteiro) {
-    if (!cargo) return;
+    if (!receita) return;
     roteiro.fechar();
     const enviarPara = porEmail ? email.trim() : "";
     if (nivelDoRoteiro(confirmado) === "equipe") {
@@ -211,7 +208,7 @@ export function PedidoRapido({
       return;
     }
     useLoja.getState().pedirDireto({
-      cargoId: cargoDoRoteiro(confirmado) ?? cargo.id,
+      receita: receitaDoRoteiro(confirmado) ?? receita.id,
       material,
       enviarPara,
       anexos: referenciasDosAnexos(anexos.anexos),
@@ -226,27 +223,27 @@ export function PedidoRapido({
   }
 
   function agendar(confirmado: Roteiro) {
-    if (!cargo) return;
+    if (!receita) return;
     roteiro.fechar();
-    useLoja.getState().agendarDoRoteiro({ cargoId: cargoDoRoteiro(confirmado) ?? cargo.id, roteiro: confirmado, material: texto, projeto });
+    useLoja.getState().agendarDoRoteiro({ receita: receitaDoRoteiro(confirmado) ?? receita.id, roteiro: confirmado, material: texto, projeto });
   }
 
-  /** A correção entra no próprio pedido (o agente lê o mesmo texto) e o roteiro é refeito. */
+  /** A correção entra no próprio pedido (a IA lê o mesmo texto) e o roteiro é refeito. */
   function corrigir(correcao: string) {
-    if (!cargo) return;
+    if (!receita) return;
     const novo = `${texto.trim()}\n\nCorreção: ${correcao}`;
     setTexto(novo);
     roteiro.abrir(materialCom(novo, anexos.anexos), nomesDosAnexos, quem(), iaDoRoteiro);
   }
 
   return (
-    <form className="pedido" onSubmit={comecar} aria-label="Pedido para a equipe">
+    <form className="pedido" onSubmit={comecar} aria-label="Pedido">
       <div className={cx("pedido-caixa", anexos.arrastando && "arrastando")} {...anexos.soltar}>
         <textarea
           ref={campo}
           value={texto}
           rows={3}
-          placeholder={projeto ? "Peça algo deste projeto, ou solte um arquivo aqui" : "Peça para a equipe, ou solte um arquivo aqui"}
+          placeholder={projeto ? "Peça algo deste projeto, ou solte um arquivo aqui" : "Peça o que precisa, ou solte um arquivo aqui"}
           onChange={(e) => {
             setTexto(e.target.value);
             if (roteiro.estado) roteiro.fechar(); // o pedido mudou: o roteiro precisa ser refeito
@@ -291,7 +288,7 @@ export function PedidoRapido({
             <Mail size={14} />
           </button>
           <span className="pedido-espaco" />
-          <QuemFaz escolhido={escolhido} sugerido={sugerido} aoEscolher={setEscolhido} />
+          <TipoDeTrabalho escolhido={escolhido} sugerido={sugerido} aoEscolher={setEscolhido} />
           <button
             type="submit"
             className="pedido-enviar"
@@ -311,10 +308,10 @@ export function PedidoRapido({
               key={s.texto}
               type="button"
               className="sugestao"
-              style={corDoCargo(s.cargo)}
+              style={corDaReceita(s.receita)}
               onClick={() => {
                 setTexto(s.pedido);
-                setEscolhido(s.cargo);
+                setEscolhido(s.receita);
                 campo.current?.focus();
               }}
             >
@@ -324,26 +321,24 @@ export function PedidoRapido({
         </div>
       )}
 
-      {cargo && texto.trim() && (
+      {receita && texto.trim() && (
         iaPronta ? (
           <p className="pedido-ia">
-            {cargo.personagem.nome} · {rotuloDoMotor(motor!.provedor, motor!.modelo)}
+            {nomeDoTrabalho(receita.id)} · {rotuloDoMotor(motor!.provedor, motor!.modelo)}
           </p>
-        ) : agente?.motor === "manual" ? (
-          <p className="pedido-ia">{cargo.personagem.nome} está no manual: você faz a etapa.</p>
         ) : (
           <p className="pedido-ia pedido-ia-falta">
-            Sem IA conectada: {cargo.personagem.nome} espera você fazer.{" "}
+            Sem IA conectada: o pedido espera você fazer.{" "}
             <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "motores" })}>
               Conectar uma IA <ArrowRight size={11} />
             </button>
           </p>
         )
       )}
-      {roteiro.estado && cargo && (
+      {roteiro.estado && receita && (
         <RoteiroProposto
           estado={roteiro.estado}
-          cargoId={cargo.id}
+          receita={receita.id}
           temAnexos={anexos.anexos.length > 0}
           aoComecar={iniciar}
           aoAgendar={agendar}

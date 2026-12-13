@@ -137,8 +137,7 @@ export function Canvas() {
       e.preventDefault();
       const ponto = screenToFlowPosition({ x: e.clientX, y: e.clientY });
       const posicao = { x: ponto.x - 120, y: ponto.y - 40 };
-      if (dado.tipo === "cargo") loja().chamar(dado.id, posicao);
-      else if (dado.tipo === "agente") loja().colocarAgente(dado.id, posicao);
+      if (dado.tipo === "parte") loja().adicionarBloco("parte", posicao, dado.receita);
       else loja().adicionarBloco(dado.bloco, posicao);
     },
     [screenToFlowPosition, loja],
@@ -185,7 +184,7 @@ export function Canvas() {
         <div className="canvas-vazio">
           <MousePointerClick size={20} />
           <strong>O canvas está vazio</strong>
-          <span>Abra "Peças" e arraste alguém da equipe para cá, ou clique no personagem.</span>
+          <span>Abra "Peças" e arraste uma parte para cá, ou clique no tipo de trabalho.</span>
         </div>
       )}
     </>

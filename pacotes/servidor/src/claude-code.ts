@@ -117,7 +117,7 @@ function executar(comando: string[], args: string[], ms = 15_000): Promise<{ cod
 }
 
 const ajudaLogin = {
-  texto: "No terminal, entre na sua conta: claude auth login. Depois, em IA da equipe, clique em Verificar.",
+  texto: "No terminal, entre na sua conta: claude auth login. Depois, na página IAs, clique em Verificar.",
   link: PROVEDORES.claude_code.criarChave,
   rotulo: PROVEDORES.claude_code.rotuloCriar,
 };

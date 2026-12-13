@@ -42,7 +42,7 @@ function JaAprovado({ tarefa }: { tarefa: TarefaHud }) {
           </li>
         ))}
       </ul>
-      <p className="dica">Um item novo, ou uma execução com erro, volta a perguntar. Execuções manuais perguntam, a não ser que o agente esteja como coordenado.</p>
+      <p className="dica">Um item novo, ou uma execução com erro, volta a perguntar. Execuções manuais perguntam, a não ser que a tarefa esteja como coordenada.</p>
     </div>
   );
 }

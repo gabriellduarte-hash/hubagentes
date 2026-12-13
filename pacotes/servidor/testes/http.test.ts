@@ -101,7 +101,6 @@ describe("servidor HTTP", () => {
       catalogo,
       tarefa: TAREFA,
       caderno: planta.caderno,
-      agentes: planta.agentes,
     };
     let vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "e-mails");
     vida = entregarEtapa(vida, ctx, "triagem");
@@ -132,7 +131,7 @@ describe("servidor HTTP", () => {
     const hub = await iniciarServidor({ armazem, catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo"), criarTransporte });
     abertos.push(hub);
     let n = 0;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `s-${++n}`, catalogo, tarefa: TAREFA, caderno: planta.caderno, agentes: planta.agentes };
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `s-${++n}`, catalogo, tarefa: TAREFA, caderno: planta.caderno };
     let vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Liste o resumo financeiro e envie para marcia@papelaria.com");
     vida = entregarEtapa(vida, ctx, "triagem");
     vida = entregarEtapa(vida, ctx, "Para: a@x.com\nAssunto: Pedido\n\nOlá!");

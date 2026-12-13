@@ -2,7 +2,7 @@
  * Armazém do hub: um banco SQLite (~/.hubagentes/espaco.db, etapa 4) que o HUD, o servidor
  * HTTP e o processo MCP (stdio) compartilham.
  *
- * - Cada seção (caderno, agentes, tarefas, a vida de cada tarefa) é um documento com revisão.
+ * - Cada seção (caderno, tarefas, projetos, operações, a vida de cada tarefa) é um documento com revisão.
  *   Quem escreve diz em qual revisão se baseou; se outra pessoa mudou a seção nesse meio-tempo,
  *   a escrita daquela seção é recusada (conflito) e quem escreveu recebe a versão atual.
  * - Dois processos podem escrever ao mesmo tempo (o servidor e o MCP aberto por uma IA): cada
@@ -23,7 +23,45 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type Agente, type Caderno, ErroHub, Espaco, type EventoDaOperacao, type Operacao, type Projeto, type Tarefa, type TipoDeEventoDaOperacao, VERSAO, Vida } from "@hubagentes/nucleo";
+import {
+  agentesAntigos,
+  type Caderno,
+  ErroHub,
+  Espaco,
+  type EventoDaOperacao,
+  migrarCaderno,
+  migrarEspaco,
+  migrarOperacao,
+  migrarTarefa,
+  migrarVida,
+  type Operacao,
+  type Projeto,
+  type Tarefa,
+  type TipoDeEventoDaOperacao,
+  VERSAO,
+  Vida,
+} from "@hubagentes/nucleo";
+
+/**
+ * D82: as seções guardadas com agentes passam para o formato sem agentes. Os ajustes de cada
+ * agente vão para o caderno, os blocos viram partes, o autor dos eventos vira a receita, as
+ * operações perdem o dono, e a seção "agentes" sai. A cópia de segurança é feita antes (D46).
+ */
+function tirarAgentes(db: DatabaseSync) {
+  const linha = db.prepare("SELECT valor FROM secoes WHERE nome = 'agentes'").get() as { valor: string } | undefined;
+  const agentes = agentesAntigos(linha ? JSON.parse(linha.valor) : []);
+  const gravar = db.prepare("UPDATE secoes SET valor = ? WHERE nome = ?");
+  for (const l of db.prepare("SELECT nome, valor FROM secoes").all() as { nome: string; valor: string }[]) {
+    const valor = JSON.parse(l.valor) as unknown;
+    let novo: unknown = valor;
+    if (l.nome === "caderno") novo = migrarCaderno(valor, agentes);
+    else if (l.nome === "tarefas" && Array.isArray(valor)) novo = valor.map((t) => migrarTarefa(t, agentes));
+    else if (l.nome === "operacoes" && Array.isArray(valor)) novo = valor.map(migrarOperacao);
+    else if (l.nome.startsWith("vidas/")) novo = migrarVida(valor, agentes);
+    if (novo !== valor) gravar.run(JSON.stringify(novo), l.nome);
+  }
+  db.prepare("DELETE FROM secoes WHERE nome = 'agentes'").run();
+}
 
 /**
  * As mudanças de formato do banco, em ordem (D46). A 1 é a base (meta, secoes, uso), que o
@@ -148,6 +186,7 @@ export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: Data
         credenciais TEXT NOT NULL DEFAULT '[]'
       );`),
   },
+  { para: 8, o_que: "D82: sem agentes (os ajustes vão para o caderno, os blocos viram partes)", fazer: tirarAgentes },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
 const BACKUPS_GUARDADOS = 5;
@@ -161,7 +200,6 @@ interface ArquivoHub {
   formato: 1;
   revisao: number;
   caderno: Secao<Caderno>;
-  agentes: Secao<Agente[]>;
   tarefas: Secao<Tarefa[]>;
   /** Etapa 15: os projetos. Só o hub escreve (o painel lê): criar mexe no disco e nas permissões. */
   projetos: Secao<Projeto[]>;
@@ -174,11 +212,11 @@ interface ArquivoHub {
 export interface Retrato {
   revisao: number;
   revisoes: Record<string, number>;
-  espaco: { caderno: Caderno; agentes: Agente[]; tarefas: Tarefa[]; projetos: Projeto[]; operacoes: Operacao[] };
+  espaco: { caderno: Caderno; tarefas: Tarefa[]; projetos: Projeto[]; operacoes: Operacao[] };
   vidas: Record<string, Vida>;
 }
 
-/** Uma seção mudada pelo HUD: "caderno", "agentes", "tarefas" ou "vidas/<id da tarefa>" (os projetos, não). */
+/** Uma seção mudada pelo HUD: "caderno", "tarefas" ou "vidas/<id da tarefa>" (os projetos, não). */
 export interface Mudanca {
   secao: string;
   /** Revisão da seção em que a mudança se baseou (0 = a seção não existia). */
@@ -196,13 +234,14 @@ const cadernoVazio = (): Caderno => ({
   regras: [],
   glossario: [],
   documentos: [],
+  tom: {},
+  respostas: {},
 });
 
 const arquivoVazio = (): ArquivoHub => ({
   formato: 1,
   revisao: 0,
   caderno: { rev: 0, valor: cadernoVazio() },
-  agentes: { rev: 0, valor: [] },
   tarefas: { rev: 0, valor: [] },
   projetos: { rev: 0, valor: [] },
   operacoes: { rev: 0, valor: [] },
@@ -225,16 +264,6 @@ function formaCaderno(x: unknown): x is Caderno {
     Array.isArray(x.regras) &&
     Array.isArray(x.glossario) &&
     Array.isArray(x.documentos)
-  );
-}
-
-function formaAgentes(x: unknown): x is Agente[] {
-  return (
-    Array.isArray(x) &&
-    x.every(
-      (a) =>
-        eObjeto(a) && eTexto(a.id) && eTexto(a.arquetipo) && eTexto(a.nome) && eObjeto(a.respostas) && Array.isArray(a.regras),
-    )
   );
 }
 
@@ -263,7 +292,6 @@ export interface RegistroUso {
   tarefa_id: string;
   execucao_id?: string | undefined;
   no_id?: string | undefined;
-  agente_id?: string | undefined;
   provedor: string;
   modelo: string;
   tokens_entrada: number;
@@ -295,7 +323,7 @@ export class Armazem {
     if (formato > FORMATO_DO_BANCO) {
       this.db.close();
       throw new ErroHub(
-        `Os dados em ${pasta} são de uma versão mais nova do hubagentes (formato ${formato}; esta versão, ${VERSAO}, lê até o ${FORMATO_DO_BANCO}). Atualize o hubagentes. Nada foi mexido.`,
+        `Os dados em ${pasta} são de uma versão mais nova do HUD de Criação (formato ${formato}; esta versão, ${VERSAO}, lê até o ${FORMATO_DO_BANCO}). Atualize o HUD de Criação. Nada foi mexido.`,
       );
     }
     this.db.exec(`
@@ -307,7 +335,7 @@ export class Armazem {
         tarefa_id TEXT NOT NULL,
         execucao_id TEXT,
         no_id TEXT,
-        agente_id TEXT,
+        agente_id TEXT, -- de antes de D82 (sem uso)
         provedor TEXT NOT NULL,
         modelo TEXT NOT NULL,
         tokens_entrada INTEGER NOT NULL DEFAULT 0,
@@ -367,10 +395,12 @@ export class Armazem {
       if (ja > 0 || !existsSync(antigo)) return;
       const dados = JSON.parse(readFileSync(antigo, "utf8")) as ArquivoHub;
       if (dados.formato !== 1) throw new ErroHub(`${antigo}: formato desconhecido.`);
+      const antigos = dados as ArquivoHub & { agentes?: Secao<unknown> };
       this.escrever("caderno", dados.caderno);
-      this.escrever("agentes", dados.agentes);
+      if (antigos.agentes) this.escrever("agentes", antigos.agentes);
       this.escrever("tarefas", dados.tarefas);
       for (const [id, secao] of Object.entries(dados.vidas)) this.escrever(`vidas/${id}`, secao);
+      tirarAgentes(this.db);
       this.definirRevisao(dados.revisao);
     });
     if (existsSync(antigo)) renameSync(antigo, `${antigo}.migrado`);
@@ -412,14 +442,16 @@ export class Armazem {
     dados.revisao = this.revisao();
     for (const l of this.db.prepare("SELECT nome, rev, valor FROM secoes").all() as Linha[]) {
       const valor = JSON.parse(l.valor) as never;
-      if (l.nome === "caderno" || l.nome === "agentes" || l.nome === "tarefas" || l.nome === "projetos" || l.nome === "operacoes") dados[l.nome] = { rev: l.rev, valor };
+      // D82: o tom e as respostas entraram no caderno; um caderno de antes ganha os vazios.
+      if (l.nome === "caderno") dados.caderno = { rev: l.rev, valor: { ...cadernoVazio(), ...(valor as object) } };
+      else if (l.nome === "tarefas" || l.nome === "projetos" || l.nome === "operacoes") dados[l.nome] = { rev: l.rev, valor };
       else if (l.nome.startsWith("vidas/")) dados.vidas[l.nome.slice(6)] = { rev: l.rev, valor };
     }
     return dados;
   }
 
   private retratoDe(d: ArquivoHub): Retrato {
-    const revisoes: Record<string, number> = { caderno: d.caderno.rev, agentes: d.agentes.rev, tarefas: d.tarefas.rev, projetos: d.projetos.rev, operacoes: d.operacoes.rev };
+    const revisoes: Record<string, number> = { caderno: d.caderno.rev, tarefas: d.tarefas.rev, projetos: d.projetos.rev, operacoes: d.operacoes.rev };
     const vidas: Record<string, Vida> = {};
     for (const [id, s] of Object.entries(d.vidas)) {
       revisoes[`vidas/${id}`] = s.rev;
@@ -428,7 +460,7 @@ export class Armazem {
     return {
       revisao: d.revisao,
       revisoes,
-      espaco: { caderno: d.caderno.valor, agentes: d.agentes.valor, tarefas: d.tarefas.valor, projetos: d.projetos.valor, operacoes: d.operacoes.valor },
+      espaco: { caderno: d.caderno.valor, tarefas: d.tarefas.valor, projetos: d.projetos.valor, operacoes: d.operacoes.valor },
       vidas,
     };
   }
@@ -531,7 +563,7 @@ export class Armazem {
 
       for (const m of mudancas) {
         const atual =
-          m.secao === "caderno" || m.secao === "agentes" || m.secao === "tarefas"
+          m.secao === "caderno" || m.secao === "tarefas"
             ? dados[m.secao].rev
             : m.secao.startsWith("vidas/")
               ? (dados.vidas[m.secao.slice(6)]?.rev ?? 0)
@@ -548,9 +580,6 @@ export class Armazem {
         if (m.secao === "caderno" && formaCaderno(m.valor)) {
           dados.caderno = { rev: ++revisao, valor: m.valor };
           this.escrever("caderno", dados.caderno);
-        } else if (m.secao === "agentes" && formaAgentes(m.valor)) {
-          dados.agentes = { rev: ++revisao, valor: m.valor };
-          this.escrever("agentes", dados.agentes);
         } else if (m.secao === "tarefas" && formaTarefas(m.valor)) {
           dados.tarefas = { rev: ++revisao, valor: m.valor };
           this.escrever("tarefas", dados.tarefas);
@@ -582,8 +611,9 @@ export class Armazem {
   }
 
   /** Troca tudo por um espaço importado (as vidas começam vazias). */
-  substituir(espaco: Espaco): Retrato {
-    const valido = Espaco.parse(espaco);
+  substituir(espaco: unknown): Retrato {
+    // D82: um espaço exportado antes (com agentes) entra migrado.
+    const valido = Espaco.parse(migrarEspaco(espaco));
     return this.emTransacao(() => {
       const rev = this.revisao() + 1;
       // Os projetos e as operações são deste computador (pastas daqui): o espaço importado não os troca.
@@ -593,14 +623,12 @@ export class Armazem {
         formato: 1,
         revisao: rev,
         caderno: { rev, valor: valido.caderno },
-        agentes: { rev, valor: valido.agentes },
         tarefas: { rev, valor: valido.tarefas },
         projetos,
         operacoes,
         vidas: {},
       };
       this.escrever("caderno", novo.caderno);
-      this.escrever("agentes", novo.agentes);
       this.escrever("tarefas", novo.tarefas);
       this.definirRevisao(rev);
       return this.retratoDe(novo);
@@ -613,15 +641,14 @@ export class Armazem {
   registrarUso(uso: RegistroUso) {
     this.db
       .prepare(
-        `INSERT INTO uso (em, tarefa_id, execucao_id, no_id, agente_id, provedor, modelo, tokens_entrada, tokens_saida, ms, ferramentas, ok, contexto, janela, cortes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO uso (em, tarefa_id, execucao_id, no_id, provedor, modelo, tokens_entrada, tokens_saida, ms, ferramentas, ok, contexto, janela, cortes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         uso.em,
         uso.tarefa_id,
         uso.execucao_id ?? null,
         uso.no_id ?? null,
-        uso.agente_id ?? null,
         uso.provedor,
         uso.modelo,
         uso.tokens_entrada,
@@ -656,7 +683,7 @@ export class Armazem {
   }
 
   /**
-   * Os números do desempenho (D40) desde uma data: o total, por agente, por IA e por dia. Os
+   * Os números do desempenho (D40) desde uma data: o total, por IA e por dia. Os
    * planos e roteiros (sem tarefa) ficam de fora: não são etapas.
    */
   desempenho(desde: string) {
@@ -666,9 +693,6 @@ export class Armazem {
     const onde = "em >= ? AND tarefa_id NOT LIKE '(%'";
     const limpar = <T extends Partial<Linha>>(l: T) => ({ ...l, etapas: l.etapas ?? 0, falhas: l.falhas ?? 0, ms_medio: l.ms_medio ?? 0, tokens: l.tokens ?? 0, ferramentas: l.ferramentas ?? 0 });
     const total = limpar(this.db.prepare(`SELECT ${campos} FROM uso WHERE ${onde}`).get(desde) as Partial<Linha>);
-    const por_agente = (
-      this.db.prepare(`SELECT agente_id, ${campos} FROM uso WHERE ${onde} AND agente_id IS NOT NULL GROUP BY agente_id ORDER BY etapas DESC`).all(desde) as (Linha & { agente_id: string })[]
-    ).map(limpar);
     // Etapa 17: o uso do contexto (a média do pacote, a maior janela e as etapas que tiveram corte).
     const contexto = `CAST(AVG(CASE WHEN contexto > 0 THEN contexto END) AS INTEGER) AS contexto_medio, MAX(janela) AS janela,
       SUM(CASE WHEN cortes > 0 THEN 1 ELSE 0 END) AS com_corte`;
@@ -684,7 +708,7 @@ export class Armazem {
     const por_dia = this.db
       .prepare(`SELECT substr(em, 1, 10) AS dia, COUNT(*) AS etapas, SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END) AS falhas FROM uso WHERE ${onde} GROUP BY dia ORDER BY dia`)
       .all(desde) as { dia: string; etapas: number; falhas: number }[];
-    return { total, por_agente, por_ia, por_dia };
+    return { total, por_ia, por_dia };
   }
 
   fechar() {

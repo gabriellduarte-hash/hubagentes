@@ -8,7 +8,7 @@ import type { Rascunho } from "../src/estado/tipos";
 
 const exemplo = (): Rascunho => dePlanta(plantaExemplo);
 
-/** Os cargos de hoje não têm pergunta obrigatória; para testar o aviso, o Dot ganha duas. */
+/** As receitas de hoje não têm pergunta obrigatória; para testar o aviso, a geral ganha duas. */
 const catalogoComObrigatoria = criarCatalogo(
   [...catalogo.values()].map((c) =>
     c.id === "assistente-geral"
@@ -35,35 +35,35 @@ describe("diagnóstico do rascunho", () => {
     expect(d.erros).toBe(1);
   });
 
-  it("bloco de agente sem instrução não é problema: vale o trabalho de sempre", () => {
+  it("parte sem instrução não é problema: vale o trabalho de sempre", () => {
     const r = exemplo();
     const triagem = r.nos.find((n) => n.id === "triagem")!;
-    if (triagem.data.tipo === "agente") triagem.data.tarefa = "";
+    if (triagem.data.tipo === "parte") triagem.data.instrucoes = "";
     expect(diagnosticar(r, catalogo).problemas).toEqual([]);
   });
 
   it("com campos vazios, problemas de estrutura continuam aparecendo", () => {
     const r = exemplo();
     r.caderno.empresa = "";
-    r.agentes[0]!.respostas = {};
+    r.caderno.respostas = {};
     const d = diagnosticar(r, catalogo);
     const mensagens = d.problemas.map((p) => p.mensagem);
     // Sem nome da empresa a tarefa roda; fica só o aviso (D17).
     expect(d.problemas).toContainEqual({ nivel: "aviso", mensagem: "Dê o nome da empresa no Caderno: as instruções ficam mais certeiras." });
     expect(mensagens).toEqual(expect.arrayContaining([expect.stringContaining("nome da empresa")]));
-    // Pergunta obrigatória sem resposta vira aviso, com o nome do personagem (catálogo com obrigatórias).
+    // Pergunta obrigatória sem resposta vira aviso, com o tipo de trabalho (catálogo com obrigatórias).
     const comObrigatoria = diagnosticar(r, catalogoComObrigatoria);
-    expect(comObrigatoria.problemas.map((p) => p.mensagem)).toContain('Dot: falta responder "De quem as mensagens são sempre urgentes?".');
+    expect(comObrigatoria.problemas.map((p) => p.mensagem)).toContain('Preferências › Geral: falta responder "De quem as mensagens são sempre urgentes?".');
   });
 
-  it("problemas do agente aparecem em todos os blocos dele", () => {
+  it("uma pergunta sem resposta aparece uma vez, na primeira parte daquele tipo de trabalho", () => {
     const r = exemplo();
-    r.agentes[0]!.respostas = { ...r.agentes[0]!.respostas, assinatura: "" };
+    r.caderno.respostas = { ...r.caderno.respostas, "assistente-geral": { ...r.caderno.respostas["assistente-geral"], assinatura: "" } };
     const d = diagnosticar(r, catalogoComObrigatoria);
-    // O Dot faz a triagem e as respostas: o problema dele aparece nos dois blocos; o Byte fica limpo.
-    expect(problemasDoBloco(d, "triagem", "dot").map((p) => p.agente_id)).toEqual(["dot"]);
-    expect(problemasDoBloco(d, "respostas", "dot").map((p) => p.agente_id)).toEqual(["dot"]);
-    expect(problemasDoBloco(d, "financeiro", "byte")).toEqual([]);
+    // A triagem e as respostas são do mesmo tipo: o aviso fica na triagem; os dados ficam limpos.
+    expect(problemasDoBloco(d, "triagem").map((p) => p.mensagem)).toEqual([expect.stringContaining("Como os rascunhos devem ser assinados?")]);
+    expect(problemasDoBloco(d, "respostas")).toEqual([]);
+    expect(problemasDoBloco(d, "financeiro")).toEqual([]);
   });
 
   it("acusa círculo mesmo que o canvas tenha deixado passar", () => {

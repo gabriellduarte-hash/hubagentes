@@ -2,17 +2,17 @@
  * Compilador do fluxo: confere se o desenho do canvas faz sentido e calcula a ordem de execução.
  *
  * As mensagens são escritas para quem montou o fluxo, não para programador. Cada problema
- * traz o id do bloco ou do agente, para o HUD destacar o lugar certo no canvas.
+ * traz o id do bloco, para o HUD destacar o lugar certo no canvas.
  */
 import type { Catalogo } from "./catalogo";
-import type { Agente, No, Planta } from "./esquema";
-import { verificarAgente } from "./montador";
+import type { No, Planta } from "./esquema";
+import { perguntasPendentes } from "./montador";
+import { nomeDoTrabalho, tituloDaParte } from "./receitas";
 
 export interface Problema {
   nivel: "erro" | "aviso";
   mensagem: string;
   no_id?: string;
-  agente_id?: string;
 }
 
 export interface Ligacoes {
@@ -32,11 +32,9 @@ export interface ResultadoValidacao {
   plano?: Plano;
 }
 
-/** Nome do bloco para mensagens: o rótulo, ou o nome do agente. */
-export function nomeDoNo(no: No, planta: Planta): string {
-  if (no.tipo === "agente") {
-    return planta.agentes.find((a) => a.id === no.agente_id)?.nome ?? `agente "${no.agente_id}"`;
-  }
+/** Nome do bloco para mensagens: o rótulo, ou o título da parte. */
+export function nomeDoNo(no: No, catalogo?: Catalogo): string {
+  if (no.tipo === "parte") return tituloDaParte(no, catalogo?.get(no.receita));
   return no.rotulo;
 }
 
@@ -131,43 +129,33 @@ export function validarPlanta(planta: Planta, catalogo: Catalogo): ResultadoVali
   const aviso = (mensagem: string, ref: Omit<Problema, "nivel" | "mensagem"> = {}) =>
     problemas.push({ nivel: "aviso", mensagem, ...ref });
 
-  // 1. Equipe
-  const agentes = new Map<string, Agente>();
-  for (const agente of planta.agentes) {
-    const ref = { agente_id: agente.id };
-    if (agentes.has(agente.id)) {
-      erro(`Dois agentes usam o id "${agente.id}".`, ref);
-      continue;
-    }
-    agentes.set(agente.id, agente);
-    const arquetipo = catalogo.get(agente.arquetipo);
-    if (!arquetipo) {
-      erro(`${agente.nome} usa o cargo "${agente.arquetipo}", que não existe no catálogo.`, ref);
-      continue;
-    }
-    // Pergunta sem resposta não trava a execução (D17): o agente trabalha com o padrão do
-    // cargo, e o aviso continua lembrando de responder para o trabalho ficar com a cara da empresa.
-    for (const pendencia of verificarAgente(arquetipo, agente)) aviso(`${agente.nome}: ${pendencia}.`, ref);
-  }
-
-  // 2. Blocos
+  // 1. Blocos (D82: cada parte segue uma receita do catálogo)
   const nos = new Map<string, No>();
+  const pendentes = new Set<string>();
   for (const no of planta.fluxo.nos) {
     if (nos.has(no.id)) {
       erro(`Dois blocos usam o id "${no.id}".`, { no_id: no.id });
       continue;
     }
     nos.set(no.id, no);
-    if (no.tipo === "agente" && !agentes.has(no.agente_id)) {
-      erro(`Um bloco usa o agente "${no.agente_id}", que não está na equipe.`, { no_id: no.id });
+    if (no.tipo !== "parte") continue;
+    const receita = catalogo.get(no.receita);
+    if (!receita) {
+      erro(`A parte "${nomeDoNo(no, catalogo)}" usa um tipo de trabalho que não existe ("${no.receita}").`, { no_id: no.id });
+      continue;
     }
+    // Pergunta sem resposta não trava a execução (D17): a parte trabalha com o padrão, e o aviso
+    // continua lembrando de responder para o trabalho ficar com a cara da empresa.
+    if (pendentes.has(receita.id)) continue;
+    pendentes.add(receita.id);
+    for (const pendencia of perguntasPendentes(receita, planta.caderno)) aviso(`Preferências › ${nomeDoTrabalho(receita.id, receita.nome)}: ${pendencia}.`, { no_id: no.id });
   }
   const nome = (id: string) => {
     const no = nos.get(id);
-    return no ? nomeDoNo(no, planta) : id;
+    return no ? nomeDoNo(no, catalogo) : id;
   };
 
-  // 3. Ligações
+  // 2. Ligações
   const vistas = new Set<string>();
   for (const { de, para } of planta.fluxo.ligacoes) {
     if (!nos.has(de) || !nos.has(para)) {
@@ -186,8 +174,8 @@ export function validarPlanta(planta: Planta, catalogo: Catalogo): ResultadoVali
   }
   const ligacoes = mapearLigacoes(planta);
 
-  // 4. Regras de cada tipo de bloco
-  if (![...nos.values()].some((n) => n.tipo === "agente")) erro("Coloque pelo menos um agente no fluxo.");
+  // 3. Regras de cada tipo de bloco
+  if (![...nos.values()].some((n) => n.tipo === "parte")) erro("Coloque pelo menos uma parte no fluxo.");
 
   for (const no of nos.values()) {
     const chegam = ligacoes.antecessores.get(no.id) ?? [];
@@ -197,17 +185,17 @@ export function validarPlanta(planta: Planta, catalogo: Catalogo): ResultadoVali
     switch (no.tipo) {
       case "entrada":
         if (chegam.length) erro(`A entrada "${n}" não pode receber ligações: ela é o começo do fluxo.`, ref);
-        if (!saem.length) aviso(`A entrada "${n}" não está ligada a nenhum agente.`, ref);
+        if (!saem.length) aviso(`A entrada "${n}" não está ligada a nenhuma parte.`, ref);
         break;
-      case "agente":
-        if (!saem.length) aviso(`O resultado de ${n} não vai para lugar nenhum. Ligue a uma saída ou a outro agente.`, ref);
+      case "parte":
+        if (!saem.length) aviso(`O resultado de "${n}" não vai para lugar nenhum. Ligue a uma saída ou a outra parte.`, ref);
         break;
       case "aprovacao": {
         const [origem] = chegam;
         if (chegam.length !== 1 || origem === undefined) {
-          erro(`A aprovação "${n}" precisa receber exatamente um agente (hoje recebe ${chegam.length}).`, ref);
-        } else if (nos.get(origem)?.tipo !== "agente") {
-          erro(`A aprovação "${n}" precisa vir logo depois de um agente.`, ref);
+          erro(`A aprovação "${n}" precisa receber exatamente uma parte (hoje recebe ${chegam.length}).`, ref);
+        } else if (nos.get(origem)?.tipo !== "parte") {
+          erro(`A aprovação "${n}" precisa vir logo depois de uma parte.`, ref);
         }
         if (!saem.length) aviso(`O que for aprovado em "${n}" não vai para lugar nenhum. Ligue a uma saída.`, ref);
         break;
@@ -219,7 +207,7 @@ export function validarPlanta(planta: Planta, catalogo: Catalogo): ResultadoVali
     }
   }
 
-  // 5. Círculos
+  // 4. Círculos
   const ids = [...nos.keys()];
   const ciclo = acharCiclo(ids, ligacoes.sucessores);
   if (ciclo) {

@@ -38,28 +38,21 @@ function copiaDoNativo(papel: string, manifesto: Record<string, unknown>, defini
 }
 
 describe("hubagentes validar (etapa 10)", () => {
-  it("sem pasta, confere os 8 nativos e a equipe, sem tocar nos dados", async () => {
+  it("sem pasta, confere os nativos (receitas e skills), sem tocar nos dados", async () => {
     const r = await validar();
     expect(r.codigo).toBe(0);
     expect(r.saida).toMatch(/ok {2}com\.hubagentes\.agent\.analista-dados 1\.0\.0 \(nativo\)/);
-    expect(r.saida).toMatch(/equipe: 8 agentes/);
+    expect(r.saida).toMatch(/receitas: 8, cada uma com papel, nome e capacidades próprios/);
+    expect(r.saida).toMatch(/skills: 6/);
   }, 30_000);
 
-  it("recusa um pacote de fora que copia um nativo, e aceita um especialista novo", async () => {
-    const copia = copiaDoNativo("analista-dados", { id: "com.acme.agent.analista-dados", publisher: { id: "com.acme", name: "Acme" } }, (t) => t);
-    const ruim = await validar(copia);
-    expect(ruim.codigo).toBe(1);
-    expect(ruim.saida).toMatch(/o papel "analista-dados" já é de com\.hubagentes\.agent\.analista-dados/);
-    expect(ruim.saida).toMatch(/a capacidade dados\.analise já é de/);
-
+  it("D82: recusa um pacote de agente de fora, mesmo um especialista novo, e diz o que fazer", async () => {
     const novo = copiaDoNativo("analista-dados", { id: "com.acme.agent.analista-vendas", publisher: { id: "com.acme", name: "Acme" } }, (t) =>
-      t
-        .replace("id: analista-dados", "id: analista-vendas")
-        .replace("nome: Byte", "nome: Vega")
-        .replace(/capacidades:\n(  - .*\n)+/, "capacidades:\n  - vendas.analise\n"),
+      t.replace("id: analista-dados", "id: analista-vendas").replace(/capacidades:\n(  - .*\n)+/, "capacidades:\n  - vendas.analise\n"),
     );
-    const bom = await validar(novo);
-    expect(bom.saida).toMatch(/ok {2}com\.acme\.agent\.analista-vendas 1\.0\.0/);
-    expect(bom.codigo).toBe(0);
+    const r = await validar(novo);
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toMatch(/pacotes de agente não se instalam mais/);
+    expect(r.saida).toMatch(/transforme o que o agente sabia numa skill/);
   }, 30_000);
 });

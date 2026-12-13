@@ -15,13 +15,13 @@ import {
   type Tarefa,
   vidaNova,
 } from "../src/index";
-import { agente, catalogo, entrada, papelaria, planta, saida } from "./apoio";
+import { catalogo, DADOS, entrada, papelaria, parte, planta, saida } from "./apoio";
 
 const FIXO = { id: "teste", agora: "2026-11-29T12:00:00.000Z" };
 
 /** e → a, e → b, e → c; os três → s. Três ramos independentes. */
 const tresRamos = planta(
-  [entrada("e"), agente("a", "ana"), agente("b", "beto"), agente("c", "ana"), saida("s")],
+  [entrada("e"), parte("a"), parte("b", DADOS), parte("c"), saida("s")],
   [["e", "a"], ["e", "b"], ["e", "c"], ["a", "s"], ["b", "s"], ["c", "s"]],
 );
 
@@ -58,7 +58,7 @@ describe("etapas em paralelo (D38)", () => {
 
   it("uma etapa que depende de outra espera, mesmo com vaga sobrando", () => {
     const p = planta(
-      [entrada("e"), agente("a", "ana"), agente("b", "beto"), saida("s")],
+      [entrada("e"), parte("a"), parte("b", DADOS), saida("s")],
       [["e", "a"], ["a", "b"], ["b", "s"]],
     );
     let ex = iniciarExecucao(p, { e: "material" }, catalogo, { ...FIXO, paralelas: 3 });
@@ -81,19 +81,19 @@ describe("paralelo na vida da tarefa (D38)", () => {
   const nuvem = { ...papelaria.caderno, motor_padrao: { provedor: "groq" as const, modelo: "m" } };
   const ctx = (extra: Partial<ContextoVida> = {}): ContextoVida => {
     let n = 0;
-    return { agora: new Date(2026, 10, 29, 10, 0), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: nuvem, agentes: papelaria.agentes, ...extra };
+    return { agora: new Date(2026, 10, 29, 10, 0), novoId: () => `id-${++n}`, catalogo, tarefa, caderno: nuvem, ...extra };
   };
 
-  it("o limite vem da política e da IA dos agentes: nuvem 3, computador 1, sem IA 1", () => {
-    expect(paralelasDaPlanta(papelaria, { caderno: nuvem, agentes: papelaria.agentes })).toBe(3);
+  it("o limite vem da política e da IA das partes: nuvem 3, computador 1, sem IA 1", () => {
+    expect(paralelasDaPlanta(papelaria, { caderno: nuvem })).toBe(3);
     const local = { ...papelaria.caderno, motor_padrao: { provedor: "ollama" as const, modelo: "qwen3:4b" } };
-    expect(paralelasDaPlanta(papelaria, { caderno: local, agentes: papelaria.agentes })).toBe(1);
-    expect(paralelasDaPlanta(papelaria, { caderno: papelaria.caderno, agentes: papelaria.agentes })).toBe(1);
+    expect(paralelasDaPlanta(papelaria, { caderno: local })).toBe(1);
+    expect(paralelasDaPlanta(papelaria, { caderno: papelaria.caderno })).toBe(1);
     const ajustada = { ...nuvem, politica: politicaDe({ politica: { simultaneas: { local: 1, nuvem: 5, assinatura: 1 } } as never }) };
-    // D44: no máximo 4 agentes ao mesmo tempo por tarefa (o perfil inicial); ajustável.
-    expect(paralelasDaPlanta(papelaria, { caderno: ajustada, agentes: papelaria.agentes })).toBe(4);
-    const solta = { ...nuvem, politica: politicaDe({ politica: { simultaneas: { local: 1, nuvem: 5, assinatura: 1 }, agentes_por_tarefa: 8 } } as never) };
-    expect(paralelasDaPlanta(papelaria, { caderno: solta, agentes: papelaria.agentes })).toBe(5);
+    // D44: no máximo 4 partes ao mesmo tempo por tarefa (o perfil inicial); ajustável.
+    expect(paralelasDaPlanta(papelaria, { caderno: ajustada })).toBe(4);
+    const solta = { ...nuvem, politica: politicaDe({ politica: { simultaneas: { local: 1, nuvem: 5, assinatura: 1 }, partes_por_tarefa: 8 } } as never) };
+    expect(paralelasDaPlanta(papelaria, { caderno: solta })).toBe(5);
   });
 
   it("com o executor do hub, os ramos independentes da papelaria começam juntos", () => {
@@ -103,7 +103,7 @@ describe("paralelo na vida da tarefa (D38)", () => {
     const atuais = etapasAtuais(vida, catalogo).map((e) => e.no_id);
     expect(atuais.length).toBeGreaterThan(1);
     expect(atuais).toContain("triagem");
-    // Um evento "etapa" para cada agente que começou.
+    // Um evento "etapa" para cada parte que começou.
     expect(vida.eventos.filter((e) => e.tipo === "etapa").map((e) => e.no_id)).toEqual(atuais);
 
     // Entrega a segunda pelo id: a primeira continua em andamento.

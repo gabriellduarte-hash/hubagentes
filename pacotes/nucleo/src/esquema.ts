@@ -3,7 +3,7 @@
  *   1. validar o que vem de fora (YAML de cargo, Planta salva pelo HUD, execução salva pelo servidor);
  *   2. gerar o tipo TypeScript com z.infer, para o código e os dados nunca divergirem.
  *
- * Convenção: campos de DADOS (o que vai para arquivo) usam snake_case (sabe_fazer, agente_id),
+ * Convenção: campos de DADOS (o que vai para arquivo) usam snake_case (sabe_fazer, enviar_para),
  * porque são editados à mão e trafegam entre HUD, servidor MCP e IAs. Funções e variáveis usam camelCase.
  */
 import { z } from "zod";
@@ -11,8 +11,8 @@ import { z } from "zod";
 // Mensagens de validação em português.
 z.config(z.locales.pt());
 
-// O cargo (agente) e os tipos básicos vêm dos contratos do HPS (D34): o mesmo esquema para os
-// agentes nativos e os de fora.
+// A receita (o tipo de trabalho; antes, o cargo do agente) e os tipos básicos vêm dos contratos
+// do HPS (D34).
 import { Arquetipo, Autonomia, Formalidade, identificador, Pergunta, Personagem, texto } from "@hubagentes/contratos";
 
 export { Arquetipo, Autonomia, Formalidade, Pergunta, Personagem };
@@ -38,7 +38,7 @@ export type ProvedorMotor = z.infer<typeof ProvedorMotor>;
 export const Motor = z.strictObject({
   provedor: ProvedorMotor,
   modelo: texto,
-  /** Só na IA da equipe (etapa 4): cada agente usa um modelo do perfil do cargo, desta mesma IA. */
+  /** Só na IA principal (etapa 4): cada parte usa um modelo do perfil da receita, desta mesma IA. */
   por_perfil: z.boolean().optional(),
 });
 export type Motor = z.infer<typeof Motor>;
@@ -46,8 +46,8 @@ export type Motor = z.infer<typeof Motor>;
 /**
  * Etapa 30 (wireframe v0.2, §6 e §8): os serviços que as ferramentas usam. Cada um fica em
  * automático (segue dentro das permissões que a pessoa deu), manual (prepara e espera a pessoa
- * aprovar cada uso) ou bloqueado (os agentes nem recebem as ferramentas dele). Vale o mais
- * restrito entre a equipe, o agente e a tarefa (servicos.ts).
+ * aprovar cada uso) ou bloqueado (as IAs nem recebem as ferramentas dele). Vale o mais
+ * restrito entre o geral e a tarefa (servicos.ts).
  */
 export const Servico = z.enum(["arquivos", "web", "email", "agenda", "drive", "terminal", "git", "mcp", "colegas"]);
 export type Servico = z.infer<typeof Servico>;
@@ -70,14 +70,15 @@ export const Politica = z.strictObject({
     })
     .default({ local: 1, nuvem: 3, assinatura: 1 }),
   // D44: o perfil inicial do roteiro de conectores v0.2 (3 níveis de ajuda, 2 tentativas a mais,
-  // até 4 agentes ao mesmo tempo por tarefa). Tudo ajustável em Avançado.
+  // até 4 partes ao mesmo tempo por tarefa). Tudo ajustável em Avançado.
   profundidade: inteiro(0, 3, 3),
   ajudas: inteiro(0, 5, 2),
   tentativas: inteiro(0, 3, 2),
-  agentes_por_tarefa: inteiro(1, 8, 4),
+  /** D82: no máximo quantas partes de uma execução ao mesmo tempo (antes, `agentes_por_tarefa`). */
+  partes_por_tarefa: inteiro(1, 8, 4),
   revisao_externa: z.boolean().catch(true).default(true),
   orcamento_tokens: inteiro(0, 10_000_000, 0),
-  /** D40: quando a IA de um agente falha (limite, fora do ar), a IA da equipe assume a etapa. */
+  /** D40: quando a IA de uma parte falha (limite, fora do ar), a IA principal assume a etapa. */
   reserva: z.boolean().catch(true).default(true),
   /** Etapa 21: a revisão do Hex usa uma IA diferente das que fizeram o trabalho (quando há outra conectada). */
   revisao_independente: z.boolean().catch(false).default(false),
@@ -96,9 +97,9 @@ export const Politica = z.strictObject({
    */
   voltas_revisao: inteiro(0, 3, 2),
   /**
-   * Etapa 27: quem escolhe a IA das etapas sem IA própria. "automatica": a IA da equipe, ou outra
+   * Etapa 27: quem escolhe a IA das etapas sem IA própria. "automatica": a IA principal, ou outra
    * conectada que combine claramente mais com a etapa (código, imagens, material longo).
-   * "equipe": sempre a IA da equipe, como antes.
+   * "equipe" (nome antigo, mantido nos dados): sempre a IA principal.
    */
   escolha_ia: z.enum(["automatica", "equipe"]).catch("automatica").default("automatica"),
   /**
@@ -106,7 +107,7 @@ export const Politica = z.strictObject({
    * recentes vão inteiras; as outras, resumidas, com um teto de uns 5,5 mil tokens no total.
    */
   conversa_execucoes: inteiro(0, 10, 10),
-  /** Etapa 30: o padrão da equipe para cada serviço (sem nada: automático). */
+  /** Etapa 30: o padrão geral para cada serviço (sem nada: automático). */
   servicos: ModosDosServicos.catch({}).default({}),
 });
 export type Politica = z.infer<typeof Politica>;
@@ -120,50 +121,24 @@ export const Caderno = z.strictObject({
   glossario: z.array(z.strictObject({ termo: texto, significado: texto })).default([]),
   /** Documentos já convertidos para texto (tabela de preços, políticas...). */
   documentos: z.array(z.strictObject({ titulo: texto, conteudo: texto })).default([]),
-  /** A IA da equipe (D25): quem não tem uma IA própria trabalha com esta. */
+  /** A IA principal (D25): as partes sem uma IA escolhida trabalham com esta. */
   motor_padrao: Motor.optional(),
-  /** Os limites da orquestração (D38). Sem nada, valem os padrões. */
-  politica: Politica.optional(),
-});
-export type Caderno = z.infer<typeof Caderno>;
-
-// ───────────────────────────── Agente (cargo + ajustes do usuário) ──────────────────────────────────
-
-export const Agente = z.strictObject({
-  id: identificador,
-  /** id do arquétipo no catálogo. */
-  arquetipo: identificador,
-  nome: texto,
-  /**
-   * A IA deste agente (D25). Sem nada: usa a IA da equipe (`caderno.motor_padrao`).
-   * "manual": nunca usa IA sozinho; a etapa espera a pessoa ou a IA conectada por MCP.
-   */
-  motor: z.union([Motor, z.literal("manual")]).optional(),
+  /** D82: o tom de tudo o que o hub escreve (antes, de cada agente). */
   tom: z
     .strictObject({
       formalidade: Formalidade.optional(),
       observacao: texto.optional(),
     })
     .default({}),
-  /** Respostas às perguntas do cargo: { id_da_pergunta: resposta }. */
-  respostas: z.record(z.string(), z.string()).default({}),
-  regras: z.array(Regra).default([]),
-  /** Etapa 18: a autonomia que a pessoa escolheu para este agente. Sem nada: a do cargo (assistido). */
-  autonomia: Autonomia.optional(),
-  /** Etapa 30: o que este agente usa de cada serviço. Só restringe o padrão da equipe. */
-  servicos: ModosDosServicos.optional(),
   /**
-   * Etapa 11: as skills que a pessoa mudou neste agente: `fora` desliga uma do cargo, `extras`
-   * liga uma instalada que o cargo não usa. Sem nada: as do cargo.
+   * D82: as respostas às perguntas de cada receita (antes, de cada agente):
+   * { receita: { pergunta: resposta } }. Cada parte recebe as da receita dela.
    */
-  skills: z
-    .strictObject({
-      fora: z.array(identificador).max(50).optional(),
-      extras: z.array(identificador).max(50).optional(),
-    })
-    .optional(),
+  respostas: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+  /** Os limites da orquestração (D38). Sem nada, valem os padrões. */
+  politica: Politica.optional(),
 });
-export type Agente = z.infer<typeof Agente>;
+export type Caderno = z.infer<typeof Caderno>;
 
 // ───────────────────────────── Fluxo (o canvas) ─────────────────────────────────────────────────────
 
@@ -179,15 +154,20 @@ export const NoEntrada = z.strictObject({
 });
 
 /**
- * Um agente da equipe fazendo uma etapa. O mesmo agente pode aparecer em vários blocos.
- * `tarefa` vazia = o trabalho de sempre do cargo (tarefa_padrao); escrita = instrução específica.
+ * D82: uma parte do trabalho, feita por uma IA. Não há mais agentes: a parte diz o que fazer
+ * (`instrucoes`) e segue uma receita interna (o texto de um antigo cargo: missão, o que entrega,
+ * limites, ferramentas, skills). A receita não aparece para a pessoa.
+ * `instrucoes` vazia = o trabalho de sempre da receita (tarefa_padrao).
  */
-export const NoAgente = z.strictObject({
+export const NoParte = z.strictObject({
   id: identificador,
-  tipo: z.literal("agente"),
-  agente_id: identificador,
-  tarefa: z.string().trim().default(""),
-  /** Etapa 21: a IA desta etapa (planejar com uma, fazer com outra). Sem nada: a do agente. */
+  tipo: z.literal("parte"),
+  /** O id da receita no catálogo (os antigos cargos: "analista-dados", "revisor-qualidade"...). */
+  receita: identificador,
+  /** Uma linha para a tela ("Fazer os gráficos"). Sem nada: o começo das instruções. */
+  titulo: texto.optional(),
+  instrucoes: z.string().trim().default(""),
+  /** Etapa 21: a IA desta parte. Sem nada: a escolha automática, ou a IA principal. */
   motor: Motor.optional(),
   /**
    * Etapa 30: as ferramentas que esta etapa não recebe (o id, ou o começo dele: "google__gmail"
@@ -195,7 +175,7 @@ export const NoAgente = z.strictObject({
    */
   ferramentas_fora: z.array(texto).max(60).optional(),
   /**
-   * Etapa 26: a mesma etapa em 2 ou 3 IAs, ao mesmo tempo, e o Hex escolhe a melhor versão. Cada
+   * Etapa 26: a mesma parte em 2 ou 3 IAs, ao mesmo tempo, e a revisão escolhe a melhor versão. Cada
    * IA só lê e pesquisa (nada é salvo nem enviado duas vezes). Vale quando a execução começa.
    */
   varias_ias: z.array(Motor).min(2).max(3).optional(),
@@ -205,9 +185,9 @@ export const NoAgente = z.strictObject({
   escolhe: z.boolean().optional(),
   posicao: Posicao.optional(),
 });
-export type NoAgente = z.infer<typeof NoAgente>;
+export type NoParte = z.infer<typeof NoParte>;
 
-/** Ponto de parada: o usuário aprova ou pede ajuste do que o agente anterior entregou. */
+/** Ponto de parada: o usuário aprova ou pede ajuste do que a parte anterior entregou. */
 export const NoAprovacao = z.strictObject({
   id: identificador,
   tipo: z.literal("aprovacao"),
@@ -226,7 +206,7 @@ export const NoSaida = z.strictObject({
   posicao: Posicao.optional(),
 });
 
-export const No = z.discriminatedUnion("tipo", [NoEntrada, NoAgente, NoAprovacao, NoSaida]);
+export const No = z.discriminatedUnion("tipo", [NoEntrada, NoParte, NoAprovacao, NoSaida]);
 export type No = z.infer<typeof No>;
 
 export const Ligacao = z.strictObject({ de: identificador, para: identificador });
@@ -242,14 +222,13 @@ export const Fluxo = z.strictObject({
 export type Fluxo = z.infer<typeof Fluxo>;
 
 /**
- * Tudo o que uma execução precisa, num pacote só: caderno, agentes e fluxo.
+ * Tudo o que uma execução precisa, num pacote só: o caderno e o fluxo (D82: sem agentes).
  * No HUD, a Planta é montada na hora a partir do espaço de trabalho e de uma tarefa.
  */
 export const Planta = z.strictObject({
-  versao: z.literal(1),
+  versao: z.literal(2),
   nome: texto,
   caderno: Caderno,
-  agentes: z.array(Agente),
   fluxo: Fluxo,
 });
 export type Planta = z.infer<typeof Planta>;
@@ -290,25 +269,25 @@ export type Agendamento = z.infer<typeof Agendamento>;
  * envio, `para` traz os endereços (só os que estão no pedido) e `anexar` os anexos originais.
  */
 export const EtapaDoRoteiro = z.strictObject({
-  /** "revisar": a revisão do Hex que o hub põe antes de algo sair (D38). */
+  /** "revisar": a revisão que o hub põe antes de algo sair (D38). */
   tipo: z.enum(["fazer", "enviar_email", "revisar"]),
   descricao: texto,
   para: z.array(z.string()).default([]),
   anexar: z.array(z.string()).default([]),
-  /** Quem faz (D38): o id do cargo. Sem nada: quem a pessoa escolheu. */
-  cargo: identificador.optional(),
+  /** D82: a receita da parte (antes, o cargo de quem fazia). Sem nada: a receita geral. */
+  receita: identificador.optional(),
   /** Os números (1, 2...) das etapas cujo resultado esta usa (D38). Sem nada: a anterior. */
   depende_de: z.array(z.number().int().min(1).max(8)).optional(),
   /** Posta pelo hub (a revisão obrigatória da política), não pela pessoa nem pela IA. */
   automatica: z.boolean().optional(),
-  /** Etapa 21: a IA desta etapa, escolhida pela pessoa (o hub sugere). Sem nada: a do agente. */
+  /** Etapa 21: a IA desta etapa, escolhida pela pessoa (o hub sugere). Sem nada: a automática. */
   motor: Motor.optional(),
 });
 export type EtapaDoRoteiro = z.infer<typeof EtapaDoRoteiro>;
 
 /**
  * O roteiro de um pedido (D37): como o hub entendeu o que foi pedido, em etapas, e quando.
- * A pessoa confere e confirma antes de começar; o agente trabalha seguindo o roteiro; o hub
+ * A pessoa confere e confirma antes de começar; a IA trabalha seguindo o roteiro; o hub
  * confere no fim se cada etapa foi feita.
  */
 export const Roteiro = z.strictObject({
@@ -324,7 +303,7 @@ export const Roteiro = z.strictObject({
   }),
   /** O que ficou ambíguo ou faltando, para a pessoa responder em "Corrigir". */
   duvidas: z.array(texto).default([]),
-  /** "ia": montado pela IA da equipe; "simples": pelas palavras do pedido, sem IA. */
+  /** "ia": montado pela IA principal; "simples": pelas palavras do pedido, sem IA. */
   origem: z.enum(["ia", "simples"]).default("simples"),
 });
 export type Roteiro = z.infer<typeof Roteiro>;
@@ -332,7 +311,7 @@ export type Roteiro = z.infer<typeof Roteiro>;
 // ───────────────────────────── Tarefa e espaço de trabalho ─────────────────────────────────────────
 
 /**
- * Uma tarefa é um trabalho que se repete: um fluxo com agentes, um agendamento e,
+ * Uma tarefa é um trabalho que se repete: um fluxo com partes, um agendamento e,
  * no HUD, uma conversa própria com o histórico das execuções.
  */
 /**
@@ -341,7 +320,7 @@ export type Roteiro = z.infer<typeof Roteiro>;
  *   permissão quando a troca muda os dados de lugar ou o custo);
  * - assistido: antes de começar, mostra quem faz o quê e espera o "Começar"; toda troca de IA
  *   no meio espera você;
- * - manual: cada etapa vai com a IA que você escolheu (no bloco, no agente ou a da equipe); o hub
+ * - manual: cada etapa vai com a IA que você escolheu (na parte ou a principal); o hub
  *   não escolhe nem troca sozinho.
  */
 export const ModoDaTarefa = z.enum(["automatico", "assistido", "manual"]);
@@ -366,21 +345,23 @@ export const Tarefa = z.strictObject({
    * execução manual, pergunta como sempre).
    */
   envio_aprovado: z.strictObject({ para: z.array(texto).max(20), em: texto }).optional(),
-  /** Etapa 15: o projeto a que a tarefa pertence (os agentes recebem a pasta de conhecimento dele). */
+  /** Etapa 15: o projeto a que a tarefa pertence (as partes recebem a pasta de conhecimento dele). */
   projeto: identificador.optional(),
   /** Etapa 16: quanto a tarefa pesa no progresso do projeto (sem nada: 1). Quem dá é a pessoa. */
   peso: z.number().int().min(1).max(10).optional(),
   /** Etapa 29: o modo da tarefa (sem nada: automático). */
   modo: ModoDaTarefa.optional(),
-  /** Etapa 30: o que a tarefa usa de cada serviço. Só restringe a equipe e os agentes. */
+  /** Etapa 30: o que a tarefa usa de cada serviço. Só restringe o padrão. */
   servicos: ModosDosServicos.optional(),
+  /** D82: quanto a tarefa faz sem perguntar (antes, por agente). Sem nada: a da receita (assistido). */
+  autonomia: Autonomia.optional(),
 });
 export type Tarefa = z.infer<typeof Tarefa>;
 
 // ───────────────────────────── Projeto (Etapa 15, D54, D55) ─────────────────────────────────────────
 
 /**
- * Uma mudança que um agente propôs num documento oficial do projeto (o PROJETO.md, as
+ * Uma mudança que uma IA propôs num documento oficial do projeto (o PROJETO.md, as
  * convenções, uma decisão nova). Só vai para o arquivo quando a pessoa aceita.
  */
 export const PropostaDoProjeto = z.strictObject({
@@ -390,12 +371,12 @@ export const PropostaDoProjeto = z.strictObject({
   /** O documento inteiro como ficaria (com as propriedades do topo). */
   conteudo: z.string(),
   motivo: z.string().default(""),
-  /** Quem propôs: o id do agente. */
+  /** Quem propôs: a receita da parte (antes, o id do agente). */
   autor: texto,
   tarefa_id: z.string().optional(),
   em: texto,
   /**
-   * O SHA-256 do arquivo como o agente o viu (null: o arquivo não existia). Se o arquivo mudou
+   * O SHA-256 do arquivo como a IA o viu (null: o arquivo não existia). Se o arquivo mudou
    * desde então (editado em outro programa), aceitar não sobrescreve: vira uma cópia de conflito.
    */
   base: z.string().nullable(),
@@ -409,7 +390,7 @@ export type PropostaDoProjeto = z.infer<typeof PropostaDoProjeto>;
 export const Projeto = z.strictObject({
   id: identificador,
   nome: texto,
-  /** A pasta do projeto (absoluta, autorizada para os agentes). */
+  /** A pasta do projeto (absoluta, autorizada para as IAs). */
   pasta: texto,
   criado_em: texto,
   propostas: z.array(PropostaDoProjeto).default([]),
@@ -417,13 +398,12 @@ export const Projeto = z.strictObject({
 export type Projeto = z.infer<typeof Projeto>;
 
 /**
- * O espaço de trabalho: caderno e equipe valem para todas as tarefas
+ * O espaço de trabalho: o caderno (as Preferências) vale para todas as tarefas
  * (como as regras do projeto, que valem para todas as conversas).
  */
 export const Espaco = z.strictObject({
-  versao: z.literal(2),
+  versao: z.literal(3),
   caderno: Caderno,
-  agentes: z.array(Agente),
   tarefas: z.array(Tarefa),
 });
 export type Espaco = z.infer<typeof Espaco>;
@@ -452,7 +432,7 @@ export type Passo = z.infer<typeof Passo>;
  * retomada em outro chat ou em outra IA, e não quebra se o usuário editar a Planta no meio.
  */
 export const Execucao = z.strictObject({
-  versao: z.literal(1),
+  versao: z.literal(2),
   id: texto,
   iniciada_em: texto,
   estado: z.enum(["em_andamento", "concluida", "cancelada"]),
@@ -494,7 +474,7 @@ export const TipoEvento = z.enum([
   "cancelada",
   "nota",
   "erro",
-  /** Um agente usou (ou pediu) uma ferramenta: ler um arquivo, salvar, buscar... (etapa 3). */
+  /** Uma IA usou (ou pediu) uma ferramenta: ler um arquivo, salvar, buscar... (etapa 3). */
   "ferramenta",
 ]);
 export type TipoEvento = z.infer<typeof TipoEvento>;
@@ -502,7 +482,7 @@ export type TipoEvento = z.infer<typeof TipoEvento>;
 /** Uma linha do registro. A conversa da tarefa é esta lista, desenhada como chat. */
 /**
  * Um arquivo anexado ao pedido (D35): o texto vai no material; o original fica guardado no hub
- * (pelo hash SHA-256 do conteúdo) para o agente anexar num e-mail ou consultar uma planilha
+ * (pelo hash SHA-256 do conteúdo) para a IA anexar num e-mail ou consultar uma planilha
  * sem procurar nas pastas. Vai em `dados.anexos` do evento "entrada".
  */
 export const AnexoDoPedido = z.strictObject({
@@ -516,7 +496,7 @@ export const Evento = z.strictObject({
   id: texto,
   em: texto,
   tipo: TipoEvento,
-  /** "sistema", "voce" ou o id de um agente. */
+  /** "sistema", "voce" ou a receita da parte (antes de D82, o id de um agente). */
   autor: texto,
   texto: z.string(),
   execucao_id: z.string().optional(),
@@ -527,7 +507,7 @@ export type Evento = z.infer<typeof Evento>;
 
 /**
  * Etapa 18 (D55): algo que a pessoa já aprovou nesta tarefa e que pode seguir sem perguntar de
- * novo (conforme a autonomia do agente). `alvo`: o destinatário, o arquivo, a pasta, o servidor.
+ * novo (conforme a autonomia da tarefa). `alvo`: o destinatário, o arquivo, a pasta, o servidor.
  * - agendar: a pessoa aprovou ao agendar (o envio da D53);
  * - primeira_execucao: na execução acompanhada, tudo foi permitido e terminou sem erro;
  * - pessoa: a pessoa marcou "não perguntar de novo".
@@ -578,8 +558,6 @@ export const Vida = z.strictObject({
       rodada_id: texto,
       valores: z.record(z.string(), z.string()),
       roteiro: Roteiro.optional(),
-      /** Etapa 29: "@Patch ...": a execução vai só para este agente (o id dele). */
-      para: z.string().optional(),
     })
     .optional(),
   /** Até que momento o agendamento já foi conferido. */

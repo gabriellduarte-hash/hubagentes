@@ -21,24 +21,23 @@ afterAll(() => {
 });
 
 describe("Etapa 14: os modelos prontos", () => {
-  it("cada tipo sai válido, junto com a equipe nativa", async () => {
+  it("cada tipo sai válido, junto com os nativos", async () => {
     const raiz = temporaria();
     const criados = TIPOS_DE_MODELO.map((tipo) => criarPacote({ tipo, nome: `meu-${tipo}`, pasta: raiz, publicador: "com.minhaempresa", nomeDoPublicador: "Minha Empresa" }));
     expect(criados.map((c) => c.id)).toEqual([
-      "com.minhaempresa.agent.meu-agent",
       "com.minhaempresa.skill.meu-skill",
       "com.minhaempresa.tool.meu-tool",
       "com.minhaempresa.integration.meu-integration",
     ]);
-    expect(criados[2]!.arquivos).toEqual(["README.md", "codigo.yaml", "hubagentes-mcp.d.mts", "hubagentes-mcp.mjs", "manifest.json", "servidor.mjs", "testes/exemplos.json"]);
+    expect(criados[1]!.arquivos).toEqual(["README.md", "codigo.yaml", "hubagentes-mcp.d.mts", "hubagentes-mcp.mjs", "manifest.json", "servidor.mjs", "testes/exemplos.json"]);
     const v = await validarPastas(criados.map((c) => c.pasta));
     expect(v.linhas.filter((l) => !l.ok)).toEqual([]);
     expect(v.ok).toBe(true);
     // Sem avisos: as permissões pedidas são exatamente as usadas.
     expect(v.linhas.flatMap((l) => l.detalhes ?? [])).toEqual([]);
-    const integracao = JSON.parse(readFileSync(join(criados[3]!.pasta, "manifest.json"), "utf8"));
+    const integracao = JSON.parse(readFileSync(join(criados[2]!.pasta, "manifest.json"), "utf8"));
     expect(integracao.permissions).toEqual(["code.run", "network.web", "credentials.use"]);
-    expect(readFileSync(join(criados[3]!.pasta, "codigo.yaml"), "utf8")).toContain("variavel: MEU_INTEGRATION_TOKEN");
+    expect(readFileSync(join(criados[2]!.pasta, "codigo.yaml"), "utf8")).toContain("variavel: MEU_INTEGRATION_TOKEN");
   });
 
   it("recusa nome, publicador reservado e pasta com coisas dentro", () => {
@@ -51,13 +50,21 @@ describe("Etapa 14: os modelos prontos", () => {
     expect(() => criarPacote({ tipo: "skill", nome: "ok", pasta: raiz })).toThrow(/não está vazia/);
   });
 
-  it("o publicador padrão é dev.local, e o agente com nome de personagem repetido não passa", async () => {
+  it("o publicador padrão é dev.local; D82: o modelo de agente saiu e um pacote de agente não passa", async () => {
     const raiz = temporaria();
-    const p = criarPacote({ tipo: "agent", nome: "nix", pasta: raiz });
-    expect(p.id).toBe("dev.local.agent.nix");
-    const v = await validarPastas([p.pasta]);
+    const p = criarPacote({ tipo: "skill", nome: "passos", pasta: raiz });
+    expect(p.id).toBe("dev.local.skill.passos");
+    expect(() => criarPacote({ tipo: "agent" as never, nome: "nix", pasta: raiz })).toThrow(/não existem mais: o HUD de Criação não tem agentes/);
+    // Um pacote de agente feito antes: o validar e o testar dizem por quê.
+    const pasta = join(raiz, "velho");
+    mkdirSync(pasta);
+    writeFileSync(join(pasta, "manifest.json"), JSON.stringify({ schema_version: "1.0", id: "dev.local.agent.velho", type: "agent" }));
+    const v = await validarPastas([pasta]);
     expect(v.ok).toBe(false);
-    expect(v.linhas.find((l) => !l.ok)?.detalhes?.join(" ")).toMatch(/o nome Nix já é de com\.hubagentes\.agent\.pesquisador/);
+    expect(v.linhas.find((l) => !l.ok)?.texto).toMatch(/pacotes de agente não se instalam mais/);
+    const r = await testarPacote(pasta);
+    expect(r.ok).toBe(false);
+    expect(r.linhas.find((l) => !l.ok)?.detalhes?.join(" ")).toMatch(/skill \(um passo a passo\) ou numa ferramenta/);
   });
 });
 
@@ -165,29 +172,13 @@ servir({ nome: "curioso", versao: "0.1.0", ferramentas: {
     }
   });
 
-  it("agent: monta a equipe com a skill de fora e mostra as instruções que a IA recebe", async () => {
+  it("skill: o que a IA vê antes de carregar e o que o usar_skill devolve", async () => {
     const raiz = temporaria();
     const skill = criarPacote({ tipo: "skill", nome: "checklist-de-envio", pasta: raiz });
-    const agente = criarPacote({ tipo: "agent", nome: "analista-de-vendas", pasta: raiz, personagem: "Vera" });
-    const manifesto = join(agente.pasta, "manifest.json");
-    const m = JSON.parse(readFileSync(manifesto, "utf8"));
-    writeFileSync(manifesto, JSON.stringify({ ...m, dependencies: { skills: { [skill.id]: "^0.1.0" } } }));
-
-    // Sem a skill junto, falta a skill.
-    let r = await testarPacote(agente.pasta);
-    expect(r.ok).toBe(false);
-    expect(r.linhas.find((l) => !l.ok)?.detalhes?.join(" ")).toMatch(/pede a skill dev\.local\.skill\.checklist-de-envio, que não está instalada/);
-
-    r = await testarPacote(agente.pasta, { outras: [skill.pasta] });
+    const r = await testarPacote(skill.pasta);
     expect(r.ok).toBe(true);
-    expect(r.texto).toContain("Você é Vera, Analista de vendas.");
-    expect(r.texto).toContain("- checklist-de-envio: O que esta skill ensina");
-    expect(r.linhas.at(-1)?.texto).toBe("agente Vera (Analista de vendas): 1 capacidade(s), 2 ferramenta(s), 1 skill(s), 1 pergunta(s) para a pessoa");
-
-    // A skill sozinha: o que o agente carrega com usar_skill, e quem usa.
-    r = await testarPacote(skill.pasta, { outras: [agente.pasta] });
     expect(r.texto).toMatch(/^# Skill: checklist-de-envio\n\n# Checklist de envio/);
-    expect(r.linhas.at(-1)?.texto).toMatch(/usada por padrão por analista-de-vendas$/);
+    expect(r.linhas.at(-1)?.texto).toMatch(/instalada, vale para todas as partes$/);
   });
 
   it("pacote inválido: o relatório diz o que falta, sem lançar", async () => {

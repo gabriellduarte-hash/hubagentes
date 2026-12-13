@@ -1,43 +1,24 @@
-# hubagentes
+# HUD de Criação
 
-Painel visual para montar **tarefas de escritório feitas por uma equipe de agentes de IA**.
-A equipe é fixa: um personagem por cargo. O usuário responde algumas perguntas de cada um, carrega
-as regras da empresa e liga os agentes num fluxo. Quem trabalha é uma IA conectada à equipe
-(o ChatGPT pelo Codex, o Claude pelo Claude Code ou pela API, OpenRouter, Gemini, Groq, Ollama...) ou a IA de chat que ele já usa, conectada por MCP.
+Painel visual para **criar com várias IAs ao mesmo tempo**. Você pede o que precisa; o hub divide o
+trabalho em partes só quando isso ajuda, manda cada parte para a IA que mais combina e junta o
+resultado. Quem trabalha é a IA que você já usa: o ChatGPT pelo Codex, o Claude pelo Claude Code ou
+pela API, o Antigravity, OpenRouter, Gemini, Groq, Ollama... ou a IA de chat conectada por MCP.
 
-## A equipe
-
-| Personagem | Papel | Jeito | Trabalho de sempre |
-|---|---|---|---|
-| Dot | Assistente Geral | Recebe o pedido, entende o que você quer e chama quem resolve | Resolve o simples (responder, resumir, organizar) e diz quem faz o resto |
-| Nix | Pesquisador | Vai atrás da informação e volta com as fontes | Comparativo com as opções, as fontes e o que não se sabe |
-| Byte | Analista de Dados | Confere cada número e faz os dados contarem a história certa | Tabela organizada, somas conferidas e o que os números mostram |
-| Patch | Desenvolvedor | Conserta o código sem quebrar o resto | A correção proposta como diff, com o motivo e como testar |
-| Glitch | Criador de Conteúdo | Escreve o texto que faz a pessoa parar de rolar a tela | Três posts curtos a partir do material |
-| Nova | Estrategista | Transforma um objetivo solto num plano com passos | Plano com etapas, prazos, riscos e próximos passos |
-| Hex | Revisor de Qualidade | Põe os pingos nos is antes de qualquer coisa sair | Versão corrigida com a lista de correções |
-| Quark | Investigador Técnico | Vai até o menor detalhe para achar a causa | Hipóteses, a causa provável com a evidência e como resolver |
-
-Os papéis mudaram em 2026-11-25 (D22): a equipe deixou de ser só de escritório. O trabalho de
-escritório continua nos modelos de tarefa (triagem de e-mails e respostas a clientes com o Dot,
-contas com o Byte, currículos e relatórios com a Nova). Dados salvos com os papéis antigos são
-convertidos sozinhos: os ids internos não mudam, o histórico continua certo.
-
-O hub fala pelo **Loop**. Em cada bloco do fluxo, o personagem faz o **trabalho de sempre** (o
-`tarefa_padrao` do papel) ou recebe uma **instrução específica** só para aquela etapa. Não existem
-dois Dot: quem precisa de outra atividade dá ao mesmo Dot outra instrução. O nome do personagem é
-interno; para fora, o agente assina como a empresa orientar. Cada papel declara as **capacidades**
-que oferece (`dados.analise`, `codigo.editar`...) e as **ferramentas** que pode pedir, usadas a partir
-da etapa 3 do roteiro.
-
-Os desenhos ficam em `pacotes/hud/src/componentes/Personagem.tsx` (SVG) e as microanimações em
-`estilos.css` (seção Personagens): os olhos piscam, cada um tem um gesto ao passar o mouse, e o
-gesto fica em loop enquanto a etapa dele está em andamento. Com "reduzir movimento" no sistema,
-nada se mexe.
+O nome técnico continua `hubagentes` (a pasta, os pacotes `@hubagentes/*`, o comando, as variáveis
+`HUBAGENTES_*` e a pasta de dados). Desde a v0.5 (D82) o hub não tem mais agentes nem personagens:
+- cada etapa do fluxo é uma **parte**, com objetivo, instruções, a IA (automática ou escolhida) e as
+  ferramentas;
+- o **tipo de trabalho** de cada parte (geral, pesquisa, dados e planilhas, código, conteúdo,
+  planejamento, revisão, diagnóstico técnico) vem de uma receita interna, que o planejador usa
+  para montar as instruções e escolher a IA;
+- o tom, as regras e a assinatura ficam nas **Preferências** e valem para tudo;
+- os dados de antes, com agentes, são convertidos sozinhos: cada bloco de agente vira uma parte e
+  os ajustes de cada agente vão para as Preferências.
 
 ## Como usar
 
-**App desktop** (etapa 9): `npm run app` abre o hubagentes numa janela, com o hub dentro.
+**App desktop** (etapa 9): `npm run app` abre o HUD de Criação numa janela, com o hub dentro.
 Fechar a janela deixa o app na bandeja, e as tarefas agendadas seguem rodando. Os instaladores
 (Windows, Linux, macOS) saem com `npm run empacotar -w @hubagentes/desktop` ou pelo CI.
 
@@ -50,18 +31,20 @@ npm run hub          # gera o HUD e liga o hub: painel em http://localhost:4321
 | Tela | O que tem |
 |---|---|
 | Primeiro uso | Sem IA conectada, o Início vira uma conversa curta para conectar uma: entrar com o ChatGPT (Codex), com o OpenRouter, Ollama no computador ou colar qualquer chave. O teste aparece como uma lista e termina com sugestões de primeiro pedido |
-| Início | "O que a equipe faz agora?", a **caixa de pedido** (Enter envia; "Quem faz" escolhe sozinho ou você troca) e o resumo do dia: o que precisa de você, o que está trabalhando e atalhos |
-| Criar tarefa | Nome, modelo pronto (um por cargo, ou em branco), quem vai trabalhar e quando rodar |
+| Início | "O que vamos criar agora?", a **caixa de pedido** (Enter confere o pedido; o "Tipo de trabalho" fica no automático ou você troca) e o resumo do dia: o que precisa de você, o que está trabalhando e o que vem a seguir |
+| Criar tarefa | Nome, modelo pronto (ou em branco), o tipo de trabalho e quando rodar |
 | Tarefa › Conversa | Como um chat de IA: cada execução é um bloco com o estado, a barra por etapa e o que está acontecendo agora. Só a etapa da vez vem aberta, com o texto chegando ao vivo; ações das ferramentas e instruções ficam em toggles. "Detalhes" (canto direito) mostra a próxima execução e o histórico |
-| Tarefa › Fluxo | O canvas, com o painel **Peças** (caderno, blocos, equipe) e o inspetor |
+| Tarefa › Fluxo | O canvas, com o painel **Peças** (preferências e blocos) e o inspetor de cada parte: tipo de trabalho, título, instruções, IA e ferramentas |
 | Tarefa › Agendamento | Só manual, semanal (dias e hora), mensal ou uma vez; pausar e retomar |
 | Tarefa › Registro | Histórico de execuções (situação, gatilho, duração) com o rastro de cada uma |
-| Equipe e Caderno | Valem para todas as tarefas |
+| IAs, Ferramentas, Conexões e Preferências | Valem para todas as tarefas; cada tarefa pode mudar a IA e as ferramentas das partes dela |
 
 Quem faz cada etapa:
-- **Uma IA conectada por MCP** (Claude Code, Gemini CLI, VS Code...): você pede "rode a tarefa X do hubagentes"
-  e ela faz as etapas como cada agente. As aprovações continuam sendo suas, na conversa da IA ou no painel.
-- **Você, no modo manual:** copia as instruções do agente, cola em qualquer IA e traz a resposta.
+- **Uma IA conectada ao hub** (IAs): o hub manda cada parte para ela, mesmo com o painel fechado.
+- **Uma IA conectada por MCP** (Claude Code, Gemini CLI, VS Code...): você pede "rode a tarefa X do
+  hubagentes" e ela faz as partes, uma etapa de cada vez. As aprovações continuam sendo suas, na
+  conversa da IA ou no painel.
+- **Você, à mão:** copia as instruções da parte, cola em qualquer IA e traz a resposta.
 
 Com o hub ligado, os dados ficam em `~/.hubagentes/espaco.db`, um banco SQLite (muda com `HUBAGENTES_DADOS`; o `espaco.json` de versões anteriores é importado sozinho), o painel
 atualiza ao vivo quando a IA age, e os horários disparam pelo servidor mesmo com o navegador fechado.
@@ -70,20 +53,19 @@ Aberto sem o hub (`npm run hud`, modo de desenvolvimento), o painel funciona só
 ## Pedido direto, anexos e e-mail
 
 O jeito mais rápido de usar: na página inicial, escreva o pedido ("revise este contrato") ou
-solte um arquivo na caixa. "Quem faz" fica no automático (o hub escolhe pelas palavras) ou você
-troca; com **Enter**, a conversa abre já trabalhando. Cada personagem tem a sua tarefa "Pedidos para <nome>", criada
-no primeiro pedido.
+solte um arquivo na caixa. O "Tipo de trabalho" fica no automático (o hub escolhe pelas palavras)
+ou você troca; com **Enter**, o hub mostra como entendeu e a conversa abre já trabalhando. Cada tipo
+de trabalho tem a sua tarefa "Pedido", criada no primeiro pedido e reaproveitada nos próximos.
 
 - **"Entendi assim" (o roteiro).** Antes de começar, o hub mostra como entendeu o pedido: as
-  etapas, quem faz cada uma, para quem vai e quando. Você começa, corrige ou cancela.
-- **Um agente ou a equipe (D38).** No automático, o hub decide: se um agente dá conta, vira uma
-  execução na tarefa dele; se o pedido junta trabalhos de áreas diferentes, a equipe divide (cada
-  etapa um bloco) e as etapas que não dependem uma da outra rodam ao mesmo tempo. O envio por
-  e-mail fica com o Dot, e o Hex revisa antes de algo sair. "Ver no canvas" cria a tarefa sem
-  começar. Durante o trabalho, um agente pode pedir ajuda a outro (até 2 níveis).
+  partes, o tipo de trabalho de cada uma, para quem vai e quando. Você começa, corrige ou cancela.
+- **Uma parte ou várias (D38).** No automático, o hub decide: se uma parte dá conta, vira uma
+  execução na tarefa de pedidos; se o pedido junta trabalhos diferentes, o hub divide (cada parte
+  um bloco) e as partes que não dependem uma da outra rodam ao mesmo tempo, cada uma com a sua IA.
+  Uma revisão confere antes de algo sair. "Ver no canvas" cria a tarefa sem começar.
 - **Anexos.** No pedido e no campo da conversa: Word, Excel, PDF, texto, CSV, HTML e e-mail.
-  O texto é lido no próprio navegador. Com o hub ligado, o original fica guardado nele: o
-  agente usa o anexo pelo nome (consultar a planilha, mandar o original por e-mail) e não
+  O texto é lido no próprio navegador. Com o hub ligado, o original fica guardado nele: a
+  IA usa o anexo pelo nome (consultar a planilha, mandar o original por e-mail) e não
   procura nas suas pastas.
 - **Campo da conversa.** Sem execução aberta, o que você escreve ou anexa começa uma execução nova.
 - **Mandar para outra tarefa.** No resultado, escolha outra tarefa: o resultado entra como anexo
@@ -92,20 +74,21 @@ no primeiro pedido.
   para" no bloco de saída. O resultado ganha um rascunho `.eml` com o arquivo anexado, que abre no
   seu programa de e-mail, e "Abrir no e-mail" (só o texto). O envio automático vem com o Supabase.
 
-Perguntas sem resposta e empresa sem nome no Caderno não travam a execução: viram avisos.
+Perguntas sem resposta e empresa sem nome nas Preferências não travam a execução: viram avisos.
 
-## IA da equipe
+## IAs
 
-Conecte uma IA e a equipe passa a fazer as etapas sozinha. Na primeira vez, o próprio Início
-guia; depois, fica em **IA da equipe** ("Conectar outra IA"). A primeira IA conectada vira a da
-equipe, já com o modelo recomendado.
+Conecte uma IA e as partes passam a ser feitas sozinhas. Na primeira vez, o próprio Início
+guia; depois, fica em **IAs** ("Conectar outra IA"). A primeira IA conectada vira a principal,
+já com o modelo recomendado. Com várias conectadas, o hub escolhe a que mais combina com cada
+parte (pelo tipo de trabalho e pelo que deu certo antes); no modo Assistido, a troca pede permissão.
 
 - **Automático.** O hub procura o que já existe no computador (o Codex logado, o Ollama
   rodando). Ao colar uma chave, ele reconhece de qual IA ela é.
 - **Teste completo.** Ao conectar e em "Testar", o hub confere conta, modelos, resposta,
   ferramentas e streaming.
-- **Avançado.** Um clique mostra o resto: modelo e perfis, o guia de cada IA, quem usa outra IA,
-  consumo e limites.
+- **Avançado.** Um clique mostra o resto: modelo e perfis, o guia de cada IA, as partes que usam
+  outra IA, consumo e limites.
 
 | IA | Como conecta | Custo |
 |---|---|---|
@@ -130,8 +113,8 @@ conta, os modelos que treinam com os dados.
   - as chaves ficam no cofre do sistema (GNOME Keyring, KWallet ou Credential Manager);
   - o painel só sabe quais IAs estão conectadas.
 - **Sem o hub:** o painel faz as etapas enquanto estiver aberto, e a chave fica no navegador.
-- **Personagens:** cada um usa a IA da equipe, outra IA só para ele ou o modo manual (cartão
-  "IA" na Equipe).
+- **Cada parte:** usa a IA escolhida pelo hub ou uma que você fixou no inspetor da parte (ou no
+  painel da tarefa, aba Partes).
 - **Execuções começadas por MCP:** uma execução começada por uma IA conectada por MCP (Claude
   Code, por exemplo) fica com ela.
 - **O que continua com você:** material de entrada e aprovações.
@@ -141,40 +124,41 @@ na primeira pasta autorizada). Quando o Codex quer rodar um comando ou mudar arq
 aparece na mesma caixa de permissão da conversa.
 
 **Claude Code (D39).** O hub roda o Claude Code da pessoa, sem modificação, no modo sem tela.
-Ele não recebe as ferramentas próprias (terminal, editar arquivos): só as do agente, por um
+Ele não recebe as ferramentas próprias (terminal, editar arquivos): só as da parte, por um
 endereço MCP do hub aberto só durante a etapa (o Tool Gateway). Assim, cada uso passa pela mesma
 caixa de permissão e entra na conversa como o das outras IAs. Quem for distribuir o hub com o
 Claude Code precisa aceitar os Termos Comerciais da Anthropic; cada pessoa usa a própria conta.
 
-**Como a equipe divide o trabalho (D38).** Em "Avançado":
-- quantas etapas rodam ao mesmo tempo em cada tipo de IA (computador 1, nuvem 3, assinatura 1);
-- até quantos níveis de ajuda entre agentes (2) e quantos pedidos de ajuda por etapa (2);
+**Como o hub divide o trabalho (D38).** Em "Avançado":
+- quantas partes rodam ao mesmo tempo em cada tipo de IA (computador 1, nuvem 3, assinatura 1);
+- quantas partes, no máximo, por execução;
+- até quantos níveis de ajuda entre tipos de trabalho (2) e quantos pedidos de ajuda por etapa (2);
 - quantas vezes tentar de novo (1);
 - um orçamento de tokens por execução;
 - a revisão antes de sair;
-- a reserva: se a IA própria de um agente falhar, a IA da equipe assume a etapa.
+- a reserva: se a IA de uma parte falhar, a IA principal assume a etapa.
 
 A etapa que passar do limite espera a vez ("Na fila") e começa sozinha.
 
-**Desempenho (D40).** No menu, "Desempenho" mostra como a equipe está indo nos últimos 7 ou 30
+**Desempenho (D40).** No menu, "Desempenho" mostra como as tarefas estão indo nos últimos 7 ou 30
 dias:
 - execuções, chamadas de IA, quantas deram certo, tempo médio e tokens;
-- os mesmos números por agente e por IA, mais as etapas refeitas e as entregas com aviso;
+- os mesmos números por tarefa e por IA, mais as etapas refeitas e as entregas com aviso;
 - "O que ajustar": regras simples. Por exemplo: uma IA que falha muito, o Ollama lento,
-  retrabalho alto, avisos do hub repetidos, ou o Hex pegando erro nas revisões. Cada sugestão diz
-  o número que a disparou e onde resolver.
+  retrabalho alto, avisos do hub repetidos, ou a revisão pegando erro muitas vezes. Cada sugestão
+  diz o número que a disparou e onde resolver.
 
-**Consumo e limites.** Em "Avançado", veja quantas etapas e tokens a equipe gastou hoje e no
+**Consumo e limites.** Em "Avançado", veja quantas etapas e tokens foram gastos hoje e no
 mês, e defina limites por dia e por mês. Ao chegar no limite, a etapa para e espera. Com
-"escolher o modelo pelo trabalho de cada um", cada personagem usa um modelo do perfil dele
-(Patch: código; Byte e Quark: raciocínio; Dot: econômico), sempre da mesma IA. Se um modelo
+"escolher o modelo pelo tipo de trabalho de cada parte", cada parte usa um modelo do perfil do trabalho dela
+(código; dados e diagnóstico: raciocínio; geral: econômico), sempre da mesma IA. Se um modelo
 sair do ar, o hub tenta outro da mesma IA.
 
 Limites e privacidade de cada IA: [`docs/motores-gratuitos.md`](docs/motores-gratuitos.md).
 
 ## Ferramentas e permissões
 
-Com o hub ligado, os agentes podem:
+Com o hub ligado, as IAs podem:
 
 - **ler arquivos** (Word, Excel, PDF, texto, CSV);
 - **olhar pastas**;
@@ -184,20 +168,20 @@ Com o hub ligado, os agentes podem:
   configurar nada, no modo sem conta da Tavily, com o DuckDuckGo de reserva. Só o texto da busca
   sai do computador;
 - **ler páginas**;
-- **programar**, só o Patch: numa pasta marcada como **projeto de código**, ele lê, busca e edita
+- **programar**, nas partes de código: numa pasta marcada como **projeto de código**, a IA lê, busca e edita
   código com diff, roda testes no terminal e usa git. Comandos perigosos são bloqueados, os
   desconhecidos perguntam, e **o commit sempre pede aprovação, mostrando o diff**. Push e merge
   ficam com você.
 
-Eles só pedem: quem confere e executa é o hub. Endereços da rede local e do próprio
+Elas só pedem: quem confere e executa é o hub. Endereços da rede local e do próprio
 computador nunca são abertos.
 
-Na página **Ferramentas**, autorize as pastas de trabalho e diga se a equipe pode salvar nelas.
+Na página **Ferramentas**, autorize as pastas de trabalho e diga se as IAs podem salvar nelas.
 
 | Situação | O que acontece |
 |---|---|
 | Ler, olhar e criar dentro das pastas autorizadas | sem perguntar |
-| Substituir um arquivo, sair das pastas, arquivos `.env` | o agente pede, na conversa: Permitir, Sempre nesta pasta ou Negar |
+| Substituir um arquivo, sair das pastas, arquivos `.env` | a IA pede, na conversa: Permitir, Sempre nesta pasta ou Negar |
 | Senhas e chaves (.ssh, .gnupg, .aws...), o cofre do hub, arquivos do sistema | nunca |
 
 **Integrações** (também em Ferramentas):
@@ -206,22 +190,22 @@ Na página **Ferramentas**, autorize as pastas de trabalho e diga se a equipe po
   [`docs/google-oauth.md`](docs/google-oauth.md)) ou por SMTP (no Gmail, com uma senha de app). Todo envio pede a sua
   confirmação: quando o pedido diz "envie para…", o resultado mostra "Confirme o envio", com o
   assunto e o anexo, e só sai depois do clique. Sem a conta, dá para conectar ali mesmo.
-- **GitHub.** Com um token seu: os agentes leem repositórios, issues e PRs; abrir issue,
+- **GitHub.** Com um token seu: as IAs leem repositórios, issues e PRs; abrir issue,
   comentar e abrir PR pedem aprovação.
-- **Servidores MCP de fora.** Por comando ou endereço. Os agentes usam as ferramentas deles,
+- **Servidores MCP de fora.** Por comando ou endereço. As IAs usam as ferramentas deles,
   pedindo permissão a cada uso (ou não, se você marcar o servidor como confiável). O Notion e o
   Slack oficiais entram com login. O Notion entra em um clique. O Slack pede um app interno seu,
   com o MCP aprovado pelo administrador. Qualquer servidor que peça login mostra "Entrar". O
   acesso fica no cofre do sistema e se renova sozinho (D81).
 
-Cada uso aparece na linha do agente na conversa ("Leu pedidos.csv", "Salvou resumo.docx").
+Cada uso aparece na linha da parte na conversa ("Leu pedidos.csv", "Salvou resumo.docx").
 
 ## Resultados viram arquivos
 
-Cada bloco de **Saída** tem um formato. O agente que alimenta a saída recebe, no pedido da etapa,
+Cada bloco de **Saída** tem um formato. A parte que alimenta a saída recebe, no pedido da etapa,
 como entregar, e o hub transforma a entrega em arquivo:
 
-| Formato | O agente entrega | Arquivos |
+| Formato | A IA entrega | Arquivos |
 |---|---|---|
 | Planilha | uma tabela (Markdown ou CSV) | `.xlsx` com cabeçalho, filtro e números de verdade (R$, datas, %), e `.csv` |
 | Documento | texto com `#` títulos, listas e **negrito** | `.docx` e `.md` |
@@ -261,34 +245,35 @@ claude mcp add -s user -t http hubagentes http://localhost:4321/mcp
 
 | Ferramenta | Para quê |
 |---|---|
-| `listar_tarefas`, `ver_tarefa` | Ver tarefas, etapas, material de entrada, equipe e problemas |
+| `listar_tarefas`, `ver_tarefa` | Ver tarefas, partes, material de entrada e problemas |
 | `iniciar_execucao`, `enviar_material` | Começar uma execução e entregar o material de entrada |
-| `proxima_etapa`, `entregar_etapa` | Receber a etapa (instruções do agente montadas) e entregar o trabalho |
+| `proxima_etapa`, `entregar_etapa` | Receber a etapa (as instruções da parte montadas) e entregar o trabalho |
 | `decidir_aprovacao` | Registrar a decisão **do usuário** numa aprovação |
+| `usar_skill` | Carregar o passo a passo de uma skill instalada |
 | `cancelar_execucao`, `anotar`, `ver_registro`, `abrir_hud` | O resto da conversa |
 
 Segurança: o hub só escuta em 127.0.0.1, recusa Host e Origem de fora (contra páginas maliciosas)
-e nunca chama um modelo de IA: quem pensa é a IA que você conectou, na sua conta.
+e só chama as IAs que você conectou, na sua conta.
 
 ## O núcleo
 
-O núcleo não usa IA e não tem tela. Ele sabe:
+O núcleo não tem tela e não chama IA. Ele sabe:
 
 | Peça | Arquivo | O que faz |
 |---|---|---|
-| Esquemas | `pacotes/nucleo/src/esquema.ts` | Cargo, caderno, agente, fluxo, tarefa, espaço, agendamento, execução e registro (Zod) |
-| Equipe nativa | `agentes-nativos/<papel>/` | Os 8 agentes como pacotes HPS (manifesto + `agent/agent.yaml`), cada um com personagem e trabalho de sempre |
-| Pacotes | `pacotes/nucleo/src/pacotes.ts` | Lê e valida pacotes de agente e monta a equipe (papel, nome e capacidades únicos) |
-| Equipe | `pacotes/nucleo/src/equipe.ts` | Um agente por cargo, com o nome do personagem; junta repetidos |
-| Modelos | `pacotes/nucleo/src/modelos.ts` | Um modelo de tarefa por cargo, mais o "em branco" |
-| Montador | `pacotes/nucleo/src/montador.ts` | Junta cargo → empresa → agente → limites num texto de instruções |
+| Esquemas | `pacotes/nucleo/src/esquema.ts` | Preferências (caderno), parte, fluxo, tarefa, espaço, agendamento, execução e registro (Zod) |
+| Receitas | `agentes-nativos/<tipo>/` | Os 8 tipos de trabalho como pacotes HPS internos (manifesto + `agent/agent.yaml`): missão, perguntas, o que entregar e as ferramentas. O planejador usa; a tela não mostra |
+| Partes | `pacotes/nucleo/src/receitas.ts` | O título e as instruções de cada parte, e o nome de cada tipo de trabalho |
+| Migração | `pacotes/nucleo/src/migracao.ts` | Converte os dados de antes (com agentes) para partes e Preferências |
+| Modelos | `pacotes/nucleo/src/modelos.ts` | Os modelos de tarefa prontos, mais o "em branco" e o pedido direto |
+| Montador | `pacotes/nucleo/src/montador.ts` | Junta receita → empresa → preferências → limites → tarefa num texto de instruções |
 | Compilador | `pacotes/nucleo/src/compilador.ts` | Confere o fluxo e calcula a ordem de execução |
-| Execução | `pacotes/nucleo/src/execucao.ts` | Uma etapa por vez, aprovações, ajustes e cancelamento |
+| Execução | `pacotes/nucleo/src/execucao.ts` | Uma etapa por vez (ou várias ao mesmo tempo), aprovações, ajustes e cancelamento |
 | Vida da tarefa | `pacotes/nucleo/src/vida.ts` | A conversa e o registro de cada execução (a mesma lógica no HUD e no MCP) |
 | Agendamento | `pacotes/nucleo/src/agendamento.ts` | Próximos horários, horários vencidos e a frase em português |
-| Formatos | `pacotes/nucleo/src/formatos.ts`, `xlsx.ts`, `docx.ts` | O que pedir ao agente e como a entrega vira .xlsx, .docx, .eml |
+| Formatos | `pacotes/nucleo/src/formatos.ts`, `xlsx.ts`, `docx.ts` | O que pedir à IA e como a entrega vira .xlsx, .docx, .eml |
 
-Exemplo completo: `pacotes/nucleo/exemplos/papelaria.json` (3 agentes, 2 ramos, 1 aprovação, 2 saídas).
+Exemplo completo: `pacotes/nucleo/exemplos/papelaria.json` (3 partes, 2 ramos, 1 aprovação, 2 saídas).
 
 ## Como rodar
 
@@ -298,46 +283,45 @@ Tudo no **terminal**, na pasta do projeto (`cd ~/hubagentes`):
 npm install          # instala as dependências (só na primeira vez)
 npm run hub          # gera o HUD e liga o hub (painel + MCP por HTTP + agendador)
 npm run hud          # só o HUD, em modo de desenvolvimento (sem hub)
-npm test             # roda os testes (núcleo e HUD)
+npm test             # roda os testes de todos os pacotes
 npm run tipos        # confere os tipos do TypeScript
 npm run build        # gera a versão de produção do HUD em pacotes/hud/dist
 npm run demo         # roda o exemplo da papelaria no terminal, sem IA
-npm run demo -- --completo   # idem, mostrando as instruções de todos os agentes
+npm run demo -- --completo   # idem, mostrando as instruções de todas as partes
 ```
 
 ## Camadas das instruções
 
 ```
-cargo    → o cargo pronto (arquivo YAML)
-empresa  → o caderno da empresa (vale para todos os agentes)
-agente   → as respostas e regras do usuário para aquele agente
-limites  → todos os "nunca" + os limites do hub; nada os derruba
-tarefa   → o pedido do bloco atual, com o material recebido
+receita      → o tipo de trabalho (missão, o que entregar), interno
+empresa      → as Preferências da empresa: sobre, pontos-chave, regras, glossário
+preferências → o tom e as respostas às perguntas de cada tipo de trabalho
+limites      → todos os "nunca" + os limites do hub; nada os derruba
+tarefa       → as instruções da parte, com o material recebido e o que as outras entregaram
 ```
 
 Em conflito, vale a camada mais específica. A exceção são os limites.
 
-## Agentes como pacotes (HPS)
+## Extensões (HPS)
 
-Desde a etapa 10, cada agente é um pacote no formato HPS (Hub Package Specification): um
-`manifest.json` (quem publica, versão, compatibilidade, permissões) e a definição em
-`agent/agent.yaml`. Os 8 nativos estão em `agentes-nativos/`. Os contratos e o validador
-ficam em `pacotes/contratos`, sem depender do núcleo nem da interface.
+O formato HPS (Hub Package Specification) traz extensões: um `manifest.json` (quem publica,
+versão, compatibilidade, permissões) e o conteúdo. Os contratos e o validador ficam em
+`pacotes/contratos`, sem depender do núcleo nem da interface.
 
-- Cada agente é único: papel, nome e capacidades não se repetem. O que se compartilha são
-  skills (próxima etapa).
-- Os agentes trabalham nas tarefas, seguindo o fluxo, como sempre.
+- **Skills** (um passo a passo em `SKILL.md`) e **ferramentas** (código que roda isolado) se
+  instalam na página Extensões.
+- **Pacotes de agente** não se instalam mais (D82): o hub avisa e explica como transformar o que o
+  agente sabia numa skill ou numa ferramenta.
 - Conferir pacotes: `node pacotes/servidor/bin/hubagentes.mjs validar [pasta]`.
-- Criar e testar um pacote (agente, skill, ferramenta ou integração) com o SDK
-  (`pacotes/sdk`): `npm run hubagentes -- criar tool meu-pacote`, depois `testar` e
-  `empacotar`. O passo a passo está em [`docs/sdk.md`](docs/sdk.md); o formato, em
-  [`docs/hps.md`](docs/hps.md).
+- Criar e testar uma extensão com o SDK (`pacotes/sdk`): `npm run hubagentes -- criar tool
+  meu-pacote`, depois `testar` e `empacotar`. O passo a passo está em [`docs/sdk.md`](docs/sdk.md);
+  o formato, em [`docs/hps.md`](docs/hps.md).
 
 ## Documentação e próximos passos
 
-- [`docs/arquitetura-v0.3.md`](docs/arquitetura-v0.3.md): a arquitetura atual (2026-11-27), o
-  hub como plataforma de agentes extensível por pacotes. A v0.2
-  ([`docs/arquitetura-v0.2.md`](docs/arquitetura-v0.2.md)) fica como histórico.
+- [`docs/plano-v0.5.md`](docs/plano-v0.5.md): a direção atual (D82): o hub sem agentes,
+  coordenando as IAs, e as etapas 32 a 40. As arquiteturas v0.2, v0.3 e v0.4 (em `docs/`) ficam
+  como histórico.
 - [`docs/hps.md`](docs/hps.md): o formato dos pacotes, para quem for criar um.
 - [`docs/sdk.md`](docs/sdk.md): como criar, testar, assinar e instalar uma extensão com o SDK.
 - [`docs/roteiro.md`](docs/roteiro.md): o que já foi feito e as próximas etapas: depois do app
@@ -349,7 +333,7 @@ ficam em `pacotes/contratos`, sem depender do núcleo nem da interface.
   estão publicadas em https://gabriellduarte-hash.github.io/hubagentes/.
 - [`CHANGELOG.md`](CHANGELOG.md): o que muda em cada versão (beta: `0.2.0-beta.N`; `hubagentes versao` mostra a sua).
 - [`docs/roteiro-conectores-v0.2.md`](docs/roteiro-conectores-v0.2.md): o roteiro do Connectors
-  Hub e do comportamento dos agentes (v0.2), a referência para as próximas fases (D44).
+  Hub (v0.2), a referência para as conexões (D44); a parte sobre agentes ficou como histórico.
 - [`docs/windows.md`](docs/windows.md): o app no Windows: gerar o instalador, testar do zero,
   desenvolver e continuar o projeto numa máquina nova.
 - [`docs/motores-gratuitos.md`](docs/motores-gratuitos.md): pesquisa dos planos gratuitos e

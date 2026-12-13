@@ -168,9 +168,8 @@ describe("a tarefa de correção da operação (Etapa 19)", async () => {
   const { fluxoDoModelo, modeloDeCorrecao, validarPlanta } = await import("../src/index");
   const { catalogo, papelaria } = await import("./apoio");
   it("diagnostica, espera a aprovação, e só então aplica", () => {
-    const fluxo = fluxoDoModelo(modeloDeCorrecao("loja", "npm test"), () => "patch");
-    const patch = { id: "patch", arquetipo: "desenvolvedor", nome: "Patch", tom: {}, respostas: {}, regras: [] };
-    const r = validarPlanta({ versao: 1, nome: "Correção", caderno: papelaria.caderno, agentes: [patch], fluxo }, catalogo);
+    const fluxo = fluxoDoModelo(modeloDeCorrecao("loja", "npm test"));
+    const r = validarPlanta({ versao: 2, nome: "Correção", caderno: papelaria.caderno, fluxo }, catalogo);
     expect(r.problemas.filter((p) => p.nivel === "erro")).toEqual([]);
     expect(fluxo.ligacoes).toContainEqual({ de: "aprovar", para: "aplicar" });
     expect(fluxo.ligacoes).not.toContainEqual({ de: "diagnostico", para: "aplicar" });

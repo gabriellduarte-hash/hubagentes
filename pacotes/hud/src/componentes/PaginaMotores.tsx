@@ -1,11 +1,11 @@
 /**
- * IA da equipe (D11, D25, v5 D33): em cima, no modo automático, com qual IA a equipe trabalha
+ * IAs (D11, D25, v5 D33; D82): em cima, no modo automático, com qual IA o hub trabalha
  * (com o teste completo), as IAs conectadas e "Conectar outra IA" (a mesma conversa da
  * introdução). O resto (modelo, perfis, o guia de cada IA, consumo e limites) fica em "Avançado".
  *
  * - Cada IA é um guia: o que é, como conseguir a chave (passo a passo, com o link certo),
  *   onde colar e "Conectar e testar". O teste é de verdade: pede uma resposta ao modelo.
- * - A primeira IA conectada vira a IA da equipe, com o modelo recomendado já escolhido.
+ * - A primeira IA conectada vira a IA principal, com o modelo recomendado já escolhido.
  * - Com o hub, a chave vai para o cofre do sistema e o hub faz as etapas mesmo com o painel
  *   fechado. Sem o hub, a chave fica neste navegador.
  */
@@ -13,14 +13,14 @@ import { capacidadesDaIa, descreverCapacidades, modeloDoPerfil, motorEfetivo, PE
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, KeyRound, LoaderCircle, LogIn, Minus, Plug, Plus, ShieldAlert, TriangleAlert, Unplug } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { cargos, catalogo } from "../dados/catalogo";
+import { nomeDoTrabalho, receitas } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { conectarOpenRouter, type DeteccaoAntigravity, detectarNoComputador, instalarAntigravity, useMotores } from "../motores/conexoes";
 import { type Ajuda, ErroMotor, type ModeloIa, nomeCurto, ORDEM_PROVEDORES, type Provedor, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import { armazenamento } from "../estado/armazenamento";
-import { Personagem } from "./Personagem";
+import { IconeDaReceita } from "./IconeDaReceita";
 import { PrimeiroUso } from "./PrimeiroUso";
-import { corDoCargo, cx } from "./util";
+import { corDaReceita, cx, nomeDoBloco } from "./util";
 
 type Retorno = { tom: "ok" | "erro"; texto: string; ajuda?: Ajuda | undefined } | null;
 
@@ -100,7 +100,7 @@ function LinhaDoTeste({ t }: { t: ResultadoTeste }) {
   );
 }
 
-/** Em cima (automático): com qual IA a equipe trabalha e se está funcionando. */
+/** Em cima (automático): com qual IA o hub trabalha e se está funcionando. */
 function ResumoIa() {
   const motor = useLoja((s) => s.caderno.motor_padrao);
   const conexoes = useMotores((s) => s.conexoes);
@@ -124,8 +124,8 @@ function ResumoIa() {
   }
 
   return (
-    <section className={cx("ia-resumo-equipe", !conectado && "vazia")} aria-label="IA da equipe agora">
-      <span className="rotulo-mono">A equipe trabalha com</span>
+    <section className={cx("ia-resumo-equipe", !conectado && "vazia")} aria-label="IA principal agora">
+      <span className="rotulo-mono">O hub trabalha com</span>
       <div className="ia-resumo-linha">
         <strong>{conectado ? rotuloDoMotor(motor.provedor, motor.modelo) : motor ? `${PROVEDORES[motor.provedor].nome} (desconectada)` : "Nenhuma IA ainda"}</strong>
         {conectado ? (
@@ -145,7 +145,7 @@ function ResumoIa() {
   );
 }
 
-/** As IAs conectadas, uma por linha, com usar na equipe e desconectar. */
+/** As IAs conectadas, uma por linha, com "usar como principal" e desconectar. */
 function ListaDeConexoes() {
   const conexoes = useMotores((s) => s.conexoes);
   const motor = useLoja((s) => s.caderno.motor_padrao);
@@ -180,10 +180,10 @@ function ListaDeConexoes() {
                 </small>
               </span>
               {daEquipe ? (
-                <span className="pilula">da equipe</span>
+                <span className="pilula">principal</span>
               ) : (
                 <button type="button" className="botao botao-fantasma botao-p" onClick={() => void usar(p)}>
-                  Usar na equipe
+                  Usar como principal
                 </button>
               )}
               <button
@@ -204,8 +204,8 @@ function ListaDeConexoes() {
   );
 }
 
-/** Avançado: trocar a IA e o modelo da equipe, e os perfis por trabalho. */
-function ModeloDaEquipe() {
+/** Avançado: trocar a IA e o modelo principais, e os perfis por tipo de trabalho. */
+function ModeloPrincipal() {
   const motor = useLoja((s) => s.caderno.motor_padrao);
   const conexoes = useMotores((s) => s.conexoes);
   const conectadas = ORDEM_PROVEDORES.filter((p) => conexoes[p]);
@@ -235,9 +235,9 @@ function ModeloDaEquipe() {
   if (!motor || !conectado) return null;
 
   return (
-    <section className="cartao ia-agora" aria-label="Modelo da equipe">
+    <section className="cartao ia-agora" aria-label="Modelo principal">
       <header className="cartao-topo">
-        <h3>Modelo da equipe</h3>
+        <h3>Modelo principal</h3>
       </header>
       <div className="ia-agora-campos">
         {conectadas.length > 1 && (
@@ -270,14 +270,14 @@ function ModeloDaEquipe() {
       </div>
       <label className="motor-lembrar">
         <input type="checkbox" checked={!!motor.por_perfil} onChange={(e) => usar(motor.provedor, motor.modelo, e.target.checked)} />
-        Escolher o modelo pelo trabalho de cada um (perfis)
+        Escolher o modelo pelo tipo de trabalho de cada parte (perfis)
       </label>
       {motor.por_perfil && modelos && (
-        <ul className="perfis-equipe" aria-label="Modelo de cada um">
-          {cargos.map((c) => (
-            <li key={c.id} style={corDoCargo(c.id)}>
-              <Personagem cargo={c.id} tamanho={16} />
-              <strong>{c.personagem.nome}</strong>
+        <ul className="perfis-equipe" aria-label="Modelo de cada tipo de trabalho">
+          {receitas.map((c) => (
+            <li key={c.id} style={corDaReceita(c.id)}>
+              <IconeDaReceita receita={c.id} tamanho={15} />
+              <strong>{nomeDoTrabalho(c.id)}</strong>
               <span className="dica">{PERFIS[c.perfil_modelo].nome}</span>
               <code>{modeloDoPerfil(motor.provedor, c.perfil_modelo, modelos, motor.modelo)}</code>
             </li>
@@ -304,7 +304,7 @@ interface DadosConsumo {
 
 const numero = (n: number) => n.toLocaleString("pt-BR");
 
-/** Consumo e limites (etapa 4): quanto a equipe gastou hoje e no mês, e até onde pode ir. */
+/** Consumo e limites (etapa 4): quanto as IAs gastaram hoje e no mês, e até onde podem ir. */
 function Consumo() {
   const trabalhando = useMotores((s) => Object.keys(s.trabalhos).length);
   const [dados, setDados] = useState<DadosConsumo | null>(null);
@@ -424,9 +424,9 @@ function CampoPolitica(props: { rotulo: string; ajuda: string; valor: number; mi
 }
 
 /**
- * Como a equipe divide o trabalho (D38): quantas etapas ao mesmo tempo em cada tipo de IA, até
- * onde vai a ajuda entre agentes, quantas vezes tentar de novo, a revisão antes de sair e o
- * orçamento por execução. Fica no caderno da equipe: o hub e o painel usam a mesma.
+ * Como o hub divide o trabalho (D38): quantas etapas ao mesmo tempo em cada tipo de IA, até
+ * onde vai a ajuda entre as partes, quantas vezes tentar de novo, a revisão antes de sair e o
+ * orçamento por execução. Fica no caderno: o hub e o painel usam a mesma.
  */
 function Orquestracao() {
   const caderno = useLoja((s) => s.caderno);
@@ -435,9 +435,9 @@ function Orquestracao() {
   const simultaneas = (tipo: keyof Politica["simultaneas"], n: number) => mudar({ simultaneas: { ...politica.simultaneas, [tipo]: n } });
   const padrao = JSON.stringify(politica) === JSON.stringify(POLITICA_PADRAO);
   return (
-    <section className="cartao politica" aria-label="Como a equipe divide o trabalho">
+    <section className="cartao politica" aria-label="Como o hub divide o trabalho">
       <header className="cartao-topo">
-        <h3>Como a equipe divide o trabalho</h3>
+        <h3>Como o hub divide o trabalho</h3>
         {!padrao && (
           <button type="button" className="link" onClick={() => useLoja.getState().atualizarCaderno({ politica: POLITICA_PADRAO })}>
             Voltar ao padrão
@@ -449,17 +449,17 @@ function Orquestracao() {
         <CampoPolitica rotulo="No seu computador" ajuda="Ollama: o processador é um só." sufixo="por vez" valor={politica.simultaneas.local} min={1} max={4} aoMudar={(n) => simultaneas("local", n)} />
         <CampoPolitica rotulo="Na nuvem" ajuda="Groq, Gemini, OpenRouter..." sufixo="por vez" valor={politica.simultaneas.nuvem} min={1} max={6} aoMudar={(n) => simultaneas("nuvem", n)} />
         <CampoPolitica rotulo="Na sua assinatura" ajuda="Codex e Claude Code: para não esbarrar no limite do plano." sufixo="por vez" valor={politica.simultaneas.assinatura} min={1} max={3} aoMudar={(n) => simultaneas("assinatura", n)} />
-        <CampoPolitica rotulo="Por tarefa" ajuda="No máximo, quantos agentes trabalham ao mesmo tempo numa execução." sufixo="agentes" valor={politica.agentes_por_tarefa} min={1} max={8} aoMudar={(n) => mudar({ agentes_por_tarefa: n })} />
+        <CampoPolitica rotulo="Por tarefa" ajuda="No máximo, quantas partes trabalham ao mesmo tempo numa execução." sufixo="partes" valor={politica.partes_por_tarefa} min={1} max={8} aoMudar={(n) => mudar({ partes_por_tarefa: n })} />
       </div>
       <div className="politica-grade">
-        <CampoPolitica rotulo="Níveis de ajuda" ajuda="1: o agente pede a um colega. 2 ou 3: o colega também pode pedir. 0: ninguém pede." valor={politica.profundidade} min={0} max={3} aoMudar={(n) => mudar({ profundidade: n })} />
-        <CampoPolitica rotulo="Pedidos de ajuda" ajuda="Quantas vezes cada agente pode pedir numa etapa." sufixo="por etapa" valor={politica.ajudas} min={0} max={5} aoMudar={(n) => mudar({ ajudas: n })} />
+        <CampoPolitica rotulo="Níveis de ajuda" ajuda="1: a IA de uma parte pede ajuda em outro tipo de trabalho. 2 ou 3: quem ajuda também pode pedir. 0: ninguém pede." valor={politica.profundidade} min={0} max={3} aoMudar={(n) => mudar({ profundidade: n })} />
+        <CampoPolitica rotulo="Pedidos de ajuda" ajuda="Quantas vezes cada parte pode pedir numa etapa." sufixo="por etapa" valor={politica.ajudas} min={0} max={5} aoMudar={(n) => mudar({ ajudas: n })} />
         <CampoPolitica rotulo="Tentar de novo" ajuda="Quando a IA falha de um jeito que costuma passar." sufixo="vez(es)" valor={politica.tentativas} min={0} max={3} aoMudar={(n) => mudar({ tentativas: n })} />
       </div>
       <div className="politica-grade">
         <CampoPolitica
           rotulo="Voltas por etapa"
-          ajuda="Quantas vezes o agente usa ferramentas numa etapa antes de entregar (IAs pela API e Ollama)."
+          ajuda="Quantas vezes a IA usa ferramentas numa etapa antes de entregar (IAs pela API e Ollama)."
           sufixo="voltas"
           valor={politica.turnos_etapa}
           min={2}
@@ -513,19 +513,19 @@ function Orquestracao() {
         <input type="checkbox" checked={politica.revisao_externa} onChange={(e) => mudar({ revisao_externa: e.target.checked })} />
         <span>
           <strong>Revisão antes de sair</strong>
-          <small className="dica">O que vai por e-mail passa antes pelo Hex, que entrega só a versão final.</small>
+          <small className="dica">O que vai por e-mail passa antes por uma revisão, que entrega só a versão final.</small>
         </span>
       </label>
       <label className="opcao-linha">
         <input type="checkbox" checked={politica.revisao_independente} onChange={(e) => mudar({ revisao_independente: e.target.checked })} />
         <span>
           <strong>Revisão com outra IA</strong>
-          <small className="dica">O Hex revisa com uma IA diferente das que fizeram o trabalho (quando há outra conectada), para um olhar independente.</small>
+          <small className="dica">A revisão usa uma IA diferente das que fizeram o trabalho (quando há outra conectada), para um olhar independente.</small>
         </span>
       </label>
       <CampoPolitica
         rotulo="Voltas da revisão"
-        ajuda="Quando o Hex não libera, o hub devolve o trabalho com as notas dele a quem fez, sozinho, até este número de vezes. Depois, pergunta a você."
+        ajuda="Quando a revisão não libera, o hub devolve o trabalho com as notas dela à parte que fez, sozinho, até este número de vezes. Depois, pergunta a você."
         sufixo="vez(es)"
         valor={politica.voltas_revisao}
         min={0}
@@ -534,7 +534,7 @@ function Orquestracao() {
       />
       <CampoPolitica
         rotulo="Memória da conversa"
-        ajuda="Quantas execuções anteriores a equipe recebe quando você continua a conversa. As duas últimas vão inteiras; as outras, resumidas. 0: cada mensagem começa do zero."
+        ajuda="Quantas execuções anteriores a IA recebe quando você continua a conversa. As duas últimas vão inteiras; as outras, resumidas. 0: cada mensagem começa do zero."
         sufixo="execuções"
         valor={politica.conversa_execucoes}
         min={0}
@@ -546,8 +546,8 @@ function Orquestracao() {
         <span>
           <strong>Escolha automática da IA de cada etapa</strong>
           <small className="dica">
-            Quem não tem IA própria trabalha com a IA da equipe, a não ser que outra IA conectada combine claramente mais com a etapa (código, imagens,
-            material longo). Desligado: todas com a IA da equipe.
+            A parte sem IA escolhida trabalha com a IA principal, a não ser que outra IA conectada combine claramente mais com a etapa (código, imagens,
+            material longo). Desligado: todas com a IA principal.
           </small>
         </span>
       </label>
@@ -586,7 +586,7 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
       setChave("");
       setRetorno({
         tom: "ok",
-        texto: `Funcionou: ${r.teste.respondeu} respondeu em ${segundos(r.teste.ms)}.${r.daEquipe ? " A equipe já trabalha com esta IA." : ""}`,
+        texto: `Funcionou: ${r.teste.respondeu} respondeu em ${segundos(r.teste.ms)}.${r.daEquipe ? " Ela já é a IA principal." : ""}`,
       });
     } catch (e) {
       setRetorno(retornoDeErro(e));
@@ -614,7 +614,7 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
         return;
       }
       const r = await useMotores.getState().conectar(provedor, "", false);
-      setRetorno({ tom: "ok", texto: `Funcionou: o Claude Code ${cc.versao ?? ""} respondeu em ${segundos(r.teste.ms)}.${r.daEquipe ? " A equipe já trabalha com ele." : ""}`.replace("  ", " ") });
+      setRetorno({ tom: "ok", texto: `Funcionou: o Claude Code ${cc.versao ?? ""} respondeu em ${segundos(r.teste.ms)}.${r.daEquipe ? " Ele já é a IA principal." : ""}`.replace("  ", " ") });
     } catch (e) {
       setRetorno(retornoDeErro(e));
     } finally {
@@ -675,13 +675,13 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
     }
   }
 
-  async function usarNaEquipe() {
+  async function usarComoPrincipal() {
     setOcupado(true);
     try {
       const lista = await useMotores.getState().modelos(provedor);
       if (!lista[0]) throw new ErroMotor("modelo", `Nenhum modelo disponível no ${info.nome}.`);
       useLoja.getState().atualizarCaderno({ motor_padrao: { provedor, modelo: lista[0].id } });
-      setRetorno({ tom: "ok", texto: `A equipe agora trabalha com ${info.nome} (${lista[0].id}).` });
+      setRetorno({ tom: "ok", texto: `A IA principal agora é ${info.nome} (${lista[0].id}).` });
     } catch (e) {
       setRetorno(retornoDeErro(e));
     } finally {
@@ -712,7 +712,7 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
         </span>
         <span className="ia-estado">
           {daEquipe && conexao ? (
-            <span className="pilula pilula-ok">Da equipe</span>
+            <span className="pilula pilula-ok">Principal</span>
           ) : conexao ? (
             <span className="pilula pilula-ok">Conectada</span>
           ) : null}
@@ -734,8 +734,8 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
               </p>
               <div className="linha-botoes">
                 {!daEquipe && (
-                  <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void usarNaEquipe()}>
-                    Usar na equipe
+                  <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void usarComoPrincipal()}>
+                    Usar como principal
                   </button>
                 )}
                 <button type="button" className="botao" disabled={ocupado} onClick={() => void testar()}>
@@ -884,26 +884,26 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
   );
 }
 
-/** Personagens com IA própria ou no manual. */
+/** As partes (de todas as tarefas) com IA própria ou no manual. */
 function QuemUsaOutra() {
-  const { agentes, caderno } = useLoja(useShallow((s) => ({ agentes: s.agentes, caderno: s.caderno })));
+  const { tarefas, caderno } = useLoja(useShallow((s) => ({ tarefas: s.tarefas, caderno: s.caderno })));
   const conexoes = useMotores((s) => s.conexoes);
-  const diferentes = agentes.filter((a) => a.motor);
+  const diferentes = tarefas.flatMap((t) => t.nos.flatMap((n) => (n.data.tipo === "parte" && n.data.motor ? [{ tarefa: t, no: n, parte: n.data }] : [])));
   if (!diferentes.length) return null;
   return (
     <section className="cartao">
       <header className="cartao-topo">
-        <h3>Quem não usa a IA da equipe</h3>
+        <h3>Partes que não usam a IA principal</h3>
       </header>
       <ul className="lista-motores">
-        {diferentes.map((a) => {
-          const motor = motorEfetivo(a, caderno);
+        {diferentes.map(({ tarefa, no, parte }) => {
+          const motor = motorEfetivo(parte, caderno);
           const conectado = !motor || !!conexoes[motor.provedor];
           return (
-            <li key={a.id} style={corDoCargo(a.arquetipo)}>
-              <Personagem cargo={a.arquetipo} tamanho={24} />
-              <strong>{a.nome}</strong>
-              <span className="dica">{catalogo.get(a.arquetipo)?.nome}</span>
+            <li key={`${tarefa.id}-${no.id}`} style={corDaReceita(parte.receita)}>
+              <IconeDaReceita receita={parte.receita} tamanho={16} />
+              <strong>{nomeDoBloco(no)}</strong>
+              <span className="dica">{tarefa.nome}</span>
               <span className={cx("pilula", motor ? (conectado ? "pilula-ok" : "pilula-aviso") : undefined)}>
                 {motor ? `${nomeCurto(motor.provedor)} · ${motor.modelo}` : "Manual: você faz"}
               </span>
@@ -912,7 +912,7 @@ function QuemUsaOutra() {
           );
         })}
       </ul>
-      <p className="dica">Para mudar, abra o personagem em Equipe, no cartão "IA".</p>
+      <p className="dica">Para mudar, abra a tarefa e escolha a IA na parte (no fluxo ou em "Partes e IAs").</p>
     </section>
   );
 }
@@ -942,10 +942,10 @@ export function PaginaMotores() {
     <div className="pagina pagina-ia">
       <header className="pagina-topo">
         <div>
-          <h1>IA da equipe</h1>
+          <h1>IAs</h1>
           <p className="dica">
             {modo === "hub"
-              ? "Guardada pelo hub, no cofre do sistema. A equipe trabalha mesmo com o painel fechado."
+              ? "Guardadas pelo hub, no cofre do sistema. As IAs trabalham mesmo com o painel fechado."
               : "Vale neste navegador, enquanto o painel estiver aberto."}
           </p>
         </div>
@@ -972,7 +972,7 @@ export function PaginaMotores() {
 
       {avancado && (
         <div className="avancado">
-          <ModeloDaEquipe />
+          <ModeloPrincipal />
           <h2 className="ia-titulo">Cada IA, passo a passo</h2>
           {grupos
             .filter((g) => g.provedores.length)

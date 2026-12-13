@@ -1,20 +1,17 @@
 /**
- * Orquestrador unificado (D38). Antes havia dois caminhos: o roteiro de um agente só (D37) e o
- * plano do Dot com a equipe (etapa 5). Agora é um só: o roteiro do pedido diz o que fazer, quem
- * faz cada etapa e em que ordem; o hub decide o nível sozinho.
+ * Orquestrador (D38, D82). O roteiro do pedido diz o que fazer, que receita segue cada etapa e
+ * em que ordem; o hub decide o nível sozinho.
  *
- * - individual: um agente faz tudo (um bloco só, como os pedidos diretos);
- * - equipe: cada etapa vira um bloco do cargo dela, ligado às etapas de que depende. Etapas que
- *   não dependem uma da outra rodam ao mesmo tempo (até o limite da política).
- *
- * O Dot continua sendo a cara da equipe (é quem recebe e quem envia os e-mails); o
- * orquestrador é um serviço do hub, sem personagem.
+ * - individual: uma parte faz tudo (um bloco só, como os pedidos diretos);
+ * - dividido ("equipe" no código, de antes da D82): cada etapa vira uma parte, ligada às etapas
+ *   de que depende. Etapas que não dependem uma da outra rodam ao mesmo tempo (até o limite da
+ *   política), cada uma com a IA dela.
  *
  * Regras que valem sempre:
- * - envio por e-mail: quem tem a ferramenta enviar_email (o Dot), a não ser que quem faz também
- *   tenha;
- * - revisão antes de sair (política, ligada por padrão): o que vai por e-mail passa antes pelo
- *   Hex, que entrega só a versão final;
+ * - envio por e-mail: a receita que tem a ferramenta enviar_email (a porta de entrada), a não ser
+ *   que a de quem faz também tenha;
+ * - revisão antes de sair (política, ligada por padrão): o que vai por e-mail passa antes pela
+ *   revisão, que entrega só a versão final;
  * - cada etapa só depende de etapas anteriores (não tem como fazer ciclo).
  */
 import type { Catalogo } from "./catalogo";
@@ -30,9 +27,9 @@ export const pedeAjuste = (texto: string) => /^\s*\**\s*PRECISA DE AJUSTE/i.test
 const MARCA_VERSAO = /^[\s>#*_]*VERS[ÃA]O QUE PODE SAIR[\s*_]*:?[\s*_]*/im;
 
 /**
- * Etapa 22: quando pede ajuste, o Hex escreve as notas e, depois de "VERSÃO QUE PODE SAIR:", a
+ * Etapa 22: quando pede ajuste, a revisão escreve as notas e, depois de "VERSÃO QUE PODE SAIR:", a
  * melhor versão que dá para enviar já (sem o que não foi confirmado). Devolve essa versão, ou
- * undefined se ele não deixou nenhuma.
+ * undefined se ela não deixou nenhuma.
  */
 export function versaoPossivel(texto: string): string | undefined {
   const m = MARCA_VERSAO.exec(texto);
@@ -51,12 +48,12 @@ export function notasDaRevisao(texto: string): string {
 }
 
 /**
- * Etapa 22: o ajuste que a revisão manda a quem fez o trabalho. Sem pesquisa própria, o agente é
- * lembrado de pedir a quem pesquisa na web, para não inventar de novo.
+ * Etapa 22: o ajuste que a revisão manda a quem fez o trabalho. Sem pesquisa própria, a parte é
+ * lembrada de pedir a quem pesquisa na web, para não inventar de novo.
  */
-export function ajusteDaRevisao(notas: string, op: { revisor: string; pesquisa?: boolean; resposta?: string }): string {
+export function ajusteDaRevisao(notas: string, op: { pesquisa?: boolean; resposta?: string } = {}): string {
   return [
-    `${op.revisor}, na revisão, não liberou o trabalho e devolveu para você ajustar. O que apontou:`,
+    "A revisão não liberou o trabalho e devolveu para você ajustar. O que ela apontou:",
     notas.trim(),
     op.resposta?.trim() ? `\nA pessoa respondeu: ${op.resposta.trim()}` : "",
     "",
@@ -70,12 +67,12 @@ export function ajusteDaRevisao(notas: string, op: { revisor: string; pesquisa?:
     .join("\n");
 }
 
-/** Quem revisa o que sai do hub (o Hex). */
+/** A receita que revisa o que sai do hub. */
 export const REVISOR = "revisor-qualidade";
-/** A porta de entrada da equipe (o Dot): faz o que ninguém foi escolhido para fazer. */
+/** A receita de entrada: faz o que nenhuma outra foi escolhida para fazer. */
 export const PORTA_DE_ENTRADA = "assistente-geral";
 
-/** Quem da equipe envia e-mail: o preferido, se tiver a ferramenta; senão o primeiro que tem. */
+/** A receita que envia e-mail: a preferida, se tiver a ferramenta; senão a primeira que tem. */
 export function quemEnvia(catalogo: Catalogo, preferido?: string): string | undefined {
   if (preferido && catalogo.get(preferido)?.ferramentas.includes("enviar_email")) return preferido;
   return [...catalogo.values()].find((c) => c.ferramentas.includes("enviar_email"))?.id;
@@ -84,21 +81,21 @@ export function quemEnvia(catalogo: Catalogo, preferido?: string): string | unde
 export interface OpcoesDistribuir {
   catalogo: Catalogo;
   politica?: Politica | undefined;
-  /** Quem a pessoa escolheu para fazer o trabalho. Sem nada: o cargo que a IA indicou. */
+  /** A receita escolhida para todo o trabalho. Sem nada: a que a IA indicou em cada etapa. */
   escolhido?: string | undefined;
-  /** No automático, quem faz o que a IA não distribuiu (o palpite do painel pelo pedido). Sem nada: o Dot. */
+  /** No automático, a receita do que a IA não distribuiu (o palpite pelo pedido). Sem nada: a porta de entrada. */
   sugerido?: string | undefined;
 }
 
-/** A frase da revisão obrigatória, para o cartão e para o bloco do Hex. */
+/** A frase da revisão obrigatória, para o cartão e para a parte que revisa. */
 export const DESCRICAO_DA_REVISAO = "Revisar o resultado antes de ele sair do hub";
 
 /**
- * Dá dono e ordem a cada etapa do roteiro e põe a revisão da política:
- * - fazer: quem a pessoa escolheu; no automático, o cargo que a IA indicou; sem nenhum, o Dot;
- * - enviar_email: quem tem a ferramenta (o Dot), a não ser que quem faz também tenha;
+ * Dá receita e ordem a cada etapa do roteiro e põe a revisão da política:
+ * - fazer: a escolhida; no automático, a que a IA indicou; sem nenhuma, a porta de entrada;
+ * - enviar_email: a receita que tem a ferramenta, a não ser que a de quem faz também tenha;
  * - depende_de: só etapas anteriores; sem nada, a anterior (a ordem em que a pessoa lê);
- * - com a política ligada, a revisão do Hex entra logo antes do primeiro envio.
+ * - com a política ligada, a revisão entra logo antes do primeiro envio.
  * Pode ser chamada de novo no mesmo roteiro: não duplica a revisão.
  */
 export function distribuir(roteiro: Roteiro, op: OpcoesDistribuir): Roteiro {
@@ -112,30 +109,30 @@ export function distribuir(roteiro: Roteiro, op: OpcoesDistribuir): Roteiro {
   const lista: Interna[] = roteiro.etapas.map((e, i) => {
     const dono =
       e.tipo === "enviar_email"
-        ? (quemEnvia(op.catalogo, escolhido ?? existe(e.cargo)) ?? base)
+        ? (quemEnvia(op.catalogo, escolhido ?? existe(e.receita)) ?? base)
         : e.tipo === "revisar"
-          ? (existe(e.cargo) ?? REVISOR)
-          : escolhido ?? existe(e.cargo) ?? base;
+          ? (existe(e.receita) ?? REVISOR)
+          : escolhido ?? existe(e.receita) ?? base;
     const deps = e.depende_de ? [...new Set(e.depende_de.filter((n) => n >= 1 && n <= i))].map((n) => n - 1) : i > 0 ? [i - 1] : [];
-    return { ...e, cargo: dono, chave: i, deps };
+    return { ...e, receita: dono, chave: i, deps };
   });
 
   const primeiroEnvio = lista.findIndex((e) => e.tipo === "enviar_email");
-  // Já tem revisão antes do envio (do Hex, ou a desta mesma função numa chamada anterior): não repete.
-  const jaRevisado = (envio: Interna) => envio.deps.some((d) => lista.find((e) => e.chave === d)?.cargo === REVISOR);
+  // Já tem revisão antes do envio (pedida, ou a desta mesma função numa chamada anterior): não repete.
+  const jaRevisado = (envio: Interna) => envio.deps.some((d) => lista.find((e) => e.chave === d)?.receita === REVISOR);
   if (politica.revisao_externa && primeiroEnvio >= 0 && op.catalogo.get(REVISOR)) {
     const envios = lista.filter((e) => e.tipo === "enviar_email" && !jaRevisado(e));
     if (envios.length) {
       const doEnvio = new Set(lista.filter((e) => e.tipo === "enviar_email").map((e) => e.chave));
       // D53: a revisão recebe TODO o trabalho (antes, só o que ia direto para o envio: se a última
-      // etapa falhava, como um PDF que não saiu, o Hex nunca via o conteúdo). Os envios recebem a revisão.
+      // etapa falhava, como um PDF que não saiu, a revisão nunca via o conteúdo). Os envios recebem a revisão.
       const deps = lista.filter((e) => e.tipo !== "enviar_email").map((e) => e.chave);
       const revisao: Interna = {
         tipo: "revisar",
         descricao: DESCRICAO_DA_REVISAO,
         para: [],
         anexar: [],
-        cargo: REVISOR,
+        receita: REVISOR,
         automatica: true,
         chave: -1,
         deps,
@@ -157,23 +154,23 @@ export function distribuir(roteiro: Roteiro, op: OpcoesDistribuir): Roteiro {
 }
 
 /**
- * O roteiro para um agente só, numa tarefa que já existe (D37): sem donos, sem dependências e sem
+ * O roteiro para uma parte só, numa tarefa que já existe (D37): sem receitas, sem dependências e sem
  * a revisão automática (o fluxo da tarefa é o dela, não muda).
  */
 export function roteiroIndividual(roteiro: Roteiro): Roteiro {
   return {
     ...roteiro,
-    etapas: roteiro.etapas.filter((e) => !e.automatica).map(({ cargo: _c, depende_de: _d, automatica: _a, ...e }) => e),
+    etapas: roteiro.etapas.filter((e) => !e.automatica).map(({ receita: _r, depende_de: _d, automatica: _a, ...e }) => e),
   };
 }
 
-/** Um agente faz tudo (individual) ou a equipe divide (equipe). */
+/** Uma parte faz tudo (individual) ou o trabalho é dividido em partes (equipe). */
 export function nivelDoRoteiro(roteiro: Roteiro): "individual" | "equipe" {
-  return new Set(roteiro.etapas.map((e) => e.cargo ?? "")).size > 1 ? "equipe" : "individual";
+  return new Set(roteiro.etapas.map((e) => e.receita ?? "")).size > 1 ? "equipe" : "individual";
 }
 
-/** O cargo de quem faz o trabalho num roteiro individual (o primeiro dono). */
-export const cargoDoRoteiro = (roteiro: Roteiro): string | undefined => roteiro.etapas.find((e) => e.cargo)?.cargo;
+/** A receita de quem faz o trabalho num roteiro individual (a primeira). */
+export const receitaDoRoteiro = (roteiro: Roteiro): string | undefined => roteiro.etapas.find((e) => e.receita)?.receita;
 
 /** Só o que a pessoa escreveu (sem o texto dos arquivos anexados). */
 const textoDaPessoa = (pedido: string) => {
@@ -181,11 +178,11 @@ const textoDaPessoa = (pedido: string) => {
   return (corte >= 0 ? pedido.slice(0, corte) : pedido).trim();
 };
 
-/** O bloco de cada etapa no fluxo da equipe: r1, r2... (o número da etapa no roteiro). */
+/** A parte de cada etapa no trabalho dividido: r1, r2... (o número da etapa no roteiro). */
 export const idDaEtapa = (numero: number) => `r${numero}`;
 
 /**
- * Quais etapas do roteiro são deste bloco: no fluxo da equipe, a do número dele; num bloco que
+ * Quais etapas do roteiro são deste bloco: no trabalho dividido, a do número dele; num bloco que
  * faz o pedido inteiro (individual, ou tarefa montada à mão), todas (undefined).
  */
 export function partesDoNo(roteiro: Roteiro, noId: string): number[] | undefined {
@@ -201,7 +198,7 @@ export function tarefaDaEtapa(e: EtapaDoRoteiro): string {
     return [
       `${e.descricao}: ele vai sair por e-mail. Confira com o material original (números, nomes, datas, endereços) e corrija o que precisar.`,
       "Entregue SÓ a versão final, pronta para enviar, sem a lista de correções e sem comentários seus.",
-      'Se houver um problema que você não pode corrigir sozinho (um dado que não confere, um fato sem fonte, uma informação que falta), comece a resposta com "PRECISA DE AJUSTE:" e liste, curto: o que a equipe deve corrigir ou confirmar, e o que só a pessoa pode informar (ex.: links de compra, preços).',
+      'Se houver um problema que você não pode corrigir sozinho (um dado que não confere, um fato sem fonte, uma informação que falta), comece a resposta com "PRECISA DE AJUSTE:" e liste, curto: o que deve ser corrigido ou confirmado, e o que só a pessoa pode informar (ex.: links de compra, preços).',
       'Nesse caso, depois da lista, escreva uma linha "VERSÃO QUE PODE SAIR:" e, abaixo dela, a melhor versão que já pode ser enviada, sem o que não foi confirmado. Se nada puder sair, não escreva essa parte.',
     ].join(" ");
   }
@@ -221,7 +218,7 @@ export function tarefaDaEtapa(e: EtapaDoRoteiro): string {
 }
 
 /**
- * O roteiro da equipe como modelo de tarefa. Cada etapa vira um bloco do cargo dela (r1, r2...),
+ * O roteiro dividido como modelo de tarefa. Cada etapa vira uma parte com a receita dela (r1, r2...),
  * ligado às etapas de que depende; toda etapa recebe também o pedido. No fim:
  * - "Resultado": o trabalho final (o que não alimenta outra etapa de trabalho);
  * - "Envio por e-mail": a confirmação de cada envio, quando houver.
@@ -239,19 +236,21 @@ export function modeloDaEquipe(roteiro: Roteiro, pedido: string, opcoes: { agend
 
   const blocos: EtapaModelo[] = etapas.map((e, i): EtapaModelo => {
     const deps = (e.depende_de ?? []).map(idDaEtapa);
-    const tarefa = tarefaDaEtapa(e);
-    // Etapa 21: a IA que a pessoa escolheu para a etapa vai para o bloco.
+    const instrucoes = tarefaDaEtapa(e);
+    // Etapa 21: a IA que a pessoa escolheu para a etapa vai para a parte.
     const ia = e.motor ? { motor: e.motor } : {};
+    const titulo = e.tipo === "revisar" ? { titulo: "Revisar antes de sair" } : e.tipo === "enviar_email" ? { titulo: "Enviar por e-mail" } : {};
+    const receita = e.receita ?? PORTA_DE_ENTRADA;
     if (opcoes.agendado) {
-      return { id: idDaEtapa(i + 1), tipo: "agente", cargo: e.cargo ?? PORTA_DE_ENTRADA, tarefa: deps.length ? tarefa : `${tarefa}\n\nPedido: ${textoPedido}`, de: deps, ...ia };
+      return { id: idDaEtapa(i + 1), tipo: "parte", receita, ...titulo, instrucoes: deps.length ? instrucoes : `${instrucoes}\n\nPedido: ${textoPedido}`, de: deps, ...ia };
     }
-    return { id: idDaEtapa(i + 1), tipo: "agente", cargo: e.cargo ?? PORTA_DE_ENTRADA, tarefa, de: ["pedido", ...deps], ...ia };
+    return { id: idDaEtapa(i + 1), tipo: "parte", receita, ...titulo, instrucoes, de: ["pedido", ...deps], ...ia };
   });
 
   return {
     id: "roteiro-equipe",
     nome: roteiro.titulo,
-    descricao: roteiro.quando.tipo === "agendado" ? roteiro.quando.descricao : "Roteiro da equipe, conferido por você.",
+    descricao: roteiro.quando.tipo === "agendado" ? roteiro.quando.descricao : "Roteiro do pedido, conferido por você.",
     agendamento: opcoes.agendado ? (roteiro.quando.agendamento ?? { tipo: "manual" }) : { tipo: "manual" },
     etapas: [
       ...(opcoes.agendado ? [] : [{ id: "pedido", tipo: "entrada", rotulo: "Pedido", descricao: "O que você pediu, com os arquivos anexados." } as EtapaModelo]),

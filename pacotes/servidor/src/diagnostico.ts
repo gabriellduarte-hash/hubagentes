@@ -91,7 +91,6 @@ export function montarDiagnostico(f: FontesDoDiagnostico, casa = homedir()) {
     ferramentas: f.ferramentas(),
     politica: politicaDe(caderno),
     contagens: {
-      agentes: retrato.espaco.agentes.length,
       tarefas: retrato.espaco.tarefas.length,
       execucoes: Object.values(retrato.vidas).reduce((n, v) => n + v.rodadas.length, 0),
     },

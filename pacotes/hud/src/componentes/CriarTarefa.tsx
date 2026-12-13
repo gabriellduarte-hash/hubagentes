@@ -1,25 +1,23 @@
 /**
- * Janela "Criar tarefa": nome, modelo de partida, quem vai trabalhar e quando rodar.
- * Se o modelo pede um cargo que ninguém da equipe tem, o agente é contratado na hora.
+ * Janela "Criar tarefa": nome, modelo de partida, os tipos de trabalho das partes e quando rodar.
  */
-import { type Agendamento, cargosDoModelo, MODELO_EM_BRANCO, MODELOS, modeloDoCargo } from "@hubagentes/nucleo";
+import { type Agendamento, MODELO_EM_BRANCO, MODELOS, modeloDaReceita, receitasDoModelo } from "@hubagentes/nucleo";
 import { FilePlus, X } from "lucide-react";
 import { useId, useState } from "react";
-import { catalogo } from "../dados/catalogo";
+import { nomeDoTrabalho } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { AgendaCampos, agendamentoValido } from "./AgendaCampos";
-import { Personagem } from "./Personagem";
-import { corDoCargo, cx } from "./util";
+import { IconeDaReceita } from "./IconeDaReceita";
+import { corDaReceita, cx } from "./util";
 
 const TODOS = [...MODELOS, MODELO_EM_BRANCO];
 
-function Janela({ cargo, projeto: projetoInicial }: { cargo?: string | undefined; projeto?: string | undefined }) {
-  const inicial = (cargo && modeloDoCargo(cargo)) || MODELOS[0] || MODELO_EM_BRANCO;
+function Janela({ receita, projeto: projetoInicial }: { receita?: string | undefined; projeto?: string | undefined }) {
+  const inicial = (receita && modeloDaReceita(receita)) || MODELOS[0] || MODELO_EM_BRANCO;
   const [modeloId, setModeloId] = useState(inicial.id);
   const [nome, setNome] = useState("");
   const [descricao, setDescricao] = useState("");
   const [agendamento, setAgendamento] = useState<Agendamento>(inicial.agendamento);
-  const agentes = useLoja((s) => s.agentes);
   // Etapa 15: a tarefa pode nascer num projeto (aberta da página dele, já vem escolhido).
   const projetos = useLoja((s) => s.projetos);
   const [projeto, setProjeto] = useState(projetoInicial ?? "");
@@ -29,10 +27,7 @@ function Janela({ cargo, projeto: projetoInicial }: { cargo?: string | undefined
   const idProjeto = useId();
 
   const modelo = TODOS.find((m) => m.id === modeloId) ?? MODELO_EM_BRANCO;
-  const equipe = cargosDoModelo(modelo).map((cargoId) => ({
-    cargo: catalogo.get(cargoId),
-    agente: agentes.find((a) => a.arquetipo === cargoId),
-  }));
+  const tipos = [...new Set(receitasDoModelo(modelo))];
 
   function escolher(id: string) {
     const m = TODOS.find((x) => x.id === id);
@@ -85,7 +80,6 @@ function Janela({ cargo, projeto: projetoInicial }: { cargo?: string | undefined
             <span className="rotulo">Começar com</span>
             <div className="grade-modelos" role="radiogroup" aria-label="Modelo">
               {TODOS.map((m) => {
-                const principal = m.cargo ? catalogo.get(m.cargo) : undefined;
                 return (
                   <button
                     key={m.id}
@@ -93,11 +87,11 @@ function Janela({ cargo, projeto: projetoInicial }: { cargo?: string | undefined
                     role="radio"
                     aria-checked={m.id === modeloId}
                     className={cx("modelo", m.id === modeloId && "escolhido")}
-                    style={corDoCargo(m.cargo)}
+                    style={corDaReceita(m.receita)}
                     onClick={() => escolher(m.id)}
                   >
                     <span className="avatar avatar-p">
-                      {principal ? <Personagem cargo={principal.id} tamanho={26} /> : <FilePlus size={14} />}
+                      {m.receita ? <IconeDaReceita receita={m.receita} tamanho={15} /> : <FilePlus size={14} />}
                     </span>
                     <span>
                       <strong>{m.nome}</strong>
@@ -109,18 +103,13 @@ function Janela({ cargo, projeto: projetoInicial }: { cargo?: string | undefined
             </div>
           </div>
 
-          {equipe.length > 0 && (
+          {tipos.length > 0 && (
             <div className="campo">
-              <span className="rotulo">Quem vai trabalhar</span>
+              <span className="rotulo">Tipos de trabalho</span>
               <div className="chips">
-                {equipe.map(({ cargo: c, agente }) => (
-                  <span
-                    key={c?.id}
-                    className={cx("chip", "chip-estatico")}
-                    style={corDoCargo(c?.id)}
-                    title={agente ? undefined : `Primeira tarefa de ${c?.personagem.nome}: responda as perguntas do cargo na Equipe.`}
-                  >
-                    <Personagem cargo={c?.id} tamanho={16} /> {c?.personagem.nome} · {c?.nome}
+                {tipos.map((r) => (
+                  <span key={r} className={cx("chip", "chip-estatico")} style={corDaReceita(r)}>
+                    <IconeDaReceita receita={r} tamanho={13} /> {nomeDoTrabalho(r)}
                   </span>
                 ))}
               </div>
@@ -163,5 +152,5 @@ function Janela({ cargo, projeto: projetoInicial }: { cargo?: string | undefined
 export function CriarTarefa() {
   const criacao = useLoja((s) => s.criacao);
   if (!criacao) return null;
-  return <Janela cargo={criacao.cargo} projeto={criacao.projeto} />;
+  return <Janela receita={criacao.receita} projeto={criacao.projeto} />;
 }

@@ -1,10 +1,11 @@
 /**
- * Etapa 30: ferramentas e autonomia por tarefa. O modo de cada serviço (o mais restrito entre a
- * equipe, o agente e a tarefa), as ferramentas que a etapa recebe e a troca no meio da execução.
+ * Etapa 30: ferramentas e autonomia por tarefa. O modo de cada serviço (o mais restrito entre o
+ * padrão geral e a tarefa; D82: sem o nível do agente), as ferramentas que a etapa recebe e a troca no meio da execução.
  */
 import { describe, expect, it } from "vitest";
 import {
   ajustarFerramentasDaEtapa,
+  Caderno,
   CONJUNTOS_DE_FERRAMENTAS,
   comecarRodada,
   type ContextoVida,
@@ -31,8 +32,8 @@ const TAREFA: Tarefa = Tarefa.parse({
   fluxo: {
     nos: [
       { id: "pedido", tipo: "entrada", rotulo: "Pedido" },
-      { id: "dados", tipo: "agente", agente_id: "byte", tarefa: "Monte a tabela." },
-      { id: "texto", tipo: "agente", agente_id: "dot", tarefa: "Escreva e envie." },
+      { id: "dados", tipo: "parte", receita: "analista-dados", instrucoes: "Monte a tabela." },
+      { id: "texto", tipo: "parte", receita: "assistente-geral", instrucoes: "Escreva e envie." },
       { id: "resultado", tipo: "saida", rotulo: "Resultado", formato: "texto" },
     ],
     ligacoes: [
@@ -42,11 +43,7 @@ const TAREFA: Tarefa = Tarefa.parse({
     ],
   },
 });
-const AGENTES = [
-  { id: "byte", arquetipo: "analista-dados", nome: "Byte", tom: {}, respostas: {}, regras: [] },
-  { id: "dot", arquetipo: "assistente-geral", nome: "Dot", tom: {}, respostas: {}, regras: [] },
-];
-const CADERNO = { empresa: "", sobre: "", pontos_chave: [], regras: [], glossario: [], documentos: [] };
+const CADERNO = Caderno.parse({});
 
 describe("o modo de cada serviço", () => {
   it("sem nada, tudo automático (padrão)", () => {
@@ -55,11 +52,11 @@ describe("o modo de cada serviço", () => {
 
   it("vale o mais restrito, e a origem diz quem deixou assim", () => {
     const caderno = { politica: Politica.parse({ servicos: { email: "manual" } }) };
-    expect(modoDoServico("email", { caderno, tarefa: { servicos: { email: "automatico" } } })).toEqual({ modo: "manual", origem: "equipe" });
-    expect(modoDoServico("email", { caderno, agente: { servicos: { email: "bloqueado" } } })).toEqual({ modo: "bloqueado", origem: "agente" });
+    expect(modoDoServico("email", { caderno, tarefa: { servicos: { email: "automatico" } } })).toEqual({ modo: "manual", origem: "geral" });
+    expect(modoDoServico("email", { caderno, tarefa: { servicos: { email: "bloqueado" } } })).toEqual({ modo: "bloqueado", origem: "tarefa" });
     expect(modoDoServico("web", { caderno, tarefa: { servicos: { web: "manual" } } })).toEqual({ modo: "manual", origem: "tarefa" });
     // Dois níveis dizendo o mesmo: a origem é o mais geral.
-    expect(modoDoServico("email", { caderno, tarefa: { servicos: { email: "manual" } } }).origem).toBe("equipe");
+    expect(modoDoServico("email", { caderno, tarefa: { servicos: { email: "manual" } } }).origem).toBe("geral");
   });
 
   it("um serviço desconhecido na política salva zera só os serviços, não a política", () => {
@@ -126,15 +123,15 @@ describe("as ferramentas que a etapa recebe", () => {
   });
 
   it("o motivo diz por que a ferramenta não chega", () => {
-    const modos = modosDosServicos({ agente: { servicos: { email: "bloqueado" } } });
-    expect(motivoDeFora("enviar_email", modos)).toBe("E-mail está bloqueado para este agente");
+    const modos = modosDosServicos({ tarefa: { servicos: { email: "bloqueado" } } });
+    expect(motivoDeFora("enviar_email", modos)).toBe("E-mail está bloqueado nesta tarefa");
     expect(motivoDeFora("salvar_arquivo", modos, ["salvar_arquivo"])).toBe("Desligada nesta etapa");
     expect(motivoDeFora("ler_arquivo", modos)).toBeUndefined();
   });
 });
 
 describe("as ferramentas mudam com a execução aberta", () => {
-  const ctx: ContextoVida = { agora: AGORA, novoId: (() => { let n = 0; return () => `id-${++n}`; })(), catalogo, tarefa: TAREFA, caderno: CADERNO, agentes: AGENTES };
+  const ctx: ContextoVida = { agora: AGORA, novoId: (() => { let n = 0; return () => `id-${++n}`; })(), catalogo, tarefa: TAREFA, caderno: CADERNO };
 
   it("vale para a etapa que ainda não começou; a que começou segue com as de antes", () => {
     const vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "As vendas de novembro.");

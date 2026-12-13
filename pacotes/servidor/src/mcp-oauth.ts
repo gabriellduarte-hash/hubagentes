@@ -254,7 +254,7 @@ export function criarOAuthMcp(op: { cofre: Cofre; retorno: () => string }): OAut
     async voltar(estado, codigo, iss) {
       const login = logins.get(estado);
       logins.delete(estado);
-      if (!login || Date.now() - login.criado > VALIDADE_DO_LOGIN) throw new Error("Este login não vale mais: volte ao hubagentes e clique em Entrar de novo.");
+      if (!login || Date.now() - login.criado > VALIDADE_DO_LOGIN) throw new Error("Este login não vale mais: volte ao HUD de Criação e clique em Entrar de novo.");
       if (!codigo) throw new Error("O serviço não mandou o código do login.");
       // RFC 9207: a volta diz quem emitiu; tem de ser o servidor de autorização que o hub descobriu.
       const emissor = descobertas.get(login.nome)?.authorizationServerMetadata?.issuer;

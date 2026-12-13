@@ -42,7 +42,7 @@ export function criarAprendiz(armazem: Armazem, catalogo: Catalogo, agora: () =>
         const texto = a.novas.length
           ? `Tudo o que você permitiu na execução${numero ? ` #${numero}` : ""} deu certo. Da próxima vez, no horário, segue sem perguntar: ${lista(a.novas)}. Para desfazer, veja a aba Agendamento.`
           : `A execução${numero ? ` #${numero}` : ""} teve erro, ou algo não foi permitido: na próxima, o hub volta a perguntar (${lista(a.desfeitas)}).`;
-        const ctx = { agora: agora(), novoId: () => crypto.randomUUID(), catalogo, tarefa, caderno: atual.espaco.caderno, agentes: atual.espaco.agentes };
+        const ctx = { agora: agora(), novoId: () => crypto.randomUUID(), catalogo, tarefa, caderno: atual.espaco.caderno };
         vida = registrarNaTarefa({ ...vida, aprovacoes: a.aprovacoes }, ctx, "nota", texto, { execucao_id: execucaoId, dados: { aprovacoes: a.novas.length ? "aprendidas" : "desfeitas" } });
         vidas[tarefaId] = vida;
       }

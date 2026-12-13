@@ -162,7 +162,7 @@ export function erroDoClaude(erro: unknown): unknown {
   if (erro instanceof Anthropic.AuthenticationError) return new ErroMotor("chave", "A Anthropic recusou a chave.", 401, ajudaChave);
   if (erro instanceof Anthropic.PermissionDeniedError) return new ErroMotor("chave", "Esta chave não tem permissão para isso.", 403, ajudaChave);
   if (erro instanceof Anthropic.RateLimitError) return new ErroMotor("cota", "Limite de uso da API do Claude por agora.", 429, { texto: "Espere um pouco; o hub tenta de novo sozinho." });
-  if (erro instanceof Anthropic.NotFoundError) return new ErroMotor("modelo", "Este modelo do Claude não está disponível para esta chave.", 404, { texto: "Escolha outro modelo em IA da equipe." });
+  if (erro instanceof Anthropic.NotFoundError) return new ErroMotor("modelo", "Este modelo do Claude não está disponível para esta chave.", 404, { texto: "Escolha outro modelo na página IAs." });
   if (erro instanceof Anthropic.BadRequestError) return new ErroMotor("config", `A Anthropic recusou o pedido: ${erro.message}`, 400, ajudaChave);
   if (erro instanceof Anthropic.InternalServerError) return new ErroMotor("resposta", "A API do Claude está instável agora.", erro.status, { texto: "O hub tenta de novo sozinho." });
   if (erro instanceof Anthropic.APIConnectionError) return new ErroMotor("rede", "Sem conexão com a API do Claude.", undefined, { texto: "Confira a internet e tente de novo." });
@@ -403,7 +403,7 @@ export function motorClaudeCode(claudeCode: ClaudeCodeDoHub | undefined, gateway
 export function motorAntigravity(antigravity: AntigravityDoHub | undefined, gateway: Gateway | undefined): MotorDeExecucao {
   return comFim("antigravity", "gateway", async (e) => {
     if (!antigravity) throw new ErroMotor("config", "O Antigravity não está disponível neste hub.");
-    if (!e.chave) throw new ErroMotor("chave", "O Antigravity usa a chave do Gemini: conecte o Gemini antes.", undefined, { texto: "Em IA da equipe, conecte o Gemini com a sua chave." });
+    if (!e.chave) throw new ErroMotor("chave", "O Antigravity usa a chave do Gemini: conecte o Gemini antes.", undefined, { texto: "Na página IAs, conecte o Gemini com a sua chave." });
     const usos: UsoDeFerramenta[] = [];
     let sessao: SessaoDoMotor | undefined;
     e.aoEvento?.({ tipo: "pensando" });

@@ -1,13 +1,18 @@
 # Hub Package Specification (HPS) 1.0
 
-Como criar um pacote de agente para o hubagentes. Vale para os agentes nativos e para os de
-fora: o mesmo formato, o mesmo validador (D34).
+O formato dos pacotes do HUD de Criação (nome técnico: hubagentes): o mesmo formato e o mesmo
+validador para os pacotes nativos e para os de fora (D34).
 
-Nesta versão, o hub lê pacotes de **agente declarativo** e de **skill** (Etapa 11), sem código, e
-pacotes de **ferramenta** (`tool`) e **integração** (`integration`) com código em Node.js, que o
-hub roda num processo separado, com limites (Etapa 13, veja [Código](#código-etapa-13)). Todos se
-instalam pela página **Extensões**, de uma pasta ou de um arquivo `.hubpkg` (Etapa 12). Fluxos
-vêm depois (ver [`roteiro.md`](roteiro.md)).
+Desde a D82 o hub não tem agentes. O que se instala pela página **Extensões** (de uma pasta ou de
+um arquivo `.hubpkg`, Etapa 12):
+- **skill** (Etapa 11): um passo a passo, sem código;
+- **ferramenta** (`tool`) e **integração** (`integration`): código em Node.js, que o hub roda num
+  processo separado, com limites (Etapa 13, veja [Código](#código-etapa-13)).
+
+O tipo `agent` continua no formato, mas só para as **receitas internas** (os 8 tipos de trabalho
+em [`agentes-nativos/`](../agentes-nativos/), que o planejador usa para montar as instruções e
+escolher a IA). Um pacote `agent` de fora não se instala: o hub avisa e explica como transformar o
+que ele sabia numa skill ou numa ferramenta.
 
 **Para começar um pacote**, use o SDK (Etapa 14): `hubagentes criar` faz a pasta pelo modelo
 pronto e `hubagentes testar` simula o hub. O passo a passo está em [`sdk.md`](sdk.md).
@@ -15,14 +20,14 @@ pronto e `hubagentes testar` simula o hub. O passo a passo está em [`sdk.md`](s
 ## Estrutura
 
 ```text
-analista-vendas/
+checklist-de-envio/
 ├── manifest.json      o pacote: quem publica, versão, compatibilidade, permissões
-├── agent/
-│   └── agent.yaml     o agente: papel, personagem, instruções, limites, perguntas
+├── SKILL.md           o conteúdo (numa skill); numa tool, codigo.yaml e o código
 └── README.md          opcional, apontado por "readme"
 ```
 
-Exemplos completos: os 8 nativos em [`agentes-nativos/`](../agentes-nativos/).
+Exemplos completos: as skills nativas em [`skills-nativas/`](../skills-nativas/) e a integração
+em [`exemplos/aviso-webhook/`](../exemplos/aviso-webhook/).
 
 ## manifest.json
 
@@ -49,45 +54,46 @@ Exemplos completos: os 8 nativos em [`agentes-nativos/`](../agentes-nativos/).
 |---|---|
 | `$schema` | Opcional: aponta para [`manifest.schema.json`](../pacotes/contratos/esquemas/manifest.schema.json) e o editor passa a autocompletar. O hub ignora |
 | `schema_version` | `"1.0"` (versiona o formato, não o pacote) |
-| `id` | `<publisher.id>.<type>.<nome>`, minúsculas, números e hífen. Nunca muda entre versões. No agente, `<nome>` é o papel |
+| `id` | `<publisher.id>.<type>.<nome>`, minúsculas, números e hífen. Nunca muda entre versões. Na receita, `<nome>` é o tipo de trabalho |
 | `version` | Semantic Versioning (`1.0.0`, `1.1.0-beta.1`) |
 | `type` | `agent`, `skill`, `tool` ou `integration` (`workflow` ainda não se instala) |
 | `publisher.id` | Domínio invertido (`com.acme`). `com.hubagentes` é só dos nativos |
 | `compatibility.hub` | Faixa de versão do hub: `>=`, `>`, `<=`, `<`, `^`, `~`, `*`, `\|\|` |
-| `entrypoint.definition` | Caminho do `agent.yaml` (no agente) ou da definição do código (na tool e na integração) |
+| `entrypoint.definition` | Caminho do `agent.yaml` (na receita interna) ou da definição do código (na tool e na integração) |
 | `entrypoint.skill` | Caminho do `SKILL.md` (na skill) |
 | `dependencies` | Mapas `id → faixa` (`{"com.acme.skill.x": "^1.0.0"}`) |
-| `runtime.type` | `declarative` (agente e skill) ou `node` (tool e integração). `python` e `mcp` ainda não |
+| `runtime.type` | `declarative` (receita e skill) ou `node` (tool e integração). `python` e `mcp` ainda não |
 | `permissions` | Pedidos, não concessões. Veja a tabela abaixo |
 
 Caminhos são sempre relativos e dentro do pacote: sem `/` no começo, `..`, `\` ou letra de
 disco. Links simbólicos para fora do pacote são ignorados.
 
-## agent/agent.yaml
+## agent/agent.yaml (receitas internas)
 
-O formato dos cargos do hub. Os campos principais:
+O formato das receitas, os tipos de trabalho do hub. Só os pacotes nativos usam. Os campos
+principais:
 
 | Campo | O que é |
 |---|---|
-| `id` | O papel. Igual ao fim do id do pacote, e único na equipe |
-| `nome`, `descricao`, `icone` | Como aparece na galeria |
-| `personagem` | `nome` (único na equipe) e `lema` |
-| `tarefa_padrao` | O trabalho de sempre, quando o bloco não traz instrução |
+| `id` | O tipo de trabalho. Igual ao fim do id do pacote, e único |
+| `nome`, `descricao`, `icone` | Nomes internos (a tela mostra o nome do tipo de trabalho: Geral, Pesquisa...) |
+| `personagem` | Campo antigo, mantido no formato; a tela não mostra |
+| `tarefa_padrao` | O trabalho de sempre, quando a parte não traz instrução |
 | `personalidade`, `missao` | Tom, formalidade e propósito |
 | `sabe_fazer`, `recebe`, `entrega` | O que faz, o que recebe e o que entrega |
 | `nunca` | Limites que nenhuma instrução derruba |
-| `checklist` | O que o agente confere antes de entregar |
-| `perguntas` | O que o hub pergunta ao usuário, em vez de pedir um prompt |
-| `capacidades` | A especialidade (`area.acao`). Pelo menos uma, e nenhuma pode ser de outro agente |
+| `checklist` | O que a IA confere antes de entregar |
+| `perguntas` | O que o hub pergunta ao usuário (nas Preferências), em vez de pedir um prompt |
+| `capacidades` | A especialidade (`area.acao`). Pelo menos uma, e nenhuma se repete entre receitas |
 | `perfil_modelo` | `economico`, `equilibrado`, `raciocinio`, `codigo`, `visao` ou `local` |
-| `ferramentas` | Ferramentas do hub que o agente pode pedir |
+| `ferramentas` | Ferramentas do hub que a parte pode pedir |
 
 Esquema completo: [`pacotes/contratos/esquemas/agent.schema.json`](../pacotes/contratos/esquemas/agent.schema.json).
 
 ## Permissões
 
-Cada ferramenta exige uma permissão, e o manifesto precisa pedir a de cada ferramenta que o
-agente usa. Quem concede é o motor de permissões do hub.
+Cada ferramenta exige uma permissão, e o manifesto precisa pedir a de cada ferramenta que a
+receita usa. Quem concede é o motor de permissões do hub.
 
 | Permissão | Ferramentas |
 |---|---|
@@ -100,28 +106,23 @@ agente usa. Quem concede é o motor de permissões do hub.
 | `email.send` | `enviar_email` |
 | `github.api` | `github` |
 | `python.run` | `python` (prevista) |
-| `artifacts.create`, `agents.delegate` | Básicas: todo agente cria resultados e pode pedir ajuda a um colega |
+| `artifacts.create`, `agents.delegate` | Básicas: toda parte cria resultados e pode pedir ajuda a outro tipo de trabalho |
 | `code.run` | Tool e integração: o código do pacote roda num processo separado, com limites (Etapa 13) |
 | `network.web` | Também na tool e na integração que declaram `rede` |
 | `credentials.use` | Integração que declara `credenciais` |
 | `mcp.external` | Reservada |
 
-## Agentes únicos
+## Receitas únicas
 
-O hub recusa um agente que:
-- repete o papel de outro;
-- repete o nome do personagem de outro (sem diferença de maiúsculas);
-- oferece uma capacidade que já é de outro;
-- usa um nome reservado ao hub: Loop, Bloop, Echo, Flux, Wisp, Rune, Mote.
-
-Para dois agentes usarem o mesmo jeito de fazer algo, a saída é uma skill compartilhada
-(abaixo), não uma capacidade repetida.
+O validador recusa uma receita que repete o tipo de trabalho, o nome antigo do personagem ou uma
+capacidade de outra. Para dois tipos de trabalho usarem o mesmo jeito de fazer algo, a saída é uma
+skill compartilhada (abaixo), não uma capacidade repetida.
 
 ## Skills (Etapa 11)
 
 Uma skill diz **como** fazer uma classe de atividade: pesquisar com fontes, conferir números,
 escrever um e-mail de trabalho. É declarativa (não executa nada, não pede permissão) e serve a
-quantos agentes quiserem. O formato é o Agent Skills: um `SKILL.md` com um cabeçalho YAML e o
+todas as partes. O formato é o Agent Skills: um `SKILL.md` com um cabeçalho YAML e o
 passo a passo em Markdown.
 
 ```text
@@ -147,20 +148,17 @@ description: Ler o funil de vendas e achar o gargalo. Use em análises de vendas
 | Campo do cabeçalho | Regra |
 |---|---|
 | `name` | Igual ao fim do id do pacote. Minúsculas, números e hífen, até 64 |
-| `description` | O que a skill faz **e quando usar**, até 1024. É só o que o agente vê antes de carregar |
-| `license`, `compatibility`, `metadata`, `allowed-tools` | Opcionais, do formato Agent Skills. O hub ignora `allowed-tools`: as ferramentas são as do agente |
+| `description` | O que a skill faz **e quando usar**, até 1024. É só o que a IA vê antes de carregar |
+| `license`, `compatibility`, `metadata`, `allowed-tools` | Opcionais, do formato Agent Skills. O hub ignora `allowed-tools`: as ferramentas são as da parte |
 
 - **O passo a passo** tem até 20.000 caracteres. O que passar disso vai para arquivos de apoio
   (até 20, de até 100.000 caracteres cada, só texto).
-- **O agente pede a skill no manifesto** dele, com uma faixa de versão:
-  `"dependencies": { "skills": { "com.acme.skill.funil-de-vendas": "^1.0.0" } }`. O hub recusa a
-  equipe se uma skill pedida não estiver instalada, ou se a versão não servir. O nome de cada
-  skill é único.
-- **Na etapa,** as instruções do agente listam o nome e a descrição de cada skill dele. Quando a
-  etapa combina, ele chama a ferramenta `usar_skill` (com `nome` e, se quiser, `arquivo`) e
-  recebe o texto. Uma IA que trabalha pelo MCP do hub tem a mesma ferramenta.
-- **Na página do agente** (Equipe → o agente), a pessoa liga uma skill instalada que o cargo não
-  usa, ou desliga uma do cargo.
+- **Quem recebe:** cada receita nativa pede as skills dela no manifesto, com uma faixa de versão
+  (`"dependencies": { "skills": { "com.hubagentes.skill.pesquisa-com-fontes": "^1.0.0" } }`). As
+  skills que a pessoa instala valem para todas as partes. O nome de cada skill é único.
+- **Na etapa,** as instruções da parte listam o nome e a descrição de cada skill. Quando a etapa
+  combina, a IA chama a ferramenta `usar_skill` (com `nome` e, se quiser, `arquivo`) e recebe o
+  texto. Uma IA que trabalha pelo MCP do hub tem a mesma ferramenta.
 
 As 6 nativas ficam em [`skills-nativas/`](../skills-nativas/).
 
@@ -170,12 +168,12 @@ As 6 nativas ficam em [`skills-nativas/`](../skills-nativas/).
 node pacotes/servidor/bin/hubagentes.mjs validar caminho/do/pacote
 ```
 
-Sem pasta, o comando confere os 8 agentes e as 6 skills nativas. Com pasta (de agente, skill,
-ferramenta ou integração), confere o pacote, a equipe com ele dentro e se cada skill pedida está
+Sem pasta, o comando confere as 8 receitas e as 6 skills nativas. Com pasta (de skill,
+ferramenta ou integração), confere o pacote, junto com os nativos, e se cada dependência está
 instalada. Sai com código 1 e uma linha por problema quando algo falha.
 
 Para ver o pacote funcionando sem instalar, use `hubagentes testar` (Etapa 14): mostra as
-instruções que a IA recebe (agente), o que a skill entrega (skill) ou roda o código com as
+o que a skill entrega (skill) ou roda o código com as
 barreiras do hub e os casos de `testes/*.json` (ferramenta e integração). Ver [`sdk.md`](sdk.md#testar).
 
 ## Empacotar (Etapa 12)
@@ -243,7 +241,7 @@ Na página **Extensões** do hub:
 **Antes de instalar,** a tela de consentimento mostra:
 
 - o pacote, a versão e quem publica;
-- quem entra na equipe (agente) ou o que a skill ensina;
+- o que a skill ensina ou que ferramentas o código traz;
 - as permissões pedidas, com as novas marcadas;
 - as dependências e a versão instalada de cada uma;
 - a assinatura;
@@ -255,10 +253,9 @@ Nada fica ativo sem a aprovação. O manifesto só pede: quem decide cada uso co
 **Regras do gerenciador:**
 
 - **Dependências por faixa de versão.** O pacote só entra se o que ele pede está instalado
-  (nativo ou não) e ativo numa versão que serve. Um agente pode depender de uma tool ou
+  (nativo ou não) e ativo numa versão que serve. Um pacote pode depender de uma tool ou
   integração (`dependencies.tools`, `dependencies.integrations`).
-- **A equipe continua única.** Papel, nome de personagem e capacidade não podem repetir os de
-  outro agente, nativo ou não. Nome de skill também não.
+- **Nomes únicos.** O nome de uma skill não repete o de outra, nativa ou não.
 - **Atualizar** pede só o que é novo. Uma versão (ou uma pasta relida) que pede mais fica parada
   até a pessoa aprovar. A mesma versão com outro conteúdo não entra por cima. Uma versão mais
   antiga também não: para isso existe **Voltar à versão anterior**.
@@ -268,12 +265,12 @@ Nada fica ativo sem a aprovação. O manifesto só pede: quem decide cada uso co
 - **Desativar, remover ou voltar** não pode quebrar quem depende. O hub diz quem deixaria de
   funcionar.
 - **Remover** apaga os arquivos que o hub extraiu e as permissões aprovadas. A pasta de
-  desenvolvimento nunca é apagada, e o trabalho fica: tarefas, resultados, histórico e o agente
-  na equipe, com as respostas e a memória. Instalado de novo, ele volta como estava.
+  desenvolvimento nunca é apagada, e o trabalho fica: tarefas, resultados e histórico. Instalado
+  de novo, o pacote volta como estava.
 - **Os nativos** não se desativam nem se removem.
 - **Um pacote com defeito não derruba o hub.** Se um arquivo extraído muda depois de instalado
   (os hashes são conferidos a cada início), ou se a pasta some, o pacote fica marcado "com
-  problema" com o motivo. O resto da equipe carrega.
+  problema" com o motivo. O resto carrega.
 
 O que acontece com cada pacote (instalou, aprovou, atualizou, voltou, desativou, removeu) fica no
 banco, e a página mostra os últimos eventos.
@@ -298,7 +295,7 @@ aviso-webhook/
 
 ```yaml
 principal: servidor.mjs        # o arquivo que o hub roda (.mjs, .cjs ou .js, dentro do pacote)
-ferramentas:                   # o que os agentes recebem; outras que o servidor tiver ficam de fora
+ferramentas:                   # o que as IAs recebem; outras que o servidor tiver ficam de fora
   - nome: enviar_aviso         # o nome da ferramenta no servidor MCP
     titulo: Enviar um aviso
     descricao: Manda uma mensagem curta para o canal do webhook.
@@ -331,14 +328,13 @@ O manifesto pede `code.run`; com `rede`, também `network.web`; com `credenciais
 
 - **Confiança.** Instalar (ou ativar) um pacote com código pede, além das permissões, a caixa
   "Confio neste pacote". Vale para as versões seguintes, até remover.
-- **Quem usa.** Por padrão, as ferramentas vão para os agentes que dependem do pacote. No cartão
-  do pacote, a pessoa marca quem mais (ou quem não) recebe.
+- **Quem usa.** No cartão do pacote, a pessoa marca que tipos de trabalho recebem as ferramentas.
 - **Credenciais.** A pessoa digita no cartão do pacote; o valor vai para o cofre do sistema (o
   mesmo das chaves das IAs) e só este pacote recebe. Remover o pacote apaga as credenciais dele.
 - **Cada uso.** `ler` roda sozinha. `escrever` e `enviar` perguntam a cada uso, mostrando o que
   vai sair. Com o serviço "Outros servidores MCP" em manual numa tarefa, toda ferramenta de
-  extensão pergunta; bloqueado, nenhuma chega ao agente.
+  extensão pergunta; bloqueado, nenhuma chega à IA.
 
-Para os agentes, a ferramenta aparece como `ext__<pacote>__<ferramenta>`, com o título e a
+Para as IAs, a ferramenta aparece como `ext__<pacote>__<ferramenta>`, com o título e a
 descrição da definição (os que a pessoa viu ao instalar), não os do servidor. Um pacote que não
 liga não segura a etapa: fica de fora, com o problema marcado na página Extensões.
