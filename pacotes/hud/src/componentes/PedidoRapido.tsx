@@ -228,13 +228,15 @@ export function PedidoRapido({
     useLoja.getState().agendarDoRoteiro({ receita: receitaDoRoteiro(confirmado) ?? receita.id, roteiro: confirmado, material: texto, projeto });
   }
 
-  /** A correção entra no próprio pedido (a IA lê o mesmo texto) e o roteiro é refeito. */
-  function corrigir(correcao: string) {
+  /** A correção (ou a resposta, Etapa 37) entra no próprio pedido (a IA lê o mesmo texto) e o roteiro é refeito. */
+  function refazer(acrescimo: string) {
     if (!receita) return;
-    const novo = `${texto.trim()}\n\nCorreção: ${correcao}`;
+    const novo = `${texto.trim()}\n\n${acrescimo}`;
     setTexto(novo);
     roteiro.abrir(materialCom(novo, anexos.anexos), nomesDosAnexos, quem(), iaDoRoteiro);
   }
+  const corrigir = (correcao: string) => refazer(`Correção: ${correcao}`);
+  const responder = (linhas: string[]) => refazer(linhas.join("\n"));
 
   return (
     // Etapa 36: o plano fica fora do <form> do pedido, porque pode trazer o formulário de uma conexão.
@@ -346,6 +348,7 @@ export function PedidoRapido({
           aoComecar={iniciar}
           aoAgendar={agendar}
           aoCorrigir={corrigir}
+          aoResponder={responder}
           aoCancelar={roteiro.fechar}
           aoVerNoCanvas={verNoCanvas}
         />

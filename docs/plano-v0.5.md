@@ -322,8 +322,8 @@ plano.
 
 ### Etapa 37. O planejador novo e a tela simples
 
-- [ ] Poucas perguntas, juntas, e só o que impede o plano
-- [ ] O plano em frases curtas, mudado falando, com "quem faz" num detalhe
+- [x] Poucas perguntas, juntas, e só o que impede o plano (D89)
+- [x] O plano em frases curtas, mudado falando, com "quem faz" num detalhe (D89)
 - [ ] Aprovar só quando há risco (§4)
 - [ ] Tudo é Tarefa (agendada ou por gatilho quando repete). A entrega primeiro, o caminho recolhido
 - [ ] O contexto de uma tarefa sem projeto, e a nota de contexto nas IAs com ferramentas próprias (§5.4)

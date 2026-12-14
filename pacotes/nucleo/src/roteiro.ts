@@ -107,7 +107,8 @@ export function roteiroSimples(pedido: string, anexos: readonly string[] = [], a
   const completo = textoDaPessoa(pedido) || pedido.trim();
   // As correções feitas em "Corrigir" ajustam as etapas, não viram etapas novas.
   const correcoes = [...completo.matchAll(/^Correção:\s*(.+)$/gim)].map((m) => m[1]!.trim());
-  const texto = completo.replace(/^Correção:.*$/gim, "").trim();
+  // Etapa 37: as respostas às perguntas do plano também não viram etapas (o planejador usa).
+  const texto = completo.replace(/^(Correção|Resposta):.*$/gim, "").trim();
   const enderecos = emailsDoPedido(pedido);
   const frases = texto
     .replace(/\s+/g, " ")
@@ -343,6 +344,9 @@ export function etapasNaoFeitas(
  */
 export function modeloDoRoteiro(roteiro: Roteiro, receita: string, pedido: string): Modelo {
   const etapas = roteiro.etapas.map((e, i) => `${i + 1}. ${e.descricao}${e.para.length ? ` (para ${e.para.join(", ")})` : ""}`);
+  // Etapa 37: "use o Claude" vale para a parte (a mesma IA em todas as etapas).
+  const trabalho = roteiro.etapas.filter((e) => e.tipo !== "enviar_email");
+  const motor = trabalho[0]?.motor && trabalho.every((e) => e.motor?.provedor === trabalho[0]!.motor!.provedor && e.motor.modelo === trabalho[0]!.motor!.modelo) ? trabalho[0].motor : undefined;
   return {
     id: "roteiro",
     nome: roteiro.titulo,
@@ -350,7 +354,15 @@ export function modeloDoRoteiro(roteiro: Roteiro, receita: string, pedido: strin
     receita,
     agendamento: roteiro.quando.agendamento ?? { tipo: "manual" },
     etapas: [
-      { id: "trabalho", tipo: "parte", receita, titulo: roteiro.titulo, instrucoes: `${textoDaPessoa(pedido) || pedido}\n\nRoteiro confirmado:\n${etapas.join("\n")}`, de: [] },
+      {
+        id: "trabalho",
+        tipo: "parte",
+        receita,
+        titulo: roteiro.titulo,
+        instrucoes: `${textoDaPessoa(pedido) || pedido}\n\nRoteiro confirmado:\n${etapas.join("\n")}`,
+        de: [],
+        ...(motor ? { motor } : {}),
+      },
       { id: "resultado", tipo: "saida", rotulo: "Resultado", formato: "texto", de: ["trabalho"] },
     ],
   };

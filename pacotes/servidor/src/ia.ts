@@ -51,6 +51,7 @@ import {
   modeloDoPerfil,
   modeloReserva,
   montarInstrucoes,
+  motorDoRoteiro,
   motorEfetivo,
   ATUALIZAR_PROJETO,
   emailsNoTexto,
@@ -697,8 +698,10 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const parte = doNo?.tipo === "parte" ? doNo : undefined;
       const receita = op.catalogo.get(etapa.parte.receita);
       // Etapa 21: a IA da parte (escolhida no roteiro ou no fluxo) vale antes da principal.
-      const proprio = parte?.motor;
-      let motor = motorEfetivo(parte, r.espaco.caderno);
+      // Etapa 37: num pedido de uma parte só, "use o Claude" vem no roteiro confirmado.
+      const doRoteiro = parte?.motor ? undefined : motorDoRoteiro(vida.execucao?.roteiro);
+      const proprio = parte?.motor ?? doRoteiro;
+      let motor = doRoteiro ?? motorEfetivo(parte, r.espaco.caderno);
       const daEquipe = r.espaco.caderno.motor_padrao;
       // Etapa 27: o que a etapa precisa, para o hub escolher a IA quando é ele quem escolhe.
       const necessidades = necessidadesDaEtapa(receita, { tokens: estimarTokens(etapa.pedido.texto) });

@@ -15,7 +15,7 @@
  * - cada etapa só depende de etapas anteriores (não tem como fazer ciclo).
  */
 import type { Catalogo } from "./catalogo";
-import type { EtapaDoRoteiro, Politica, Roteiro } from "./esquema";
+import type { EtapaDoRoteiro, Motor, Politica, Roteiro } from "./esquema";
 import type { Formato } from "./formatos";
 import type { EtapaModelo, Modelo } from "./modelos";
 import { POLITICA_PADRAO } from "./politica";
@@ -164,9 +164,21 @@ export function roteiroIndividual(roteiro: Roteiro): Roteiro {
   };
 }
 
-/** Uma parte faz tudo (individual) ou o trabalho é dividido em partes (equipe). */
+/**
+ * Uma parte faz tudo (individual) ou o trabalho é dividido em partes (equipe). Etapa 37: IAs
+ * diferentes nas etapas ("use o Claude nos insights") também dividem, porque cada parte tem uma IA.
+ */
 export function nivelDoRoteiro(roteiro: Roteiro): "individual" | "equipe" {
-  return new Set(roteiro.etapas.map((e) => e.receita ?? "")).size > 1 ? "equipe" : "individual";
+  if (new Set(roteiro.etapas.map((e) => e.receita ?? "")).size > 1) return "equipe";
+  const trabalho = roteiro.etapas.filter((e) => e.tipo !== "enviar_email");
+  return new Set(trabalho.map((e) => (e.motor ? `${e.motor.provedor}/${e.motor.modelo}` : ""))).size > 1 ? "equipe" : "individual";
+}
+
+/** Etapa 37: a IA do plano inteiro, quando todas as etapas de trabalho têm a mesma ("use o Claude"). */
+export function motorDoRoteiro(roteiro: Roteiro | undefined): Motor | undefined {
+  const trabalho = (roteiro?.etapas ?? []).filter((e) => e.tipo !== "enviar_email");
+  const primeiro = trabalho[0]?.motor;
+  return primeiro && trabalho.every((e) => e.motor?.provedor === primeiro.provedor && e.motor.modelo === primeiro.modelo) ? primeiro : undefined;
 }
 
 /** A receita de quem faz o trabalho num roteiro individual (a primeira). */

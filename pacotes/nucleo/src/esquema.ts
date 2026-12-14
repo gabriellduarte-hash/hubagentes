@@ -286,6 +286,32 @@ export const EtapaDoRoteiro = z.strictObject({
 export type EtapaDoRoteiro = z.infer<typeof EtapaDoRoteiro>;
 
 /**
+ * Etapa 37 (§3, §4 do plano da v0.5): uma pergunta que impede o plano, para responder no próprio
+ * plano. A resposta vira uma linha no pedido ("Resposta: a planilha está em …"), e o plano é refeito.
+ */
+export const PerguntaDoPlano = z.strictObject({
+  id: z.string().min(1),
+  texto,
+  /** "texto": uma linha livre; "hora": um horário; "escolha": uma das opções. */
+  tipo: z.enum(["texto", "hora", "escolha"]),
+  /** O exemplo do que escrever ("C:\Vendas\vendas.xlsx ou o link do Google Drive"). */
+  dica: z.string().optional(),
+  /** A linha que entra no pedido, com {valor} no lugar da resposta (nos tipos texto e hora). */
+  resposta: z.string().optional(),
+  opcoes: z
+    .array(
+      z.strictObject({
+        rotulo: texto,
+        /** A linha que entra no pedido; com {valor}, a opção pede um detalhe (o campo de `pede`). */
+        resposta: texto,
+        pede: z.string().optional(),
+      }),
+    )
+    .default([]),
+});
+export type PerguntaDoPlano = z.infer<typeof PerguntaDoPlano>;
+
+/**
  * O roteiro de um pedido (D37): como o hub entendeu o que foi pedido, em etapas, e quando.
  * A pessoa confere e confirma antes de começar; a IA trabalha seguindo o roteiro; o hub
  * confere no fim se cada etapa foi feita.
@@ -303,8 +329,13 @@ export const Roteiro = z.strictObject({
   }),
   /** O que ficou ambíguo ou faltando, para a pessoa responder em "Corrigir". */
   duvidas: z.array(texto).default([]),
-  /** "ia": montado pela IA principal; "simples": pelas palavras do pedido, sem IA. */
-  origem: z.enum(["ia", "simples"]).default("simples"),
+  /** Etapa 37: o que impede o plano, para responder no próprio plano (no máximo 3, juntas). */
+  perguntas: z.array(PerguntaDoPlano).max(3).optional(),
+  /**
+   * "ia": montado pela IA principal; "simples": pelas palavras do pedido, sem IA; "molde": um pedido
+   * de escritório conhecido (o relatório de dados do §3), montado pelo hub, sem IA.
+   */
+  origem: z.enum(["ia", "simples", "molde"]).default("simples"),
 });
 export type Roteiro = z.infer<typeof Roteiro>;
 

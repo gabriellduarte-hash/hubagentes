@@ -2155,6 +2155,62 @@ textarea:focus {
   font-size: 13px;
 }
 
+/* Etapa 37: "quem faz", num detalhe pequeno; a IA da etapa escolhida falando. */
+.roteiro-quem-faz {
+  margin: 0;
+  font-size: 12px;
+}
+
+.roteiro-ia-da-etapa {
+  margin-left: 6px;
+}
+
+/* Etapa 37: as perguntas que impedem o plano, juntas. */
+.roteiro-perguntas {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklab, var(--destaque) 35%, var(--borda));
+  border-radius: var(--raio-p);
+  background: var(--destaque-fundo);
+}
+
+.roteiro-perguntas .rotulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.roteiro-perguntas ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.roteiro-perguntas li {
+  display: grid;
+  gap: 4px;
+  font-size: 13.5px;
+}
+
+.roteiro-perguntas input[type="text"],
+.roteiro-perguntas input[type="time"] {
+  max-width: 460px;
+}
+
+.roteiro-opcoes {
+  display: grid;
+  gap: 4px;
+}
+
+.roteiro-opcao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
 /* Etapa 36: o que o pedido precisa, com o "Conectar" no próprio plano. */
 .roteiro-precisa {
   display: grid;

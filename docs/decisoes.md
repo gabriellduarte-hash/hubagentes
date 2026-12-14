@@ -4389,3 +4389,58 @@ ela só descobria no meio da execução, quando a IA tentava usar a conta.
 - O Google conectado aqui é o dos servidores oficiais (D64). O "Entrar com o Google" para enviar
   e-mail continua desligado (D67): enviar usa a conta de e-mail (senha de app).
 - Uma IA criar a extensão que falta pelo SDK (§6) fica para depois.
+
+## D89. Etapa 37: o planejador novo e a tela simples (2026-12-13)
+
+**Contexto.** A Etapa 37 do plano da v0.5 (§3 e §4). O "pronto quando" é "o pedido do exemplo vira o
+plano do §3 com no máximo três perguntas". Um detalhe pesou nas escolhas: com o Claude Code, o Codex
+ou o Antigravity (as IAs principais), o plano já saía pelas palavras do pedido, sem IA, porque essas
+IAs não conversam no formato de chat. Então o plano sem IA precisa ser bom sozinho.
+
+**Decisão: o planejador.**
+- **O molde do relatório de dados** (`roteiroDeRelatorio`). Uma planilha que vira gráficos, um
+  relatório ou uma apresentação monta sempre os passos do §3:
+  1. ler a planilha (com o nome e onde está: no computador, no Google Drive, anexada);
+  2. calcular os totais do período e comparar com o anterior (semana, mês ou dia, pelo pedido);
+  3. fazer os gráficos;
+  4. escrever os insights, se o pedido fala neles;
+  5. montar a apresentação ou o relatório em PDF e guardar em Resultados › (o nome que o pedido dá,
+     como "Reports semanais"), ou atualizar um arquivo que a pessoa indicou.
+  
+  Os passos vão para uma parte só, de "Dados e planilhas", que usa as ferramentas do hub para os
+  números (D87). Com o molde, a IA não refaz o plano.
+- **Poucas perguntas, juntas, e só o que impede o plano** (no máximo 3):
+  - onde está a planilha (o caminho ou o link do Drive);
+  - atualizar um arquivo que já existe ou fazer um novo a cada vez (só quando o pedido repete e
+    fala em atualizar);
+  - que horas (quando o pedido diz o dia, mas não a hora);
+  - para qual e-mail (um envio sem endereço).
+  
+  O que já veio no pedido não é perguntado. As perguntas aparecem no cartão do plano, com um campo
+  para cada uma, e o "Começar" espera as respostas. Cada resposta vira uma linha no pedido
+  ("Resposta: a planilha está em …", "Resposta: às 08:00"), e o plano é refeito com elas. Fora do
+  molde, o plano pelas palavras também pergunta a hora e o endereço desse jeito.
+- **Mudar falando** (`ajustarPorFala`), pelo "Corrigir":
+  - "faça às 9h", "só às sextas", "toda sexta às 18h": muda o quando, e o que não foi dito fica;
+  - "mande também para ana@empresa.com": o endereço vai para o envio;
+  - "sem os gráficos", "tire os insights": a etapa sai;
+  - "use o Claude nos insights": a IA vai para as etapas citadas; sem citar, para todas.
+  
+  O que o planejador não entende vira um ajuste antes do envio, como antes. Quando a IA monta o
+  plano, as correções que ele entende também valem, e as perguntas que ela não resolveu ficam
+  (`juntarComIa`).
+- **A IA escolhida falando vale na execução.** A mesma IA em todas as etapas fica na parte (também
+  na tarefa agendada). IAs diferentes dividem o trabalho em partes, uma por etapa, porque cada parte
+  tem uma IA.
+- **"Quem faz" num detalhe:** uma linha pequena ("Quem faz: Dados e planilhas · Claude"). A IA de
+  uma etapa só aparece como uma marca nela.
+
+**Por quê.** O pedido de escritório mais comum (os números de uma planilha num relatório) sai sempre
+igual e conferível, sem depender da IA. A pessoa responde o que falta numa tela só, e muda o plano
+como falaria com um colega.
+
+**Limites conhecidos.**
+- O molde cobre o relatório de dados. Os outros pedidos seguem o plano pelas palavras ou o da IA.
+- Com IAs diferentes, cada etapa vira uma parte (não se juntam as etapas seguidas da mesma IA).
+- As perguntas e o "mudar falando" leem palavras. Uma frase muito diferente ("bota o Claude pra
+  escrever") cai no ajuste genérico.

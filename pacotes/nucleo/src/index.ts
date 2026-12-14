@@ -432,6 +432,7 @@ export {
   distribuir,
   idDaEtapa,
   modeloDaEquipe,
+  motorDoRoteiro,
   nivelDoRoteiro,
   type OpcoesDistribuir,
   PORTA_DE_ENTRADA,
@@ -472,3 +473,12 @@ export {
   pendenciasDoPlano,
   type SituacaoDaNecessidade,
 } from "./necessidades";
+export {
+  ajustarPorFala,
+  linhaDaResposta,
+  juntarComIa,
+  type ModeloDaIa,
+  partesDoPedido,
+  planoDoPedido,
+  roteiroDeRelatorio,
+} from "./planejador";

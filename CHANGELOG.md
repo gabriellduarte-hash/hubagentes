@@ -54,6 +54,14 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     mesmo, e o plano continua onde estava. Cada linha diz o que acontece se começar sem ela.
   - **Quando o hub não tem a ferramenta** (WhatsApp, Trello, Instagram…), o plano diz o que falta e
     o caminho: uma extensão ou um servidor MCP de fora.
+- **O planejador novo (D89):**
+  - **O relatório de dados sai sempre do mesmo jeito:** "puxe os dados da planilha de vendas toda
+    segunda e gere uma apresentação em PDF com os gráficos e os insights" vira ler a planilha,
+    calcular, fazer os gráficos, escrever os insights e montar o PDF nos Resultados.
+  - **No máximo três perguntas, juntas, no próprio plano:** onde está a planilha, se atualiza um
+    arquivo ou faz um novo, que horas. O que já veio no pedido não é perguntado.
+  - **Mudar o plano falando:** "faça às 9h", "só às sextas", "mande também para a Ana", "sem os
+    gráficos", "use o Claude nos insights".
 
 ## 0.2.0-beta.8 (2026-12-09)
 

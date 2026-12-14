@@ -303,8 +303,12 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
     if (acoes().agendarDoRoteiro({ receita: parteUnica.receita, roteiro: confirmado, material: texto })) limparCampo();
   }
 
-  function corrigirRoteiro(correcao: string) {
-    const novo = `${texto.trim()}\n\nCorreção: ${correcao}`;
+  const corrigirRoteiro = (correcao: string) => refazerRoteiro(`Correção: ${correcao}`);
+  /** Etapa 37: as respostas às perguntas do plano entram no pedido, como a correção. */
+  const responderRoteiro = (linhas: string[]) => refazerRoteiro(linhas.join("\n"));
+
+  function refazerRoteiro(acrescimo: string) {
+    const novo = `${texto.trim()}\n\n${acrescimo}`;
     if (mudandoPlano) {
       setTexto(novo);
       const pedido = pedidoDeMudarPlano(novo) ?? novo;
@@ -444,6 +448,7 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
               aoComecar={comecarComPlanoNovo}
               aoAgendar={agendarComPlanoNovo}
               aoCorrigir={corrigirRoteiro}
+              aoResponder={responderRoteiro}
               aoCancelar={cancelarRoteiro}
               aoVerNoCanvas={verPlanoNovo}
             />
@@ -456,6 +461,7 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
               aoComecar={comecarComRoteiro}
               aoAgendar={agendarComRoteiro}
               aoCorrigir={corrigirRoteiro}
+              aoResponder={responderRoteiro}
               aoCancelar={roteiro.fechar}
             />
           )}
