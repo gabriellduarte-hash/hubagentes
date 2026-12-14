@@ -893,6 +893,90 @@ export function BlocoExecucao(props: {
     }
   }
 
+  // Etapa 37 (§4): terminada com resultado, a entrega vem primeiro e o caminho fica recolhido.
+  const entregue = !bloco.aberta && saidas.length > 0;
+  // O caminho só é montado com o bloco aberto (a conversa tem muitas execuções fechadas).
+  const trilha = props.expandido && (
+    <ol className="exec-atividades">
+      {bloco.atividades.map((a) => {
+        const ativa =
+          bloco.aberta &&
+          (a.status === "esperando_voce" || (a.tipo === "parte" && props.etapas.some((e) => e.no_id === a.noId)));
+        return (
+          <LinhaAtividade key={a.noId} a={a} ativa={ativa} agora={agora} pedido={pedidoDaExecucao}>
+            {corpo(a)}
+          </LinhaAtividade>
+        );
+      })}
+    </ol>
+  );
+  const problema = bloco.problema && (
+    <div className="exec-problema">
+      <p>
+        <CircleX size={14} /> {bloco.problema.texto}
+      </p>
+      {Array.isArray(bloco.problema.dados?.problemas) && (
+        <ul>
+          {(bloco.problema.dados.problemas as string[]).map((p, i) => (
+            <li key={i}>{p}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+  const arquivos = arquivosSalvos.length > 0 && (
+    <div className="exec-arquivos">
+      <span className="rotulo-mono">Arquivos salvos</span>
+      <ul>
+        {arquivosSalvos.map((caminho) => (
+          <li key={caminho}>
+            <FileText size={13} />
+            <span title={caminho}>{caminho.split(/[\\/]/).at(-1)}</span>
+            <button type="button" className="link" onClick={() => void abrirArquivoSalvo(caminho)}>
+              Ver
+            </button>
+            <a className="link" href={`/api/arquivo/bruto?caminho=${encodeURIComponent(caminho)}`} download>
+              Baixar
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  const noProjeto = projetoDoBloco && (
+    <div className="exec-arquivos">
+      <span className="rotulo-mono">No projeto</span>
+      <p className="dica">
+        {propostasNoProjeto
+          ? `As IAs deixaram ${propostasNoProjeto === 1 ? "uma proposta" : `${propostasNoProjeto} propostas`} na pasta de conhecimento: aceite ou descarte na página do projeto.`
+          : "As IAs atualizaram a pasta de conhecimento do projeto."}{" "}
+        <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "projeto", id: projetoDoBloco })}>
+          Abrir o projeto
+        </button>
+      </p>
+    </div>
+  );
+  const resultado = saidas.length > 0 && (
+    <div className="exec-resultado">
+      <div className="exec-resultado-topo">
+        <span className="rotulo-mono">Resultado</span>
+        <MandarParaOutra bloco={bloco} tarefa={tarefa} saidas={saidas} />
+      </div>
+      {saidas.map((s) => (
+        <SaidaFinal
+          key={s.no_id}
+          saida={s}
+          salvos={salvos}
+          tarefa={tarefa.nome}
+          onde={{ tarefaId: tarefa.id, execucaoId: bloco.id }}
+          emailsDoPedido={emailsDaExecucao}
+          pedido={pedidoDaExecucao}
+          enviados={enviadosDe(s.no_id)}
+        />
+      ))}
+    </div>
+  );
+
   return (
     <section className="exec" data-estado={bloco.estado} id={`exec-${bloco.id}`} aria-label={`Execução ${bloco.numero}`}>
       {/* O carregamento fica preso no topo enquanto a atividade rola por baixo. */}
@@ -935,92 +1019,30 @@ export function BlocoExecucao(props: {
         )}
       </div>
 
-      {props.expandido && (
-        <>
-          <ol className="exec-atividades">
-            {bloco.atividades.map((a) => {
-              const ativa =
-                bloco.aberta &&
-                (a.status === "esperando_voce" || (a.tipo === "parte" && props.etapas.some((e) => e.no_id === a.noId)));
-              return (
-                <LinhaAtividade key={a.noId} a={a} ativa={ativa} agora={agora} pedido={pedidoDaExecucao}>
-                  {corpo(a)}
-                </LinhaAtividade>
-              );
-            })}
-          </ol>
-
-          {bloco.problema && (
-            <div className="exec-problema">
-              <p>
-                <CircleX size={14} /> {bloco.problema.texto}
-              </p>
-              {Array.isArray(bloco.problema.dados?.problemas) && (
-                <ul>
-                  {(bloco.problema.dados.problemas as string[]).map((p, i) => (
-                    <li key={i}>{p}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {arquivosSalvos.length > 0 && (
-            <div className="exec-arquivos">
-              <span className="rotulo-mono">Arquivos salvos</span>
-              <ul>
-                {arquivosSalvos.map((caminho) => (
-                  <li key={caminho}>
-                    <FileText size={13} />
-                    <span title={caminho}>{caminho.split(/[\\/]/).at(-1)}</span>
-                    <button type="button" className="link" onClick={() => void abrirArquivoSalvo(caminho)}>
-                      Ver
-                    </button>
-                    <a className="link" href={`/api/arquivo/bruto?caminho=${encodeURIComponent(caminho)}`} download>
-                      Baixar
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {projetoDoBloco && (
-            <div className="exec-arquivos">
-              <span className="rotulo-mono">No projeto</span>
-              <p className="dica">
-                {propostasNoProjeto
-                  ? `As IAs deixaram ${propostasNoProjeto === 1 ? "uma proposta" : `${propostasNoProjeto} propostas`} na pasta de conhecimento: aceite ou descarte na página do projeto.`
-                  : "As IAs atualizaram a pasta de conhecimento do projeto."}{" "}
-                <button type="button" className="link" onClick={() => useLoja.getState().navegar({ pagina: "projeto", id: projetoDoBloco })}>
-                  Abrir o projeto
-                </button>
-              </p>
-            </div>
-          )}
-
-          {saidas.length > 0 && (
-            <div className="exec-resultado">
-              <div className="exec-resultado-topo">
-                <span className="rotulo-mono">Resultado</span>
-                <MandarParaOutra bloco={bloco} tarefa={tarefa} saidas={saidas} />
-              </div>
-              {saidas.map((s) => (
-                <SaidaFinal
-                  key={s.no_id}
-                  saida={s}
-                  salvos={salvos}
-                  tarefa={tarefa.nome}
-                  onde={{ tarefaId: tarefa.id, execucaoId: bloco.id }}
-                  emailsDoPedido={emailsDaExecucao}
-                  pedido={pedidoDaExecucao}
-                  enviados={enviadosDe(s.no_id)}
-                />
-              ))}
-            </div>
-          )}
-        </>
-      )}
+      {props.expandido &&
+        (entregue ? (
+          <>
+            {problema}
+            {resultado}
+            {arquivos}
+            {noProjeto}
+            <details className="exec-caminho">
+              <summary>
+                Como foi feito · {bloco.total === 1 ? "1 etapa" : `${bloco.total} etapas`}
+                {tempo ? ` · ${tempo}` : ""}
+              </summary>
+              {trilha}
+            </details>
+          </>
+        ) : (
+          <>
+            {trilha}
+            {problema}
+            {arquivos}
+            {noProjeto}
+            {resultado}
+          </>
+        ))}
     </section>
   );
 }

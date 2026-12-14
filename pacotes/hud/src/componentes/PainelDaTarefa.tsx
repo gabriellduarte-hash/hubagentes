@@ -65,7 +65,7 @@ const ABAS: { aba: AbaDoPainel; rotulo: string; icone: typeof Info }[] = [
   { aba: "partes", rotulo: "Partes e IAs", icone: ListChecks },
   { aba: "ferramentas", rotulo: "Ferramentas e autonomia", icone: Wrench },
   { aba: "arquivos", rotulo: "Arquivos", icone: Paperclip },
-  { aba: "atividade", rotulo: "Atividade", icone: Activity },
+  { aba: "atividade", rotulo: "Histórico", icone: Activity },
   { aba: "permissoes", rotulo: "Permissões", icone: ShieldCheck },
 ];
 

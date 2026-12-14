@@ -7486,6 +7486,27 @@ select:focus {
   border-top: 1px solid var(--borda);
 }
 
+/* Etapa 37: terminada, a entrega vem primeiro; o caminho fica recolhido embaixo. */
+.exec-caminho {
+  border-top: 1px solid var(--borda);
+}
+
+.exec-caminho > summary {
+  padding: 9px 14px;
+  font-size: 0.8rem;
+  color: var(--texto-2);
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.exec-caminho > summary:hover {
+  color: var(--texto);
+}
+
+.exec-caminho[open] > summary {
+  border-bottom: 1px solid var(--borda);
+}
+
 .exec-arquivos ul {
   display: grid;
   gap: 4px;

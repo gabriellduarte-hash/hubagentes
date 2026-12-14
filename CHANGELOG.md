@@ -66,6 +66,8 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   esperar). Quando o plano envia algo, repete sozinho, apaga, publica ou usa uma IA paga por uso, o
   cartão pede o seu OK e diz por quê. Para confirmar sempre: IAs › Avançado › "Pedir o meu OK em
   todo plano".
+- **A entrega primeiro (D91):** a execução terminada mostra o resultado no topo. As etapas ficam
+  recolhidas em "Como foi feito", a um clique. A aba "Atividade" da tarefa virou "Histórico".
 
 ## 0.2.0-beta.8 (2026-12-09)
 

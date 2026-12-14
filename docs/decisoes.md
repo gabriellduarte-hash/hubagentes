@@ -4478,3 +4478,24 @@ arquivos e o "Desfazer" (§5.6).
   permissão de cada ferramenta continua valendo na execução.
 - O custo olha a IA do plano (ou a principal). A troca para uma IA paga no meio da execução continua
   pedindo antes (D68).
+
+## D91. Etapa 37: a entrega primeiro, o caminho recolhido (2026-12-13)
+
+**Decisão.** Na conversa da tarefa, uma execução terminada com resultado mostra primeiro o que saiu:
+- o resultado, com Ver, Baixar, Copiar e Enviar por e-mail;
+- os arquivos salvos;
+- o aviso do projeto.
+
+As etapas, as IAs e as ferramentas ficam embaixo, recolhidas em "Como foi feito · 3 etapas · 4s".
+Um clique abre o caminho, igual ao de antes.
+
+- Enquanto a execução roda, nada muda: o caminho ao vivo continua aberto, porque é ali que a pessoa
+  acompanha, responde e aprova.
+- Uma execução que parou sem resultado também mostra o caminho aberto, porque é nele que está o
+  motivo.
+- **Tudo é Tarefa:** a aba "Atividade" do painel da tarefa passa a se chamar "Histórico". A tela
+  não usa mais "processo" nem "atividade" para o que a pessoa vê. A tarefa que começa por horário
+  ou por gatilho, juntando as Operações, é a Etapa 38.
+
+**Por quê.** Quem pede quer ver o que saiu. O caminho serve para conferir e fica a um clique (§4,
+regra 5).
