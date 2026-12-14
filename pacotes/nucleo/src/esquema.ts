@@ -399,6 +399,12 @@ export const Tarefa = z.strictObject({
   ao_perder: z.enum(["rodar", "pular", "perguntar"]).optional(),
   /** Etapa 38: o horário chega com a execução anterior ainda aberta. "pular" (o padrão) ou "esperar" ela terminar. */
   se_ocupada: z.enum(["esperar", "pular"]).optional(),
+  /**
+   * Etapa 38: o plano que a pessoa aprovou (ao agendar, ou ao mudar o plano da tarefa). É o modelo:
+   * cada execução que começa sozinha (pelo horário ou por um gatilho) segue ele, com as mesmas
+   * etapas e as mesmas IAs.
+   */
+  plano: Roteiro.optional(),
 });
 export type Tarefa = z.infer<typeof Tarefa>;
 

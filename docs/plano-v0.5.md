@@ -339,7 +339,7 @@ pasta, commit, outra tarefa que terminou e limite de falhas (D60). Na v0.5 as du
 
 - [ ] O horário e os gatilhos das Operações dentro da própria tarefa (a página Operações vira uma
       lista das tarefas que começam sozinhas)
-- [ ] O plano aprovado vira o modelo, e cada execução segue o modelo
+- [x] O plano aprovado vira o modelo, e cada execução segue o modelo (D94)
 - [x] Horário perdido: rodar, pular ou perguntar (hoje roda uma vez) (D93)
 - [x] A execução anterior ainda rodando: esperar ou pular (D93)
 - [x] Fuso e horário de verão explícitos (D93)

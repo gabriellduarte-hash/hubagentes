@@ -140,6 +140,7 @@ export function tarefaParaExportar(t: TarefaHud): Tarefa {
     ...(t.autonomia ? { autonomia: t.autonomia } : {}),
     ...(t.ao_perder && t.ao_perder !== "rodar" ? { ao_perder: t.ao_perder } : {}),
     ...(t.se_ocupada && t.se_ocupada !== "pular" ? { se_ocupada: t.se_ocupada } : {}),
+    ...(t.plano ? { plano: t.plano } : {}),
   };
 }
 

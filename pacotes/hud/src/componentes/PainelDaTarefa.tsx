@@ -203,8 +203,23 @@ function Plano({ tarefa, blocos }: { tarefa: TarefaHud; blocos: readonly Bloco[]
   const bloco = blocos.find((b) => b.aberta) ?? blocos.at(-1);
   const nome = (id: string) => nomeDoBloco(tarefa.nos.find((n) => n.id === id));
   if (!ordem.length) return <p className="dica">O fluxo está vazio. Abra a aba Fluxo para montar o trabalho.</p>;
+  const sozinha = tarefa.agendamento.tipo !== "manual";
   return (
     <>
+      {/* Etapa 38: o plano aprovado é o modelo das execuções que começam sozinhas. */}
+      {tarefa.plano && (
+        <div className="painel-plano-aprovado">
+          <p className="dica">
+            {sozinha ? "O plano que você aprovou. Cada execução pelo horário segue ele:" : "O plano que você aprovou:"}
+          </p>
+          <ol>
+            {tarefa.plano.etapas.map((e, i) => (
+              <li key={`${i}-${e.descricao}`}>{e.descricao}</li>
+            ))}
+          </ol>
+          <p className="dica">Para mudar, escreva na conversa: "mude o plano: …".</p>
+        </div>
+      )}
       {bloco && (
         <p className="dica">
           Situação da execução #{bloco.numero}

@@ -4579,3 +4579,26 @@ hora do relatório.
 **Detalhe dos testes.** As tarefas de teste com horários locais usam o fuso do próprio computador.
 Os testes novos usam instantes fixos em UTC e passam em qualquer fuso (conferido com UTC, Tóquio e
 Nova York).
+
+## D94. Etapa 38 (2/4): o plano aprovado é o modelo (2026-12-13)
+
+**Decisão.** O plano que a pessoa aprova fica guardado na tarefa (`tarefa.plano`). É o modelo das
+execuções que começam sozinhas.
+- **Quando ele é guardado:** ao clicar em "Agendar" no plano (`agendarDoRoteiro`) e ao mudar o
+  plano de uma tarefa ("mude o plano: …", `refazerPlano`).
+- **Cada execução pelo horário (ou, na parte 4, por um gatilho) começa com o plano** (o roteiro
+  entra na execução):
+  - a IA recebe as mesmas etapas, na mesma ordem ("Roteiro do pedido");
+  - no trabalho dividido, cada parte sabe qual etapa é a dela;
+  - as IAs escolhidas em cada etapa valem de novo.
+- A execução que a pessoa começa com um pedido novo continua fazendo o plano desse pedido.
+- Com o plano guardado, as instruções da parte levam só o pedido. As etapas não se repetem, porque
+  já vêm no "Roteiro do pedido".
+- A aba Plano do painel mostra o plano aprovado no topo, com "Cada execução pelo horário segue ele".
+
+**Pronto quando, conferido num teste do servidor:** a tarefa do exemplo (o relatório de vendas,
+com as três respostas) roda quatro segundas seguidas, com o relógio adiantado. As quatro terminam
+sem pedir nada (nem material, nem aprovação), e cada uma recebe as cinco etapas do §3.
+
+**Por quê.** Toda segunda tem que sair o mesmo relatório. Guardar o plano aprovado evita que cada
+execução reinterprete o pedido.

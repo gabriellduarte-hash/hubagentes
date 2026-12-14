@@ -3,7 +3,7 @@
  * ligações com id), porque é o que o canvas edita. Para validar, executar ou exportar,
  * convertemos para os formatos do núcleo (ver conversao.ts).
  */
-import type { Agendamento, Autonomia, Caderno, ModoDaTarefa, ModosDosServicos, No, Vida } from "@hubagentes/nucleo";
+import type { Agendamento, Autonomia, Caderno, ModoDaTarefa, ModosDosServicos, No, Roteiro, Vida } from "@hubagentes/nucleo";
 import type { Edge, Node } from "@xyflow/react";
 
 type SemIdPosicao<T> = T extends unknown ? Omit<T, "id" | "posicao"> : never;
@@ -49,6 +49,8 @@ export interface TarefaHud {
   /** Etapa 38: o horário perdido (sem nada: rodar uma vez) e a vez ocupada (sem nada: pular). */
   ao_perder?: "rodar" | "pular" | "perguntar" | undefined;
   se_ocupada?: "esperar" | "pular" | undefined;
+  /** Etapa 38: o plano aprovado, o modelo das execuções que começam sozinhas. */
+  plano?: Roteiro | undefined;
   nos: NoCanvas[];
   ligacoes: LigacaoCanvas[];
 }

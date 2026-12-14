@@ -3174,6 +3174,21 @@ input.nome-tarefa {
 }
 
 /* Etapa 38: o horário perdido que espera a decisão da pessoa. */
+.painel-plano-aprovado {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 10px;
+}
+
+.painel-plano-aprovado ol {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.85rem;
+}
+
 .horario-perdido {
   justify-content: center;
   margin: 4px 0 8px;

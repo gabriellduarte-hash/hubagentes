@@ -342,7 +342,11 @@ export function etapasNaoFeitas(
  * Um pedido agendado vira uma tarefa própria (D37): a parte → o resultado, com o pedido e o
  * roteiro como instrução fixa da parte (não há material novo a cada vez).
  */
-export function modeloDoRoteiro(roteiro: Roteiro, receita: string, pedido: string): Modelo {
+/**
+ * `opcoes.planoNaTarefa` (Etapa 38): o plano fica guardado na tarefa e entra em cada execução
+ * ("Roteiro do pedido"); as instruções levam só o pedido, sem repetir as etapas.
+ */
+export function modeloDoRoteiro(roteiro: Roteiro, receita: string, pedido: string, opcoes: { planoNaTarefa?: boolean } = {}): Modelo {
   const etapas = roteiro.etapas.map((e, i) => `${i + 1}. ${e.descricao}${e.para.length ? ` (para ${e.para.join(", ")})` : ""}`);
   // Etapa 37: "use o Claude" vale para a parte (a mesma IA em todas as etapas).
   const trabalho = roteiro.etapas.filter((e) => e.tipo !== "enviar_email");
@@ -359,7 +363,7 @@ export function modeloDoRoteiro(roteiro: Roteiro, receita: string, pedido: strin
         tipo: "parte",
         receita,
         titulo: roteiro.titulo,
-        instrucoes: `${textoDaPessoa(pedido) || pedido}\n\nRoteiro confirmado:\n${etapas.join("\n")}`,
+        instrucoes: opcoes.planoNaTarefa ? textoDaPessoa(pedido) || pedido : `${textoDaPessoa(pedido) || pedido}\n\nRoteiro confirmado:\n${etapas.join("\n")}`,
         de: [],
         ...(motor ? { motor } : {}),
       },

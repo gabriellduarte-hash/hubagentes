@@ -76,6 +76,8 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 - **Horários mais claros (D93):** a tarefa agendada segue o relógio do fuso dela, com o horário de
   verão. Na aba Agendamento você escolhe o que fazer com um horário perdido (rodar, pular ou
   perguntar) e quando a execução anterior ainda não terminou (pular ou esperar).
+- **O plano aprovado é o modelo (D94):** ao agendar, o plano fica guardado na tarefa, e cada
+  execução pelo horário segue as mesmas etapas. A aba Plano mostra esse plano.
 
 ## 0.2.0-beta.8 (2026-12-09)
 

@@ -675,7 +675,8 @@ export const useLoja = create<Loja>()(
             enviarPara?.tipo === "saida" && enviarPara.enviar_para
               ? novo.nos.map((n) => (n.data.tipo === "saida" ? ({ ...n, data: { ...n.data, enviar_para: enviarPara.enviar_para } } as NoCanvas) : n))
               : novo.nos;
-          naTarefa(tarefaId, () => ({ nos, ligacoes: novo.ligacoes }));
+          // Etapa 38: o plano novo é o modelo das execuções que começam sozinhas.
+          naTarefa(tarefaId, () => ({ nos, ligacoes: novo.ligacoes, plano: roteiro }));
           const partes = titulosDasPartes(nos);
           comVida(tarefaId, (vida, ctx) =>
             registrarNaTarefa(
@@ -848,8 +849,12 @@ export const useLoja = create<Loja>()(
           if (!catalogo.get(receita) || roteiro.quando.tipo !== "agendado" || !roteiro.quando.agendamento) return undefined;
           // D38: com várias receitas, cada etapa vira uma parte; com uma só, uma parte só (D37).
           const modelo =
-            nivelDoRoteiro(roteiro) === "equipe" ? modeloDaEquipe(roteiro, material, { agendado: true }) : modeloDoRoteiro(roteiro, receita, material);
+            nivelDoRoteiro(roteiro) === "equipe"
+              ? modeloDaEquipe(roteiro, material, { agendado: true })
+              : modeloDoRoteiro(roteiro, receita, material, { planoNaTarefa: true });
           const id = get().criarTarefa({ nome: roteiro.titulo, descricao: roteiro.quando.descricao, modeloId: modelo.id, agendamento: modelo.agendamento, modelo, projeto });
+          // Etapa 38: o plano aprovado vira o modelo: cada execução do agendamento segue ele.
+          naTarefa(id, () => ({ plano: roteiro }));
           // D53: agendar com envio é aprovar o envio para esses endereços (no horário, ninguém está
           // olhando). O roteiro mostrou isso antes do clique; a agenda da tarefa deixa desfazer.
           const para = enviosDoRoteiro(roteiro);

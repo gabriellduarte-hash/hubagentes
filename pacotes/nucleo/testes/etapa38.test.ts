@@ -7,12 +7,15 @@ import { describe, expect, it } from "vitest";
 import {
   type Agendamento,
   cancelarRodada,
+  comecarRodada,
   type ContextoVida,
   conferirAgenda,
   decidirHorarioPerdido,
   disparosEntre,
   fusoValido,
+  modeloDoRoteiro,
   proximosDisparos,
+  type Roteiro,
   rodadaAberta,
   type Tarefa,
   vidaNova,
@@ -171,5 +174,38 @@ describe("Etapa 38: a execução anterior ainda rodando", () => {
     expect(r.disparou).toBe(false);
     expect(r.vida.espera_vez).toBeUndefined();
     expect(r.vida.eventos.at(-1)!.texto).toMatch(/^A tarefa foi pausada/);
+  });
+});
+
+describe("Etapa 38: o plano aprovado é o modelo", () => {
+  const PLANO: Roteiro = {
+    titulo: "Relatório de vendas",
+    etapas: [
+      { tipo: "fazer", descricao: "Ler a planilha", para: [], anexar: [] },
+      { tipo: "fazer", descricao: "Escrever os insights", para: [], anexar: [] },
+    ],
+    quando: { tipo: "agendado", descricao: "Toda segunda às 08:00", agendamento: { tipo: "semanal", dias: ["seg"], hora: "08:00" } },
+    duvidas: [],
+    origem: "molde",
+  };
+
+  it("a execução que começa sozinha leva o plano; a que você começa, não (o seu pedido faz o plano dela)", () => {
+    const t = tarefa({ plano: PLANO });
+    const agendada = comecarRodada(vidaNova(), ctx(t, SEGUNDA(14, 8, 1)), "agendamento", SEGUNDA(14, 8));
+    // A tarefa do teste tem uma entrada: o plano espera na coleta e entra na execução quando ela começa.
+    const doPlano = (v: typeof agendada) => v.execucao?.roteiro ?? v.coleta?.roteiro;
+    expect(doPlano(agendada)?.etapas.map((e) => e.descricao)).toEqual(["Ler a planilha", "Escrever os insights"]);
+    const operacao = comecarRodada(vidaNova(), ctx(t, SEGUNDA(14, 9)), "operacao");
+    expect(doPlano(operacao)?.titulo).toBe("Relatório de vendas");
+    const manual = comecarRodada(vidaNova(), ctx(t, SEGUNDA(14, 9)), "manual");
+    expect(doPlano(manual)).toBeUndefined();
+  });
+
+  it("com o plano na tarefa, as instruções levam só o pedido (as etapas vêm no \"Roteiro do pedido\")", () => {
+    const comLista = modeloDoRoteiro(PLANO, "analista-dados", "Faça o relatório.");
+    const so = modeloDoRoteiro(PLANO, "analista-dados", "Faça o relatório.", { planoNaTarefa: true });
+    const instrucoes = (m: typeof so) => m.etapas.find((e) => e.tipo === "parte")!;
+    expect(instrucoes(comLista)).toMatchObject({ instrucoes: expect.stringContaining("Roteiro confirmado:") });
+    expect(instrucoes(so)).toMatchObject({ instrucoes: "Faça o relatório." });
   });
 });

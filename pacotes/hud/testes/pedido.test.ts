@@ -136,7 +136,10 @@ describe("roteiro do pedido (D37)", () => {
     const blocos = tarefa.nos.map((n) => n.data.tipo);
     expect(blocos).toEqual(["parte", "saida"]);
     const parte = tarefa.nos.find((n) => n.data.tipo === "parte")!.data as { instrucoes: string };
-    expect(parte.instrucoes).toContain("Roteiro confirmado:");
+    // Etapa 38 (D94): o plano fica guardado na tarefa; as instruções levam só o pedido.
+    expect(parte.instrucoes).not.toContain("Roteiro confirmado:");
+    expect(parte.instrucoes).toContain("pesquise o preço do papel A4");
+    expect(tarefa.plano?.etapas.map((e) => e.descricao)).toEqual(roteiro.etapas.map((e) => e.descricao));
     expect(loja().rota).toEqual({ pagina: "tarefa", id, aba: "conversa" });
     // Sem horário, não agenda.
     expect(loja().agendarDoRoteiro({ receita: "pesquisador", roteiro: roteiroSimples("Pesquise o preço"), material: "x" })).toBeUndefined();

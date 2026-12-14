@@ -390,8 +390,14 @@ export function comecarRodada(
     estado: "coletando",
   };
   const quem = ctx.origem ?? ctx.via ?? "você";
+  // Etapa 38: a execução que começa sozinha segue o plano aprovado da tarefa (o modelo).
+  const plano = gatilho !== "manual" && ctx.tarefa.plano ? EsquemaRoteiro.safeParse(ctx.tarefa.plano) : undefined;
   const nova = registrar(
-    { ...vida, rodadas: [...vida.rodadas, rodada].slice(-LIMITE_RODADAS), coleta: { rodada_id: id, valores: {} } },
+    {
+      ...vida,
+      rodadas: [...vida.rodadas, rodada].slice(-LIMITE_RODADAS),
+      coleta: { rodada_id: id, valores: {}, ...(plano?.success ? { roteiro: plano.data } : {}) },
+    },
     gatilho === "agendamento"
       ? evento(ctx, "disparo", "sistema", `Execução #${numero}, pelo agendamento de ${quando}.`, { execucao_id: id })
       : gatilho === "operacao"
