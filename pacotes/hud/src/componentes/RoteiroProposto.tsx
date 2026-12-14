@@ -9,6 +9,8 @@
  *
  * Primeiro aparece o roteiro simples (pelas palavras do pedido, na hora); com uma IA conectada,
  * a versão da IA chega em seguida e toma o lugar. Dá para começar antes dela chegar.
+ *
+ * Etapa 36: embaixo do quando, o que o pedido precisa, com o "Conectar" ali mesmo.
  */
 import {
   distribuir,
@@ -27,6 +29,7 @@ import { catalogo, nomeDoTrabalho } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
 import { IconeDaReceita } from "./IconeDaReceita";
+import { NecessidadesDoPlano } from "./NecessidadesDoPlano";
 import { corDaReceita } from "./util";
 
 export interface EstadoRoteiro {
@@ -34,6 +37,8 @@ export interface EstadoRoteiro {
   /** A IA ainda está montando a versão dela. */
   revisando: boolean;
   aviso?: string;
+  /** Etapa 36: o pedido, para conferir o que ele precisa (as conexões, as ferramentas). */
+  pedido?: string;
 }
 
 /**
@@ -62,13 +67,14 @@ export function useRoteiro() {
         ? simples
         : distribuir(simples, { catalogo, politica: politicaDe(useLoja.getState().caderno), escolhido: quem.escolhido, sugerido: quem.sugerido }),
       revisando: comIa,
+      pedido,
     });
     if (!comIa) return;
     useMotores
       .getState()
       .roteiro(pedido, anexos, quem.escolhido, quem.sugerido)
       .then((roteiro) => {
-        if (minha === vez.current) setEstado({ roteiro: quem.fixo ? roteiroIndividual(roteiro) : roteiro, revisando: false });
+        if (minha === vez.current) setEstado({ roteiro: quem.fixo ? roteiroIndividual(roteiro) : roteiro, revisando: false, pedido });
       })
       .catch(() => {
         if (minha === vez.current) {
@@ -214,6 +220,8 @@ export function RoteiroProposto(props: {
       {agendado && props.temAnexos && (
         <p className="dica">Os arquivos anexados não se repetem no agendamento: a cada vez, a IA trabalha com o texto do pedido.</p>
       )}
+
+      <NecessidadesDoPlano roteiro={roteiro} pedido={props.estado.pedido ?? ""} />
 
       {roteiro.duvidas.length > 0 && (
         <ul className="roteiro-duvidas" aria-label="Dúvidas">

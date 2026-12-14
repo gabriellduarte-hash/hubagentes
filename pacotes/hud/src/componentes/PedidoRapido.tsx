@@ -237,7 +237,9 @@ export function PedidoRapido({
   }
 
   return (
-    <form className="pedido" onSubmit={comecar} aria-label="Pedido">
+    // Etapa 36: o plano fica fora do <form> do pedido, porque pode trazer o formulário de uma conexão.
+    <div className="pedido">
+    <form className="pedido-form" onSubmit={comecar} aria-label="Pedido">
       <div className={cx("pedido-caixa", anexos.arrastando && "arrastando")} {...anexos.soltar}>
         <textarea
           ref={campo}
@@ -335,6 +337,7 @@ export function PedidoRapido({
           </p>
         )
       )}
+    </form>
       {roteiro.estado && receita && (
         <RoteiroProposto
           estado={roteiro.estado}
@@ -347,6 +350,6 @@ export function PedidoRapido({
           aoVerNoCanvas={verNoCanvas}
         />
       )}
-    </form>
+    </div>
   );
 }

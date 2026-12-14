@@ -4336,3 +4336,56 @@ conferindo as somas por semana e por categoria contra uma conta feita fora do hu
 - O PDF sai só no app do HUD de Criação (ele imprime com o Chromium). Fora do app, o
   `salvar_arquivo` em `.pdf` sugere o `.docx`.
 - O `.docx` ainda não leva o gráfico: fica o nome dele e o caminho do `.svg`, em itálico.
+
+## D88. Etapa 36: o que falta, resolvido no plano (2026-12-13)
+
+**Contexto.** A Etapa 36 do plano da v0.5 (§5.3): antes de mostrar o plano, o hub confere cada
+necessidade do pedido. O "pronto quando" é "pedir algo que usa uma conta não conectada leva ao botão
+certo, sem sair do plano". Estas são as escolhas feitas na implementação.
+
+**Decisão.**
+- **A conferência fica no núcleo** (`conferirNecessidades`). Ela lê as palavras do pedido e as
+  etapas do plano, sem IA, então o mesmo pedido dá sempre o mesmo resultado, e ele aparece junto com
+  o plano simples, na hora. O texto dos arquivos anexados não conta: só o que a pessoa escreveu.
+- **Cada necessidade segue a ordem do §5.3:**
+  1. uma IA conectada faz sozinha: pesquisar na web (o Claude Code) e mexer no código (o Claude
+     Code ou o Codex), pela tabela da D86;
+  2. o hub tem a ferramenta: a busca na web sem conta, a planilha, o gráfico e o PDF (D87), e as
+     ferramentas de código numa pasta liberada;
+  3. a conexão existe, mas falta ligar: o e-mail (para enviar), o Google (Gmail, Agenda e Drive, num
+     botão só), o Notion, o Slack e um servidor MCP de fora que pede login;
+  4. não existe: o plano diz o que falta e o caminho.
+- **O que conta como "não existe":** WhatsApp, Telegram, Teams, Discord, as redes sociais, Trello,
+  Jira, Asana e outros sistemas comuns de escritório. O caminho é uma extensão (página Extensões) ou
+  um servidor MCP de fora. Se já há um servidor MCP ou uma extensão com o nome do serviço, o hub usa
+  (ou oferece entrar, se o servidor pede login).
+  - Nas mensagens e nas redes, só conta quando o pedido mexe no serviço ("mande no WhatsApp",
+    "publique no Instagram"). Escrever um texto para ele não conta ("um post para o Instagram").
+  - Nos sistemas, qualquer menção conta (um card no Trello só existe no Trello).
+- **Escrever no Google Planilhas fica para depois** (§8). O plano diz isso e o caminho de hoje: o
+  hub lê a planilha pelo link e salva o resultado em `.xlsx` nos Resultados. O PDF fora do app
+  também aparece como falta, com o caminho (abrir pelo app ou pedir em `.docx`).
+- **Na tela,** o cartão do plano ("Entendi assim" ou "Vou dividir assim") ganha "O que precisa":
+  - uma linha por conexão a ligar, com o que muda sem ela ("o e-mail fica pronto como rascunho") e o
+    botão "Conectar o e-mail", "Conectar o Google", "Conectar o Notion" ou "Conectar o Slack";
+  - o botão abre ali mesmo o formulário da conexão: o mesmo do e-mail, os três passos do Google, o
+    login do Notion, o app do Slack. Ao conectar, a linha passa para "Pronto", e o plano continua
+    onde estava;
+  - uma linha por falta, com o caminho;
+  - uma linha "Pronto" com o que já está resolvido e quem faz.
+  
+  Dá para começar sem resolver: cada linha diz o que acontece.
+- **A conferência só aparece com o hub ligado**, que é quem conecta e sabe o que está conectado (o
+  `/api/conexoes` da Etapa 20 e o `/api/pdf`).
+- **O plano saiu do `<form>` do pedido** no Início, porque agora pode trazer o formulário de uma
+  conexão. O layout não muda (o formulário usa `display: contents`).
+
+**Por quê.** A pessoa descobre o que falta antes de começar, e resolve sem sair do plano. Sem isso,
+ela só descobria no meio da execução, quando a IA tentava usar a conta.
+
+**Limites conhecidos.**
+- A conferência é pelas palavras. Um pedido que usa um serviço sem dizer o nome dele ("mande para o
+  grupo da diretoria") não aparece, e um nome citado de passagem pode aparecer sem precisar.
+- O Google conectado aqui é o dos servidores oficiais (D64). O "Entrar com o Google" para enviar
+  e-mail continua desligado (D67): enviar usa a conta de e-mail (senha de app).
+- Uma IA criar a extensão que falta pelo SDK (§6) fica para depois.

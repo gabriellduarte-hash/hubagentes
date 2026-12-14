@@ -309,12 +309,13 @@ aparece no cartão.
 
 **Pronto quando:** qualquer IA, até a do Ollama, monta o PDF do exemplo com os números conferidos.
 
-### Etapa 36. O que falta, resolvido no plano
+### Etapa 36. O que falta, resolvido no plano (feita, D88)
 
-- [ ] Conferir cada necessidade antes de mostrar o plano (§5.3)
-- [ ] "Conectar" dentro do plano: Notion, Slack, e-mail e o Google como está hoje
-- [ ] Quando não há solução, dizer o que falta e o caminho
-- [ ] O Google Planilhas e o Google com um clique ficam para depois da implementação (§8)
+- [x] Conferir cada necessidade antes de mostrar o plano (§5.3)
+- [x] "Conectar" dentro do plano: Notion, Slack, e-mail e o Google como está hoje
+- [x] Quando não há solução, dizer o que falta e o caminho
+- [x] O Google Planilhas e o Google com um clique ficam para depois da implementação (§8): o plano
+  diz que falta e o caminho de hoje
 
 **Pronto quando:** pedir algo que usa uma conta não conectada leva ao botão certo, sem sair do
 plano.

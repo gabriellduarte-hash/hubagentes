@@ -2155,6 +2155,79 @@ textarea:focus {
   font-size: 13px;
 }
 
+/* Etapa 36: o que o pedido precisa, com o "Conectar" no próprio plano. */
+.roteiro-precisa {
+  display: grid;
+  gap: 6px;
+}
+
+.roteiro-precisa > ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.precisa-item {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  font-size: 13px;
+}
+
+.precisa-linha {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.precisa-linha > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.precisa-linha > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.precisa-linha > .botao {
+  flex: none;
+}
+
+.precisa-conectar {
+  border-color: color-mix(in oklab, var(--amarelo) 45%, var(--borda));
+}
+
+.precisa-falta {
+  background: color-mix(in oklab, var(--amarelo) 12%, var(--superficie));
+}
+
+.precisa-caminho {
+  margin: 0 0 0 21px;
+}
+
+.precisa-pronto {
+  border-style: dashed;
+}
+
+.precisa-pronto svg {
+  color: var(--verde);
+}
+
+.precisa-painel {
+  padding-top: 8px;
+  border-top: 1px solid var(--borda);
+}
+
+.precisa-painel .cartao {
+  margin: 0;
+  box-shadow: none;
+}
+
 .roteiro-duvidas {
   display: grid;
   gap: 4px;
@@ -4726,6 +4799,11 @@ p.revisao-volta {
   gap: 12px;
   width: 100%;
   text-align: left;
+}
+
+/* O formulário do pedido não muda o layout: os filhos dele são itens da grade de .pedido. */
+.pedido-form {
+  display: contents;
 }
 
 .pedido-caixa {

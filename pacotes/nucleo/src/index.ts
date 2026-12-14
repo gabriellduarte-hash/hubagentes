@@ -464,3 +464,11 @@ export {
   pedidoDaPropria,
   usoDaPropria,
 } from "./proprias";
+export {
+  type AlvoDeConexao,
+  type ConexoesDoPlano,
+  conferirNecessidades,
+  type NecessidadeDoPlano,
+  pendenciasDoPlano,
+  type SituacaoDaNecessidade,
+} from "./necessidades";

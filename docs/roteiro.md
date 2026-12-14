@@ -517,9 +517,9 @@ O plano está em [plano-v0.5.md](plano-v0.5.md), com o exemplo que guia tudo (a 
 - [x] Gráfico em SVG a partir de uma tabela; relatório e apresentação em PDF
 - [x] Ler uma planilha (do computador ou do Drive) a cada execução e calcular nela
 
-### Etapa 36. O que falta, resolvido no plano
+### Etapa 36. O que falta, resolvido no plano (D88)
 
-- [ ] Conferir cada necessidade antes do plano; "Conectar" dentro do plano (o Google Planilhas fica para depois)
+- [x] Conferir cada necessidade antes do plano; "Conectar" dentro do plano (o Google Planilhas fica para depois)
 
 ### Etapa 37. O planejador novo e a tela simples
 

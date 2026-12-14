@@ -47,6 +47,13 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   - **A planilha é lida de novo a cada execução,** do computador ou do Google Drive (pelo link).
   - **A pasta Resultados da tarefa:** salvar lá não pede permissão e nunca apaga um arquivo que já
     existe (o novo vira "x (2)").
+- **O que falta, resolvido no plano (D88):**
+  - **O plano confere o que o pedido precisa** antes de você começar: o e-mail, o Google (Gmail,
+    Agenda, Drive), o Notion, o Slack, a busca na web, a planilha, o gráfico, o PDF e o código.
+  - **"Conectar" no próprio plano:** se uma conta não está conectada, o botão abre o formulário ali
+    mesmo, e o plano continua onde estava. Cada linha diz o que acontece se começar sem ela.
+  - **Quando o hub não tem a ferramenta** (WhatsApp, Trello, Instagram…), o plano diz o que falta e
+    o caminho: uma extensão ou um servidor MCP de fora.
 
 ## 0.2.0-beta.8 (2026-12-09)
 

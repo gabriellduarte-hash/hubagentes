@@ -161,7 +161,7 @@ function CartaoConexao({ c, aoMudar }: { c: Conexao; aoMudar: () => void }) {
  * D64: conectar o Google pelos servidores MCP oficiais, com o cliente da própria pessoa. Três
  * passos: criar o cliente na configuração rápida do Google, colar no hub e entrar.
  */
-function ConectarGoogle({ aoConectar }: { aoConectar: () => void }) {
+export function ConectarGoogle({ aoConectar }: { aoConectar: () => void }) {
   const [estado, setEstado] = useState<{ cliente_configurado: boolean; configuracao_rapida: string } | null>(null);
   const [id, setId] = useState("");
   const [segredo, setSegredo] = useState("");

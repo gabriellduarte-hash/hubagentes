@@ -566,6 +566,129 @@ function ServidoresMcp() {
   );
 }
 
+/**
+ * Etapa 36: conectar um servidor MCP (o Notion, o Slack ou um de fora que pede login) de dentro do
+ * plano, sem ir a Ferramentas. É o mesmo caminho do cartão "Servidores MCP de fora".
+ */
+export function ConectarServidorMcp({ nome, aoConectar }: { nome: string; aoConectar?: (() => void) | undefined }) {
+  const { dados, erro, ocupado, chamar, setDados } = useChamada<EstadoMcp>("/api/mcp");
+  const [esperando, setEsperando] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [app, setApp] = useState({ id: "", segredo: "" });
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+  const servidor = dados?.servidores.find((s) => s.nome === nome);
+  const pronto = dados?.prontos?.find((p) => p.nome === nome);
+  const titulo = pronto?.titulo ?? nome;
+  const ligado = (d: EstadoMcp | null) => !!d?.servidores.some((s) => s.nome === nome && !s.precisa_entrar && s.ferramentas.length > 0);
+
+  /** Abre o login no navegador e espera a volta: confere a cada 2 s, por até 5 minutos. */
+  async function esperarLogin(url: string) {
+    setAviso(null);
+    setEsperando(url);
+    window.open(url, "_blank", "noopener");
+    for (let i = 0; i < 150 && vivo.current; i++) {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      const d = await hub<EstadoMcp>("/api/mcp").catch(() => null);
+      if (!vivo.current) return;
+      if (d) setDados(d);
+      if (ligado(d)) {
+        setEsperando(null);
+        aoConectar?.();
+        return;
+      }
+    }
+    if (vivo.current) {
+      setEsperando(null);
+      setAviso("O login não voltou. Clique de novo.");
+    }
+  }
+  const seguir = (d: EstadoMcp | null) => {
+    if (d?.entrar) void esperarLogin(d.entrar);
+    else if (ligado(d)) aoConectar?.();
+  };
+
+  if (!dados) return erro ? <p className="dica dica-aviso">{erro}</p> : null;
+  if (servidor && !servidor.precisa_entrar) return <p className="dica">O {titulo} já está ligado.</p>;
+  const pedeApp = !!pronto?.clienteProprio && !servidor?.cliente_proprio;
+  return (
+    <div className="conectar-mcp">
+      {pedeApp && pronto ? (
+        <form
+          className="mcp-app-proprio"
+          aria-label={`App do ${titulo}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void chamar("/api/mcp/adicionar", {
+              nome: pronto.nome,
+              tipo: "http",
+              url: pronto.url,
+              oauth: true,
+              confiavel: false,
+              cliente_id: app.id.trim(),
+              cliente_segredo: app.segredo.trim(),
+            }).then(seguir);
+          }}
+        >
+          <p className="dica">
+            O {titulo} pede um app seu: crie um app interno no seu workspace e peça ao administrador para aprovar o uso do MCP. Em OAuth &amp; Permissions,
+            cadastre este endereço de volta e ligue o PKCE:
+          </p>
+          <code className="mcp-retorno">{dados.retorno}</code>
+          <div className="form-integracao">
+            <label className="campo">
+              <span className="rotulo">Client ID (Basic Information)</span>
+              <input value={app.id} onChange={(e) => setApp({ ...app, id: e.target.value })} autoComplete="off" />
+            </label>
+            <label className="campo">
+              <span className="rotulo">Client Secret (se o {titulo} pedir)</span>
+              <input type="password" value={app.segredo} onChange={(e) => setApp({ ...app, segredo: e.target.value })} autoComplete="off" />
+            </label>
+            <button type="submit" className="botao botao-primario botao-p" disabled={ocupado || !!esperando || !app.id.trim()}>
+              {esperando ? "Esperando o login…" : `Entrar no ${titulo}`}
+            </button>
+          </div>
+          {nome === "slack" && (
+            <a className="link" href={GUIA_SLACK} target="_blank" rel="noreferrer">
+              Guia do Slack <ArrowUpRight size={12} />
+            </a>
+          )}
+        </form>
+      ) : servidor || pronto ? (
+        <button
+          type="button"
+          className="botao botao-primario botao-p"
+          disabled={ocupado || !!esperando}
+          onClick={() =>
+            void (servidor
+              ? chamar("/api/mcp/entrar", { nome })
+              : chamar("/api/mcp/adicionar", { nome: pronto!.nome, tipo: "http", url: pronto!.url, oauth: true, confiavel: false })
+            ).then(seguir)
+          }
+        >
+          {esperando ? "Esperando o login…" : `Entrar no ${titulo}`}
+        </button>
+      ) : (
+        <p className="dica">Adicione o servidor {nome} em Ferramentas › Servidores MCP de fora.</p>
+      )}
+      {esperando && (
+        <p className="dica">
+          Termine o login na página que abriu. O plano continua aqui.{" "}
+          <a className="link" href={esperando} target="_blank" rel="noreferrer">
+            Não abriu? Abra aqui.
+          </a>
+        </p>
+      )}
+      {(erro || aviso) && <p className="dica dica-aviso">{erro ?? aviso}</p>}
+    </div>
+  );
+}
+
 export function Integracoes() {
   return (
     <>
