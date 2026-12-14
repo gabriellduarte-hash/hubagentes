@@ -14,6 +14,8 @@ import {
   disparosEntre,
   fusoValido,
   modeloDoRoteiro,
+  oQueSaiu,
+  primeiraLinha,
   proximosDisparos,
   type Roteiro,
   rodadaAberta,
@@ -207,5 +209,60 @@ describe("Etapa 38: o plano aprovado é o modelo", () => {
     const instrucoes = (m: typeof so) => m.etapas.find((e) => e.tipo === "parte")!;
     expect(instrucoes(comLista)).toMatchObject({ instrucoes: expect.stringContaining("Roteiro confirmado:") });
     expect(instrucoes(so)).toMatchObject({ instrucoes: "Faça o relatório." });
+  });
+});
+
+describe("Etapa 38: o histórico simples (o que saiu)", () => {
+  const ev = (id: string, execucao: string, tipo: "concluida" | "cancelada", dados?: Record<string, unknown>) => ({
+    id,
+    em: "2026-12-14T11:05:00.000Z",
+    tipo,
+    autor: "sistema",
+    texto: "",
+    execucao_id: execucao,
+    ...(dados ? { dados } : {}),
+  });
+  const vida = {
+    rodadas: [
+      { id: "r1", numero: 1, gatilho: "agendamento" as const, horario: "2026-12-07T11:00:00.000Z", iniciada_em: "2026-12-07T11:00:10.000Z", terminada_em: "2026-12-07T11:04:00.000Z", estado: "concluida" as const },
+      { id: "r2", numero: 2, gatilho: "agendamento" as const, horario: "2026-12-14T11:00:00.000Z", iniciada_em: "2026-12-14T11:00:10.000Z", terminada_em: "2026-12-14T11:01:00.000Z", estado: "cancelada" as const, resumo: "A planilha não chegou." },
+      { id: "r3", numero: 3, gatilho: "manual" as const, iniciada_em: "2026-12-14T15:00:00.000Z", terminada_em: "2026-12-14T15:03:00.000Z", estado: "concluida" as const },
+      { id: "r4", numero: 4, gatilho: "manual" as const, iniciada_em: "2026-12-14T16:00:00.000Z", estado: "em_andamento" as const },
+    ],
+    eventos: [
+      ev("e1", "r1", "concluida", {
+        saidas: [{ conteudo: "## Vendas da semana\n\n**Subiram 12%** puxadas pelo papel A4." }],
+        arquivos: ["/home/x/saidas/Relatório/2026-12-07 - execução 1/insights.md", "C:\\saidas\\vendas.pdf"],
+      }),
+      ev("e2", "r2", "cancelada"),
+      ev("e3", "r3", "concluida", { saidas: [{ conteudo: "" }] }),
+    ],
+  };
+
+  it("da mais nova para a mais antiga, só as que terminaram, com o horário previsto", () => {
+    const lista = oQueSaiu(vida);
+    expect(lista.map((s) => [s.numero, s.estado, s.gatilho])).toEqual([
+      [3, "concluida", "manual"],
+      [2, "cancelada", "agendamento"],
+      [1, "concluida", "agendamento"],
+    ]);
+    expect(lista[2]).toMatchObject({ quando: "2026-12-07T11:00:00.000Z", terminada_em: "2026-12-07T11:04:00.000Z" });
+    expect(lista[0]?.quando).toBe("2026-12-14T15:00:00.000Z");
+  });
+
+  it("o que saiu: a primeira linha do resultado e os nomes dos arquivos; na cancelada, o motivo", () => {
+    const [manual, cancelada, segunda] = oQueSaiu(vida);
+    expect(segunda).toMatchObject({ resumo: "Vendas da semana", arquivos: ["insights.md", "vendas.pdf"] });
+    expect(cancelada).toMatchObject({ motivo: "A planilha não chegou.", arquivos: [] });
+    expect(cancelada?.resumo).toBeUndefined();
+    expect(manual?.resumo).toBeUndefined();
+    expect(oQueSaiu(vida, 1)).toHaveLength(1);
+  });
+
+  it("primeiraLinha tira as marcas do Markdown e corta numa palavra inteira", () => {
+    expect(primeiraLinha("\n\n# **Título**\nresto")).toBe("Título");
+    expect(primeiraLinha("| a | b |\n|---|---|", 50)).toBe("| a | b |");
+    expect(primeiraLinha("- `item` um")).toBe("item um");
+    expect(primeiraLinha("uma frase bem comprida demais", 12)).toBe("uma frase…");
   });
 });

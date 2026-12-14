@@ -11,7 +11,7 @@
  *   e continua de onde parou, sem repetir um envio.
  * - O andamento do projeto: as tarefas feitas sobre o total, com um peso opcional por tarefa.
  */
-import type { Evento, Tarefa, Vida } from "./esquema";
+import type { Evento, Rodada, Tarefa, Vida } from "./esquema";
 
 // ───────────────────────────── o registro da etapa ─────────────────────────────
 
@@ -193,3 +193,69 @@ export function andamentoDoProjeto(
   pendencias.sort((a, b) => (a.em < b.em ? 1 : -1));
   return { tarefas: lista, feitas, total, percentual: total ? Math.round((100 * feitas) / total) : null, por_situacao, pendencias };
 }
+
+// ───────────────────────────── o que saiu (Etapa 38) ─────────────────────────────
+
+/** Uma execução terminada, numa linha: quando, o que saiu e os arquivos. */
+export interface SaidaDaExecucao {
+  execucao_id: string;
+  numero: number;
+  gatilho: Rodada["gatilho"];
+  /** O horário previsto (do agendamento) ou o começo. */
+  quando: string;
+  terminada_em?: string;
+  estado: "concluida" | "cancelada";
+  /** A primeira linha do resultado, curta (sem as marcas do Markdown). */
+  resumo?: string;
+  /** Os nomes dos arquivos que o hub guardou (sem a pasta). */
+  arquivos: string[];
+  /** Por que não saiu nada (na cancelada). */
+  motivo?: string;
+}
+
+/** A primeira linha com texto, sem as marcas do Markdown, até `limite` caracteres. */
+export function primeiraLinha(texto: string, limite = 140): string {
+  const linha =
+    texto
+      .split("\n")
+      .map((l) =>
+        l
+          .replace(/^\s*(#+|[-*>]|\d+[.)])\s+/, "")
+          .replace(/\*\*|__|`/g, "")
+          .trim(),
+      )
+      .find((l) => l && !/^[-=|: ]+$/.test(l)) ?? "";
+  return linha.length <= limite ? linha : `${linha.slice(0, limite).replace(/\s+\S*$/, "")}…`;
+}
+
+/**
+ * Etapa 38: o histórico simples de uma tarefa ("cada segunda, o que saiu"). As execuções que
+ * terminaram, da mais nova para a mais antiga, com a primeira linha do resultado e os arquivos.
+ */
+export function oQueSaiu(vida: Pick<Vida, "eventos" | "rodadas">, limite = 12): SaidaDaExecucao[] {
+  const lista: SaidaDaExecucao[] = [];
+  for (const r of [...vida.rodadas].reverse()) {
+    if (lista.length >= limite) break;
+    if (r.estado !== "concluida" && r.estado !== "cancelada") continue;
+    const fim = vida.eventos.findLast((e) => e.execucao_id === r.id && (e.tipo === "concluida" || e.tipo === "cancelada"));
+    const saidas = Array.isArray(fim?.dados?.saidas) ? (fim.dados.saidas as { conteudo?: unknown }[]) : [];
+    const texto = saidas.map((x) => (typeof x.conteudo === "string" ? x.conteudo : "")).find((t) => t.trim()) ?? "";
+    const arquivos = Array.isArray(fim?.dados?.arquivos)
+      ? (fim.dados.arquivos as unknown[]).filter((a): a is string => typeof a === "string").map((a) => a.split(/[\\/]/).at(-1) ?? a)
+      : [];
+    const resumo = texto ? primeiraLinha(texto) : "";
+    lista.push({
+      execucao_id: r.id,
+      numero: r.numero,
+      gatilho: r.gatilho,
+      quando: r.horario ?? r.iniciada_em,
+      ...(r.terminada_em ? { terminada_em: r.terminada_em } : {}),
+      estado: r.estado,
+      ...(resumo ? { resumo } : {}),
+      arquivos,
+      ...(r.estado === "cancelada" ? { motivo: r.resumo ?? "Cancelada" } : {}),
+    });
+  }
+  return lista;
+}
+

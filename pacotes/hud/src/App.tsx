@@ -17,7 +17,9 @@ import { PaginaMotores } from "./componentes/PaginaMotores";
 import { PaginaTarefa } from "./componentes/PaginaTarefa";
 import { useVoltaDoLogin } from "./componentes/PrimeiroUso";
 import { cx } from "./componentes/util";
+import { notificarNoComputador, prontasNovas, textoDoAviso } from "./estado/avisoDePronto";
 import { temaEfetivo, useLoja } from "./estado/loja";
+import { usePainel } from "./estado/painel";
 import { rotaDoEndereco } from "./estado/rota";
 import { conectarAoHub } from "./estado/sincronia";
 import { concluirConexaoPendente, useMotores } from "./motores/conexoes";
@@ -32,7 +34,7 @@ function Notificacao() {
   const limpar = useLoja((s) => s.limparAviso);
   useEffect(() => {
     if (!aviso) return;
-    const t = setTimeout(limpar, aviso.tipo === "erro" ? 5000 : 3500);
+    const t = setTimeout(limpar, aviso.acao ? 9000 : aviso.tipo === "erro" ? 5000 : 3500);
     return () => clearTimeout(t);
   }, [aviso, limpar]);
   if (!aviso) return null;
@@ -40,6 +42,18 @@ function Notificacao() {
     <div className={cx("notificacao", `notificacao-${aviso.tipo}`)} role="status" key={aviso.id}>
       {aviso.tipo === "erro" ? <CircleX size={16} /> : <CircleCheck size={16} />}
       <span>{aviso.texto}</span>
+      {aviso.acao && (
+        <button
+          type="button"
+          className="link notificacao-acao"
+          onClick={() => {
+            aviso.acao?.aoClicar();
+            limpar();
+          }}
+        >
+          {aviso.acao.rotulo}
+        </button>
+      )}
     </div>
   );
 }
@@ -65,6 +79,36 @@ function useAgendador() {
   }, []);
 }
 
+/** Abre a conversa da tarefa já na execução (o "Ver" do aviso de pronto). */
+function abrirExecucao(tarefaId: string, execucaoId: string) {
+  useLoja.getState().navegar({ pagina: "tarefa", id: tarefaId, aba: "conversa" });
+  usePainel.getState().focar(execucaoId);
+}
+
+/**
+ * Etapa 38: quando uma execução que começou sozinha fica pronta, avisa com a entrega (na tela e,
+ * se a pessoa ligou, no computador). Cada execução avisa uma vez; as que já estavam prontas ao
+ * abrir o HUD de Criação não viram aviso (fora da janela de 2 minutos).
+ */
+function useAvisoDePronto() {
+  useEffect(() => {
+    const vistas = new Set<string>();
+    const conferir = (s: { tarefas: Parameters<typeof prontasNovas>[0]; vidas: Parameters<typeof prontasNovas>[1] }) => {
+      for (const p of prontasNovas(s.tarefas, s.vidas, vistas)) {
+        vistas.add(p.execucao_id);
+        const { titulo, corpo } = textoDoAviso(p);
+        const abrir = () => abrirExecucao(p.tarefa.id, p.execucao_id);
+        useLoja.getState().avisar(`${titulo}: ${corpo}`, "ok", { rotulo: "Ver", aoClicar: abrir });
+        notificarNoComputador(p, abrir);
+      }
+    };
+    conferir(useLoja.getState());
+    return useLoja.subscribe((s, antes) => {
+      if (s.vidas !== antes.vidas) conferir(s);
+    });
+  }, []);
+}
+
 /** O endereço (#/tarefa/...) e a tela andam juntos, inclusive com o botão voltar. */
 function useRotaNoEndereco() {
   useEffect(() => {
@@ -83,6 +127,7 @@ export function App() {
   // Etapa 12: a equipe mudou (pacote instalado, removido ou desativado): redesenha tudo com ela.
   useLoja((s) => s.versaoDoCatalogo);
   useAgendador();
+  useAvisoDePronto();
   useRotaNoEndereco();
 
   // IA da equipe sem o hub (D11): o painel faz as etapas. Com o hub, este executor fica parado.

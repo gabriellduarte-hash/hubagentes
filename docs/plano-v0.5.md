@@ -343,7 +343,7 @@ pasta, commit, outra tarefa que terminou e limite de falhas (D60). Na v0.5 as du
 - [x] Horário perdido: rodar, pular ou perguntar (hoje roda uma vez) (D93)
 - [x] A execução anterior ainda rodando: esperar ou pular (D93)
 - [x] Fuso e horário de verão explícitos (D93)
-- [ ] O aviso de pronto, com a entrega, e o histórico simples (cada segunda, o que saiu)
+- [x] O aviso de pronto, com a entrega, e o histórico simples (cada segunda, o que saiu) (D95)
 
 **Pronto quando:** a tarefa do exemplo roda quatro segundas seguidas (no teste, com o relógio
 adiantado) sem pedir nada depois da primeira.

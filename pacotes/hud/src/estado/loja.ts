@@ -91,6 +91,8 @@ export interface Aviso {
   id: number;
   texto: string;
   tipo: "ok" | "erro";
+  /** Etapa 38: um botão no aviso ("Ver" a entrega). */
+  acao?: { rotulo: string; aoClicar: () => void } | undefined;
 }
 
 interface Dados {
@@ -238,7 +240,7 @@ interface Acoes {
   alternarTema(): void;
   alternarNav(aberta?: boolean): void;
   alternarPecas(abertas?: boolean): void;
-  avisar(texto: string, tipo?: Aviso["tipo"]): void;
+  avisar(texto: string, tipo?: Aviso["tipo"], acao?: Aviso["acao"]): void;
   limparAviso(): void;
 }
 
@@ -1017,8 +1019,8 @@ export const useLoja = create<Loja>()(
           set((s) => ({ pecasAbertas: abertas ?? !s.pecasAbertas }));
         },
 
-        avisar(texto, tipo = "ok") {
-          set({ aviso: { id: Date.now(), texto, tipo } });
+        avisar(texto, tipo = "ok", acao) {
+          set({ aviso: { id: Date.now(), texto, tipo, ...(acao ? { acao } : {}) } });
         },
 
         limparAviso() {

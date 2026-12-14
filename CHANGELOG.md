@@ -78,6 +78,10 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   perguntar) e quando a execução anterior ainda não terminou (pular ou esperar).
 - **O plano aprovado é o modelo (D94):** ao agendar, o plano fica guardado na tarefa, e cada
   execução pelo horário segue as mesmas etapas. A aba Plano mostra esse plano.
+- **O aviso de pronto e o que saiu (D95):** quando uma execução que começou sozinha termina, o
+  HUD avisa com a entrega ("ficou pronta" e a primeira linha ou os arquivos) e um "Ver" que abre a
+  execução. Também dá para ligar a notificação do computador. A aba Agendamento ganhou "O que
+  saiu", com cada execução que terminou e a entrega dela.
 
 ## 0.2.0-beta.8 (2026-12-09)
 

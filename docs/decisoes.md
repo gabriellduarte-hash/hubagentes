@@ -4602,3 +4602,28 @@ sem pedir nada (nem material, nem aprovação), e cada uma recebe as cinco etapa
 
 **Por quê.** Toda segunda tem que sair o mesmo relatório. Guardar o plano aprovado evita que cada
 execução reinterprete o pedido.
+
+## D95. Etapa 38 (3/4): o aviso de pronto e o que saiu (2026-12-13)
+
+**Decisão.** Quando uma execução que começou sozinha termina, o HUD avisa com a entrega.
+- **O aviso na tela:** `"<tarefa>" ficou pronta: <a primeira linha do resultado>` (sem texto, os
+  arquivos guardados). O botão "Ver" abre a conversa da tarefa já na execução.
+- **A notificação do computador** é opcional ("Avisar no computador quando ficar pronta", na aba
+  Agendamento). Vale para todas as tarefas e fica guardada no navegador. Se o navegador não deixar,
+  a aba diz como liberar; o aviso na tela continua.
+- **Quais execuções avisam:** só as que começaram pelo horário ou por um gatilho, terminaram bem e
+  terminaram há no máximo 2 minutos. Cada uma avisa uma vez. Ao abrir o HUD no dia seguinte, as de
+  ontem não viram aviso; elas estão em "O que saiu".
+- **"O que saiu"** (aba Agendamento): as últimas 8 execuções que terminaram, da mais nova para a
+  mais antiga. Cada uma mostra o horário, o número, quem começou (pelo horário, por um gatilho ou
+  você), a primeira linha do resultado e os arquivos. Na cancelada, mostra o motivo. Cada linha tem
+  "Ver".
+- O núcleo ganhou `oQueSaiu(vida)` e `primeiraLinha(texto)` (tira as marcas do Markdown).
+- Ficou para depois (§ "Depois da v0.5"): o mesmo aviso por Slack ou e-mail.
+
+**Por quê.** Quem agenda "toda segunda" quer saber quando ficou pronto e o que saiu, sem abrir a
+conversa e procurar.
+
+**Também nesta parte.** A regra das opções com caixa de marcar (`.opcao-linha`) passou a valer em
+todas as páginas. Em Operações, o texto de "Autorizar a pasta como projeto de código" aparecia
+colado no título.

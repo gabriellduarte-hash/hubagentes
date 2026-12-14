@@ -1680,6 +1680,14 @@ textarea:focus {
 
 /* ───────────────────────── Notificação ───────────────────────── */
 /* No topo: embaixo ficaria por cima do campo de mensagem da conversa. */
+/* Etapa 38: o "Ver" do aviso de pronto (o .link normal sumiria no fundo escuro). */
+.notificacao .notificacao-acao {
+  flex: none;
+  color: var(--sobre-tinta);
+  font-weight: 650;
+  text-decoration-color: currentColor;
+}
+
 .notificacao {
   position: fixed;
   left: 50%;
@@ -3194,6 +3202,42 @@ input.nome-tarefa {
   margin: 4px 0 8px;
 }
 
+.o-que-saiu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.o-que-saiu li {
+  padding: 10px 0;
+  border-top: 1px solid var(--borda);
+}
+.o-que-saiu li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.o-que-saiu li p {
+  margin: 4px 0 0;
+}
+.o-que-saiu-topo {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.o-que-saiu-topo .link {
+  margin-left: auto;
+}
+.o-que-saiu-arquivos {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.o-que-saiu-cancelada strong {
+  color: var(--texto-2);
+}
 .agenda-fuso {
   display: grid;
   gap: 4px;
@@ -6039,18 +6083,18 @@ p.revisao-volta {
   font-size: 12px;
 }
 
-.politica .opcao-linha {
+.opcao-linha {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   cursor: pointer;
 }
 
-.politica .opcao-linha input {
+.opcao-linha input {
   margin-top: 3px;
 }
 
-.politica .opcao-linha span {
+.opcao-linha span {
   display: grid;
   gap: 2px;
 }

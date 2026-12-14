@@ -1,7 +1,10 @@
-import { type Agendamento, aprovacoesDaTarefa, descreverAprovacao } from "@hubagentes/nucleo";
-import { CalendarClock, MailCheck, Pause, Play, X } from "lucide-react";
+import { type Agendamento, aprovacoesDaTarefa, descreverAprovacao, formatarQuando, oQueSaiu } from "@hubagentes/nucleo";
+import { CalendarClock, FileText, MailCheck, Pause, Play, X } from "lucide-react";
 import { useState } from "react";
+import { armazenamento } from "../estado/armazenamento";
+import { AVISAR_NO_COMPUTADOR, avisarNoComputadorLigado } from "../estado/avisoDePronto";
 import { useLoja } from "../estado/loja";
+import { usePainel } from "../estado/painel";
 import type { TarefaHud } from "../estado/tipos";
 import { AgendaCampos, agendamentoValido, proximasFormatadas } from "./AgendaCampos";
 import { Cartao } from "./campos";
@@ -86,6 +89,94 @@ function FusoDaTarefa({ tarefa }: { tarefa: TarefaHud }) {
   );
 }
 
+const GATILHO_CURTO = { agendamento: "pelo horário", operacao: "por um gatilho", manual: "você pediu" } as const;
+
+/** Etapa 38: o histórico simples. Cada execução que terminou, com o que saiu dela. */
+function OQueSaiu({ tarefa }: { tarefa: TarefaHud }) {
+  const vida = useLoja((s) => s.vidas[tarefa.id]);
+  const saidas = vida ? oQueSaiu(vida, 8) : [];
+  const ver = (execucaoId: string) => {
+    useLoja.getState().navegar({ pagina: "tarefa", id: tarefa.id, aba: "conversa" });
+    usePainel.getState().focar(execucaoId);
+  };
+  return (
+    <Cartao titulo="O que saiu">
+      {saidas.length === 0 ? (
+        <p className="dica">Nenhuma execução terminou ainda. Cada uma que terminar aparece aqui, com a entrega.</p>
+      ) : (
+        <ul className="o-que-saiu">
+          {saidas.map((s) => (
+            <li key={s.execucao_id} className={s.estado === "cancelada" ? "o-que-saiu-cancelada" : undefined}>
+              <div className="o-que-saiu-topo">
+                <strong>{formatarQuando(new Date(s.quando), new Date())}</strong>
+                <span className="dica">
+                  #{s.numero} · {GATILHO_CURTO[s.gatilho]}
+                </span>
+                <button type="button" className="link" onClick={() => ver(s.execucao_id)}>
+                  Ver
+                </button>
+              </div>
+              {s.estado === "cancelada" ? (
+                <p className="dica">Não saiu nada: {s.motivo}</p>
+              ) : (
+                <>
+                  {s.resumo && <p>{s.resumo}</p>}
+                  {s.arquivos.length > 0 && (
+                    <p className="o-que-saiu-arquivos">
+                      <FileText size={13} /> {s.arquivos.join(", ")}
+                    </p>
+                  )}
+                  {!s.resumo && s.arquivos.length === 0 && <p className="dica">A entrega está na conversa.</p>}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Cartao>
+  );
+}
+
+/** Etapa 38: a notificação do computador quando uma execução que começou sozinha fica pronta. */
+function AvisarNoComputador() {
+  const [ligado, setLigado] = useState(avisarNoComputadorLigado);
+  const [problema, setProblema] = useState("");
+  async function mudar(querer: boolean) {
+    setProblema("");
+    if (!querer) {
+      armazenamento.gravar(AVISAR_NO_COMPUTADOR, "nao");
+      setLigado(false);
+      return;
+    }
+    if (typeof Notification === "undefined") {
+      setProblema("Este navegador não mostra notificações. O aviso continua aparecendo aqui na tela.");
+      return;
+    }
+    const permissao = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (permissao !== "granted") {
+      setProblema("O navegador não deixou mostrar notificações. Libere nas configurações do site e tente de novo.");
+      return;
+    }
+    armazenamento.gravar(AVISAR_NO_COMPUTADOR, "sim");
+    setLigado(true);
+  }
+  return (
+    <>
+      <label className="opcao-linha">
+        <input type="checkbox" checked={ligado} onChange={(e) => void mudar(e.target.checked)} />
+        <span>
+          <strong>Avisar no computador quando ficar pronta</strong>
+          <small className="dica">
+            Quando uma execução que começou sozinha termina, o HUD de Criação mostra um aviso com a entrega. Marcando aqui, também aparece uma
+            notificação do computador (vale para todas as tarefas).
+          </small>
+        </span>
+      </label>
+      {problema && <p className="dica dica-aviso">{problema}</p>}
+    </>
+  );
+}
+
 export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
   const [rascunho, setRascunho] = useState<Agendamento>(tarefa.agendamento);
   const acoes = useLoja.getState;
@@ -143,6 +234,8 @@ export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
         <JaAprovado tarefa={tarefa} />
       </Cartao>
 
+      <OQueSaiu tarefa={tarefa} />
+
       <Cartao titulo="Se o horário não der certo">
         <label className="campo">
           <span className="rotulo">O HUD de Criação estava desligado no horário</span>
@@ -169,6 +262,7 @@ export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
           Um atraso de até 15 minutos ainda conta como na hora. Com o hub ligado (<code>npm run hub</code>), quem confere os horários é o servidor, mesmo
           com o navegador fechado. Sem o hub, só com esta página aberta.
         </p>
+        <AvisarNoComputador />
       </Cartao>
     </div>
   );
