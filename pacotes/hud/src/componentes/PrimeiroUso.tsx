@@ -8,13 +8,18 @@
  *   hub reconhece de quem é).
  * - Depois, o teste automático aparece como uma lista: conta, modelos, resposta, ferramentas e
  *   streaming. Deu certo: sugestões de primeiro pedido. Detalhes ficam na página IAs.
+ *
+ * Etapa 37 (§7, risco 1): no topo, o caminho com menos passos pelo que o hub achou
+ * (`caminhoRecomendado`); sem nada instalado, o OpenRouter. Logo abaixo, as três principais
+ * (Claude, ChatGPT e Antigravity, este com a chave do Gemini e a instalação num clique). O
+ * OpenRouter, o Ollama e a chave ficam em "Outros jeitos" quando não são os recomendados.
  */
 import { ArrowRight, ArrowUpRight, Check, ChevronRight, KeyRound, LoaderCircle, LogIn, Mail, Minus, Search, Sparkles, TriangleAlert, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { armazenamento } from "../estado/armazenamento";
 import { useLoja } from "../estado/loja";
-import { conectarOpenRouter, type Deteccao, detectarNoComputador, entrarNoCodex, type ResultadoConexao, useMotores } from "../motores/conexoes";
+import { conectarOpenRouter, type Deteccao, detectarNoComputador, entrarNoCodex, instalarAntigravity, type ResultadoConexao, useMotores } from "../motores/conexoes";
 import { type Ajuda, detectarProvedor, ErroMotor, nomeCurto, type Provedor, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import type { ResultadoTeste } from "@hubagentes/nucleo";
 import { useContaEmail } from "../estado/contaEmail";
@@ -36,10 +41,54 @@ export const useVoltaDoLogin = create<{ resultado: (ResultadoConexao & { provedo
   erro: null,
 }));
 
-type Caminho = "claude" | "chatgpt" | "openrouter" | "ollama" | "chave";
+export type Caminho = "claude" | "chatgpt" | "antigravity" | "openrouter" | "ollama" | "chave";
+
+/** As IAs principais (D83), sempre à vista; as outras ficam em "Outros jeitos". */
+export const CAMINHOS_PRINCIPAIS: readonly Caminho[] = ["claude", "chatgpt", "antigravity"];
+export const OUTROS_CAMINHOS: readonly Caminho[] = ["openrouter", "ollama", "chave"];
+
+const ROTULO_DO_CAMINHO: Record<Caminho, string> = {
+  claude: "Claude",
+  chatgpt: "ChatGPT",
+  antigravity: "Antigravity",
+  openrouter: "OpenRouter",
+  ollama: "Ollama",
+  chave: "chave de API",
+};
+const rotuloDoCaminho = (c: Caminho) => ROTULO_DO_CAMINHO[c];
+
+/**
+ * Etapa 37 (§7, risco 1): o caminho com menos passos até uma IA funcionando, pelo que o hub achou
+ * no computador. Sem nada instalado, o OpenRouter: grátis, sem cartão e sem instalar nada.
+ */
+export function caminhoRecomendado(d: Deteccao | null, conexoes: Partial<Record<Provedor, unknown>> = {}): { caminho: Caminho; fala: string } {
+  if (conexoes.claude_code || d?.claudeCode?.conta?.logado)
+    return { caminho: "claude", fala: "Achei o Claude Code neste computador, já com a sua conta. Um clique e o hub usa o seu plano do Claude." };
+  if (conexoes.codex || d?.codex?.conta?.tipo) return { caminho: "chatgpt", fala: "Achei o Codex neste computador, já com a sua conta do ChatGPT." };
+  if (d?.codex?.instalado) return { caminho: "chatgpt", fala: "Achei o Codex neste computador. Entre com a sua conta do ChatGPT e o hub usa o seu plano." };
+  if (d?.claudeCode?.instalado) return { caminho: "claude", fala: "Achei o Claude Code neste computador. Falta entrar com a sua conta do Claude, uma vez." };
+  if (d?.antigravity?.instalado) return { caminho: "antigravity", fala: "Achei o Antigravity no Python do hub. Falta só a chave do Gemini." };
+  if (d?.ollama?.rodando && d.ollama.modelos.length)
+    return {
+      caminho: "ollama",
+      fala: `Achei o Ollama rodando aqui, com ${d.ollama.modelos.length} modelo${d.ollama.modelos.length === 1 ? "" : "s"}. Roda neste computador, sem conta.`,
+    };
+  return {
+    caminho: "openrouter",
+    fala: "Não achei nenhuma IA instalada. O jeito mais rápido: entrar com o OpenRouter, grátis e sem cartão. Para usar o seu plano do Claude ou do ChatGPT, veja as opções abaixo.",
+  };
+}
+
+/** A ordem na tela: a recomendada primeiro, depois as principais; as outras, em "Outros jeitos". */
+export function ordemDosCaminhos(recomendado: Caminho): { visiveis: Caminho[]; outros: Caminho[] } {
+  return {
+    visiveis: [recomendado, ...CAMINHOS_PRINCIPAIS.filter((c) => c !== recomendado)],
+    outros: OUTROS_CAMINHOS.filter((c) => c !== recomendado),
+  };
+}
 
 type Teste =
-  | { estado: "rodando"; provedor: Provedor }
+  | { estado: "rodando"; provedor: Provedor; fala?: string }
   | { estado: "ok"; provedor: Provedor; teste: ResultadoTeste }
   | { estado: "erro"; provedor: Provedor; tipo: string; mensagem: string; ajuda?: Ajuda | undefined };
 
@@ -55,14 +104,16 @@ function Fala({ children }: { children: ReactNode }) {
   );
 }
 
-function Opcao(props: { titulo: string; detalhe: string; selo?: string; icone: ReactNode; ativa?: boolean; aoClicar: () => void }) {
+function Opcao(props: { titulo: string; detalhe: string; selo?: string | undefined; recomendada?: boolean; icone: ReactNode; ativa?: boolean; aoClicar: () => void }) {
+  // "conectado" vale mais que "recomendado", que vale mais que "encontrado".
+  const selo = props.selo === "conectado" ? props.selo : props.recomendada ? "recomendado" : props.selo;
   return (
     <button type="button" className={cx("opcao", props.ativa && "ativa")} onClick={props.aoClicar} aria-expanded={props.ativa}>
       <span className="opcao-icone">{props.icone}</span>
       <span className="opcao-texto">
         <strong>
           {props.titulo}
-          {props.selo && <span className="opcao-selo">{props.selo}</span>}
+          {selo && <span className={cx("opcao-selo", selo === "recomendado" && "opcao-selo-recomendado")}>{selo}</span>}
         </strong>
         <small>{props.detalhe}</small>
       </span>
@@ -260,6 +311,8 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
   const [chave, setChave] = useState("");
   const [escolhaManual, setEscolhaManual] = useState<Provedor | null>(null);
   const [verOnde, setVerOnde] = useState(false);
+  const [verOutros, setVerOutros] = useState(false);
+  const [chaveGemini, setChaveGemini] = useState("");
   const tentar = useRef<() => void>(() => undefined);
   const hub = modo === "hub";
 
@@ -386,6 +439,36 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
   const ollama = deteccao?.ollama;
   const claudeCode = deteccao?.claudeCode;
   const claudeConectado = !!conexoes.claude_code;
+  const agDetectado = deteccao?.antigravity;
+  // Etapa 37 (§7, risco 1): um caminho recomendado no topo; as IAs principais logo abaixo.
+  const recomendacao = caminhoRecomendado(deteccao, conexoes);
+  const recomendado = recomendacao.caminho;
+  const { visiveis, outros } = ordemDosCaminhos(recomendado);
+
+  /**
+   * O Antigravity em um clique: conecta a chave do Gemini (se faltar), instala o Antigravity no
+   * Python do hub (se faltar) e testa. Na introdução, ele vira a IA principal.
+   */
+  function conectarAntigravity() {
+    const valor = chaveGemini.trim();
+    void rodarTeste("antigravity", async () => {
+      const motores = useMotores.getState();
+      if (!motores.conexoes.gemini) {
+        if (!valor) throw new Error("Cole a chave do Gemini.");
+        setTeste({ estado: "rodando", provedor: "antigravity", fala: "Conectando a chave do Gemini…" });
+        await motores.conectar("gemini", valor);
+      }
+      if (!agDetectado?.instalado) {
+        setTeste({ estado: "rodando", provedor: "antigravity", fala: "Instalando o Antigravity no Python do hub. Pode levar alguns minutos…" });
+        const d = await instalarAntigravity();
+        setDeteccao((atual) => (atual ? { ...atual, antigravity: d } : atual));
+      }
+      setTeste({ estado: "rodando", provedor: "antigravity" });
+      const r = await useMotores.getState().conectar("antigravity", "", false);
+      if (!embutido) useLoja.getState().atualizarCaderno({ motor_padrao: { provedor: "antigravity", modelo: r.teste.modelo } });
+      return r.teste;
+    }).then(() => setChaveGemini(""));
+  }
   // D44: o comando de instalação oficial do Claude Code muda com o sistema.
   const instalarClaude =
     ollama?.plataforma === "windows" ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash";
@@ -397,6 +480,291 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
       if (!embutido) useLoja.getState().atualizarCaderno({ motor_padrao: { provedor: "claude_code", modelo: r.teste.modelo } });
       return r.teste;
     });
+  }
+
+  /** Etapa 37: cada caminho (a opção e o que abre embaixo), para mostrar na ordem da recomendação. */
+  function blocoDoCaminho(c: Caminho): ReactNode {
+    switch (c) {
+      case "claude":
+        return (
+          <Fragment key="claude">
+          <Opcao
+            icone={<span className="opcao-letra">C</span>}
+            titulo="Entrar com o Claude"
+            detalhe="Usa o seu plano (Pro ou Max), pelo Claude Code"
+            selo={claudeConectado ? "conectado" : claudeCode?.instalado ? "encontrado" : undefined}
+            recomendada={recomendado === "claude"}
+            ativa={caminho === "claude"}
+            aoClicar={() => setCaminho(caminho === "claude" ? null : "claude")}
+          />
+          {caminho === "claude" && (
+            <div className="opcao-corpo">
+              {!hub ? (
+                <p className="dica">O Claude Code precisa do hub ligado. No terminal: <code>npm run hub</code> e abra http://localhost:4321.</p>
+              ) : claudeCode && !claudeCode.instalado ? (
+                <>
+                  <p>O Claude Code ainda não está instalado. Instale uma vez, no {ollama?.plataforma === "windows" ? "PowerShell" : "terminal"}:</p>
+                  <Comando texto={instalarClaude} />
+                  <p>Depois, entre com a sua conta do Claude:</p>
+                  <Comando texto="claude auth login" />
+                  <div className="linha-botoes">
+                    <button type="button" className="botao" disabled={procurando} onClick={() => void procurar()}>
+                      {procurando ? <LoaderCircle size={14} className="girando" /> : null} Verificar de novo
+                    </button>
+                    <a className="link" href={PROVEDORES.claude_code.criarChave} target="_blank" rel="noreferrer">
+                      Sobre o Claude Code <ArrowUpRight size={12} />
+                    </a>
+                  </div>
+                </>
+              ) : claudeCode?.instalado && !claudeCode.conta?.logado && !claudeConectado ? (
+                <>
+                  <p>O Claude Code está instalado. Entre com a sua conta do Claude, uma vez, no {ollama?.plataforma === "windows" ? "PowerShell" : "terminal"}:</p>
+                  <Comando texto="claude auth login" />
+                  <div className="linha-botoes">
+                    <button type="button" className="botao botao-primario" disabled={procurando} onClick={() => void procurar()}>
+                      {procurando ? <LoaderCircle size={14} className="girando" /> : null} Já entrei, verificar
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="botao botao-primario" disabled={procurando} onClick={conectarClaude}>
+                    {claudeConectado ? "Usar o Claude Code" : "Conectar o Claude Code"} <ArrowRight size={14} />
+                  </button>
+                  <p className="dica">O login fica no Claude Code; o hub nunca vê a sua senha.</p>
+                </>
+              )}
+            </div>
+          )}
+          </Fragment>
+        );
+      case "chatgpt":
+        return (
+          <Fragment key="chatgpt">
+          <Opcao
+            icone={<LogIn size={16} strokeWidth={1.75} />}
+            titulo="Entrar com o ChatGPT"
+            detalhe="Usa o seu plano, pelo Codex"
+            selo={codex?.instalado ? "encontrado" : undefined}
+            recomendada={recomendado === "chatgpt"}
+            ativa={caminho === "chatgpt"}
+            aoClicar={() => setCaminho(caminho === "chatgpt" ? null : "chatgpt")}
+          />
+          {caminho === "chatgpt" && (
+            <div className="opcao-corpo">
+              {!hub ? (
+                <p className="dica">O Codex precisa do hub ligado. No terminal: <code>npm run hub</code> e abra http://localhost:4321.</p>
+              ) : codex && !codex.instalado ? (
+                <>
+                  <p>O Codex ainda não está instalado. Instale uma vez e volte:</p>
+                  <Comando texto="npm install -g @openai/codex" />
+                  <div className="linha-botoes">
+                    <button type="button" className="botao" disabled={procurando} onClick={() => void procurar()}>
+                      {procurando ? <LoaderCircle size={14} className="girando" /> : null} Verificar de novo
+                    </button>
+                    <a className="link" href={PROVEDORES.codex.criarChave} target="_blank" rel="noreferrer">
+                      Sobre o Codex <ArrowUpRight size={12} />
+                    </a>
+                  </div>
+                </>
+              ) : esperandoLogin ? (
+                <p className="esperando">
+                  <LoaderCircle size={14} className="girando" /> Termine o login na janela que abriu. Esta tela continua sozinha.
+                </p>
+              ) : (
+                <>
+                  <button type="button" className="botao botao-primario" disabled={procurando} onClick={() => void entrarComChatgpt()}>
+                    Abrir o login do ChatGPT <ArrowUpRight size={14} />
+                  </button>
+                  <p className="dica">O login fica no Codex; o hub nunca vê a sua senha.</p>
+                </>
+              )}
+              {erroCodex && <p className="dica dica-aviso">{erroCodex}</p>}
+            </div>
+          )}
+          </Fragment>
+        );
+      case "antigravity":
+        return (
+          <Fragment key="antigravity">
+          <Opcao
+            icone={<span className="opcao-letra">A</span>}
+            titulo="Antigravity, do Google"
+            detalhe="Grátis, com uma chave do Gemini · experimental"
+            selo={conexoes.antigravity ? "conectado" : agDetectado?.instalado ? "encontrado" : undefined}
+            recomendada={recomendado === "antigravity"}
+            ativa={caminho === "antigravity"}
+            aoClicar={() => setCaminho(caminho === "antigravity" ? null : "antigravity")}
+          />
+          {caminho === "antigravity" && (
+            <div className="opcao-corpo">
+              {!hub ? (
+                <p className="dica">O Antigravity precisa do hub ligado. No terminal: <code>npm run hub</code> e abra http://localhost:4321.</p>
+              ) : agDetectado && !agDetectado.pythonOk ? (
+                <p className="dica">
+                  {agDetectado.python
+                    ? `O Python do hub é o ${agDetectado.python}; o Antigravity precisa do 3.10 ou mais novo.`
+                    : "O hub não achou o Python dele. Ele vem com o app; fora do app, instale o Python 3.12."}{" "}
+                  Enquanto isso, escolha outro jeito.
+                </p>
+              ) : (
+                <>
+                  {conexoes.gemini ? (
+                    <p>A chave do Gemini já está conectada: o Antigravity usa a mesma.</p>
+                  ) : (
+                    <>
+                      <p>O Antigravity usa uma chave do Gemini, que é grátis. Cole aqui:</p>
+                      <div className="linha-editavel">
+                        <input
+                          type="password"
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="Cole a chave do Gemini (AIza…)"
+                          value={chaveGemini}
+                          onChange={(e) => setChaveGemini(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && chaveGemini.trim() && conectarAntigravity()}
+                          aria-label="Chave do Gemini"
+                        />
+                      </div>
+                    </>
+                  )}
+                  <div className="linha-botoes">
+                    <button type="button" className="botao botao-primario" disabled={procurando || (!conexoes.gemini && !chaveGemini.trim())} onClick={conectarAntigravity}>
+                      {agDetectado?.instalado ? "Conectar o Antigravity" : "Instalar e conectar"} <ArrowRight size={14} />
+                    </button>
+                    {!conexoes.gemini && (
+                      <a className="link" href={PROVEDORES.gemini.criarChave} target="_blank" rel="noreferrer">
+                        Pegar uma chave do Gemini <ArrowUpRight size={12} />
+                      </a>
+                    )}
+                  </div>
+                  <p className="dica">
+                    {agDetectado?.instalado ? "" : "O hub instala o Antigravity no Python dele (cerca de 40 MB); pode levar alguns minutos. "}A chave fica no cofre do
+                    sistema.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+          </Fragment>
+        );
+      case "openrouter":
+        return (
+          <Fragment key="openrouter">
+          <Opcao
+            icone={<span className="opcao-letra">OR</span>}
+            titulo="Entrar com o OpenRouter"
+            detalhe="Grátis, sem cartão. Vários modelos"
+            recomendada={recomendado === "openrouter"}
+            ativa={caminho === "openrouter"}
+            aoClicar={() => setCaminho(caminho === "openrouter" ? null : "openrouter")}
+          />
+          {caminho === "openrouter" && (
+            <div className="opcao-corpo">
+              <button type="button" className="botao botao-primario" onClick={() => void conectarOpenRouter(false, "inicio")}>
+                Entrar com o OpenRouter <ArrowRight size={14} />
+              </button>
+              <p className="dica">Você entra na sua conta e volta para cá, sem copiar chave.</p>
+            </div>
+          )}
+          </Fragment>
+        );
+      case "ollama":
+        return (
+          <Fragment key="ollama">
+          <Opcao
+            icone={<span className="opcao-letra">⌘</span>}
+            titulo="Ollama neste computador"
+            detalhe={
+              ollama?.rodando
+                ? ollama.modelos.length
+                  ? `${ollama.modelos.length} modelo${ollama.modelos.length === 1 ? "" : "s"} baixado${ollama.modelos.length === 1 ? "" : "s"}`
+                  : "Ligado, sem modelos: o hub baixa um"
+                : ollama?.instalado
+                  ? "Instalado, mas desligado"
+                  : "Roda offline, sem conta"
+            }
+            selo={ollama?.rodando ? "encontrado" : undefined}
+            recomendada={recomendado === "ollama"}
+            ativa={caminho === "ollama"}
+            aoClicar={() => setCaminho(caminho === "ollama" ? null : "ollama")}
+          />
+          {caminho === "ollama" && (
+            <div className="opcao-corpo">
+              <PassoOllama hub={hub} ollama={ollama} procurando={procurando} procurar={procurar} conectar={conectarOllama} />
+            </div>
+          )}
+          </Fragment>
+        );
+      case "chave":
+        return (
+          <Fragment key="chave">
+          <Opcao
+            icone={<KeyRound size={16} strokeWidth={1.75} />}
+            titulo="Colar uma chave de API"
+            detalhe="Gemini, Groq, OpenAI, Mistral, GitHub…"
+            recomendada={recomendado === "chave"}
+            ativa={caminho === "chave"}
+            aoClicar={() => setCaminho(caminho === "chave" ? null : "chave")}
+          />
+          {caminho === "chave" && (
+            <div className="opcao-corpo">
+              <div className="linha-editavel">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Cole a chave aqui"
+                  value={chave}
+                  onChange={(e) => {
+                    setChave(e.target.value);
+                    setEscolhaManual(null);
+                  }}
+                  onKeyDown={(e) => e.key === "Enter" && conectarChave()}
+                  aria-label="Chave de API"
+                />
+                <button type="button" className="botao botao-primario" disabled={!provedorDaChave || !chave.trim()} onClick={conectarChave}>
+                  Conectar
+                </button>
+              </div>
+              {chave.trim().length > 6 &&
+                (detectada.aviso ? (
+                  <p className="dica dica-aviso">{detectada.aviso}</p>
+                ) : detectada.provedor && !escolhaManual ? (
+                  <p className="dica">
+                    <Check size={12} /> Chave do {PROVEDORES[detectada.provedor].nome}.
+                  </p>
+                ) : (
+                  <div className="escolha-ia">
+                    <span className="dica">De qual IA é?</span>
+                    {ONDE_PEGAR.map((p) => (
+                      <button key={p} type="button" className={cx("pilula-botao", escolhaManual === p && "escolhida")} onClick={() => setEscolhaManual(p)}>
+                        {nomeCurto(p)}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              <button type="button" className="link" aria-expanded={verOnde} onClick={() => setVerOnde(!verOnde)}>
+                Onde consigo uma chave grátis? <ChevronRight size={12} className={cx("seta-toggle", verOnde && "aberta")} />
+              </button>
+              {verOnde && (
+                <ul className="onde-pegar">
+                  {ONDE_PEGAR.map((p) => (
+                    <li key={p}>
+                      <a href={PROVEDORES[p].criarChave} target="_blank" rel="noreferrer">
+                        <strong>{PROVEDORES[p].nome}</strong>
+                        <span>{PROVEDORES[p].plano === "gratis" ? "grátis" : "pago"}</span>
+                        <ArrowUpRight size={13} />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          </Fragment>
+        );
+    }
   }
 
   return (
@@ -414,210 +782,18 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
           <>
             <Fala>
               <p>
-                {procurando
-                  ? "Procurando o que já existe neste computador…"
-                  : embutido
-                    ? "Como você quer conectar?"
-                  : claudeCode?.conta?.logado
-                    ? "Achei o Claude Code neste computador, já com a sua conta. Conecte e o hub usa o seu plano do Claude."
-                  : codex?.instalado && !codex.conta?.tipo
-                    ? "Achei o Codex neste computador. Entre com a sua conta do ChatGPT e o hub usa o seu plano."
-                    : ollama?.rodando
-                      ? `Achei o Ollama rodando aqui, com ${ollama.modelos.length} modelo${ollama.modelos.length === 1 ? "" : "s"}.`
-                      : "Como você quer conectar?"}
+                {procurando ? "Procurando o que já existe neste computador…" : embutido || !hub ? "Como você quer conectar?" : recomendacao.fala}
               </p>
             </Fala>
 
             <div className="opcoes" role="list">
-              <Opcao
-                icone={<span className="opcao-letra">C</span>}
-                titulo="Entrar com o Claude"
-                detalhe="Usa o seu plano (Pro ou Max), pelo Claude Code"
-                selo={claudeConectado ? "conectado" : claudeCode?.instalado ? "encontrado" : undefined}
-                ativa={caminho === "claude"}
-                aoClicar={() => setCaminho(caminho === "claude" ? null : "claude")}
-              />
-              {caminho === "claude" && (
-                <div className="opcao-corpo">
-                  {!hub ? (
-                    <p className="dica">O Claude Code precisa do hub ligado. No terminal: <code>npm run hub</code> e abra http://localhost:4321.</p>
-                  ) : claudeCode && !claudeCode.instalado ? (
-                    <>
-                      <p>O Claude Code ainda não está instalado. Instale uma vez, no {ollama?.plataforma === "windows" ? "PowerShell" : "terminal"}:</p>
-                      <Comando texto={instalarClaude} />
-                      <p>Depois, entre com a sua conta do Claude:</p>
-                      <Comando texto="claude auth login" />
-                      <div className="linha-botoes">
-                        <button type="button" className="botao" disabled={procurando} onClick={() => void procurar()}>
-                          {procurando ? <LoaderCircle size={14} className="girando" /> : null} Verificar de novo
-                        </button>
-                        <a className="link" href={PROVEDORES.claude_code.criarChave} target="_blank" rel="noreferrer">
-                          Sobre o Claude Code <ArrowUpRight size={12} />
-                        </a>
-                      </div>
-                    </>
-                  ) : claudeCode?.instalado && !claudeCode.conta?.logado && !claudeConectado ? (
-                    <>
-                      <p>O Claude Code está instalado. Entre com a sua conta do Claude, uma vez, no {ollama?.plataforma === "windows" ? "PowerShell" : "terminal"}:</p>
-                      <Comando texto="claude auth login" />
-                      <div className="linha-botoes">
-                        <button type="button" className="botao botao-primario" disabled={procurando} onClick={() => void procurar()}>
-                          {procurando ? <LoaderCircle size={14} className="girando" /> : null} Já entrei, verificar
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <button type="button" className="botao botao-primario" disabled={procurando} onClick={conectarClaude}>
-                        {claudeConectado ? "Usar o Claude Code" : "Conectar o Claude Code"} <ArrowRight size={14} />
-                      </button>
-                      <p className="dica">O login fica no Claude Code; o hub nunca vê a sua senha.</p>
-                    </>
-                  )}
-                </div>
+              {visiveis.map(blocoDoCaminho)}
+              {outros.length > 0 && (
+                <button type="button" className="link opcoes-mais" aria-expanded={verOutros} onClick={() => setVerOutros(!verOutros)}>
+                  Outros jeitos ({outros.map(rotuloDoCaminho).join(", ")}) <ChevronRight size={12} className={cx("seta-toggle", verOutros && "aberta")} />
+                </button>
               )}
-
-              <Opcao
-                icone={<LogIn size={16} strokeWidth={1.75} />}
-                titulo="Entrar com o ChatGPT"
-                detalhe="Usa o seu plano, pelo Codex"
-                selo={codex?.instalado ? "encontrado" : undefined}
-                ativa={caminho === "chatgpt"}
-                aoClicar={() => setCaminho(caminho === "chatgpt" ? null : "chatgpt")}
-              />
-              {caminho === "chatgpt" && (
-                <div className="opcao-corpo">
-                  {!hub ? (
-                    <p className="dica">O Codex precisa do hub ligado. No terminal: <code>npm run hub</code> e abra http://localhost:4321.</p>
-                  ) : codex && !codex.instalado ? (
-                    <>
-                      <p>O Codex ainda não está instalado. Instale uma vez e volte:</p>
-                      <Comando texto="npm install -g @openai/codex" />
-                      <div className="linha-botoes">
-                        <button type="button" className="botao" disabled={procurando} onClick={() => void procurar()}>
-                          {procurando ? <LoaderCircle size={14} className="girando" /> : null} Verificar de novo
-                        </button>
-                        <a className="link" href={PROVEDORES.codex.criarChave} target="_blank" rel="noreferrer">
-                          Sobre o Codex <ArrowUpRight size={12} />
-                        </a>
-                      </div>
-                    </>
-                  ) : esperandoLogin ? (
-                    <p className="esperando">
-                      <LoaderCircle size={14} className="girando" /> Termine o login na janela que abriu. Esta tela continua sozinha.
-                    </p>
-                  ) : (
-                    <>
-                      <button type="button" className="botao botao-primario" disabled={procurando} onClick={() => void entrarComChatgpt()}>
-                        Abrir o login do ChatGPT <ArrowUpRight size={14} />
-                      </button>
-                      <p className="dica">O login fica no Codex; o hub nunca vê a sua senha.</p>
-                    </>
-                  )}
-                  {erroCodex && <p className="dica dica-aviso">{erroCodex}</p>}
-                </div>
-              )}
-
-              <Opcao
-                icone={<span className="opcao-letra">OR</span>}
-                titulo="Entrar com o OpenRouter"
-                detalhe="Grátis, sem cartão. Vários modelos"
-                ativa={caminho === "openrouter"}
-                aoClicar={() => setCaminho(caminho === "openrouter" ? null : "openrouter")}
-              />
-              {caminho === "openrouter" && (
-                <div className="opcao-corpo">
-                  <button type="button" className="botao botao-primario" onClick={() => void conectarOpenRouter(false, "inicio")}>
-                    Entrar com o OpenRouter <ArrowRight size={14} />
-                  </button>
-                  <p className="dica">Você entra na sua conta e volta para cá, sem copiar chave.</p>
-                </div>
-              )}
-
-              <Opcao
-                icone={<span className="opcao-letra">⌘</span>}
-                titulo="Ollama neste computador"
-                detalhe={
-                  ollama?.rodando
-                    ? ollama.modelos.length
-                      ? `${ollama.modelos.length} modelo${ollama.modelos.length === 1 ? "" : "s"} baixado${ollama.modelos.length === 1 ? "" : "s"}`
-                      : "Ligado, sem modelos: o hub baixa um"
-                    : ollama?.instalado
-                      ? "Instalado, mas desligado"
-                      : "Roda offline, sem conta"
-                }
-                selo={ollama?.rodando ? "encontrado" : undefined}
-                ativa={caminho === "ollama"}
-                aoClicar={() => setCaminho(caminho === "ollama" ? null : "ollama")}
-              />
-              {caminho === "ollama" && (
-                <div className="opcao-corpo">
-                  <PassoOllama hub={hub} ollama={ollama} procurando={procurando} procurar={procurar} conectar={conectarOllama} />
-                </div>
-              )}
-
-              <Opcao
-                icone={<KeyRound size={16} strokeWidth={1.75} />}
-                titulo="Colar uma chave de API"
-                detalhe="Gemini, Groq, OpenAI, Mistral, GitHub…"
-                ativa={caminho === "chave"}
-                aoClicar={() => setCaminho(caminho === "chave" ? null : "chave")}
-              />
-              {caminho === "chave" && (
-                <div className="opcao-corpo">
-                  <div className="linha-editavel">
-                    <input
-                      type="password"
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="Cole a chave aqui"
-                      value={chave}
-                      onChange={(e) => {
-                        setChave(e.target.value);
-                        setEscolhaManual(null);
-                      }}
-                      onKeyDown={(e) => e.key === "Enter" && conectarChave()}
-                      aria-label="Chave de API"
-                    />
-                    <button type="button" className="botao botao-primario" disabled={!provedorDaChave || !chave.trim()} onClick={conectarChave}>
-                      Conectar
-                    </button>
-                  </div>
-                  {chave.trim().length > 6 &&
-                    (detectada.aviso ? (
-                      <p className="dica dica-aviso">{detectada.aviso}</p>
-                    ) : detectada.provedor && !escolhaManual ? (
-                      <p className="dica">
-                        <Check size={12} /> Chave do {PROVEDORES[detectada.provedor].nome}.
-                      </p>
-                    ) : (
-                      <div className="escolha-ia">
-                        <span className="dica">De qual IA é?</span>
-                        {ONDE_PEGAR.map((p) => (
-                          <button key={p} type="button" className={cx("pilula-botao", escolhaManual === p && "escolhida")} onClick={() => setEscolhaManual(p)}>
-                            {nomeCurto(p)}
-                          </button>
-                        ))}
-                      </div>
-                    ))}
-                  <button type="button" className="link" aria-expanded={verOnde} onClick={() => setVerOnde(!verOnde)}>
-                    Onde consigo uma chave grátis? <ChevronRight size={12} className={cx("seta-toggle", verOnde && "aberta")} />
-                  </button>
-                  {verOnde && (
-                    <ul className="onde-pegar">
-                      {ONDE_PEGAR.map((p) => (
-                        <li key={p}>
-                          <a href={PROVEDORES[p].criarChave} target="_blank" rel="noreferrer">
-                            <strong>{PROVEDORES[p].nome}</strong>
-                            <span>{PROVEDORES[p].plano === "gratis" ? "grátis" : "pago"}</span>
-                            <ArrowUpRight size={13} />
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
+              {verOutros && outros.map(blocoDoCaminho)}
             </div>
           </>
         )}
@@ -627,7 +803,7 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
             <Fala>
               <p>
                 {teste.estado === "rodando"
-                  ? `Testando o ${nomeCurto(teste.provedor)}…`
+                  ? (teste.fala ?? `Testando o ${nomeCurto(teste.provedor)}…`)
                   : teste.estado === "ok"
                     ? `${nomeCurto(teste.provedor)} conectado.`
                     : `O ${nomeCurto(teste.provedor)} não passou no teste.`}
@@ -689,7 +865,7 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
           <button type="button" className="link" onClick={pular}>
             Pular por agora
           </button>
-          <span className="dica">Sem IA, cada etapa espera você fazer (copiar e colar).</span>
+          <span className="dica">Sem IA, o hub monta o plano e você faz cada etapa à mão.</span>
           {teste?.estado === "erro" && (
             <span className="dica">
               <TriangleAlert size={12} /> Mais opções em{" "}

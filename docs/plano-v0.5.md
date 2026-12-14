@@ -326,8 +326,8 @@ plano.
 - [x] O plano em frases curtas, mudado falando, com "quem faz" num detalhe (D89)
 - [x] Aprovar só quando há risco (§4) (D90)
 - [x] Tudo é Tarefa (agendada ou por gatilho quando repete). A entrega primeiro, o caminho recolhido (D91; o horário e os gatilhos dentro da tarefa são a Etapa 38)
-- [ ] O contexto de uma tarefa sem projeto, e a nota de contexto nas IAs com ferramentas próprias (§5.4)
-- [ ] O primeiro uso revisto, até uma IA funcionando (§7, risco 1)
+- [x] O contexto de uma tarefa sem projeto, e a nota de contexto nas IAs com ferramentas próprias (§5.4) (D92)
+- [x] O primeiro uso revisto, até uma IA funcionando (§7, risco 1) (D92)
 
 **Pronto quando:** o pedido do exemplo vira o plano do §3 com no máximo três perguntas.
 

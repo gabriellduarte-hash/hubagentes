@@ -54,6 +54,8 @@ export {
   modelosDoProjeto,
   montarDocumento,
   notaDoProjeto,
+  notaDaTarefa,
+  type EntregaDaParte,
   PASTA_DE_CONHECIMENTO,
   PASTA_DE_DECISOES,
   type Propriedades,

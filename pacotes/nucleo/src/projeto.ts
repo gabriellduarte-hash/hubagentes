@@ -246,3 +246,34 @@ export function notaDoProjeto(p: {
   );
   return partes.join("\n\n");
 }
+
+/** Uma entrega de outra parte, na nota da tarefa: o título da parte e o texto. */
+export interface EntregaDaParte {
+  parte: string;
+  texto: string;
+}
+
+const umaLinha = (texto: string, limite: number) => {
+  const t = texto.replace(/\s+/g, " ").trim();
+  return t.length <= limite ? t : `${t.slice(0, limite).replace(/\s+\S*$/, "")}…`;
+};
+
+/**
+ * §5.4: o contexto de uma tarefa sem projeto, do mesmo jeito que a nota do projeto, nas instruções
+ * (assim chega também às IAs com ferramentas próprias). Só no trabalho dividido, quando outra parte
+ * já entregou: a parte de agora pode não ter visto o pedido e não vê o que saiu nos outros ramos.
+ * O plano aprovado já vai no pedido de cada etapa ("Roteiro do pedido").
+ */
+export function notaDaTarefa(t: { nome: string; pedido: string; entregas: readonly EntregaDaParte[] }): string | undefined {
+  if (!t.entregas.length) return undefined;
+  const corte = t.pedido.search(/^### Arquivo( anexado)?:/m);
+  const pedido = (corte >= 0 ? t.pedido.slice(0, corte) : t.pedido).trim();
+  const partes = [
+    `## A tarefa: ${t.nome}`,
+    "Esta tarefa não é de um projeto: o contexto dela fica no hub. Abaixo, o pedido da pessoa e o que as outras partes já entregaram nesta execução, resumidos. O plano que a pessoa aprovou está no seu pedido. Mantenha o trabalho coerente com tudo isso.",
+  ];
+  if (pedido) partes.push("### O pedido", pedido.length <= 1500 ? pedido : `${pedido.slice(0, 1500).replace(/\s+\S*$/, "")}…`);
+  partes.push("### O que as outras partes já entregaram", t.entregas.map((e) => `- ${e.parte}: ${umaLinha(e.texto, 400)}`).join("\n"));
+  return partes.join("\n\n");
+}
+

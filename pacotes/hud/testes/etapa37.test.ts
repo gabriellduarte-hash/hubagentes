@@ -1,7 +1,9 @@
 /** Etapa 37 na tela (§4): o plano sem risco começa sozinho; com risco, o cartão diz por quê. */
 import { conferirNecessidades, planoDoPedido, riscosDoPlano, roteiroSimples } from "@hubagentes/nucleo";
 import { describe, expect, it } from "vitest";
+import { caminhoRecomendado, ordemDosCaminhos } from "../src/componentes/PrimeiroUso";
 import { comecaSozinho, emLista } from "../src/componentes/RoteiroProposto";
+import type { Deteccao } from "../src/motores/conexoes";
 
 const SEGUNDA = new Date(2026, 11, 14, 10, 0);
 const SEM_NADA = { email: false, google: false, mcp: {}, outras: [], pdf: true, ias: [] };
@@ -39,5 +41,35 @@ describe("Etapa 37: aprovar só quando há risco", () => {
     expect(emLista([])).toBe("");
     expect(emLista(["envia um e-mail"])).toBe("envia um e-mail");
     expect(emLista(["a", "b", "c"])).toBe("a, b e c");
+  });
+});
+
+describe("Etapa 37 (§7, risco 1): o primeiro uso, até uma IA funcionando", () => {
+  const OLLAMA_DESLIGADO: Deteccao["ollama"] = { instalado: false, rodando: false, modelos: [], recomendado: { id: "qwen3:4b", tamanhoGb: 2.5, motivo: "equilibrado" }, memoriaGb: 8, plataforma: "linux" };
+  const NADA: Deteccao = { codex: { instalado: false }, claudeCode: { instalado: false }, ollama: OLLAMA_DESLIGADO };
+
+  it("nada instalado: o OpenRouter (grátis, sem instalar) no topo, e as três principais logo abaixo", () => {
+    const r = caminhoRecomendado(NADA);
+    expect(r.caminho).toBe("openrouter");
+    expect(r.fala).toContain("grátis e sem cartão");
+    expect(ordemDosCaminhos(r.caminho)).toEqual({ visiveis: ["openrouter", "claude", "chatgpt", "antigravity"], outros: ["ollama", "chave"] });
+  });
+
+  it("o que já está no computador vem primeiro: a conta pronta antes do programa sem login", () => {
+    expect(caminhoRecomendado({ ...NADA, claudeCode: { instalado: true, conta: { logado: true } } }).caminho).toBe("claude");
+    expect(caminhoRecomendado({ ...NADA, codex: { instalado: true, conta: { tipo: "chatgpt" } }, claudeCode: { instalado: true, conta: { logado: false } } }).caminho).toBe("chatgpt");
+    expect(caminhoRecomendado({ ...NADA, codex: { instalado: true } }).caminho).toBe("chatgpt");
+    expect(caminhoRecomendado({ ...NADA, claudeCode: { instalado: true } }).caminho).toBe("claude");
+    expect(caminhoRecomendado({ ...NADA, antigravity: { pythonOk: true, instalado: true, versaoTestada: "0.1" } }).caminho).toBe("antigravity");
+    expect(caminhoRecomendado({ ...NADA, ollama: { ...OLLAMA_DESLIGADO, rodando: true, modelos: [{ id: "qwen3:4b", tamanhoGb: 2.5 }] } }).caminho).toBe("ollama");
+    // O Ollama ligado mas sem modelo ainda pede baixar: o OpenRouter é mais rápido.
+    expect(caminhoRecomendado({ ...NADA, ollama: { ...OLLAMA_DESLIGADO, rodando: true } }).caminho).toBe("openrouter");
+    // Já conectado (a página IAs): a conexão vale mais que a detecção.
+    expect(caminhoRecomendado(null, { claude_code: {} }).caminho).toBe("claude");
+  });
+
+  it("uma principal recomendada não se repete; as outras ficam em \"Outros jeitos\"", () => {
+    expect(ordemDosCaminhos("chatgpt")).toEqual({ visiveis: ["chatgpt", "claude", "antigravity"], outros: ["openrouter", "ollama", "chave"] });
+    expect(ordemDosCaminhos("ollama").outros).toEqual(["openrouter", "chave"]);
   });
 });

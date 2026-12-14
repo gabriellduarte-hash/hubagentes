@@ -75,6 +75,8 @@ import {
   textoDaSkill,
   checkpointDaEtapa,
   notaDeRetomada,
+  notaDaTarefa,
+  nomeDoNo,
   separarRegistro,
   PEDIR_AJUDA,
   type PlanoDaEquipe,
@@ -357,6 +359,26 @@ const dormir = (ms: number, sinal: AbortSignal) =>
 
 /** Etapa 33: as ferramentas do hub que escrevem nas pastas da pessoa (a parte que tem uma ganha a cópia). */
 const FERRAMENTAS_QUE_ESCREVEM = ["salvar_arquivo", "editar_codigo", "terminal", "git"];
+
+/**
+ * §5.4: a nota de uma tarefa sem projeto. O pedido desta execução e a última entrega de cada outra
+ * parte (no trabalho dividido); sem entrega de outra parte, nada (o pedido já é o material).
+ */
+function notaDaTarefaSemProjeto(nome: string, vida: Vida, execucaoId: string, noId: string, catalogo: Catalogo): string | undefined {
+  const daExecucao = (vida.eventos ?? []).filter((e) => e.execucao_id === execucaoId);
+  const nos = vida.execucao?.id === execucaoId ? vida.execucao.planta.fluxo.nos : [];
+  const ultimas = new Map<string, string>();
+  for (const e of daExecucao) if (e.tipo === "entrega" && e.no_id && e.no_id !== noId && nos.some((n) => n.id === e.no_id && n.tipo === "parte")) ultimas.set(e.no_id, e.texto);
+  const entregas = [...ultimas].map(([id, texto]) => {
+    const no = nos.find((n) => n.id === id);
+    return { parte: no ? nomeDoNo(no, catalogo) : id, texto };
+  });
+  const pedido = daExecucao
+    .filter((e) => e.tipo === "entrada")
+    .map((e) => e.texto)
+    .join("\n\n");
+  return notaDaTarefa({ nome, pedido, entregas });
+}
 
 export function criarIa(op: OpcoesIa): IaDoHub {
   const buscar = op.buscar ?? fetch;
@@ -921,7 +943,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const janela = janelaDoModelo(motor.provedor, motor.modelo, politica.contexto_ollama);
       const pacote = montarPacote(
         pecasDaEtapa(etapa, {
-          projeto: noProjeto?.nota,
+          projeto: noProjeto?.nota ?? notaDaTarefaSemProjeto(tarefa.nome, vida, execucaoId, etapa.no_id, op.catalogo),
           retomada: retomada ? notaDeRetomada(retomada) : undefined,
           notas: [
             notaDeAnexos(anexosDaExecucao(vida, execucaoId).map((a) => a.nome), doCargo.map((f) => f.id)),

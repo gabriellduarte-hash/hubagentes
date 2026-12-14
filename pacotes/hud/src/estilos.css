@@ -2458,6 +2458,21 @@ textarea:focus {
   font: 500 10.5px/1.5 var(--fonte-mono);
 }
 
+/* Etapa 37: o caminho com menos passos até uma IA funcionando. */
+.opcao-selo-recomendado {
+  background: var(--destaque-fundo);
+  color: var(--destaque);
+}
+
+.opcoes > .opcoes-mais {
+  justify-self: stretch;
+  padding: 10px 16px;
+  border-top: 1px solid var(--borda);
+  border-radius: 0;
+  font-size: 0.8rem;
+  text-align: left;
+}
+
 .opcao-seta {
   flex-shrink: 0;
   color: var(--texto-3);

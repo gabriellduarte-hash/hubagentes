@@ -4499,3 +4499,50 @@ Um clique abre o caminho, igual ao de antes.
 
 **Por quê.** Quem pede quer ver o que saiu. O caminho serve para conferir e fica a um clique (§4,
 regra 5).
+
+## D92. Etapa 37: o contexto sem projeto e o primeiro uso revisto (2026-12-13)
+
+**Decisão 1: a tarefa sem projeto também tem contexto (§5.4).**
+- No trabalho dividido, a parte que vem depois recebe uma nota nas instruções, do mesmo jeito que
+  a nota do projeto (`notaDaTarefa`):
+  - o pedido desta execução, sem os arquivos anexados;
+  - a última entrega de cada outra parte, numa linha curta (até 400 caracteres).
+- O plano aprovado não se repete: ele já vai no pedido de cada etapa ("Roteiro do pedido").
+- Sem entrega de outra parte (a primeira parte, ou o trabalho numa parte só), não há nota, porque o
+  pedido já é o material.
+- Com projeto, vale a nota do projeto (D58), como antes.
+- **A nota chega às IAs com ferramentas próprias,** porque vai no mesmo texto de instruções de
+  todas as IAs:
+  - o Claude Code recebe pelo `--append-system-prompt-file`;
+  - o Codex, nas instruções da sessão (`developerInstructions`);
+  - o Antigravity, nas instruções do worker.
+- O hub continua sem escrever `AGENTS.md` nem `CLAUDE.md` na pasta da pessoa.
+
+**Decisão 2: o primeiro uso chega a uma IA funcionando em menos passos (§7, risco 1).**
+- **No topo, o caminho recomendado** pelo que o hub achou no computador (`caminhoRecomendado`), nesta
+  ordem:
+  1. o Claude Code já com conta;
+  2. o Codex já com conta;
+  3. o Codex instalado;
+  4. o Claude Code instalado;
+  5. o Antigravity instalado;
+  6. o Ollama com modelos.
+  
+  Sem nada disso, o OpenRouter: grátis, sem cartão e sem instalar nada. A fala do hub diz por quê.
+- **Logo abaixo, as três IAs principais (D83):** Claude, ChatGPT e Antigravity.
+  - O Antigravity entrou no primeiro uso. A pessoa cola a chave do Gemini, e o hub instala o
+    Antigravity no Python dele e testa, tudo num clique.
+  - Sem o Python certo, a opção diz o que falta e sugere outro jeito.
+- **O resto fica em "Outros jeitos",** recolhido: OpenRouter, Ollama e chave de API, quando não são
+  os recomendados.
+- O rodapé deixou de falar em copiar e colar: "Sem IA, o hub monta o plano e você faz cada etapa à
+  mão".
+
+**Por quê.** O maior obstáculo é ter uma IA conectada. Cinco caminhos lado a lado fazem a pessoa
+escolher sem saber. Um caminho recomendado, com o motivo, leva à IA funcionando em poucos passos.
+
+**Limites conhecidos.**
+- A instalação do Antigravity leva alguns minutos e precisa da internet. Ele continua
+  experimental (D74).
+- O Claude Code e o Codex ainda pedem instalar pelo terminal. O primeiro uso mostra o comando, mas
+  não instala por eles.

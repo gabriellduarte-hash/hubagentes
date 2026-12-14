@@ -68,6 +68,11 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   todo plano".
 - **A entrega primeiro (D91):** a execução terminada mostra o resultado no topo. As etapas ficam
   recolhidas em "Como foi feito", a um clique. A aba "Atividade" da tarefa virou "Histórico".
+- **O contexto sem projeto (D92):** no trabalho dividido, cada parte recebe o pedido e o que as
+  outras já entregaram, também no Claude Code, no Codex e no Antigravity.
+- **O primeiro uso mais curto (D92):** o hub recomenda um caminho pelo que achou no computador
+  (sem nada instalado, o OpenRouter, grátis). Logo abaixo vêm o Claude, o ChatGPT e o Antigravity,
+  este num clique com a chave do Gemini. O resto fica em "Outros jeitos".
 
 ## 0.2.0-beta.8 (2026-12-09)
 
