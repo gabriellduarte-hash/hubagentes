@@ -388,3 +388,24 @@ export function juntarComIa(simples: Roteiro, daIa: Roteiro, pedido: string, ago
     (perguntas.some((p) => p.id === "hora") && /hor[áa]rio|que horas/i.test(d)) || (perguntas.some((p) => p.id === "para") && /endere[çc]o|e-?mail/i.test(d));
   return Roteiro.parse({ ...roteiro, perguntas, duvidas: roteiro.duvidas.filter((d) => !repetida(d)) });
 }
+
+/**
+ * Etapa 37 (§4): por que o plano precisa do seu OK. Sem nada na lista, ele pode começar sozinho
+ * (a cópia dos arquivos e o "Desfazer" são a rede, D85). `motor`: a IA que vai fazer.
+ */
+export function riscosDoPlano(roteiro: Roteiro, pedido: string, op: { motor?: Motor | undefined } = {}): string[] {
+  const riscos: string[] = [];
+  const para = [...new Set(roteiro.etapas.filter((e) => e.tipo === "enviar_email").flatMap((e) => e.para))];
+  if (roteiro.etapas.some((e) => e.tipo === "enviar_email")) riscos.push(para.length ? `envia por e-mail para ${para.join(", ")}` : "envia um e-mail");
+  if (roteiro.quando.tipo === "agendado") riscos.push(`repete sozinho (${roteiro.quando.descricao.charAt(0).toLowerCase()}${roteiro.quando.descricao.slice(1)})`);
+  // O pedido, as correções e as etapas (a da IA pode apagar), sem as negações: "não apague nada"
+  // não é risco.
+  const { texto, correcoes } = partesDoPedido(pedido);
+  const t = semAcento([texto, ...correcoes, ...roteiro.etapas.map((e) => e.descricao)].join("\n"))
+    .toLowerCase()
+    .replace(/\b(?:nao|sem|nunca|nem)\s+(?:\w+\s+)?(?:apag|exclu|delet|publi|post)\w*/g, "");
+  if (/\b(apag\w*|exclu\w*|delet\w*)\b/.test(t)) riscos.push("apaga coisas");
+  if (/\b(publi\w*|postar|poste|postem)\b/.test(t)) riscos.push("publica fora do hub");
+  if (op.motor && PROVEDORES[op.motor.provedor].plano === "pago") riscos.push(`usa ${PROVEDORES[op.motor.provedor].nome.replace(/\s*\(.*\)$/, "")}, que cobra por uso`);
+  return riscos;
+}

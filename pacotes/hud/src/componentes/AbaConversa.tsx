@@ -463,6 +463,7 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
               aoCorrigir={corrigirRoteiro}
               aoResponder={responderRoteiro}
               aoCancelar={roteiro.fechar}
+              comecarSozinho={(tarefa.modo ?? "automatico") === "automatico"}
             />
           )}
           {confirmando && pedindo && !roteiro.estado && (

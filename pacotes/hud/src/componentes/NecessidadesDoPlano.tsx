@@ -75,17 +75,27 @@ export function agruparPendencias(lista: readonly NecessidadeDoPlano[]) {
 
 const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-export function NecessidadesDoPlano({ roteiro, pedido }: { roteiro: Roteiro; pedido: string }) {
+/**
+ * A conferência do plano: a lista, ou null enquanto não se sabe (sem o hub, ou carregando). Sem o
+ * hub não há o que conectar: a lista fica vazia.
+ */
+export function useNecessidadesDoPlano(roteiro: Roteiro, pedido: string): NecessidadeDoPlano[] | null {
   const modo = useMotores((s) => s.modo);
   const ias = useMotores((s) => s.conexoes);
   const doHub = useConexoesDoPlano((s) => s.doHub);
-  const [aberta, setAberta] = useState<AlvoDeConexao | null>(null);
   useEffect(() => {
     if (modo === "hub") void useConexoesDoPlano.getState().carregar();
   }, [modo]);
-  if (modo !== "hub" || !doHub) return null;
-  const lista = conferirNecessidades(roteiro, pedido, { ...doHub, ias: ORDEM_PROVEDORES.filter((p) => ias[p]) });
-  if (!lista.length) return null;
+  if (modo !== "hub") return [];
+  if (!doHub) return null;
+  return conferirNecessidades(roteiro, pedido, { ...doHub, ias: ORDEM_PROVEDORES.filter((p) => ias[p]) });
+}
+
+export function NecessidadesDoPlano({ roteiro, pedido }: { roteiro: Roteiro; pedido: string }) {
+  const modo = useMotores((s) => s.modo);
+  const [aberta, setAberta] = useState<AlvoDeConexao | null>(null);
+  const lista = useNecessidadesDoPlano(roteiro, pedido);
+  if (modo !== "hub" || !lista?.length) return null;
   const { conectar, faltam, prontas } = agruparPendencias(lista);
   const conectou = () => {
     setAberta(null);

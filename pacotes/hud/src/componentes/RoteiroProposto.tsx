@@ -11,6 +11,10 @@
  * a versão da IA chega em seguida e toma o lugar. Dá para começar antes dela chegar.
  *
  * Etapa 36: embaixo do quando, o que o pedido precisa, com o "Conectar" ali mesmo.
+ *
+ * Etapa 37 (§4): aprovar só quando há risco. Um pedido feito agora, sem perguntas, dúvidas,
+ * pendências nem risco, começa sozinho em poucos segundos (dá para esperar). Com risco, o cartão
+ * diz por que pede o OK. "Pedir o meu OK em todo plano" (IAs › Avançado) desliga o começo sozinho.
  */
 import {
   distribuir,
@@ -18,23 +22,27 @@ import {
   juntarComIa,
   linhaDaResposta,
   type ModeloDaIa,
+  motorDoRoteiro,
+  type NecessidadeDoPlano,
   nivelDoRoteiro,
+  pendenciasDoPlano,
   type PerguntaDoPlano,
   planoDoPedido,
   politicaDe,
   quandoDe,
   quandoEmPalavras,
+  riscosDoPlano,
   type Roteiro,
   roteiroIndividual,
   receitaDoRoteiro,
   necessidadesDaEtapa, nomeDaIa, ORDEM_PROVEDORES, sugerirIa } from "@hubagentes/nucleo";
 import { CircleHelp, Clock, LoaderCircle, Mail, MessageCircleQuestion, Paperclip, ShieldCheck, Split, Cpu } from "lucide-react";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { catalogo, nomeDoTrabalho } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
 import { IconeDaReceita } from "./IconeDaReceita";
-import { NecessidadesDoPlano } from "./NecessidadesDoPlano";
+import { NecessidadesDoPlano, useNecessidadesDoPlano } from "./NecessidadesDoPlano";
 import { corDaReceita } from "./util";
 
 export interface EstadoRoteiro {
@@ -194,6 +202,55 @@ function PerguntasDoPlano({ perguntas, aoResponder }: { perguntas: readonly Perg
   );
 }
 
+/** Quantos segundos o plano sem risco espera antes de começar sozinho. */
+export const SEGUNDOS_SEM_RISCO = 3;
+
+/**
+ * O plano pode começar sozinho? Só quando quem chama permite (um pedido feito agora, não uma
+ * tarefa em modo assistido), a política deixa, e não há o que a pessoa precise ver: perguntas,
+ * dúvidas, conexões pendentes (ou ainda conferindo: null), risco, ou a versão da IA a caminho.
+ */
+export function comecaSozinho(c: {
+  permitido: boolean;
+  politica: "risco" | "sempre";
+  roteiro: Roteiro;
+  riscos: readonly string[];
+  necessidades: readonly NecessidadeDoPlano[] | null;
+}): boolean {
+  if (!c.permitido || c.politica !== "risco" || c.riscos.length) return false;
+  if (c.roteiro.perguntas?.length || c.roteiro.duvidas.length || c.roteiro.quando.tipo === "agendado") return false;
+  return c.necessidades !== null && pendenciasDoPlano(c.necessidades).length === 0;
+}
+
+/** "a, b e c". */
+export function emLista(itens: readonly string[]): string {
+  return itens.length < 2 ? (itens[0] ?? "") : `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`;
+}
+
+/** Conta de n até 0 enquanto ativa e chama aoFim uma vez; a chave nova recomeça a conta. */
+function useContagem(ativa: boolean, chave: string, aoFim: () => void): number | null {
+  const [resta, setResta] = useState<number | null>(null);
+  const fim = useRef(aoFim);
+  fim.current = aoFim;
+  useEffect(() => {
+    if (!ativa) {
+      setResta(null);
+      return;
+    }
+    let n = SEGUNDOS_SEM_RISCO;
+    setResta(n);
+    const relogio = setInterval(() => {
+      n -= 1;
+      if (n > 0) return setResta(n);
+      clearInterval(relogio);
+      setResta(null);
+      fim.current();
+    }, 1000);
+    return () => clearInterval(relogio);
+  }, [ativa, chave]);
+  return ativa ? resta : null;
+}
+
 export function RoteiroProposto(props: {
   estado: EstadoRoteiro;
   /** O tipo de trabalho escolhido (ou o palpite): o ícone do cartão quando uma parte faz tudo. */
@@ -207,6 +264,8 @@ export function RoteiroProposto(props: {
   aoCancelar: () => void;
   /** Dividido em partes: criar a tarefa e ver o fluxo no canvas antes de começar. */
   aoVerNoCanvas?: ((roteiro: Roteiro) => void) | undefined;
+  /** Etapa 37: sem risco, começar sozinho em poucos segundos (um pedido feito agora). */
+  comecarSozinho?: boolean | undefined;
 }) {
   const { roteiro, revisando, aviso } = props.estado;
   const [corrigindo, setCorrigindo] = useState(false);
@@ -235,6 +294,19 @@ export function RoteiroProposto(props: {
   const unica = iasDasEtapas.size === 1 ? [...iasDasEtapas][0] : undefined;
   const iaDoPlano = unica ? nomeDaIa(unica) : iasDasEtapas.size === 1 && sugestao ? nomeDaIa(sugestao.provedor) : undefined;
   const todasComAMesma = !!unica;
+
+  // Etapa 37 (§4): o risco do plano, e o começo sozinho quando não há nenhum.
+  const caderno = useLoja((s) => s.caderno);
+  const pedido = props.estado.pedido ?? "";
+  const necessidades = useNecessidadesDoPlano(roteiro, pedido);
+  const riscos = riscosDoPlano(roteiro, pedido, { motor: motorDoRoteiro(roteiro) ?? caderno.motor_padrao });
+  const [esperar, setEsperar] = useState(false);
+  const sozinho =
+    !revisando &&
+    !corrigindo &&
+    !esperar &&
+    comecaSozinho({ permitido: !!props.comecarSozinho, politica: politicaDe(caderno).aprovar_plano, roteiro, riscos, necessidades });
+  const resta = useContagem(sozinho, JSON.stringify(roteiro.etapas), () => props.aoComecar(roteiro));
 
   const corrigir = () => {
     if (!correcao.trim()) return;
@@ -388,6 +460,18 @@ export function RoteiroProposto(props: {
         </div>
       ) : (
         <>
+        {resta !== null ? (
+          <p className="roteiro-sozinho" role="status">
+            <Clock size={13} /> Sem risco: começo sozinho em {resta} s.
+          </p>
+        ) : (
+          riscos.length > 0 &&
+          !esperandoRespostas && (
+            <p className="dica roteiro-risco">
+              <ShieldCheck size={13} /> Peço o seu OK porque o plano {emLista(riscos)}.
+            </p>
+          )
+        )}
         {agendado && enviosDoRoteiro(roteiro).length > 0 && (
           <p className="dica roteiro-aprova">
             Ao agendar, você aprova o envio para {enviosDoRoteiro(roteiro).join(", ")} no horário: o e-mail sai sem perguntar de novo.
@@ -405,7 +489,12 @@ export function RoteiroProposto(props: {
             </>
           ) : (
             <button type="button" className="botao botao-primario botao-p" onClick={() => props.aoComecar(roteiro)}>
-              Começar
+              {resta !== null ? "Começar agora" : "Começar"}
+            </button>
+          )}
+          {resta !== null && (
+            <button type="button" className="botao botao-p" onClick={() => setEsperar(true)}>
+              Esperar
             </button>
           )}
           <button type="button" className="botao botao-p" onClick={() => setCorrigindo(true)}>

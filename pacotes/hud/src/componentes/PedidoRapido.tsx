@@ -351,6 +351,7 @@ export function PedidoRapido({
           aoResponder={responder}
           aoCancelar={roteiro.fechar}
           aoVerNoCanvas={verNoCanvas}
+          comecarSozinho
         />
       )}
     </div>

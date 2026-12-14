@@ -7326,6 +7326,26 @@ select:focus {
   margin: 0 0 6px;
 }
 
+/* Etapa 37: o porquê do OK, e o começo sozinho do plano sem risco. */
+.roteiro-risco,
+.roteiro-sozinho {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+
+.roteiro-risco svg,
+.roteiro-sozinho svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.roteiro-sozinho {
+  font-size: 0.85rem;
+  color: var(--texto);
+}
+
 .enviar-email-pdf {
   display: inline-flex;
   align-items: center;

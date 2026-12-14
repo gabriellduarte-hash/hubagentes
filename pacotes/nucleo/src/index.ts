@@ -480,5 +480,6 @@ export {
   type ModeloDaIa,
   partesDoPedido,
   planoDoPedido,
+  riscosDoPlano,
   roteiroDeRelatorio,
 } from "./planejador";

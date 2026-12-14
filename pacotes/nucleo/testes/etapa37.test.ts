@@ -9,6 +9,8 @@ import {
   nivelDoRoteiro,
   pendenciasDoPlano,
   planoDoPedido,
+  Politica,
+  riscosDoPlano,
   Roteiro,
   roteiroSimples,
 } from "../src";
@@ -175,5 +177,41 @@ describe("Etapa 37: a IA escolhida falando vale na execução", () => {
     const so = ajustarPorFala(base, "use o Claude nos insights", SEGUNDA).roteiro;
     expect(nivelDoRoteiro(so)).toBe("equipe");
     expect(motorDoRoteiro(so)).toBeUndefined();
+  });
+});
+
+describe("Etapa 37 (§4): aprovar só quando há risco", () => {
+  it("um pedido para agora, sem envio, apagar nem IA paga: nenhum risco", () => {
+    const pedido = "Resuma este relatório em cinco tópicos.";
+    expect(riscosDoPlano(roteiroSimples(pedido), pedido, { motor: { provedor: "gemini", modelo: "padrão" } })).toEqual([]);
+    expect(riscosDoPlano(roteiroSimples(pedido), pedido)).toEqual([]);
+  });
+
+  it("enviar, repetir sozinho, apagar, publicar e IA paga por uso: cada um vira um motivo curto", () => {
+    const respondido = planoDoPedido(
+      `${EXEMPLO}\n\nResposta: a planilha está em C:\\Vendas\\vendas.xlsx\nResposta: faça um arquivo novo a cada semana\nResposta: às 08:00\nResposta: envie para ana@empresa.com`,
+      [],
+      SEGUNDA,
+    );
+    expect(riscosDoPlano(respondido, EXEMPLO)).toEqual(["envia por e-mail para ana@empresa.com", "repete sozinho (toda segunda às 08:00)"]);
+    const apaga = "Apague os rascunhos antigos da pasta e publique o resumo no blog.";
+    expect(riscosDoPlano(roteiroSimples(apaga), apaga)).toEqual(["apaga coisas", "publica fora do hub"]);
+    const pago = riscosDoPlano(roteiroSimples("Resuma o texto."), "Resuma o texto.", { motor: { provedor: "claude", modelo: "padrão" } });
+    expect(pago).toEqual(["usa Claude, que cobra por uso"]);
+  });
+
+  it("negação não é risco; a correção que vira etapa conta", () => {
+    const nada = "Faça um resumo da reunião, sem apagar nada.";
+    expect(riscosDoPlano(roteiroSimples(nada), nada)).toEqual([]);
+    const corrigido = "Faça um resumo da reunião.\n\nCorreção: depois apague as notas antigas";
+    expect(riscosDoPlano(planoDoPedido(corrigido, [], SEGUNDA), corrigido)).toEqual(["apaga coisas"]);
+    const naoApague = "Faça um resumo da reunião.\n\nCorreção: não apague as notas antigas";
+    expect(riscosDoPlano(planoDoPedido(naoApague, [], SEGUNDA), naoApague)).toEqual([]);
+  });
+
+  it("a política nova vem como \"risco\"; um valor estranho volta ao padrão", () => {
+    expect(Politica.parse({}).aprovar_plano).toBe("risco");
+    expect(Politica.parse({ aprovar_plano: "sempre" }).aprovar_plano).toBe("sempre");
+    expect(Politica.parse({ aprovar_plano: "talvez" }).aprovar_plano).toBe("risco");
   });
 });

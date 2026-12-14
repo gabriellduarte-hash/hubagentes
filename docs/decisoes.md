@@ -4444,3 +4444,37 @@ como falaria com um colega.
 - Com IAs diferentes, cada etapa vira uma parte (não se juntam as etapas seguidas da mesma IA).
 - As perguntas e o "mudar falando" leem palavras. Uma frase muito diferente ("bota o Claude pra
   escrever") cai no ajuste genérico.
+
+## D90. Etapa 37: aprovar só quando há risco (2026-12-13)
+
+**Decisão.** O plano pede o OK da pessoa só quando há risco (§4 do plano v0.5). Sem risco, o pedido
+feito agora começa sozinho.
+
+- **O que é risco** (`riscosDoPlano`), cada um numa frase curta:
+  - enviar algo para fora ("envia por e-mail para ana@empresa.com");
+  - repetir sozinho, numa tarefa agendada ("repete sozinho (toda segunda às 08:00)");
+  - apagar ou publicar, quando o pedido, uma correção ou uma etapa fala nisso ("não apague nada" não
+    conta);
+  - usar uma IA que cobra por uso (as APIs da OpenAI e do Claude).
+  
+  Uma conta a conectar ou algo que falta (D88), uma pergunta ou uma dúvida em aberto também seguram
+  o começo, porque a pessoa precisa ver.
+- **Sem nada disso,** o cartão mostra "Sem risco: começo sozinho em 3 s.", com "Começar agora" e
+  "Esperar". "Esperar" (ou "Corrigir") para a contagem e volta o "Começar" de sempre. Enquanto a
+  versão da IA do plano está a caminho, a contagem espera por ela.
+- **Com risco,** o cartão diz por quê: "Peço o seu OK porque o plano envia por e-mail para … e
+  repete sozinho (…)".
+- **Onde vale:** o pedido da página inicial e a conversa de uma tarefa em modo automático. No modo
+  assistido ou manual, e ao mudar o plano de uma tarefa, o OK é sempre pedido.
+- **Dá para desligar:** "Pedir o meu OK em todo plano", em IAs › Avançado (`politica.aprovar_plano`:
+  `"risco"`, o padrão, ou `"sempre"`).
+
+**Por quê.** Confirmar todo plano cansa e ensina a clicar sem ler. O OK passa a significar alguma
+coisa: algo sai do hub, repete, apaga ou custa dinheiro. No resto, a rede de segurança é a cópia dos
+arquivos e o "Desfazer" (§5.6).
+
+**Limites conhecidos.**
+- Apagar e publicar são lidos nas palavras. Uma IA que apaga sem dizer no plano não é pega aqui; a
+  permissão de cada ferramenta continua valendo na execução.
+- O custo olha a IA do plano (ou a principal). A troca para uma IA paga no meio da execução continua
+  pedindo antes (D68).

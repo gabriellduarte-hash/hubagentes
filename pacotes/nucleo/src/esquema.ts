@@ -103,6 +103,12 @@ export const Politica = z.strictObject({
    */
   escolha_ia: z.enum(["automatica", "equipe"]).catch("automatica").default("automatica"),
   /**
+   * Etapa 37 (§4 do plano da v0.5): quando o plano espera o "Começar". "risco": só quando envia
+   * para fora, repete sozinho, apaga, publica ou usa uma IA que cobra por uso (o resto começa
+   * sozinho, com a cópia e o "Desfazer" como rede). "sempre": todo plano espera.
+   */
+  aprovar_plano: z.enum(["risco", "sempre"]).catch("risco").default("risco"),
+  /**
    * Etapa 27 (D68): quantas execuções anteriores a conversa lembra (0 = nenhuma). As duas mais
    * recentes vão inteiras; as outras, resumidas, com um teto de uns 5,5 mil tokens no total.
    */

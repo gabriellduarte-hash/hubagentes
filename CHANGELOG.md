@@ -62,6 +62,10 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     arquivo ou faz um novo, que horas. O que já veio no pedido não é perguntado.
   - **Mudar o plano falando:** "faça às 9h", "só às sextas", "mande também para a Ana", "sem os
     gráficos", "use o Claude nos insights".
+- **Aprovar só quando há risco (D90):** um pedido sem risco começa sozinho em 3 segundos (dá para
+  esperar). Quando o plano envia algo, repete sozinho, apaga, publica ou usa uma IA paga por uso, o
+  cartão pede o seu OK e diz por quê. Para confirmar sempre: IAs › Avançado › "Pedir o meu OK em
+  todo plano".
 
 ## 0.2.0-beta.8 (2026-12-09)
 

@@ -510,6 +510,16 @@ function Orquestracao() {
         </small>
       </label>
       <label className="opcao-linha">
+        <input type="checkbox" checked={politica.aprovar_plano === "sempre"} onChange={(e) => mudar({ aprovar_plano: e.target.checked ? "sempre" : "risco" })} />
+        <span>
+          <strong>Pedir o meu OK em todo plano</strong>
+          <small className="dica">
+            Desligado: um pedido feito agora, sem perguntas e sem risco, começa sozinho (você tem alguns segundos para esperar). O OK é pedido quando o
+            plano envia algo para fora, repete sozinho, apaga ou publica, ou usa uma IA que cobra por uso.
+          </small>
+        </span>
+      </label>
+      <label className="opcao-linha">
         <input type="checkbox" checked={politica.revisao_externa} onChange={(e) => mudar({ revisao_externa: e.target.checked })} />
         <span>
           <strong>Revisão antes de sair</strong>
