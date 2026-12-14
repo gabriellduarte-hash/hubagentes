@@ -21,13 +21,16 @@ import { catalogo, papelaria } from "./apoio";
 
 const DIAS_UTEIS: Agendamento = { tipo: "semanal", dias: ["seg", "ter", "qua", "qui", "sex"], hora: "08:00" };
 
+/** Os horários do teste são do relógio local (new Date(…)): a tarefa usa o fuso deste computador. */
+const FUSO_LOCAL = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 function tarefaExemplo(agendamento: Agendamento = { tipo: "manual" }): Tarefa {
   return {
     id: "papelaria",
     nome: papelaria.nome,
     descricao: "",
     agendamento,
-    fuso: "America/Sao_Paulo",
+    fuso: FUSO_LOCAL,
     ativa: true,
     criada_em: new Date(2026, 10, 20, 9, 0).toISOString(), // sexta 20/11 09:00
     fluxo: structuredClone(papelaria.fluxo),
@@ -175,7 +178,8 @@ describe("agendamento", () => {
     const { vida, disparou } = conferirAgenda(vidaNova(), ctx);
     expect(disparou).toBe(true);
     expect(vida.eventos[0]).toMatchObject({ tipo: "perdida" });
-    expect(vida.eventos[0]?.texto).toMatch(/^1 horário passou com o HUD de Criação desligado \(ontem às 08:00\)/);
+    // Às 10:00, o das 08:00 de hoje também passou com o hub desligado (Etapa 38: mais de 15 minutos).
+    expect(vida.eventos[0]?.texto).toBe("2 horários passaram com o HUD de Criação desligado (ontem às 08:00, hoje às 08:00). Rodando uma vez agora.");
     expect(vida.eventos[1]).toMatchObject({ tipo: "disparo", texto: "Execução #1, pelo agendamento de hoje às 08:00." });
     expect(vida.rodadas[0]).toMatchObject({ gatilho: "agendamento", estado: "coletando" });
     expect(vida.conferido_ate).toBe(ctx.agora.toISOString());

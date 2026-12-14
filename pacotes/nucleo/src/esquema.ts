@@ -392,8 +392,18 @@ export const Tarefa = z.strictObject({
   servicos: ModosDosServicos.optional(),
   /** D82: quanto a tarefa faz sem perguntar (antes, por agente). Sem nada: a da receita (assistido). */
   autonomia: Autonomia.optional(),
+  /**
+   * Etapa 38: o horário que passou com o hub desligado. "rodar" (o padrão): roda uma vez quando o
+   * hub volta; "pular": espera o próximo; "perguntar": a conversa pergunta, com os dois botões.
+   */
+  ao_perder: z.enum(["rodar", "pular", "perguntar"]).optional(),
+  /** Etapa 38: o horário chega com a execução anterior ainda aberta. "pular" (o padrão) ou "esperar" ela terminar. */
+  se_ocupada: z.enum(["esperar", "pular"]).optional(),
 });
 export type Tarefa = z.infer<typeof Tarefa>;
+
+/** Etapa 38: quanto atraso ainda é "na hora" (o hub confere a cada 30 segundos). Passou disso, o horário foi perdido. */
+export const TOLERANCIA_DO_HORARIO_MS = 15 * 60_000;
 
 // ───────────────────────────── Projeto (Etapa 15, D54, D55) ─────────────────────────────────────────
 
@@ -599,6 +609,10 @@ export const Vida = z.strictObject({
     .optional(),
   /** Até que momento o agendamento já foi conferido. */
   conferido_ate: z.string().optional(),
+  /** Etapa 38 ("esperar"): o horário que chegou com uma execução aberta e começa quando ela fechar. */
+  espera_vez: z.string().optional(),
+  /** Etapa 38 ("perguntar"): o horário perdido que espera a pessoa decidir (rodar agora ou pular). */
+  horario_perdido: z.string().optional(),
   /** Etapa 18: o que a pessoa já aprovou nesta tarefa (ver AprovacaoPrevia). Sem nada: nenhuma. */
   aprovacoes: z.array(AprovacaoPrevia).optional(),
 });

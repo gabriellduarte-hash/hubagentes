@@ -156,8 +156,8 @@ export function AgendaCampos({ valor, aoMudar }: { valor: Agendamento; aoMudar: 
   );
 }
 
-/** As próximas execuções, já formatadas ("amanhã às 08:00"). */
-export function proximasFormatadas(ag: Agendamento, quantidade: number, agora = new Date()): string[] {
+/** As próximas execuções, já formatadas ("amanhã às 08:00"). `fuso`: o da tarefa (Etapa 38). */
+export function proximasFormatadas(ag: Agendamento, quantidade: number, agora = new Date(), fuso?: string): string[] {
   if (!agendamentoValido(ag)) return [];
-  return proximosDisparos(ag, agora, quantidade).map((d) => formatarQuando(d, agora));
+  return proximosDisparos(ag, agora, quantidade, fuso).map((d) => formatarQuando(d, agora));
 }

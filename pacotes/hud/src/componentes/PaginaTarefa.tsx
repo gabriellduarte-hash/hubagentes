@@ -124,7 +124,7 @@ function Cabecalho({ tarefa, aba }: { tarefa: TarefaHud; aba: Aba }) {
   const frase = bloco ? fraseViva(bloco, trabalho, falha) : undefined;
   // Parada por falha de motor conta como "esperando você".
   const estadoPilula = frase?.parada ? "aguardando_voce" : bloco?.estado;
-  const proxima = tarefa.ativa ? proximasFormatadas(tarefa.agendamento, 1)[0] : undefined;
+  const proxima = tarefa.ativa ? proximasFormatadas(tarefa.agendamento, 1, undefined, tarefa.fuso)[0] : undefined;
   const agendada = tarefa.agendamento.tipo !== "manual";
 
   return (

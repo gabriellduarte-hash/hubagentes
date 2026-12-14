@@ -197,6 +197,7 @@ export {
 export {
   descreverAgendamento,
   disparosEntre,
+  fusoValido,
   formatarQuando,
   proximosDisparos,
 } from "./agendamento";
@@ -239,6 +240,7 @@ export {
   conversaAnterior,
   type ContextoVida,
   conferirAgenda,
+  decidirHorarioPerdido,
   decidirAprovacao,
   entradaPendente,
   entradasDaTarefa,

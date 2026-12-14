@@ -46,6 +46,9 @@ export interface TarefaHud {
   servicos?: ModosDosServicos | undefined;
   /** D82: o quanto as IAs desta tarefa fazem sozinhas (sem nada: o da receita, ou assistido). */
   autonomia?: Autonomia | undefined;
+  /** Etapa 38: o horário perdido (sem nada: rodar uma vez) e a vez ocupada (sem nada: pular). */
+  ao_perder?: "rodar" | "pular" | "perguntar" | undefined;
+  se_ocupada?: "esperar" | "pular" | undefined;
   nos: NoCanvas[];
   ligacoes: LigacaoCanvas[];
 }

@@ -138,6 +138,8 @@ export function tarefaParaExportar(t: TarefaHud): Tarefa {
     ...(t.modo && t.modo !== "automatico" ? { modo: t.modo } : {}),
     ...(t.servicos && Object.keys(t.servicos).length ? { servicos: t.servicos } : {}),
     ...(t.autonomia ? { autonomia: t.autonomia } : {}),
+    ...(t.ao_perder && t.ao_perder !== "rodar" ? { ao_perder: t.ao_perder } : {}),
+    ...(t.se_ocupada && t.se_ocupada !== "pular" ? { se_ocupada: t.se_ocupada } : {}),
   };
 }
 

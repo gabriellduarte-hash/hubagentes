@@ -289,7 +289,7 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
         for (const t of tarefas) {
           const vida = r.vidas[t.id] ?? vidaNova();
           const aberta = rodadaAberta(vida);
-          const proxima = t.ativa ? proximosDisparos(t.agendamento, momento, 1)[0] : undefined;
+          const proxima = t.ativa ? proximosDisparos(t.agendamento, momento, 1, t.fuso)[0] : undefined;
           const partes = t.fluxo.nos.flatMap((n) => (n.tipo === "parte" ? [tituloDaParte(n, op.catalogo.get(n.receita))] : []));
           const problemas = prepararPlanta({ tarefa: t, caderno: r.espaco.caderno, catalogo: op.catalogo });
           linhas.push(

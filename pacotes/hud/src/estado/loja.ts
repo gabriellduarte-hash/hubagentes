@@ -32,6 +32,7 @@ import {
   descreverAprovacao,
   anotar,
   cancelarRodada,
+  decidirHorarioPerdido as decidirHorarioPerdidoNoNucleo,
   comecarRodada,
   type ContextoVida,
   conferirAgenda,
@@ -142,6 +143,10 @@ interface Acoes {
   excluirTarefa(id: string): void;
   renomearTarefa(id: string, nome: string): void;
   salvarAgendamento(id: string, agendamento: Agendamento): void;
+  /** Etapa 38: o horário perdido, a vez ocupada e o fuso da tarefa. */
+  ajustarAgenda(id: string, mudanca: Partial<Pick<TarefaHud, "ao_perder" | "se_ocupada" | "fuso">>): void;
+  /** Etapa 38 ("perguntar"): rodar agora o horário perdido, ou esperar o próximo. */
+  decidirHorarioPerdido(id: string, rodar: boolean): void;
   alternarAtiva(id: string): void;
   /** D53: desfaz o envio aprovado ao agendar (no horário, o envio volta a perguntar). */
   esquecerEnvioAprovado(id: string): void;
@@ -522,6 +527,14 @@ export const useLoja = create<Loja>()(
             conferido_ate: ctx.agora.toISOString(),
           }));
           get().avisar("Agendamento salvo.");
+        },
+
+        ajustarAgenda(id, mudanca) {
+          naTarefa(id, () => mudanca);
+        },
+
+        decidirHorarioPerdido(id, rodar) {
+          comVida(id, (vida, ctx) => decidirHorarioPerdidoNoNucleo(vida, ctx, rodar));
         },
 
         moverParaProjeto(id, projeto) {

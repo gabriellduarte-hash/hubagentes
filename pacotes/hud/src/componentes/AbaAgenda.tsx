@@ -47,16 +47,56 @@ function JaAprovado({ tarefa }: { tarefa: TarefaHud }) {
   );
 }
 
+/** O fuso deste computador (o do navegador). */
+export const fusoDoComputador = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo";
+  } catch {
+    return "America/Sao_Paulo";
+  }
+};
+
+/** "America/Sao_Paulo" → "Horário de Brasília" (o nome que o sistema dá), ou o próprio id. */
+export function nomeDoFuso(fuso: string): string {
+  try {
+    const nome = new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, timeZoneName: "longGeneric" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value;
+    return nome || fuso;
+  } catch {
+    return fuso;
+  }
+}
+
+/** Etapa 38: o fuso dito por extenso, e o aviso quando o computador está em outro. */
+function FusoDaTarefa({ tarefa }: { tarefa: TarefaHud }) {
+  const local = fusoDoComputador();
+  return (
+    <div className="agenda-fuso">
+      <p className="dica">
+        Os horários seguem o relógio de <strong>{nomeDoFuso(tarefa.fuso)}</strong> ({tarefa.fuso}), com o horário de verão de lá quando houver.
+      </p>
+      {local !== tarefa.fuso && (
+        <p className="dica dica-aviso">
+          Este computador está em {nomeDoFuso(local)}: as datas abaixo aparecem no relógio dele.{" "}
+          <button type="button" className="link" onClick={() => useLoja.getState().ajustarAgenda(tarefa.id, { fuso: local })}>
+            Usar o fuso deste computador
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
   const [rascunho, setRascunho] = useState<Agendamento>(tarefa.agendamento);
   const acoes = useLoja.getState;
   const mudou = JSON.stringify(rascunho) !== JSON.stringify(tarefa.agendamento);
-  const proximas = proximasFormatadas(tarefa.agendamento, 5);
+  const proximas = proximasFormatadas(tarefa.agendamento, 5, undefined, tarefa.fuso);
 
   return (
     <div className="aba-pagina">
       <Cartao titulo="Quando esta tarefa roda">
         <AgendaCampos valor={rascunho} aoMudar={setRascunho} />
+        <FusoDaTarefa tarefa={tarefa} />
         <div className="linha-botoes">
           <button
             type="button"
@@ -100,23 +140,35 @@ export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
             ))}
           </ol>
         )}
-        <p className="dica">Fuso: {tarefa.fuso}</p>
         <JaAprovado tarefa={tarefa} />
       </Cartao>
 
-      <Cartao titulo="Como os horários funcionam">
-        <ul className="explicacao">
-          <li>No horário, a conversa da tarefa começa uma execução e pede o material das entradas.</li>
-          <li>
-            Se o hubagentes estiver desligado no horário, a tarefa roda <strong>uma vez</strong> quando ele voltar, e o
-            registro mostra os horários perdidos.
-          </li>
-          <li>Se a execução anterior ainda estiver aberta, o horário é pulado e fica no registro.</li>
-          <li>
-            Com o hub ligado (<code>npm run hub</code>), quem confere os horários é o servidor, mesmo com o navegador
-            fechado. Sem o hub, só com esta página aberta.
-          </li>
-        </ul>
+      <Cartao titulo="Se o horário não der certo">
+        <label className="campo">
+          <span className="rotulo">O HUD de Criação estava desligado no horário</span>
+          <select
+            value={tarefa.ao_perder ?? "rodar"}
+            onChange={(e) => acoes().ajustarAgenda(tarefa.id, { ao_perder: e.target.value as NonNullable<TarefaHud["ao_perder"]> })}
+          >
+            <option value="rodar">Rodar uma vez quando ele ligar</option>
+            <option value="pular">Pular e esperar o próximo horário</option>
+            <option value="perguntar">Perguntar para mim na conversa</option>
+          </select>
+        </label>
+        <label className="campo">
+          <span className="rotulo">A execução anterior ainda não terminou</span>
+          <select
+            value={tarefa.se_ocupada ?? "pular"}
+            onChange={(e) => acoes().ajustarAgenda(tarefa.id, { se_ocupada: e.target.value as NonNullable<TarefaHud["se_ocupada"]> })}
+          >
+            <option value="pular">Pular este horário</option>
+            <option value="esperar">Esperar ela terminar e rodar logo depois</option>
+          </select>
+        </label>
+        <p className="dica">
+          Um atraso de até 15 minutos ainda conta como na hora. Com o hub ligado (<code>npm run hub</code>), quem confere os horários é o servidor, mesmo
+          com o navegador fechado. Sem o hub, só com esta página aberta.
+        </p>
       </Cartao>
     </div>
   );

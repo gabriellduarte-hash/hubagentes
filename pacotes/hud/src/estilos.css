@@ -3173,6 +3173,18 @@ input.nome-tarefa {
   text-transform: uppercase;
 }
 
+/* Etapa 38: o horário perdido que espera a decisão da pessoa. */
+.horario-perdido {
+  justify-content: center;
+  margin: 4px 0 8px;
+}
+
+.agenda-fuso {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 4px;
+}
+
 .linha-sistema {
   display: flex;
   align-items: baseline;

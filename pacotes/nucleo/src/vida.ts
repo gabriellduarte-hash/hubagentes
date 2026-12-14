@@ -12,6 +12,7 @@ import { diagnosticarPlanta } from "./diagnostico";
 import { ErroHub } from "./erros";
 import { plantaDaTarefa } from "./espaco";
 import type { Caderno, Evento, Execucao, Motor, No, NoParte, Rodada, Tarefa, TipoEvento, Vida } from "./esquema";
+import { TOLERANCIA_DO_HORARIO_MS } from "./esquema";
 import { AnexoDoPedido, Planta as EsquemaPlanta, Roteiro as EsquemaRoteiro, type Planta, type Roteiro } from "./esquema";
 import {
   decidir,
@@ -665,32 +666,58 @@ export function anotar(vida: Vida, ctx: ContextoVida, texto: string): Vida {
 }
 
 /**
- * Confere se algum horário venceu desde a última conferência. Se venceram vários
- * (ninguém estava olhando), roda uma vez só e registra os perdidos.
- * Se já há execução aberta, o horário é pulado e registrado.
+ * Confere se algum horário venceu desde a última conferência (Etapa 38: no fuso da tarefa).
+ * - Venceram vários (ninguém estava olhando): conta o último; os outros ficam registrados.
+ * - O último atrasou mais que a tolerância (o hub estava desligado): `ao_perder` decide. "rodar"
+ *   (o padrão) roda uma vez; "pular" espera o próximo; "perguntar" guarda o horário em
+ *   `horario_perdido` e a conversa pergunta.
+ * - Há execução aberta: `se_ocupada` decide. "pular" (o padrão) registra; "esperar" guarda a vez
+ *   em `espera_vez`, e ela começa assim que a aberta fechar.
  */
 export function conferirAgenda(vida: Vida, ctx: ContextoVida): { vida: Vida; disparou: boolean } {
   const { tarefa, agora } = ctx;
+  // A vez que esperava a execução anterior: começa assim que ela fecha (se a tarefa segue ativa).
+  if (vida.espera_vez && !rodadaAberta(vida)) {
+    const { espera_vez: vez, ...resto } = vida;
+    if (!tarefa.ativa) return { vida: registrarNaTarefa(resto, ctx, "pulada", `A tarefa foi pausada: o horário de ${formatarQuando(new Date(vez), agora)}, que esperava a vez, não roda.`), disparou: false };
+    return { vida: comecarRodada(resto, ctx, "agendamento", new Date(vez)), disparou: true };
+  }
   if (!tarefa.ativa || tarefa.agendamento.tipo === "manual") return { vida, disparou: false };
   const desde = new Date(vida.conferido_ate ?? tarefa.criada_em);
-  const vencidos = disparosEntre(tarefa.agendamento, desde, agora);
+  const vencidos = disparosEntre(tarefa.agendamento, desde, agora, 366, tarefa.fuso);
   const ultimo = vencidos.at(-1);
   if (!ultimo) return { vida, disparou: false };
 
-  let nova: Vida = { ...vida, conferido_ate: agora.toISOString() };
-  const perdidos = vencidos.slice(0, -1);
+  // Um horário novo vence a pergunta antiga (se havia).
+  const { horario_perdido: _antigo, ...semPergunta } = vida;
+  let nova: Vida = { ...semPergunta, conferido_ate: agora.toISOString() };
+  const atrasado = agora.getTime() - ultimo.getTime() > TOLERANCIA_DO_HORARIO_MS;
+  const perdidos = atrasado ? vencidos : vencidos.slice(0, -1);
+  const aoPerder = tarefa.ao_perder ?? "rodar";
   if (perdidos.length) {
     const lista = perdidos.slice(-3).map((d) => formatarQuando(d, agora));
     const mais = perdidos.length > 3 ? ` e mais ${perdidos.length - 3}` : "";
-    nova = registrarNaTarefa(
-      nova,
-      ctx,
-      "perdida",
-      `${plural(perdidos.length, "horário passou", "horários passaram")} com o HUD de Criação desligado (${lista.join(", ")}${mais}). Rodando só uma vez agora.`,
-    );
+    const passou = `${plural(perdidos.length, "horário passou", "horários passaram")} com o HUD de Criação desligado (${lista.join(", ")}${mais}).`;
+    const depois = !atrasado
+      ? " Roda só o de agora."
+      : aoPerder === "rodar"
+        ? " Rodando uma vez agora."
+        : aoPerder === "pular"
+          ? " A tarefa espera o próximo horário."
+          : " Rodar agora ou esperar o próximo?";
+    nova = registrarNaTarefa(nova, ctx, "perdida", passou + depois, atrasado && aoPerder === "perguntar" ? { dados: { horario_perdido: ultimo.toISOString() } } : {});
   }
+  if (atrasado && aoPerder === "pular") return { vida: nova, disparou: false };
+  if (atrasado && aoPerder === "perguntar") return { vida: { ...nova, horario_perdido: ultimo.toISOString() }, disparou: false };
+
   const aberta = rodadaAberta(nova);
   if (aberta) {
+    if ((tarefa.se_ocupada ?? "pular") === "esperar") {
+      nova = registrarNaTarefa(nova, ctx, "pulada", `O horário de ${formatarQuando(ultimo, agora)} espera a execução #${aberta.numero} terminar: começa logo depois.`, {
+        dados: { espera_vez: ultimo.toISOString() },
+      });
+      return { vida: { ...nova, espera_vez: ultimo.toISOString() }, disparou: false };
+    }
     nova = registrarNaTarefa(
       nova,
       ctx,
@@ -700,4 +727,15 @@ export function conferirAgenda(vida: Vida, ctx: ContextoVida): { vida: Vida; dis
     return { vida: nova, disparou: false };
   }
   return { vida: comecarRodada(nova, ctx, "agendamento", ultimo), disparou: true };
+}
+
+/** Etapa 38 ("perguntar"): a pessoa decide o horário perdido. Rodar agora, ou esperar o próximo. */
+export function decidirHorarioPerdido(vida: Vida, ctx: ContextoVida, rodar: boolean): Vida {
+  const quando = vida.horario_perdido;
+  if (!quando) throw new ErroHub("Não há horário perdido esperando a sua decisão.");
+  const { horario_perdido: _h, ...resto } = vida;
+  const dia = formatarQuando(new Date(quando), ctx.agora);
+  if (!rodar) return registrarNaTarefa(resto, ctx, "nota", `Horário de ${dia} pulado: a tarefa espera o próximo.`);
+  if (rodadaAberta(resto)) throw new ErroHub("Já há uma execução aberta. Espere ela terminar.");
+  return comecarRodada(resto, ctx, "agendamento", new Date(quando));
 }

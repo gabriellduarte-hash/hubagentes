@@ -7,7 +7,7 @@
  * outra), ou a IA conectada por MCP. O modo manual (copiar as instruções, colar a resposta no
  * campo de baixo) fica para quando não há IA, ou quando a pessoa pede "Fazer à mão".
  */
-import { chaveDaEtapa, emailsDoPedido, type Evento, formatarQuando, motorEfetivo, PORTA_DE_ENTRADA, type Roteiro, roteiroSimples } from "@hubagentes/nucleo";
+import { chaveDaEtapa, emailsDoPedido, type Evento, formatarQuando, motorEfetivo, PORTA_DE_ENTRADA, rodadaAberta, type Roteiro, roteiroSimples } from "@hubagentes/nucleo";
 import { ArrowUp, CalendarClock, CircleX, Info, Play, StickyNote } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { catalogo } from "../dados/catalogo";
@@ -395,8 +395,25 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
         );
       }
       case "perdida":
-      case "pulada":
-        return <LinhaSistema ev={ev} icone={<CalendarClock size={13} />} tom="aviso" />;
+      case "pulada": {
+        // Etapa 38 ("perguntar"): o horário perdido ainda espera a decisão: os dois botões.
+        const pergunta = typeof ev.dados?.horario_perdido === "string" && ev.dados.horario_perdido === vida.horario_perdido && !rodadaAberta(vida);
+        return (
+          <>
+            <LinhaSistema ev={ev} icone={<CalendarClock size={13} />} tom="aviso" />
+            {pergunta && (
+              <div className="linha-botoes horario-perdido">
+                <button type="button" className="botao botao-primario botao-p" onClick={() => acoes().decidirHorarioPerdido(tarefa.id, true)}>
+                  Rodar agora
+                </button>
+                <button type="button" className="botao botao-p" onClick={() => acoes().decidirHorarioPerdido(tarefa.id, false)}>
+                  Esperar o próximo
+                </button>
+              </div>
+            )}
+          </>
+        );
+      }
       default:
         return <LinhaSistema ev={ev} icone={<Info size={13} />} />;
     }

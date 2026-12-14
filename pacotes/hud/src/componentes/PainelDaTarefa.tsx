@@ -105,7 +105,7 @@ function Detalhes({ tarefa, aba, blocos }: { tarefa: TarefaHud; aba: Aba; blocos
   const trabalho = useMotores((s) => daTarefa(s.trabalhos, tarefa.id)[0]);
   const falha = useMotores((s) => daTarefa(s.falhas, tarefa.id)[0]);
   const frase = aberto ? fraseViva(aberto, trabalho, falha) : undefined;
-  const proximas = tarefa.ativa ? proximasFormatadas(tarefa.agendamento, 1) : [];
+  const proximas = tarefa.ativa ? proximasFormatadas(tarefa.agendamento, 1, undefined, tarefa.fuso) : [];
   const recentes = [...blocos].reverse().slice(0, 8);
   const focar = (id: string) => focarNaConversa(tarefa.id, aba, id);
   return (

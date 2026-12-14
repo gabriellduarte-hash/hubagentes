@@ -1,0 +1,175 @@
+/**
+ * Etapa 38, parte 1: tarefas que começam sozinhas. O horário no fuso da tarefa (com o horário de
+ * verão), o horário perdido (rodar, pular ou perguntar) e a vez ocupada (pular ou esperar).
+ * Os instantes são fixos em UTC: o teste não depende do fuso do computador.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  type Agendamento,
+  cancelarRodada,
+  type ContextoVida,
+  conferirAgenda,
+  decidirHorarioPerdido,
+  disparosEntre,
+  fusoValido,
+  proximosDisparos,
+  rodadaAberta,
+  type Tarefa,
+  vidaNova,
+} from "../src/index";
+import { catalogo, papelaria } from "./apoio";
+
+const iso = (d: Date) => d.toISOString();
+
+describe("Etapa 38: o horário no fuso da tarefa", () => {
+  const SEGUNDA_8H: Agendamento = { tipo: "semanal", dias: ["seg"], hora: "08:00" };
+
+  it("toda segunda às 08:00 de São Paulo é às 11:00 UTC, em qualquer computador", () => {
+    const depois = new Date(Date.UTC(2026, 11, 13, 12, 0)); // domingo 13/12, meio-dia UTC
+    expect(proximosDisparos(SEGUNDA_8H, depois, 2, "America/Sao_Paulo").map(iso)).toEqual(["2026-12-14T11:00:00.000Z", "2026-12-21T11:00:00.000Z"]);
+    // Em Tóquio, a mesma segunda às 08:00 é domingo 23:00 UTC.
+    expect(proximosDisparos(SEGUNDA_8H, depois, 1, "Asia/Tokyo").map(iso)).toEqual(["2026-12-13T23:00:00.000Z"]);
+  });
+
+  it("o horário de verão: o relógio local fica igual e o UTC muda", () => {
+    const TODO_DIA: Agendamento = { tipo: "semanal", dias: ["dom", "seg", "ter", "qua", "qui", "sex", "sab"], hora: "08:00" };
+    // Nova York entra no horário de verão no domingo 08/03/2026.
+    const antes = new Date(Date.UTC(2026, 2, 6, 14, 0));
+    expect(proximosDisparos(TODO_DIA, antes, 3, "America/New_York").map(iso)).toEqual([
+      "2026-03-07T13:00:00.000Z", // sábado, -5
+      "2026-03-08T12:00:00.000Z", // domingo, já -4
+      "2026-03-09T12:00:00.000Z",
+    ]);
+  });
+
+  it("o horário que não existe roda logo depois do pulo; o que acontece duas vezes, na primeira", () => {
+    const pulo: Agendamento = { tipo: "uma_vez", data: "2026-03-08", hora: "02:30" };
+    expect(proximosDisparos(pulo, new Date(Date.UTC(2026, 2, 1)), 1, "America/New_York").map(iso)).toEqual(["2026-03-08T07:30:00.000Z"]); // 03:30 local
+    const repete: Agendamento = { tipo: "uma_vez", data: "2026-11-01", hora: "01:30" };
+    expect(proximosDisparos(repete, new Date(Date.UTC(2026, 9, 1)), 1, "America/New_York").map(iso)).toEqual(["2026-11-01T05:30:00.000Z"]); // 01:30 -4
+  });
+
+  it("todo dia 31 cai no último dia do mês, no fuso", () => {
+    const fim: Agendamento = { tipo: "mensal", dia: 31, hora: "09:00" };
+    expect(proximosDisparos(fim, new Date(Date.UTC(2027, 1, 1)), 2, "America/Sao_Paulo").map(iso)).toEqual(["2027-02-28T12:00:00.000Z", "2027-03-31T12:00:00.000Z"]);
+  });
+
+  it("um fuso que o sistema não conhece cai no relógio local (sem quebrar)", () => {
+    expect(fusoValido("America/Sao_Paulo")).toBe(true);
+    expect(fusoValido("Marte/Olimpo")).toBe(false);
+    const d = new Date(Date.UTC(2026, 11, 13, 12));
+    expect(disparosEntre(SEGUNDA_8H, d, new Date(Date.UTC(2026, 11, 22)), 10, "Marte/Olimpo")).toEqual(disparosEntre(SEGUNDA_8H, d, new Date(Date.UTC(2026, 11, 22))));
+  });
+});
+
+/** Uma tarefa toda segunda às 08:00 em UTC, criada no domingo 13/12/2026. */
+function tarefa(extra: Partial<Tarefa> = {}): Tarefa {
+  return {
+    id: "relatorio",
+    nome: "Relatório de vendas",
+    descricao: "",
+    agendamento: { tipo: "semanal", dias: ["seg"], hora: "08:00" },
+    fuso: "UTC",
+    ativa: true,
+    criada_em: new Date(Date.UTC(2026, 11, 13, 12)).toISOString(),
+    fluxo: structuredClone(papelaria.fluxo),
+    ...extra,
+  };
+}
+
+function ctx(t: Tarefa, agora: Date): ContextoVida {
+  let n = 0;
+  return { agora, novoId: () => `id-${agora.getTime()}-${++n}`, catalogo, tarefa: t, caderno: papelaria.caderno };
+}
+
+const SEGUNDA = (dia: number, h: number, m = 0) => new Date(Date.UTC(2026, 11, dia, h, m));
+
+describe("Etapa 38: o horário perdido", () => {
+  it("até 15 minutos de atraso ainda é na hora: roda sem aviso de perdido", () => {
+    const r = conferirAgenda(vidaNova(), ctx(tarefa(), SEGUNDA(14, 8, 10)));
+    expect(r.disparou).toBe(true);
+    expect(r.vida.eventos.some((e) => e.tipo === "perdida")).toBe(false);
+  });
+
+  it("\"rodar\" (o padrão): o hub estava desligado, roda uma vez quando volta", () => {
+    const r = conferirAgenda(vidaNova(), ctx(tarefa(), SEGUNDA(14, 10)));
+    expect(r.disparou).toBe(true);
+    expect(r.vida.eventos[0]).toMatchObject({ tipo: "perdida" });
+    expect(r.vida.eventos[0]!.texto).toMatch(/^1 horário passou com o HUD de Criação desligado \(.+\)\. Rodando uma vez agora\.$/);
+  });
+
+  it("\"pular\": registra e espera o próximo", () => {
+    const r = conferirAgenda(vidaNova(), ctx(tarefa({ ao_perder: "pular" }), SEGUNDA(14, 10)));
+    expect(r.disparou).toBe(false);
+    expect(rodadaAberta(r.vida)).toBeUndefined();
+    expect(r.vida.eventos.at(-1)!.texto).toMatch(/A tarefa espera o próximo horário\.$/);
+    // Na segunda seguinte, na hora, roda normalmente.
+    const depois = conferirAgenda(r.vida, ctx(tarefa({ ao_perder: "pular" }), SEGUNDA(21, 8, 1)));
+    expect(depois.disparou).toBe(true);
+  });
+
+  it("\"perguntar\": guarda o horário; a pessoa roda agora ou pula", () => {
+    const t = tarefa({ ao_perder: "perguntar" });
+    const r = conferirAgenda(vidaNova(), ctx(t, SEGUNDA(14, 10)));
+    expect(r.disparou).toBe(false);
+    expect(r.vida.horario_perdido).toBe(SEGUNDA(14, 8).toISOString());
+    expect(r.vida.eventos.at(-1)).toMatchObject({ tipo: "perdida", dados: { horario_perdido: SEGUNDA(14, 8).toISOString() } });
+    expect(r.vida.eventos.at(-1)!.texto).toMatch(/Rodar agora ou esperar o próximo\?$/);
+    // Rodar agora: a execução é do agendamento, com o horário perdido.
+    const rodou = decidirHorarioPerdido(r.vida, ctx(t, SEGUNDA(14, 10, 5)), true);
+    expect(rodou.horario_perdido).toBeUndefined();
+    expect(rodou.rodadas.at(-1)).toMatchObject({ gatilho: "agendamento", horario: SEGUNDA(14, 8).toISOString() });
+    // Pular: só registra.
+    const pulou = decidirHorarioPerdido(r.vida, ctx(t, SEGUNDA(14, 10, 5)), false);
+    expect(pulou.horario_perdido).toBeUndefined();
+    expect(rodadaAberta(pulou)).toBeUndefined();
+    expect(() => decidirHorarioPerdido(pulou, ctx(t, SEGUNDA(14, 10, 6)), true)).toThrow(/Não há horário perdido/);
+  });
+
+  it("um horário novo vence a pergunta antiga", () => {
+    const t = tarefa({ ao_perder: "perguntar" });
+    const r = conferirAgenda(vidaNova(), ctx(t, SEGUNDA(14, 10)));
+    const semana = conferirAgenda(r.vida, ctx(t, SEGUNDA(21, 8, 1)));
+    expect(semana.disparou).toBe(true);
+    expect(semana.vida.horario_perdido).toBeUndefined();
+  });
+});
+
+describe("Etapa 38: a execução anterior ainda rodando", () => {
+  it("\"pular\" (o padrão): registra que pulou", () => {
+    const t = tarefa();
+    const primeira = conferirAgenda(vidaNova(), ctx(t, SEGUNDA(14, 8, 1))).vida;
+    const r = conferirAgenda(primeira, ctx(t, SEGUNDA(21, 8, 1)));
+    expect(r.disparou).toBe(false);
+    expect(r.vida.eventos.at(-1)).toMatchObject({ tipo: "pulada" });
+    expect(r.vida.espera_vez).toBeUndefined();
+  });
+
+  it("\"esperar\": a vez fica guardada e começa assim que a aberta fecha", () => {
+    const t = tarefa({ se_ocupada: "esperar" });
+    const primeira = conferirAgenda(vidaNova(), ctx(t, SEGUNDA(14, 8, 1))).vida;
+    const ocupada = conferirAgenda(primeira, ctx(t, SEGUNDA(21, 8, 1)));
+    expect(ocupada.disparou).toBe(false);
+    expect(ocupada.vida.espera_vez).toBe(SEGUNDA(21, 8).toISOString());
+    expect(ocupada.vida.eventos.at(-1)!.texto).toMatch(/espera a execução #1 terminar: começa logo depois\.$/);
+    // Ainda aberta: nada muda.
+    expect(conferirAgenda(ocupada.vida, ctx(t, SEGUNDA(21, 8, 2))).disparou).toBe(false);
+    // Fechou: a vez começa.
+    const fechada = cancelarRodada(ocupada.vida, ctx(t, SEGUNDA(21, 9)));
+    const r = conferirAgenda(fechada, ctx(t, SEGUNDA(21, 9, 1)));
+    expect(r.disparou).toBe(true);
+    expect(r.vida.espera_vez).toBeUndefined();
+    expect(r.vida.rodadas.at(-1)).toMatchObject({ numero: 2, gatilho: "agendamento", horario: SEGUNDA(21, 8).toISOString() });
+  });
+
+  it("pausada enquanto esperava: a vez não roda, e a conversa diz", () => {
+    const t = tarefa({ se_ocupada: "esperar" });
+    const primeira = conferirAgenda(vidaNova(), ctx(t, SEGUNDA(14, 8, 1))).vida;
+    const ocupada = conferirAgenda(primeira, ctx(t, SEGUNDA(21, 8, 1))).vida;
+    const fechada = cancelarRodada(ocupada, ctx(t, SEGUNDA(21, 9)));
+    const r = conferirAgenda(fechada, ctx({ ...t, ativa: false }, SEGUNDA(21, 9, 1)));
+    expect(r.disparou).toBe(false);
+    expect(r.vida.espera_vez).toBeUndefined();
+    expect(r.vida.eventos.at(-1)!.texto).toMatch(/^A tarefa foi pausada/);
+  });
+});

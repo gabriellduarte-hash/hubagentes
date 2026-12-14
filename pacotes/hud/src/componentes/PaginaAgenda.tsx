@@ -28,7 +28,7 @@ export function proximasDaSemana(tarefas: readonly TarefaHud[], agora: Date) {
   const ate = agora.getTime() + SEMANA;
   return tarefas
     .filter((t) => t.ativa && t.agendamento.tipo !== "manual")
-    .flatMap((t) => proximosDisparos(t.agendamento, agora, POR_TAREFA).filter((d) => d.getTime() <= ate).map((quando) => ({ tarefa: t, quando })))
+    .flatMap((t) => proximosDisparos(t.agendamento, agora, POR_TAREFA, t.fuso).filter((d) => d.getTime() <= ate).map((quando) => ({ tarefa: t, quando })))
     .sort((a, b) => a.quando.getTime() - b.quando.getTime());
 }
 
@@ -106,7 +106,7 @@ export function PaginaAgenda() {
             <ul className="lista-operacoes">
               {agendadas.map((t) => {
                 const ultima = vidas[t.id]?.rodadas.findLast((r) => r.gatilho === "agendamento");
-                const proxima = t.ativa ? proximosDisparos(t.agendamento, agora, 1)[0] : undefined;
+                const proxima = t.ativa ? proximosDisparos(t.agendamento, agora, 1, t.fuso)[0] : undefined;
                 return (
                   <li key={t.id} className={cx("cartao operacao", !t.ativa && "pausada")}>
                     <div className="operacao-topo">

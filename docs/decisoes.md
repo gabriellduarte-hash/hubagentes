@@ -4546,3 +4546,36 @@ escolher sem saber. Um caminho recomendado, com o motivo, leva à IA funcionando
   experimental (D74).
 - O Claude Code e o Codex ainda pedem instalar pelo terminal. O primeiro uso mostra o comando, mas
   não instala por eles.
+
+## D93. Etapa 38 (1/4): o horário perdido, a vez ocupada e o fuso (2026-12-13)
+
+**Decisão.**
+- **O fuso da tarefa vale de verdade.**
+  - Os horários são calculados no relógio do fuso guardado na tarefa (`tarefa.fuso`, IANA), com o
+    horário de verão de lá, esteja o computador (ou o servidor) onde estiver.
+  - Um horário que não existe, porque o relógio pula, roda logo depois do pulo. "02:30" vira
+    "03:30".
+  - Um horário que acontece duas vezes, quando o relógio volta, roda na primeira.
+  - Um fuso que o sistema não conhece cai no relógio local, sem quebrar.
+- **A aba Agendamento diz o fuso por extenso:** "Horário Padrão de Brasília (America/Sao_Paulo)".
+  Se o computador estiver em outro fuso, ela avisa e oferece "Usar o fuso deste computador".
+- **Horário perdido** (`tarefa.ao_perder`): um atraso de até 15 minutos ainda conta como na hora,
+  porque o hub confere a cada 30 segundos. Passou disso, o hub estava desligado, e vale uma das
+  três escolhas:
+  - "rodar" (o padrão, como antes): roda uma vez quando o hub volta;
+  - "pular": registra e espera o próximo horário;
+  - "perguntar": a conversa pergunta, com "Rodar agora" e "Esperar o próximo"
+    (`decidirHorarioPerdido`). Um horário novo vence a pergunta antiga.
+- **A execução anterior ainda aberta** (`tarefa.se_ocupada`):
+  - "pular" (o padrão, como antes): registra e pula;
+  - "esperar": guarda a vez (`vida.espera_vez`), que começa assim que a aberta fecha. Se a tarefa
+    for pausada nesse meio-tempo, a vez não roda e a conversa diz.
+- As duas escolhas ficam na aba Agendamento, em "Se o horário não der certo".
+
+**Por quê.** Uma tarefa que roda sozinha toda semana precisa de regras claras para quando algo sai
+do normal. O fuso guardado na tarefa evita que uma viagem, ou um servidor em outro fuso, mude a
+hora do relatório.
+
+**Detalhe dos testes.** As tarefas de teste com horários locais usam o fuso do próprio computador.
+Os testes novos usam instantes fixos em UTC e passam em qualquer fuso (conferido com UTC, Tóquio e
+Nova York).

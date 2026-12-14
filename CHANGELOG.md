@@ -73,6 +73,9 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 - **O primeiro uso mais curto (D92):** o hub recomenda um caminho pelo que achou no computador
   (sem nada instalado, o OpenRouter, grátis). Logo abaixo vêm o Claude, o ChatGPT e o Antigravity,
   este num clique com a chave do Gemini. O resto fica em "Outros jeitos".
+- **Horários mais claros (D93):** a tarefa agendada segue o relógio do fuso dela, com o horário de
+  verão. Na aba Agendamento você escolhe o que fazer com um horário perdido (rodar, pular ou
+  perguntar) e quando a execução anterior ainda não terminou (pular ou esperar).
 
 ## 0.2.0-beta.8 (2026-12-09)
 

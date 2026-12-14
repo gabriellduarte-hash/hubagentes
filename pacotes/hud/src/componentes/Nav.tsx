@@ -40,7 +40,7 @@ export function situacaoDaTarefa(
   }
   if (t.agendamento.tipo === "manual") return { texto: "Manual", tom: "neutro" };
   if (!t.ativa) return { texto: "Pausada", tom: "neutro" };
-  const proxima = proximosDisparos(t.agendamento, agora, 1)[0];
+  const proxima = proximosDisparos(t.agendamento, agora, 1, t.fuso)[0];
   return proxima ? { texto: `Próxima: ${formatarQuando(proxima, agora)}`, tom: "ok" } : { texto: "Sem horário futuro", tom: "neutro" };
 }
 
