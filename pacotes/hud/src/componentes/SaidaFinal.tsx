@@ -160,7 +160,7 @@ const usePdf = create<{ disponivel: boolean | null; conferir: () => void }>((set
 }));
 
 /** Baixa o resultado em PDF, impresso pelo app. */
-function BotaoPdf({ conteudo, rotulo }: { conteudo: string; rotulo: string }) {
+function BotaoPdf({ conteudo, rotulo, tarefaId }: { conteudo: string; rotulo: string; tarefaId?: string | undefined }) {
   const disponivel = usePdf((s) => s.disponivel);
   const [gerando, setGerando] = useState(false);
   useEffect(() => usePdf.getState().conferir(), []);
@@ -168,7 +168,7 @@ function BotaoPdf({ conteudo, rotulo }: { conteudo: string; rotulo: string }) {
   async function gerar() {
     setGerando(true);
     try {
-      const r = await fetch("/api/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conteudo, titulo: rotulo }) });
+      const r = await fetch("/api/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conteudo, titulo: rotulo, tarefa: tarefaId }) });
       if (!r.ok) return;
       const url = URL.createObjectURL(await r.blob());
       Object.assign(document.createElement("a"), { href: url, download: `${rotulo || "resultado"}.pdf` }).click();
@@ -457,7 +457,7 @@ export function SaidaFinal({
               <Download size={13} /> {rotuloDoArquivo(a, arquivos)}
             </button>
           ))}
-          {(saida.formato === "documento" || saida.formato === "texto") && <BotaoPdf conteudo={saida.conteudo} rotulo={saida.rotulo} />}
+          {(saida.formato === "documento" || saida.formato === "texto") && <BotaoPdf conteudo={saida.conteudo} rotulo={saida.rotulo} tarefaId={onde?.tarefaId} />}
           <BotaoCopiar texto={saida.conteudo} />
         </div>
       </div>

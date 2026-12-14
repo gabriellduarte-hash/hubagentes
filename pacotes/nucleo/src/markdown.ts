@@ -232,21 +232,97 @@ export function dizQueEnviouEmail(texto: string): boolean {
   return padroes.some((p) => [...texto.matchAll(p)].some((m) => !ressalva.test(m[0])));
 }
 
+/** Etapa 35: como imprimir. */
+export interface OpcoesDeImpressao {
+  /** "apresentacao": A4 deitado, um slide por título (# ou ##) ou por linha "---". */
+  formato?: "documento" | "apresentacao" | undefined;
+  /**
+   * O SVG de uma imagem do texto (`![nome](caminho)`): o hub devolve só os gráficos que ele mesmo
+   * fez. Sem SVG, fica o nome da imagem.
+   */
+  figura?: ((caminho: string, nome: string) => string | undefined) | undefined;
+}
+
+const MARCA_DE_FIGURA = (n: number) => `§§FIGURA${n}§§`;
+
+/** Troca as imagens do texto por marcas (cada uma num parágrafo só dela) e guarda os SVGs. */
+function separarFiguras(md: string, figura: OpcoesDeImpressao["figura"]): { md: string; svgs: { svg: string; nome: string }[] } {
+  const svgs: { svg: string; nome: string }[] = [];
+  const trocado = md.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (todo, nome: string, caminho: string) => {
+    if (/^https?:\/\//i.test(caminho)) return todo;
+    const svg = figura?.(caminho, nome);
+    if (!svg) return nome ? `*${nome}*` : "";
+    svgs.push({ svg, nome });
+    return `\n\n${MARCA_DE_FIGURA(svgs.length - 1)}\n\n`;
+  });
+  return { md: trocado, svgs };
+}
+
+function porFiguras(html: string, svgs: readonly { svg: string; nome: string }[]): string {
+  return svgs.reduce((h, f, n) => {
+    const figura = `<figure class="grafico">${f.svg}</figure>`;
+    return h.replace(`<p>${MARCA_DE_FIGURA(n)}</p>`, figura).replace(MARCA_DE_FIGURA(n), figura);
+  }, html);
+}
+
+/** Os slides de uma apresentação: separados por "---", ou um por título (# ou ##). */
+export function slidesDoMarkdown(md: string): string[] {
+  const linhas = md.replace(/\r\n/g, "\n").split("\n");
+  const porRegua = linhas.some((l) => REGUA.test(l.trim()));
+  const slides: string[][] = [[]];
+  let naCerca = false;
+  for (const l of linhas) {
+    if (l.trim().startsWith("```")) naCerca = !naCerca;
+    if (!naCerca && porRegua && REGUA.test(l.trim())) {
+      slides.push([]);
+      continue;
+    }
+    if (!naCerca && !porRegua && /^#{1,2}\s/.test(l) && slides.at(-1)!.some((x) => x.trim())) slides.push([]);
+    slides.at(-1)!.push(l);
+  }
+  return slides.map((s) => s.join("\n").trim()).filter(Boolean);
+}
+
 /**
  * D53: o Markdown como uma página pronta para imprimir em PDF (A4, margens, tabelas com borda).
- * O app desktop imprime com o próprio Chromium (acentos e emojis do sistema).
+ * O app desktop imprime com o próprio Chromium (acentos e emojis do sistema). Etapa 35: com os
+ * gráficos do hub no lugar das imagens, e o formato de apresentação.
  */
-export function htmlParaImprimir(md: string, titulo: string): string {
-  const escapar = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+export function htmlParaImprimir(md: string, titulo: string, opcoes: OpcoesDeImpressao = {}): string {
+  const escaparTitulo = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+  const { md: texto, svgs } = separarFiguras(md, opcoes.figura);
+  const apresentacao = opcoes.formato === "apresentacao";
+  const corpo = apresentacao
+    ? slidesDoMarkdown(texto)
+        .map((s) => `<section class="slide">\n${markdownParaHtml(s, { email: false })}\n</section>`)
+        .join("\n")
+    : markdownParaHtml(texto, { email: false });
+  const estilo = apresentacao
+    ? `
+  @page { size: A4 landscape; margin: 14mm 18mm; }
+  body { margin: 0; color: #1d1d1b; font: 15pt/1.45 "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif; }
+  .slide { break-after: page; page-break-after: always; }
+  .slide:last-child { break-after: auto; page-break-after: auto; }
+  .slide > :first-child { margin-top: 0; }
+  /* O Markdown desce um nível: # vira h2, ## vira h3. */
+  .slide h2 { font-size: 30pt; margin: 0 0 6mm; line-height: 1.15; }
+  .slide h3 { font-size: 24pt; margin: 0 0 5mm; line-height: 1.2; }
+  .slide h4 { font-size: 18pt; margin: 4mm 0 3mm; }
+  figure.grafico { margin: 2mm 0; break-inside: avoid; text-align: center; }
+  figure.grafico svg { width: auto; max-width: 100%; height: 128mm; }
+  table { font-size: 12pt; }`
+    : `
+  @page { size: A4; margin: 18mm 16mm; }
+  body { margin: 0; color: #1d1d1b; font: 11pt/1.55 "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif; }
+  figure.grafico { margin: 10px 0 14px; break-inside: avoid; page-break-inside: avoid; }
+  figure.grafico svg { width: 100%; height: auto; max-height: 120mm; }`;
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>${escapar(titulo)}</title>
-<style>
-  @page { size: A4; margin: 18mm 16mm; }
-  body { margin: 0; color: #1d1d1b; font: 11pt/1.55 "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif; }
-  h1, h2, h3, h4 { line-height: 1.25; page-break-after: avoid; }
+<title>${escaparTitulo(titulo)}</title>
+<style>${estilo}
+  h1, h2, h3, h4 { line-height: 1.25; page-break-after: avoid; break-after: avoid; }
   table { border-collapse: collapse; width: 100%; margin: 8px 0; page-break-inside: auto; }
   th, td { border: 1px solid #d6d4cc; padding: 5px 8px; text-align: left; vertical-align: top; }
   th { background: #f2f1ec; }
@@ -256,9 +332,8 @@ export function htmlParaImprimir(md: string, titulo: string): string {
 </style>
 </head>
 <body>
-${markdownParaHtml(md, { email: false })}
+${porFiguras(corpo, svgs)}
 </body>
 </html>
 `;
 }
-

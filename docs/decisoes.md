@@ -4276,3 +4276,63 @@ mostrando tudo o que foi feito.
 - O `Bash` roda na pasta da parte. Um comando pode mexer fora dela (o hub não lê o que o comando
   faz por dentro), mas só depois de a pasta e o comando passarem pelas regras acima.
 
+
+## D87. Etapa 35: ferramentas de escritório do hub (2026-12-13)
+
+**Contexto.** A Etapa 35 do plano da v0.5 traz as ferramentas de escritório que o hub dá a qualquer
+IA: gráfico, relatório e apresentação em PDF, e a planilha lida a cada execução. O "pronto quando"
+é "qualquer IA, até a do Ollama, monta o PDF do exemplo com os números conferidos". Estas são as
+escolhas feitas na implementação.
+
+**Decisão.**
+- **Uma ferramenta nova, `fazer_grafico`** (barras, linhas ou pizza). Os números vêm:
+  - de uma consulta SQL numa planilha (`caminho` e `sql`, como no `consultar_dados`);
+  - ou de uma tabela em Markdown pronta.
+  
+  O hub calcula, desenha e guarda. A IA só escolhe o tipo, o título e a consulta, então até um
+  modelo pequeno acerta os números.
+- **O gráfico é um SVG feito pelo núcleo**, sem biblioteca e sem rede, sempre igual para os mesmos
+  dados:
+  - 960 × 540, fundo branco, título, `<title>` e `<desc>` com os números (para leitor de tela);
+  - as cores da paleta categórica de referência, sempre na mesma ordem;
+  - os números em pt-BR. O eixo passa a "mil" e "mi" a partir de 10 mil;
+  - legenda com 2 séries ou mais. Valores escritos sobre as barras só com uma série e até 16 barras.
+  
+  Limites: 8 séries, 40 barras, 240 pontos na linha. A pizza mostra até 6 fatias, e o resto vira
+  "Outros".
+- **A pasta Resultados da tarefa.** O gráfico vai para `Resultados/graficos/<data>-<título>.svg`,
+  dentro da pasta da tarefa na pasta dos resultados. O `salvar_arquivo` também aceita
+  `Resultados/...`, e lá:
+  - não pede permissão (a pasta é do hub);
+  - nunca sobrescreve: um nome repetido vira "x (2).pdf";
+  - recusa caminho que sai da pasta com "..".
+- **Relatório e apresentação em PDF com os gráficos.** A IA escreve a linha
+  `![título](Resultados/graficos/....svg)` no texto, e o PDF põe o gráfico no lugar. Só entram os
+  `.svg` da pasta Resultados da tarefa que começam com `<svg`: o PDF não abre outros arquivos do
+  computador. Com `formato: "apresentacao"`, o PDF sai em A4 deitado, um slide por `---` (ou por
+  título, se não houver `---`).
+- **O resultado do gráfico, para a IA**, traz a linha pronta para o PDF e a tabela com os números.
+  Assim a IA cita os números certos no texto, sem recalcular.
+- **A planilha é lida de novo a cada uso**: do computador (com a permissão da pasta) ou do Google
+  Drive. Do Drive, entra o link (Planilhas, Documentos ou Drive) ou `drive:<id>`. O hub lê pela
+  ferramenta `read_file_content` do servidor oficial do Google (D63/D64), pelo mesmo caminho das
+  outras ferramentas do Google: modo do serviço, aprovação e cartão. O texto que volta é lido como
+  CSV. Sem o Google conectado, a mensagem diz como conectar.
+- **No HUD**, o cartão do gráfico abre o SVG no visualizador como imagem (num `<img>`, que não roda
+  nada do arquivo). O botão "PDF" do resultado e o PDF anexado ao e-mail também levam os gráficos da
+  pasta Resultados da tarefa.
+- **O analista de dados** (pacote nativo) ganha o `fazer_grafico`.
+
+**Por quê.** O hub faz a conta e o desenho, e a IA só escolhe. Assim o resultado não depende do
+tamanho do modelo, e os números do PDF batem com a planilha. O teste do "pronto quando" roda com o
+Ollama pela API de chat (com respostas de mentira): consulta, dois gráficos e o PDF de apresentação,
+conferindo as somas por semana e por categoria contra uma conta feita fora do hub.
+
+**Limites conhecidos.**
+- O formato do texto que o `read_file_content` do Google devolve para uma planilha não foi
+  conferido com uma conta de verdade. O hub aceita texto puro ou um JSON com o conteúdo num campo
+  (fica o texto mais longo). Falta o teste com a conta da pessoa.
+- O Google Planilhas nativo (ler e escrever células) fica para a Etapa 36 (§8 do plano).
+- O PDF sai só no app do HUD de Criação (ele imprime com o Chromium). Fora do app, o
+  `salvar_arquivo` em `.pdf` sugere o `.docx`.
+- O `.docx` ainda não leva o gráfico: fica o nome dele e o caminho do `.svg`, em itálico.

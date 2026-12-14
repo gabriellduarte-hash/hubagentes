@@ -32,6 +32,7 @@ export const PERMISSAO_DA_FERRAMENTA: Readonly<Record<string, Permissao>> = {
   salvar_arquivo: "files.write",
   editar_codigo: "files.write",
   consultar_dados: "data.query",
+  fazer_grafico: "data.query",
   buscar_web: "network.web",
   ler_pagina: "network.web",
   terminal: "commands.run",

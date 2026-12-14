@@ -39,7 +39,7 @@ export const EVENTOS = {
     segundos: { tipo: "numero" },
   },
   erro_ia: { tipo: { tipo: "opcao", opcoes: ["chave", "cota", "rede", "modelo", "resposta", "config", "cancelado"] }, provedor: { tipo: "opcao", opcoes: PROVEDORES } },
-  ferramenta: { id: { tipo: "opcao", opcoes: ["ler_arquivo", "listar_pasta", "salvar_arquivo", "consultar_dados", "buscar_web", "ler_pagina", "enviar_email", "pedir_ajuda", "outra"] }, ok: { tipo: "sim_nao" } },
+  ferramenta: { id: { tipo: "opcao", opcoes: ["ler_arquivo", "listar_pasta", "salvar_arquivo", "consultar_dados", "fazer_grafico", "buscar_web", "ler_pagina", "enviar_email", "pedir_ajuda", "outra"] }, ok: { tipo: "sim_nao" } },
   envio: { resultado: { tipo: "opcao", opcoes: ["enviado", "falhou"] }, conta: { tipo: "opcao", opcoes: ["google", "smtp"] } },
 } as const satisfies Record<string, Record<string, Campo>>;
 

@@ -26,6 +26,8 @@ export interface DocVisto {
   aviso?: string | undefined;
   /** "planilha" abre na tabela. */
   formato?: string | undefined;
+  /** D87: um gráfico (SVG) ou uma imagem salva, mostrada como imagem. */
+  imagem?: boolean | undefined;
 }
 
 export const useVisualizador = create<{ doc: DocVisto | null; abrir: (doc: DocVisto) => void; fechar: () => void }>((set) => ({
@@ -40,9 +42,17 @@ export async function abrirArquivoSalvo(caminho: string) {
   const abrir = useVisualizador.getState().abrir;
   try {
     const r = await fetch(`/api/arquivo?caminho=${encodeURIComponent(caminho)}`);
-    const d = (await r.json().catch(() => ({}))) as { texto?: string; aviso?: string; erro?: string };
+    const d = (await r.json().catch(() => ({}))) as { texto?: string; aviso?: string; erro?: string; imagem?: boolean };
     if (!r.ok) return abrir({ titulo: nome, conteudo: "", origem: caminho, aviso: d.erro ?? "O hub não abriu este arquivo." });
-    abrir({ titulo: nome, conteudo: d.texto ?? "", origem: caminho, caminho, aviso: d.aviso, formato: /\.(xlsx|csv)$/i.test(nome) ? "planilha" : undefined });
+    abrir({
+      titulo: nome,
+      conteudo: d.texto ?? "",
+      origem: caminho,
+      caminho,
+      aviso: d.aviso,
+      formato: /\.(xlsx|csv)$/i.test(nome) ? "planilha" : undefined,
+      imagem: d.imagem === true,
+    });
   } catch {
     abrir({ titulo: nome, conteudo: "", origem: caminho, aviso: "O hub não respondeu." });
   }
@@ -274,7 +284,12 @@ export function Visualizador() {
           </header>
           {doc.aviso && <p className="dica dica-aviso vis-aviso">{doc.aviso}</p>}
           <div className="vis-conteudo">
-            {!conteudo.trim() ? (
+            {doc.imagem && doc.caminho ? (
+              // Num <img>, o SVG não roda script nem abre nada: só aparece.
+              <figure className="vis-imagem">
+                <img src={`/api/arquivo/bruto?caminho=${encodeURIComponent(doc.caminho)}`} alt={doc.titulo} />
+              </figure>
+            ) : !conteudo.trim() ? (
               <p className="dica vis-vazio">Nada para mostrar aqui.</p>
             ) : vista === "tabela" ? (
               <VistaTabela conteudo={conteudo} />

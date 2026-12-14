@@ -220,7 +220,7 @@ export async function montarConexoes(op: OpcoesConexoes): Promise<Conexao[]> {
 
   // As pastas do computador (a permissão é do hub, não de um serviço).
   const pastas = op.permissoes.pastas();
-  const ferramentasArquivo = ["ler_arquivo", "listar_pasta", "salvar_arquivo", "consultar_dados"];
+  const ferramentasArquivo = ["ler_arquivo", "listar_pasta", "salvar_arquivo", "consultar_dados", "fazer_grafico"];
   const esperandoArquivo = ferramentasArquivo.reduce((n, f) => n + (esperando[f] ?? 0), 0);
   lista.push({
     id: "pastas",

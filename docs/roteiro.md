@@ -512,10 +512,10 @@ O plano está em [plano-v0.5.md](plano-v0.5.md), com o exemplo que guia tudo (a 
 - [x] A tabela do que cada IA tem, usada na escolha e nas instruções
 - [x] O Claude Code com as ferramentas próprias e a permissão no cartão do hub
 
-### Etapa 35. Ferramentas de escritório do hub
+### Etapa 35. Ferramentas de escritório do hub (D87)
 
-- [ ] Gráfico em SVG a partir de uma tabela; relatório e apresentação em PDF
-- [ ] Ler uma planilha (do computador ou do Drive) a cada execução e calcular nela
+- [x] Gráfico em SVG a partir de uma tabela; relatório e apresentação em PDF
+- [x] Ler uma planilha (do computador ou do Drive) a cada execução e calcular nela
 
 ### Etapa 36. O que falta, resolvido no plano
 

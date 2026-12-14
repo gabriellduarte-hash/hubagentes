@@ -38,6 +38,15 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     mudou, "Rodou `npm test`" com a saída).
   - **Na escolha da IA,** numa parte de código, conta a IA que edita e roda comandos sozinha.
   - **Com um serviço em manual,** a parte usa as ferramentas do hub, e cada uso espera você.
+- **Gráficos e PDF de apresentação (D87):**
+  - **Gráfico de barras, linhas ou pizza** a partir de uma planilha ou de uma tabela. O hub faz a
+    conta e o desenho, então os números saem certos com qualquer IA, até uma pequena no Ollama. O
+    gráfico fica em `Resultados/graficos` da tarefa e abre no visualizador.
+  - **Relatório e apresentação em PDF com os gráficos:** a apresentação sai em A4 deitado, um slide
+    por título. O botão "PDF" do resultado e o PDF anexado ao e-mail também levam os gráficos.
+  - **A planilha é lida de novo a cada execução,** do computador ou do Google Drive (pelo link).
+  - **A pasta Resultados da tarefa:** salvar lá não pede permissão e nunca apaga um arquivo que já
+    existe (o novo vira "x (2)").
 
 ## 0.2.0-beta.8 (2026-12-09)
 

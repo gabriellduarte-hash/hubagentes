@@ -539,6 +539,8 @@ export function fazendoAgora(t: Pick<Trabalho, "fase" | "ferramenta" | "alvo" | 
         return "Procurando no código";
       case "consultar_dados":
         return "Consultando os dados";
+      case "fazer_grafico":
+        return "Desenhando o gráfico";
       case "terminal":
         return "Rodando um comando";
       case "git":

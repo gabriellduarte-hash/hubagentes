@@ -46,6 +46,7 @@ const POR_FERRAMENTA: Readonly<Record<string, Servico>> = {
   listar_pasta: "arquivos",
   salvar_arquivo: "arquivos",
   consultar_dados: "arquivos",
+  fazer_grafico: "arquivos",
   ler_codigo: "arquivos",
   buscar_codigo: "arquivos",
   editar_codigo: "arquivos",

@@ -60,22 +60,40 @@ export const FERRAMENTAS = {
     id: "salvar_arquivo",
     nome: "Salvar arquivo",
     descricao:
-      "Salva um arquivo no computador. Pela extensão: .docx vira documento do Word e .pdf vira PDF (escreva em Markdown), .xlsx vira planilha (escreva tabelas em Markdown), .md/.txt/.csv/.json ficam como texto. Não sobrescreva sem precisar.",
+      "Salva um arquivo no computador. Pela extensão: .docx vira documento do Word e .pdf vira PDF (escreva em Markdown), .xlsx vira planilha (escreva tabelas em Markdown), .md/.txt/.csv/.json ficam como texto. Para guardar nos Resultados da tarefa (a pasta que a pessoa vê no app), comece o caminho com Resultados/ (ex.: Resultados/Reports/report.pdf); lá nada é sobrescrito. No PDF, os gráficos do fazer_grafico entram pela linha ![título](Resultados/graficos/...svg). Não sobrescreva sem precisar.",
     acesso: "escrever",
     entrada: z.object({
       caminho,
       conteudo: z.string().min(1, "o conteúdo está vazio").describe("O conteúdo do arquivo (Markdown para .docx, .pdf e .xlsx)."),
+      formato: z
+        .enum(["documento", "apresentacao"])
+        .optional()
+        .describe("Só no .pdf: documento (padrão, A4 em pé) ou apresentacao (páginas deitadas, um slide por título # ou ##, ou por linha ---)."),
     }),
   },
   consultar_dados: {
     id: "consultar_dados",
     nome: "Consultar dados (SQL)",
     descricao:
-      "Abre uma planilha (.xlsx), CSV ou tabela (do computador ou anexada ao pedido, pelo nome) e responde perguntas com SQL, sem trazer o arquivo inteiro. Sem sql, mostra as tabelas, as colunas e as primeiras linhas; com sql (só SELECT, no dialeto do SQLite), devolve o resultado (até 200 linhas). Valores como R$ 1.234,56 e 12% viram números.",
+      "Abre uma planilha (.xlsx), CSV ou tabela (do computador, anexada ao pedido, pelo nome, ou do Google Drive, pelo link) e responde perguntas com SQL, sem trazer o arquivo inteiro. Lê o arquivo de novo a cada uso (os dados de hoje). Sem sql, mostra as tabelas, as colunas e as primeiras linhas; com sql (só SELECT, no dialeto do SQLite), devolve o resultado (até 200 linhas). Valores como R$ 1.234,56 e 12% viram números.",
     acesso: "ler",
     entrada: z.object({
       caminho,
       sql: z.string().trim().optional().describe("A consulta (SELECT ...). Deixe vazio para ver as tabelas e colunas primeiro."),
+    }),
+  },
+  fazer_grafico: {
+    id: "fazer_grafico",
+    nome: "Fazer gráfico",
+    descricao:
+      "Desenha um gráfico (barras, linhas ou pizza) com os números calculados pelo hub, e não à mão: passe a planilha (caminho, como no consultar_dados) e uma consulta sql em que a primeira coluna são os nomes (semana, mês, categoria) e as outras, os números (uma por série). Sem planilha, passe a tabela pronta em Markdown. O gráfico fica nos Resultados da tarefa; a resposta traz a linha para pôr no PDF e a tabela com os números do gráfico.",
+    acesso: "ler",
+    entrada: z.object({
+      tipo: z.enum(["barras", "linhas", "pizza"]).describe("barras: comparar itens; linhas: ao longo do tempo; pizza: partes de um todo (até 6 fatias)."),
+      titulo: z.string().trim().min(1, "dê um título ao gráfico").describe('O título, como "Vendas por semana (R$)".'),
+      caminho: caminho.optional(),
+      sql: z.string().trim().optional().describe("A consulta (SELECT nome, SUM(valor) ... GROUP BY ...). Use consultar_dados antes para ver as colunas."),
+      tabela: z.string().optional().describe("A tabela em Markdown, quando não houver planilha (| nome | número |)."),
     }),
   },
   buscar_web: {

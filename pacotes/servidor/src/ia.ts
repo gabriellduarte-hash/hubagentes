@@ -96,6 +96,7 @@ import {
   ferramentasDaEtapa,
   type ModosEfetivos,
   modosDosServicos,
+  nomeDeArquivo,
   type Servico,
   motivoDeFora,
   servicoDaFerramenta,
@@ -1388,6 +1389,19 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         };
       };
 
+      /**
+       * Etapa 35: um arquivo do Google Drive como texto, para o consultar_dados e o fazer_grafico com
+       * o link de uma planilha. Passa pelo executar: o modo do Drive na tarefa, a aprovação do Google
+       * e o cartão na conversa valem como no uso direto.
+       */
+      const lerDoDrive = async (idDoArquivo: string): Promise<string> => {
+        const f = op.google?.ferramentas().find((x) => x.servico === "drive" && x.nomeOriginal === "read_file_content");
+        if (!f) throw new Error("O Google Drive não está conectado: conecte o Google em Conexões (ou baixe a planilha para uma pasta liberada).");
+        const campos = Object.keys((f.esquema?.properties ?? {}) as Record<string, unknown>);
+        const campo = campos.find((c) => /^file_?id$/i.test(c)) ?? campos.find((c) => /id$/i.test(c)) ?? "fileId";
+        return String(await executar(f.id, { [campo]: idDoArquivo }));
+      };
+
       /** As ferramentas de arquivo (as do cargo), com permissão e registro. */
       const arquivo = async (id: string, argumentos: Record<string, unknown>) => {
         usouFerramenta = true;
@@ -1402,6 +1416,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             envios: { registro: op.armazem, tarefa_id: tarefa.id, execucao_id: execucaoId, no_id: etapa.no_id },
             web: { chaveBusca: () => op.cofre.chave("tavily"), buscar, ...(op.resolver ? { resolver: op.resolver } : {}) },
             ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
+            // Etapa 35: a pasta Resultados da tarefa (a mesma das conclusões) e as planilhas do Drive.
+            resultados: { pasta: join(op.pastaSaidas, nomeDeArquivo(tarefa.nome)) },
+            ...(op.google ? { drive: { ler: lerDoDrive } } : {}),
             projeto: noProjeto && {
               atualizar: (args) => {
                 const feito = atualizarProjeto(op.armazem, { projeto: noProjeto.projeto, foto: noProjeto.foto, tarefaId: tarefa.id, autor: etapa.parte.receita }, args);

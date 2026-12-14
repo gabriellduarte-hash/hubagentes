@@ -55,5 +55,6 @@ ferramentas:
   - ler_arquivo
   - listar_pasta
   - consultar_dados
+  - fazer_grafico
   - python
   - salvar_arquivo

@@ -16,7 +16,7 @@ Agente nativo do hubagentes (pacote `com.hubagentes.agent.analista-dados`, HPS 1
 
 **Capacidades (só dele na equipe):** `dados.analise`, `dados.planilha`, `dados.estatistica`, `dados.consulta`
 
-**Ferramentas:** `ler_arquivo`, `listar_pasta`, `consultar_dados`, `python`, `salvar_arquivo`
+**Ferramentas:** `ler_arquivo`, `listar_pasta`, `consultar_dados`, `fazer_grafico`, `python`, `salvar_arquivo`
 
 **Permissões pedidas:** `files.read`, `files.write`, `artifacts.create`, `data.query`, `agents.delegate`, `python.run`
 

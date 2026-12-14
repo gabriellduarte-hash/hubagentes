@@ -17,7 +17,30 @@ export {
   quandoEmPalavras,
   roteiroSimples,
 } from "./roteiro";
-export { dizQueEnviouEmail, emailsDoPedido, emailsNoTexto, htmlParaImprimir, markdownParaHtml, markdownParaTexto, tituloDoMarkdown } from "./markdown";
+export {
+  CORES_DO_GRAFICO,
+  type DadosDoGrafico,
+  dadosDaTabela,
+  dadosDasLinhas,
+  descreverDados,
+  graficoSvg,
+  LIMITES_DO_GRAFICO,
+  numeroDoGrafico,
+  type SerieDoGrafico,
+  tabelaDoGrafico,
+  type TipoDeGrafico,
+} from "./graficos";
+export {
+  dizQueEnviouEmail,
+  emailsDoPedido,
+  emailsNoTexto,
+  htmlParaImprimir,
+  markdownParaHtml,
+  markdownParaTexto,
+  type OpcoesDeImpressao,
+  slidesDoMarkdown,
+  tituloDoMarkdown,
+} from "./markdown";
 export { ErroHub } from "./erros";
 export {
   arquivoDaDecisao,

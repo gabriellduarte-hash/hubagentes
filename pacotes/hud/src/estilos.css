@@ -7464,6 +7464,22 @@ select:focus {
   padding: 24px;
 }
 
+/* D87: um gráfico ou imagem salva, centrado, na largura da página. */
+.vis-imagem {
+  max-width: 960px;
+  margin: 20px auto;
+  padding: 16px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  background: #fff;
+}
+
+.vis-imagem img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 /* Documento: como uma página, na largura de leitura. */
 .vis-documento {
   max-width: 760px;

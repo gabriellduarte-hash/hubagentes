@@ -48,7 +48,7 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { conferirAgendas } from "./agendador";
 import { guardarAnexo, LIMITE_ANEXO } from "./anexos";
 import { type Armazem, FORMATO_DO_BANCO, type Mudanca } from "./armazem";
-import { curto } from "./caixa";
+import { curto, figurasDaTarefa } from "./caixa";
 import { type Cofre, credencialDoCofre, criarCofre } from "./cofre";
 import { type AcaoNoPacote, criarExtensoes, PrecisaDeConsentimento } from "./extensoes";
 import { criarServidorMcp } from "./ferramentas";
@@ -196,6 +196,7 @@ const TIPOS_DE_ARQUIVO: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
+  ".svg": "image/svg+xml",
 };
 const tipoDoArquivo = (nome: string) => TIPOS_DE_ARQUIVO[extname(nome).toLowerCase()] ?? "application/octet-stream";
 
@@ -1033,7 +1034,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         if (corpo.pdf === true && op.gerarPdf && saida && (saida.formato === "documento" || saida.formato === "texto")) {
           const titulo = assuntoDaSaida(saida, pedido);
           try {
-            anexo = { nome: `${nomeDeArquivo(titulo)}.pdf`, tipo: "application/pdf", dados: await op.gerarPdf(htmlParaImprimir(saida.conteudo, titulo)) };
+            const figura = tarefa ? figurasDaTarefa(pastaSaidas, tarefa.nome) : undefined;
+            anexo = { nome: `${nomeDeArquivo(titulo)}.pdf`, tipo: "application/pdf", dados: await op.gerarPdf(htmlParaImprimir(saida.conteudo, titulo, figura ? { figura } : {})) };
           } catch (erro) {
             return falha(new Error(`Não deu para gerar o PDF: ${erro instanceof Error ? erro.message : String(erro)}`));
           }
@@ -1237,11 +1239,13 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         if (req.method === "GET") return enviarJson(res, 200, { disponivel: !!op.gerarPdf });
         if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
         if (!op.gerarPdf) throw new ErroHttp(409, "O PDF sai só no app do HUD de Criação.");
-        const corpo = ((await lerCorpo(req)) ?? {}) as { conteudo?: unknown; titulo?: unknown };
+        const corpo = ((await lerCorpo(req)) ?? {}) as { conteudo?: unknown; titulo?: unknown; tarefa?: unknown };
         const conteudo = typeof corpo.conteudo === "string" ? corpo.conteudo : "";
         if (!conteudo.trim()) throw new ErroHttp(400, "Nada para imprimir.");
         const titulo = typeof corpo.titulo === "string" && corpo.titulo.trim() ? corpo.titulo.trim().slice(0, 120) : "HUD de Criação";
-        const pdf = await op.gerarPdf(htmlParaImprimir(conteudo, titulo));
+        // D87: os gráficos da tarefa (os .svg da pasta Resultados dela) entram no PDF.
+        const tarefa = op.armazem.retrato().espaco.tarefas.find((t) => t.id === corpo.tarefa);
+        const pdf = await op.gerarPdf(htmlParaImprimir(conteudo, titulo, tarefa ? { figura: figurasDaTarefa(pastaSaidas, tarefa.nome) } : {}));
         res.writeHead(200, { "Content-Type": "application/pdf", "Cache-Control": "no-store" });
         res.end(Buffer.from(pdf));
         return;
@@ -1273,6 +1277,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
           res.end(dados);
           return;
         }
+        // D87: os gráficos (SVG) e as imagens aparecem como imagem no visualizador.
+        if (/\.(svg|png|jpe?g|webp)$/i.test(nome)) return enviarJson(res, 200, { nome, caminho, texto: "", imagem: true });
         try {
           const lido = lerArquivo(nome, new Uint8Array(dados));
           return enviarJson(res, 200, { nome, caminho, texto: lido.texto, ...(lido.aviso ? { aviso: lido.aviso } : {}) });

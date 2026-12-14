@@ -205,6 +205,8 @@ describe("D53: o visualizador abre os arquivos da equipe", () => {
     writeFileSync(join(saidas, "Posts", "posts.md"), "# Posts\n\n- **Ceia** https://instagram.com/p/1");
     writeFileSync(join(liberada, "dados.csv"), "Mês;Total\nJan;10");
     writeFileSync(join(fora, "segredo.txt"), "não");
+    mkdirSync(join(saidas, "Posts", "graficos"), { recursive: true });
+    writeFileSync(join(saidas, "Posts", "graficos", "vendas.svg"), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
     const permissoes = criarPermissoes(pastaTemporaria(), pastaTemporaria());
     permissoes.autorizar(liberada, false);
     const hub = await iniciarServidor({ armazem: armazemDeTeste(), catalogo, porta: 0, agendar: false, pastaSaidas: saidas, permissoes, cofre: criarCofre(pastaTemporaria(), "arquivo") });
@@ -216,6 +218,10 @@ describe("D53: o visualizador abre os arquivos da equipe", () => {
       expect(await (await ver(join(liberada, "dados.csv"))).json()).toMatchObject({ nome: "dados.csv" });
       const bruto = await ver(join(saidas, "Posts", "posts.md"), true);
       expect(bruto.headers.get("content-disposition")).toContain("posts.md");
+      // D87: o gráfico abre como imagem (o visualizador mostra num <img>, pelo bruto).
+      const svg = join(saidas, "Posts", "graficos", "vendas.svg");
+      expect(await (await ver(svg)).json()).toMatchObject({ nome: "vendas.svg", texto: "", imagem: true });
+      expect((await ver(svg, true)).headers.get("content-type")).toBe("image/svg+xml");
       expect((await ver(join(fora, "segredo.txt"))).status).toBe(403);
       expect((await ver(join(saidas, "..", "x.txt"))).status).toBe(403);
       expect((await ver("posts.md")).status).toBe(403);

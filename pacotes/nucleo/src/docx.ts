@@ -67,7 +67,11 @@ function corpo(texto: string): string {
       continue;
     }
     let m: RegExpExecArray | null;
-    if ((m = /^(#{1,3})\s+(.*)$/.exec(t))) partes.push(paragrafo(m[2]!, `Titulo${m[1]!.length}`));
+    // D87: o Word ainda não leva o gráfico (SVG): fica o nome dele e onde está o arquivo.
+    if ((m = /^!\[([^\]]*)\]\(<?([^)>]+)>?\)$/.exec(t))) {
+      const nome = m[1]!.trim() || "Gráfico";
+      partes.push(`<w:p><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">${xml(`[${nome}: ${m[2]!.trim()}]`)}</w:t></w:r></w:p>`);
+    } else if ((m = /^(#{1,3})\s+(.*)$/.exec(t))) partes.push(paragrafo(m[2]!, `Titulo${m[1]!.length}`));
     else if ((m = /^[-*•]\s+(.*)$/.exec(t))) partes.push(paragrafo(`•\t${m[1]}`, undefined, true));
     else if (/^\d+[.)]\s+/.test(t)) partes.push(paragrafo(t, undefined, true));
     else if (t) partes.push(paragrafo(t));

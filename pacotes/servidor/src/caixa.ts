@@ -6,13 +6,30 @@
  * - listar_pasta: o que tem numa pasta, para o agente achar o arquivo certo.
  * - salvar_arquivo: .docx e .xlsx de verdade (os geradores de D07) ou texto.
  */
-import { type Dirent, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { type Dirent, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, normalize, sep } from "node:path";
-import { arquivosDaSaida, emailsNoTexto, htmlParaImprimir, LIMITE_DE_TEXTO, lerArquivo, markdownParaHtml, markdownParaTexto, PASTA_DE_CONHECIMENTO, type TipoDeDocumento } from "@hubagentes/nucleo";
+import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep } from "node:path";
+import {
+  arquivosDaSaida,
+  type DadosDoGrafico,
+  dadosDaTabela,
+  dadosDasLinhas,
+  emailsNoTexto,
+  graficoSvg,
+  htmlParaImprimir,
+  LIMITE_DE_TEXTO,
+  lerArquivo,
+  markdownParaHtml,
+  markdownParaTexto,
+  nomeDeArquivo,
+  PASTA_DE_CONHECIMENTO,
+  tabelaDoGrafico,
+  type TipoDeDocumento,
+  type TipoDeGrafico,
+} from "@hubagentes/nucleo";
 import { executarCodigo } from "./codigo";
 import { chamarGithub, type ContaEmail, enviarEmail, previaDoEmail } from "./integracoes";
-import { consultarDados, montarBanco, tabelasDoArquivo } from "./dados";
+import { type BancoDeDados, consultarDados, linhasDaConsulta, montarBanco, tabelasDoArquivo } from "./dados";
 import type { Acao, Permissoes } from "./permissoes";
 import { buscarNaWeb, lerPagina } from "./web";
 import { type Envio, enviarComCuidado, frasesDoNaoEnvio, type RegistroDeEnvios } from "./envios";
@@ -77,6 +94,13 @@ export interface ContextoCaixa {
    * mesma execução. Sem isto (testes, comparação de IAs), o envio sai direto.
    */
   envios?: { registro: RegistroDeEnvios; tarefa_id: string; execucao_id: string; no_id: string } | undefined;
+  /**
+   * Etapa 35: a pasta Resultados da tarefa (a que a pessoa vê no app). O hub escreve lá sem
+   * perguntar (é a pasta dele) e nunca por cima: um nome que já existe ganha " (2)".
+   */
+  resultados?: { pasta: string } | undefined;
+  /** Etapa 35: lê um arquivo do Google Drive como texto (pela conexão do Google, com as regras dela). */
+  drive?: { ler(id: string): Promise<string> } | undefined;
 }
 
 export interface ArgsDoProjeto {
@@ -147,6 +171,154 @@ export async function liberar(ctx: ContextoCaixa, ferramenta: string, acao: Acao
     const ok = await ctx.perguntar({ ferramenta, acao, caminho, motivo: d.motivo, ...(detalhe ? { detalhe } : {}) });
     if (!ok) throw new Error(`A pessoa não permitiu ${acao === "escrever" ? "salvar em" : "abrir"} ${curto(caminho, ctx.permissoes.casa)} (${d.motivo}).`);
   }
+}
+
+const RESULTADOS = /^resultados(?:[\\/]|$)/i;
+
+/** A pasta Resultados da tarefa, já criada e com o caminho real (ou undefined, fora de uma tarefa). */
+function pastaDosResultados(ctx: ContextoCaixa): string | undefined {
+  if (!ctx.resultados) return undefined;
+  mkdirSync(ctx.resultados.pasta, { recursive: true });
+  return realpathSync.native(ctx.resultados.pasta);
+}
+
+/**
+ * Etapa 35: o caminho nos Resultados da tarefa ("Resultados/Reports/x.pdf", ou o caminho completo
+ * de algo lá dentro), ou undefined se for outro lugar. Sair dos Resultados com ".." é erro.
+ */
+export function caminhoNosResultados(ctx: ContextoCaixa, pedido: string): string | undefined {
+  const base = pastaDosResultados(ctx);
+  return base ? dentroDosResultados(base, pedido, (c) => ctx.permissoes.resolver(c)) : undefined;
+}
+
+function dentroDosResultados(base: string, pedido: string, resolver: (c: string) => string): string | undefined {
+  const t = pedido.trim();
+  const dentro = (c: string) => c === base || c.startsWith(base + sep);
+  if (RESULTADOS.test(t)) {
+    const alvo = resolve(base, t.replace(RESULTADOS, ""));
+    if (!dentro(alvo)) throw new Error("Esse caminho sai da pasta Resultados da tarefa.");
+    return alvo;
+  }
+  if (!isAbsolute(t) && !t.startsWith("~")) return undefined;
+  const alvo = resolver(t);
+  return dentro(alvo) ? alvo : undefined;
+}
+
+/** "Resultados/graficos/x.svg": como o caminho aparece para a IA e no cartão. */
+const nosResultados = (ctx: ContextoCaixa, caminho: string) => {
+  const base = pastaDosResultados(ctx);
+  return base && caminho.startsWith(base) ? `Resultados${caminho.slice(base.length).replace(/\\/g, "/")}` : caminho;
+};
+
+/** Um nome livre: "x.pdf", ou "x (2).pdf" se já existir (nos Resultados, nada é sobrescrito). */
+function nomeLivre(caminho: string): string {
+  if (!existsSync(caminho)) return caminho;
+  const ext = extname(caminho);
+  const raiz = caminho.slice(0, caminho.length - ext.length);
+  for (let n = 2; ; n++) {
+    const outro = `${raiz} (${n})${ext}`;
+    if (!existsSync(outro)) return outro;
+  }
+}
+
+/** O SVG de um gráfico dos Resultados (só os .svg de lá: o PDF não abre outros arquivos). */
+function svgDosResultados(ctx: ContextoCaixa, caminho: string): string | undefined {
+  try {
+    return lerSvg(caminhoNosResultados(ctx, caminho.replace(/^<|>$/g, "")));
+  } catch {
+    return undefined;
+  }
+}
+
+function lerSvg(alvo: string | undefined): string | undefined {
+  try {
+    if (!alvo || extname(alvo).toLowerCase() !== ".svg" || statSync(alvo).size > 2 * 1024 * 1024) return undefined;
+    const svg = readFileSync(alvo, "utf8");
+    return /^\s*<svg[\s>]/.test(svg) ? svg : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * D87: os gráficos para um PDF feito fora da execução (o botão "PDF" do resultado, o anexo do
+ * e-mail): os .svg da pasta Resultados da tarefa, e nada de fora dela nem da pasta dos resultados.
+ */
+export function figurasDaTarefa(pastaSaidas: string, tarefa: string): (caminho: string) => string | undefined {
+  const pasta = join(pastaSaidas, nomeDeArquivo(tarefa));
+  return (caminho) => {
+    try {
+      if (!existsSync(pasta)) return undefined;
+      const saidas = realpathSync.native(pastaSaidas);
+      const base = realpathSync.native(pasta);
+      if (!base.startsWith(saidas + sep)) return undefined;
+      return lerSvg(dentroDosResultados(base, caminho.replace(/^<|>$/g, ""), (c) => resolve(c)));
+    } catch {
+      return undefined;
+    }
+  };
+}
+
+/** O id de um arquivo do Google Drive, pelo link ou por "drive:<id>". */
+export function idDoDrive(referencia: string): string | undefined {
+  const t = referencia.trim();
+  const m =
+    /^drive:\s*([\w-]{10,})$/i.exec(t) ??
+    /docs\.google\.com\/(?:spreadsheets|document|presentation)\/d\/([\w-]{10,})/.exec(t) ??
+    /drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})/.exec(t);
+  return m?.[1];
+}
+
+/** O texto que veio do Drive: às vezes um JSON com o conteúdo num campo (fica o texto mais longo). */
+function textoDoDrive(bruto: string): string {
+  const t = bruto.trim();
+  if (!t.startsWith("{")) return t;
+  try {
+    const textos: string[] = [];
+    const juntar = (v: unknown) => {
+      if (typeof v === "string") textos.push(v);
+      else if (v && typeof v === "object") for (const x of Object.values(v)) juntar(x);
+    };
+    juntar(JSON.parse(t));
+    return textos.sort((a, b) => b.length - a.length)[0] ?? t;
+  } catch {
+    return t;
+  }
+}
+
+/**
+ * A planilha como banco de dados: um anexo do pedido (pelo nome), um arquivo do Google Drive (pelo
+ * link) ou um arquivo do computador (com a permissão da pasta). Quem chama fecha o banco.
+ */
+async function abrirPlanilha(ctx: ContextoCaixa, pedido: string, ferramenta: string): Promise<{ banco: BancoDeDados; caminho: string; tabelas: number }> {
+  const id = idDoDrive(pedido);
+  let nome: string;
+  let bytes: Uint8Array;
+  if (id) {
+    if (!ctx.drive) throw new Error("Para ler do Google Drive, conecte o Google em Conexões (ou baixe a planilha para uma pasta liberada).");
+    // O Drive devolve texto (as planilhas, como tabela): lido como CSV.
+    nome = `drive:${id}.csv`;
+    bytes = new TextEncoder().encode(textoDoDrive(await ctx.drive.ler(id)));
+  } else {
+    const anexo = anexoPorNome(ctx, pedido);
+    // Planilha anexada: lê o original guardado pelo hub, com o nome dela (o formato vem da extensão).
+    nome = anexo ? anexo.nome : ctx.permissoes.resolver(pedido);
+    if (!anexo) await liberar(ctx, ferramenta, "ler", nome);
+    try {
+      const real = anexo ? anexo.caminho : nome;
+      const info = statSync(real);
+      if (info.isDirectory()) throw new Error("pasta");
+      if (info.size > LIMITE_LEITURA) throw new Error(`${curto(nome, ctx.permissoes.casa)} passa de 20 MB.`);
+      bytes = new Uint8Array(readFileSync(real));
+    } catch (erro) {
+      if (erro instanceof Error && erro.message.includes("MB")) throw erro;
+      throw new Error(`Não existe ou não é um arquivo: ${curto(nome, ctx.permissoes.casa)}.`);
+    }
+  }
+  const tabelas = tabelasDoArquivo(nome, bytes);
+  const mostrar = id ? `o arquivo do Drive ${id}` : curto(nome, ctx.permissoes.casa);
+  if (!tabelas.length) throw new Error(`${mostrar} não tem uma tabela que dê para consultar.`);
+  return { banco: montarBanco(tabelas), caminho: id ? `drive:${id}` : nome, tabelas: tabelas.length };
 }
 
 async function lerArquivoDoDisco(ctx: ContextoCaixa, args: { caminho: string }): Promise<Feito> {
@@ -227,8 +399,10 @@ async function listarPasta(ctx: ContextoCaixa, args: { caminho?: string | undefi
 
 const TEXTO = new Set([".md", ".txt", ".csv", ".json", ".html", ".htm", ".xml", ".yaml", ".yml", ".eml", ".tsv"]);
 
-async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteudo: string }): Promise<Feito> {
-  const caminho = ctx.permissoes.resolver(args.caminho);
+async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteudo: string; formato?: "documento" | "apresentacao" | undefined }): Promise<Feito> {
+  // Etapa 35: nos Resultados da tarefa, sem perguntar e sem sobrescrever.
+  const naPastaDoHub = caminhoNosResultados(ctx, args.caminho);
+  const caminho = naPastaDoHub ? nomeLivre(naPastaDoHub) : ctx.permissoes.resolver(args.caminho);
   const ext = extname(caminho).toLowerCase();
   let dados: Uint8Array;
   if (ext === ".docx" || ext === ".xlsx") {
@@ -239,57 +413,111 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
   } else if (ext === ".pdf") {
     // D53: PDF pelo Chromium do app desktop. Fora dele, o agente sabe o que fazer.
     if (!ctx.gerarPdf) throw new Error("Gerar PDF só funciona no app do HUD de Criação. Salve em .docx (o Word salva como PDF).");
-    dados = await ctx.gerarPdf(htmlParaImprimir(args.conteudo, basename(caminho, ext)));
+    // Etapa 35: os gráficos dos Resultados entram no PDF; "apresentacao" sai em slides deitados.
+    dados = await ctx.gerarPdf(htmlParaImprimir(args.conteudo, basename(caminho, ext), { formato: args.formato, figura: (c) => svgDosResultados(ctx, c) }));
   } else if (TEXTO.has(ext)) {
     dados = new TextEncoder().encode(args.conteudo);
   } else {
     throw new Error(`Ainda não sei salvar ${ext || "arquivo sem extensão"}. Use .docx, .pdf, .xlsx, .md, .txt, .csv ou .json.`);
   }
   if (dados.length > LIMITE_ESCRITA) throw new Error("O arquivo passa de 5 MB.");
-  protegerConhecimento(caminho);
-  await liberar(ctx, "salvar_arquivo", "escrever", caminho);
+  if (!naPastaDoHub) {
+    protegerConhecimento(caminho);
+    await liberar(ctx, "salvar_arquivo", "escrever", caminho);
+  }
   mkdirSync(dirname(caminho), { recursive: true });
   const tmp = `${caminho}.${process.pid}.tmp`;
   writeFileSync(tmp, dados);
   renameSync(tmp, caminho);
+  const mostrar = naPastaDoHub ? nosResultados(ctx, caminho) : curto(caminho, ctx.permissoes.casa);
   return {
     caminho,
-    paraModelo: `Salvo: ${curto(caminho, ctx.permissoes.casa)} (${tamanho(dados.length)}).`,
-    resumo: `Salvou ${curto(caminho, ctx.permissoes.casa)} (${tamanho(dados.length)})`,
+    paraModelo: `Salvo: ${mostrar} (${tamanho(dados.length)}).`,
+    resumo: `Salvou ${mostrar} (${tamanho(dados.length)})`,
   };
 }
 
 async function consultarArquivo(ctx: ContextoCaixa, args: { caminho: string; sql?: string | undefined }): Promise<Feito> {
-  const anexo = anexoPorNome(ctx, args.caminho);
-  // Planilha anexada: lê o original guardado pelo hub, com o nome dela (o formato vem da extensão).
-  const caminho = anexo ? anexo.nome : ctx.permissoes.resolver(args.caminho);
-  if (!anexo) await liberar(ctx, "consultar_dados", "ler", caminho);
-  let bytes: Uint8Array;
-  try {
-    const real = anexo ? anexo.caminho : caminho;
-    const info = statSync(real);
-    if (info.isDirectory()) throw new Error("pasta");
-    if (info.size > LIMITE_LEITURA) throw new Error(`${curto(caminho, ctx.permissoes.casa)} passa de 20 MB.`);
-    bytes = new Uint8Array(readFileSync(real));
-  } catch (erro) {
-    if (erro instanceof Error && erro.message.includes("MB")) throw erro;
-    throw new Error(`Não existe ou não é um arquivo: ${curto(caminho, ctx.permissoes.casa)}.`);
-  }
-  const tabelas = tabelasDoArquivo(caminho, bytes);
-  if (!tabelas.length) throw new Error(`${curto(caminho, ctx.permissoes.casa)} não tem uma tabela que dê para consultar.`);
-  const banco = montarBanco(tabelas);
+  const { banco, caminho, tabelas } = await abrirPlanilha(ctx, args.caminho, "consultar_dados");
+  const mostrar = caminho.startsWith("drive:") ? `o arquivo do Drive` : curto(caminho, ctx.permissoes.casa);
   try {
     const resultado = consultarDados(banco, args.sql);
     return {
       caminho,
       paraModelo: resultado,
       resumo: args.sql?.trim()
-        ? `Consultou ${curto(caminho, ctx.permissoes.casa)}: ${args.sql.trim().replace(/\s+/g, " ").slice(0, 120)}`
-        : `Abriu as tabelas de ${curto(caminho, ctx.permissoes.casa)} (${tabelas.length} ${tabelas.length === 1 ? "tabela" : "tabelas"})`,
+        ? `Consultou ${mostrar}: ${args.sql.trim().replace(/\s+/g, " ").slice(0, 120)}`
+        : `Abriu as tabelas de ${mostrar} (${tabelas} ${tabelas === 1 ? "tabela" : "tabelas"})`,
     };
   } finally {
     banco.db.close();
   }
+}
+
+/** Um nome de arquivo sem espaço nem acento (o caminho vai dentro de ![...](...) no Markdown). */
+const lesma = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60) || "grafico";
+
+/**
+ * Etapa 35: o gráfico em SVG, com os números calculados pelo hub (a consulta na planilha) ou de uma
+ * tabela pronta. Fica nos Resultados da tarefa; a IA recebe a linha para pôr no relatório e os
+ * números, para escrever sobre eles.
+ */
+async function fazerGrafico(
+  ctx: ContextoCaixa,
+  a: { tipo: TipoDeGrafico; titulo: string; caminho?: string | undefined; sql?: string | undefined; tabela?: string | undefined },
+): Promise<Feito> {
+  const base = pastaDosResultados(ctx);
+  if (!base) throw new Error("Os gráficos ficam nos Resultados de uma tarefa: rode esta parte dentro de uma tarefa.");
+  let dados: DadosDoGrafico;
+  let primeira = "Item";
+  let deOnde: string;
+  if (a.caminho?.trim()) {
+    const { banco, caminho } = await abrirPlanilha(ctx, a.caminho, "fazer_grafico");
+    try {
+      if (!a.sql?.trim()) throw new Error(`Falta a consulta (sql): a primeira coluna são os nomes e as outras, os números.\n\n${banco.descricao}`);
+      const r = linhasDaConsulta(banco, a.sql);
+      dados = dadosDasLinhas(r.colunas, r.linhas);
+      primeira = r.colunas[0] ?? primeira;
+    } finally {
+      banco.db.close();
+    }
+    deOnde = caminho.startsWith("drive:") ? "do Drive" : `de ${basename(caminho)}`;
+  } else if (a.tabela?.trim()) {
+    dados = dadosDaTabela(a.tabela);
+    deOnde = "de uma tabela";
+  } else {
+    throw new Error("Passe o caminho da planilha e a consulta (sql), ou a tabela pronta em Markdown.");
+  }
+  const svg = graficoSvg(a.tipo, a.titulo, dados);
+  const hoje = new Date();
+  const dia = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+  const pasta = join(base, "graficos");
+  mkdirSync(pasta, { recursive: true });
+  let arquivo = join(pasta, `${dia}-${lesma(a.titulo)}.svg`);
+  for (let n = 2; existsSync(arquivo); n++) arquivo = join(pasta, `${dia}-${lesma(a.titulo)}-${n}.svg`);
+  writeFileSync(arquivo, svg);
+  const rel = nosResultados(ctx, arquivo);
+  const tipos = { barras: "barras", linhas: "linhas", pizza: "pizza" } as const;
+  return {
+    caminho: arquivo,
+    arquivo,
+    paraModelo: [
+      `Gráfico pronto (${tipos[a.tipo]}): ${rel}`,
+      "Para pôr num relatório ou numa apresentação em PDF (salvar_arquivo com .pdf), escreva esta linha no texto, sozinha:",
+      `![${a.titulo.replace(/[[\]]/g, "")}](${rel})`,
+      "",
+      "Os números do gráfico (escreva sobre estes, sem arredondar diferente):",
+      tabelaDoGrafico(dados, primeira),
+    ].join("\n"),
+    resumo: `Fez o gráfico "${a.titulo}" (${tipos[a.tipo]}, ${dados.rotulos.length} ${dados.rotulos.length === 1 ? "item" : "itens"} ${deOnde})`,
+  };
 }
 
 async function buscar(ctx: ContextoCaixa, args: { consulta: string }): Promise<Feito> {
@@ -476,9 +704,11 @@ export async function executarFerramenta(id: string, args: Record<string, unknow
     case "listar_pasta":
       return listarPasta(ctx, args as { caminho?: string });
     case "salvar_arquivo":
-      return salvarArquivo(ctx, args as { caminho: string; conteudo: string });
+      return salvarArquivo(ctx, args as { caminho: string; conteudo: string; formato?: "documento" | "apresentacao" });
     case "consultar_dados":
       return consultarArquivo(ctx, args as { caminho: string; sql?: string });
+    case "fazer_grafico":
+      return fazerGrafico(ctx, args as { tipo: TipoDeGrafico; titulo: string; caminho?: string; sql?: string; tabela?: string });
     case "buscar_web":
       return buscar(ctx, args as { consulta: string });
     case "ler_pagina":

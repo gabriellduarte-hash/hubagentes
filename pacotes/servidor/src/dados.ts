@@ -93,7 +93,7 @@ function tabelaMarkdown(linhas: Record<string, unknown>[]): string {
 }
 
 /** Só leitura: SELECT ou WITH, uma consulta só. */
-function consultaSegura(sql: string): string {
+export function consultaSegura(sql: string): string {
   const limpa = sql.trim().replace(/;\s*$/, "");
   if (!/^(select|with)\b/i.test(limpa)) throw new Error("Só dá para consultar (SELECT ou WITH). Nada de mudar os dados.");
   if (limpa.includes(";")) throw new Error("Mande uma consulta por vez.");
@@ -113,3 +113,24 @@ export function consultarDados(banco: BancoDeDados, sql?: string): string {
   const cortado = linhas.length > LIMITE_LINHAS;
   return `${tabelaMarkdown(linhas.slice(0, LIMITE_LINHAS))}${cortado ? `\n\n(mostrando ${LIMITE_LINHAS} linhas; filtre ou agrupe para ver o resto)` : ""}`;
 }
+
+/**
+ * Etapa 35: as linhas de uma consulta como dados (os gráficos): as colunas na ordem do SELECT e os
+ * valores como vieram do banco. Até `limite` linhas (passou: erro, para agrupar).
+ */
+export function linhasDaConsulta(banco: BancoDeDados, sql: string, limite = 1000): { colunas: string[]; linhas: unknown[][] } {
+  let objetos: Record<string, unknown>[];
+  let colunas: string[];
+  try {
+    const consulta = banco.db.prepare(`SELECT * FROM (${consultaSegura(sql)}) LIMIT ${limite + 1}`);
+    colunas = consulta.columns().map((c) => c.name);
+    objetos = consulta.all() as Record<string, unknown>[];
+  } catch (erro) {
+    if (erro instanceof Error && /^(Só dá|Mande)/.test(erro.message)) throw erro;
+    const motivo = erro instanceof Error ? erro.message : String(erro);
+    throw new Error(`A consulta falhou: ${motivo}. As tabelas são:\n${banco.descricao}`);
+  }
+  if (objetos.length > limite) throw new Error(`A consulta trouxe mais de ${limite} linhas: agrupe (GROUP BY) ou filtre.`);
+  return { colunas, linhas: objetos.map((o) => colunas.map((c) => o[c])) };
+}
+

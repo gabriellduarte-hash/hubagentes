@@ -301,11 +301,11 @@ núcleo, 34 no servidor).
 **Pronto quando:** o Claude Code edita e roda comandos na pasta da parte, e cada pedido de permissão
 aparece no cartão.
 
-### Etapa 35. Ferramentas de escritório do hub
+### Etapa 35. Ferramentas de escritório do hub (feita, D87)
 
-- [ ] Gráfico (barras, linhas, pizza) a partir de uma tabela, em SVG
-- [ ] Relatório e apresentação em PDF, com os gráficos
-- [ ] Ler uma planilha (do computador ou do Drive) a cada execução e calcular nela
+- [x] Gráfico (barras, linhas, pizza) a partir de uma tabela, em SVG
+- [x] Relatório e apresentação em PDF, com os gráficos
+- [x] Ler uma planilha (do computador ou do Drive) a cada execução e calcular nela
 
 **Pronto quando:** qualquer IA, até a do Ollama, monta o PDF do exemplo com os números conferidos.
 
