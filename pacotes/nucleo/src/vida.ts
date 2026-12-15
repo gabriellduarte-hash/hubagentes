@@ -7,6 +7,7 @@
  * devolvem a vida nova. Erros de uso viram ErroHub, com mensagem para gente.
  */
 import { disparosEntre, formatarQuando } from "./agendamento";
+import { ajusteDosNumeros, dadosDaConferencia, numerosForaDosDados } from "./conferencia";
 import type { Catalogo } from "./catalogo";
 import { diagnosticarPlanta } from "./diagnostico";
 import { ErroHub } from "./erros";
@@ -23,6 +24,7 @@ import {
   iniciarExecucao,
   produtoresDaRevisao,
   proximaEtapa,
+  refazerPelaConferencia,
   segurarRevisao,
 } from "./execucao";
 import { ajusteDaRevisao, notasDaRevisao, pedeAjuste, REVISOR, versaoPossivel } from "./orquestracao";
@@ -464,16 +466,86 @@ export function entregarEtapa(
   // versão segue adiante.
   const escolhe = noDaExecucao(vida.execucao, etapa.no_id)?.escolhe === true;
   const separada = escolhe ? separarEscolha(conteudo) : undefined;
+  // Etapa 39: na entrega de uma IA, o hub confere os números do texto com os dados.
+  const conferencia = conferirNumerosDaEntrega(vida, ctx, etapa.no_id, separada?.versao ?? conteudo, escolhe);
+  const aviso = conferencia?.segue ? avisoDaConferencia(conferencia.fora, extras.aviso) : undefined;
   const execucao = entregar(vida.execucao, etapa.no_id, separada?.versao ?? conteudo);
   const nova = registrar(
     { ...vida, execucao },
     evento(ctx, "entrega", etapa.parte.receita, conteudo, {
       execucao_id: execucao.id,
       no_id: etapa.no_id,
-      dados: { ...extras, tentativa: etapa.tentativa, ...(separada?.escolha ? { versao_escolhida: separada.escolha } : {}) },
+      dados: {
+        ...extras,
+        ...(aviso ? { aviso, conferencia: { numeros: conferencia!.fora } } : {}),
+        tentativa: etapa.tentativa,
+        ...(separada?.escolha ? { versao_escolhida: separada.escolha } : {}),
+      },
     }),
   );
+  if (conferencia && !conferencia.segue) return avancar(devolverPelaConferencia(nova, ctx, etapa.no_id, conferencia), ctx);
   return avancar(depoisDaRevisao(nova, ctx, etapa.no_id, conteudo), ctx);
+}
+
+interface ResultadoDaConferencia {
+  fora: string[];
+  volta: number;
+  limite: number;
+  /** As voltas acabaram: a entrega segue, com o aviso. */
+  segue: boolean;
+}
+
+/**
+ * Etapa 39 (§5.5): os dados da etapa (o material, as outras entregas, as instruções, o caderno e
+ * os números que as ferramentas devolveram) e os números do texto que não estão neles. Só na
+ * entrega de uma IA (a pessoa que faz à mão não é conferida), e não na revisão nem na escolha
+ * entre versões (elas citam os números dos outros).
+ */
+function conferirNumerosDaEntrega(vida: Vida, ctx: ContextoVida, noId: string, texto: string, escolhe: boolean): ResultadoDaConferencia | undefined {
+  const ex = vida.execucao;
+  const no = ex && noDaExecucao(ex, noId);
+  if (!ex || !no || !ctx.via || escolhe || no.receita === REVISOR) return undefined;
+  const daExecucao = vida.eventos.filter((e) => e.execucao_id === ex.id);
+  const textos = [
+    ...daExecucao.filter((e) => e.tipo === "entrada").map((e) => e.texto),
+    ...Object.entries(ex.passos).flatMap(([id, p]) => (id !== noId && p.resultado ? [p.resultado] : [])),
+    no.instrucoes ?? "",
+    ...(ex.roteiro?.etapas.map((e) => e.descricao) ?? []),
+    ctx.caderno.sobre,
+    ...ctx.caderno.pontos_chave,
+    ...ctx.caderno.documentos.map((d) => d.conteudo),
+  ];
+  const daFerramenta = daExecucao.flatMap((e) =>
+    e.tipo === "ferramenta" && Array.isArray(e.dados?.numeros) ? (e.dados.numeros as unknown[]).filter((n): n is number => typeof n === "number") : [],
+  );
+  const fora = numerosForaDosDados(texto, dadosDaConferencia(textos, daFerramenta));
+  if (!fora.length) return undefined;
+  const volta = ex.passos[noId]?.conferencias ?? 0;
+  const limite = politicaDe(ctx.caderno).voltas_revisao;
+  return { fora, volta, limite, segue: volta >= limite };
+}
+
+const listaDosNumeros = (fora: readonly string[]) => fora.slice(0, 6).join(", ") + (fora.length > 6 ? ` e mais ${fora.length - 6}` : "");
+
+/** Depois das voltas: a entrega segue, e a conversa avisa quais números conferir. */
+function avisoDaConferencia(fora: readonly string[], antes: unknown): string {
+  const texto = `A conferência do hub achou ${fora.length === 1 ? "um número que não está" : `${fora.length} números que não estão`} nos dados: ${listaDosNumeros(fora)}. Confira antes de usar.`;
+  return typeof antes === "string" && antes.trim() ? `${antes} ${texto}` : texto;
+}
+
+/** Etapa 39: a parte volta para a IA corrigir, com os números que não estão nos dados. */
+function devolverPelaConferencia(vida: Vida, ctx: ContextoVida, noId: string, c: ResultadoDaConferencia): Vida {
+  const ex = vida.execucao!;
+  const execucao = refazerPelaConferencia(ex, noId, ajusteDosNumeros(c.fora));
+  const quantos = c.fora.length === 1 ? "um número do texto não está" : `${c.fora.length} números do texto não estão`;
+  return registrar(
+    { ...vida, execucao },
+    evento(ctx, "ajuste", "sistema", `Conferência: ${quantos} nos dados (${listaDosNumeros(c.fora)}). Devolvi para a IA corrigir (volta ${c.volta + 1} de ${c.limite}).`, {
+      execucao_id: ex.id,
+      no_id: noId,
+      dados: { conferencia: { numeros: c.fora }, volta: c.volta + 1, limite: c.limite },
+    }),
+  );
 }
 
 /** A parte da execução (ou nada, quando o bloco não é uma parte). */

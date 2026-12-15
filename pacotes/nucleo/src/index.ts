@@ -107,6 +107,15 @@ export {
   type PermissaoRegistrada,
 } from "./autonomia";
 export {
+  ajusteDosNumeros,
+  type DadosDaConferencia,
+  dadosDaConferencia,
+  lerNumeros,
+  type NumeroLido,
+  numerosForaDosDados,
+  numerosParaGuardar,
+} from "./conferencia";
+export {
   AcaoDaOperacao,
   combinaPadrao,
   descreverAcao,
@@ -186,6 +195,7 @@ export {
   formatoDaEntrega,
   decidir,
   devolverPelaRevisao,
+  refazerPelaConferencia,
   entregar,
   NAO_SEGUIU,
   produtoresDaRevisao,

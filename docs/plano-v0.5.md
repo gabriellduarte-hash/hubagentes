@@ -351,7 +351,7 @@ adiantado) sem pedir nada depois da primeira.
 ### Etapa 39. A conferência
 
 - [ ] Os critérios de pronto de cada parte conferidos pelo hub (§5.5)
-- [ ] Os números do texto conferidos com os dados
+- [x] Os números do texto conferidos com os dados (D97)
 - [ ] A revisão por outra IA quando vale a pena (o que era do Hex)
 
 **Pronto quando:** um insight com um número que não está na planilha volta para a IA corrigir.

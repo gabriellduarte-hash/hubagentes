@@ -1,0 +1,103 @@
+/**
+ * Etapa 39: a conferência. Os números do texto conferidos com os dados (§5.5): o que não está nos
+ * dados nem sai deles por uma conta simples volta para a IA corrigir.
+ */
+import { describe, expect, it } from "vitest";
+import { dadosDaConferencia, lerNumeros, numerosForaDosDados, numerosParaGuardar } from "../src/conferencia";
+import { Caderno, type ContextoVida, comecarRodada, entregarEtapa, etapaAtual, receberEntrada, registrarFerramenta, type Tarefa, type Vida, vidaNova } from "../src/index";
+import { catalogo, DADOS, entrada, parte, planta, saida } from "./apoio";
+
+const PLANILHA = ["| Semana | Vendas | Pedidos |", "|---|---|---|", "| S1 | 1.000 | 40 |", "| S2 | 1.120 | 44 |", "| S3 | 980,50 | 38 |"].join("\n");
+
+describe("Etapa 39: ler os números de um texto", () => {
+  it("o jeito brasileiro, o americano, %, R$ e 'mil'; ambíguo vale dos dois jeitos", () => {
+    const lidos = lerNumeros("Vendeu R$ 1.840,50 (12,5%), 1,2 mil pedidos e 1840.5 na consulta; 1.840 itens.");
+    expect(lidos.map((n) => n.texto)).toEqual(["R$ 1.840,50", "12,5%", "1,2 mil", "1840.5", "1.840"]);
+    expect(lidos[0]).toMatchObject({ moeda: true, leituras: [{ valor: 1840.5, unidade: 0.01 }] });
+    expect(lidos[1]).toMatchObject({ porcento: true, leituras: [{ valor: 12.5, unidade: 0.1 }] });
+    expect(lidos[2]!.leituras[0]!.valor).toBeCloseTo(1200);
+    expect(lidos[4]!.leituras.map((l) => l.valor)).toEqual([1840, 1.84]);
+  });
+
+  it("o que não é dado fica fora: datas, horas, código, arquivos, listas, ordinais e rótulos com letra", () => {
+    const texto = "1. Na segunda 14/12/2026 às 08:00 (8h30), veja `SELECT 999` em vendas-2026.xlsx e https://x.com/a/777. É o 3º da S49 e do A4.";
+    expect(lerNumeros(texto).map((n) => n.texto)).toEqual([]);
+  });
+});
+
+describe("Etapa 39: os números do texto conferidos com os dados", () => {
+  const dados = dadosDaConferencia([PLANILHA]);
+
+  it("o que está nos dados passa, inclusive arredondado e no outro formato", () => {
+    expect(numerosForaDosDados("A S2 vendeu 1.120 e a S3, 980,50 (cerca de 981, ou 1 mil).", dados)).toEqual([]);
+    expect(numerosForaDosDados("Na consulta: 1120.0 e 980.5.", dados)).toEqual([]);
+  });
+
+  it("as contas simples passam: soma, média, diferença, variação e fatia", () => {
+    // Soma 3.100,50; média 1.033,50; 1.120 − 1.000 = 120; (1.120 − 1.000)/1.000 = 12%; 1.000/3.100,50 ≈ 32%.
+    expect(numerosForaDosDados("Total de 3.100,50, média de 1.033,50. A S2 vendeu 120 a mais (+12%). A S1 foi 32% do total.", dados)).toEqual([]);
+  });
+
+  it("um número que não está nos dados nem sai deles volta (o insight inventado)", () => {
+    expect(numerosForaDosDados("As vendas subiram 12%. O ticket médio foi R$ 87,40 e a S4 vai vender 1.300.", dados)).toEqual(["R$ 87,40", "1.300"]);
+  });
+
+  it("anos, contagens pequenas e datas não contam; sem dados que contem, não confere", () => {
+    expect(numerosForaDosDados("Em 2026, 3 semanas, até 15/12.", dados)).toEqual([]);
+    const semDados = dadosDaConferencia(["Resuma em 5 tópicos as vendas de 2026."]);
+    expect(numerosForaDosDados("O faturamento foi R$ 87,40.", semDados)).toEqual([]);
+  });
+
+  it("os números que uma ferramenta devolveu contam (e as somas das tabelas dela)", () => {
+    const daConsulta = numerosParaGuardar("| categoria | total |\n|---|---|\n| papel | 4210.75 |\n| caneta | 389.25 |");
+    const comConsulta = dadosDaConferencia([PLANILHA], daConsulta);
+    expect(numerosForaDosDados("Papel somou R$ 4.210,75; caneta, R$ 389,25; juntos, R$ 4.600,00.", comConsulta)).toEqual([]);
+  });
+});
+
+describe("Etapa 39: a entrega de uma IA com um número fora dos dados volta para ela corrigir", () => {
+  const p = planta([entrada("planilha"), parte("insights", DADOS), saida("resultado")], [["planilha", "insights"], ["insights", "resultado"]]);
+  const tarefa: Tarefa = { id: "vendas", nome: "Insights de vendas", descricao: "", agendamento: { tipo: "manual" }, fuso: "UTC", ativa: true, criada_em: "2026-12-14T10:00:00.000Z", fluxo: p.fluxo };
+  let n = 0;
+  const ctx = (via?: string, voltas?: number): ContextoVida => ({
+    agora: new Date("2026-12-14T11:00:00.000Z"),
+    novoId: () => `id-${++n}`,
+    catalogo,
+    tarefa,
+    caderno: voltas === undefined ? p.caderno : Caderno.parse({ ...p.caderno, politica: { ...p.caderno.politica, voltas_revisao: voltas } }),
+    ...(via ? { via } : {}),
+  });
+  const comPlanilha = (c: ContextoVida): Vida => receberEntrada(comecarRodada(vidaNova(), c), c, PLANILHA);
+  const INVENTADO = "As vendas subiram 12% na S2. O ticket médio foi R$ 87,40.";
+  const CERTO = "As vendas subiram 12% na S2 (de 1.000 para 1.120).";
+
+  it("o insight inventado volta, com os números no ajuste; corrigido, a execução termina", () => {
+    const c = ctx("Claude Code");
+    const devolvida = entregarEtapa(comPlanilha(c), c, INVENTADO);
+    const ajuste = devolvida.eventos.findLast((e) => e.tipo === "ajuste");
+    expect(ajuste).toMatchObject({ autor: "sistema", dados: { conferencia: { numeros: ["R$ 87,40"] }, volta: 1, limite: 2 } });
+    expect(ajuste!.texto).toBe("Conferência: um número do texto não está nos dados (R$ 87,40). Devolvi para a IA corrigir (volta 1 de 2).");
+    const deNovo = etapaAtual(devolvida, catalogo);
+    expect(deNovo).toMatchObject({ no_id: "insights", tentativa: 2 });
+    expect(devolvida.execucao!.passos.insights).toMatchObject({ status: "em_andamento", anterior: INVENTADO, conferencias: 1 });
+    expect(devolvida.execucao!.passos.insights!.ajustes.at(-1)).toContain("R$ 87,40");
+    const pronta = entregarEtapa(devolvida, c, CERTO);
+    expect(pronta.rodadas.at(-1)?.estado).toBe("concluida");
+  });
+
+  it("acabaram as voltas: a entrega segue, com o aviso dos números", () => {
+    const c = ctx("Claude Code", 0);
+    const seguiu = entregarEtapa(comPlanilha(c), c, INVENTADO);
+    expect(seguiu.rodadas.at(-1)?.estado).toBe("concluida");
+    const entrega = seguiu.eventos.findLast((e) => e.tipo === "entrega");
+    expect(entrega?.dados).toMatchObject({ aviso: "A conferência do hub achou um número que não está nos dados: R$ 87,40. Confira antes de usar.", conferencia: { numeros: ["R$ 87,40"] } });
+  });
+
+  it("a pessoa que faz à mão não é conferida; o número que a ferramenta devolveu conta", () => {
+    const manual = ctx();
+    expect(entregarEtapa(comPlanilha(manual), manual, INVENTADO).rodadas.at(-1)?.estado).toBe("concluida");
+    const c = ctx("Codex");
+    const consultou = registrarFerramenta(comPlanilha(c), c, { no_id: "insights", autor: DADOS, texto: "Consultou os dados", dados: { ferramenta: "consultar_dados", ok: true, numeros: [87.4] } });
+    expect(entregarEtapa(consultou, c, INVENTADO).rodadas.at(-1)?.estado).toBe("concluida");
+  });
+});

@@ -477,6 +477,8 @@ export const Passo = z.strictObject({
   entregas: z.number().int().min(0).default(0),
   /** Etapa 22: na revisão, quantas vezes ela já devolveu o trabalho sozinha. */
   voltas: z.number().int().min(0).optional(),
+  /** Etapa 39: quantas vezes a conferência do hub devolveu esta parte para a IA corrigir. */
+  conferencias: z.number().int().min(0).optional(),
 });
 export type Passo = z.infer<typeof Passo>;
 

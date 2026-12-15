@@ -312,6 +312,11 @@ describe("Etapa 35, pronto quando", () => {
       expect(html).toContain(`A semana S3 vendeu R$ ${br(somaPor(1).get("S3")!)}.`);
       // O cartão do gráfico abre o arquivo no visualizador.
       expect(usos[1]?.dados?.arquivo).toMatch(/graficos[\\/].+\.svg$/);
+      // Etapa 39: os números que a consulta e o gráfico devolveram ficam no evento, para a conferência.
+      const guardados = (i: number) => (usos[i]?.dados?.numeros ?? []) as number[];
+      // (a tabela do gráfico mostra o total arredondado: 3.733 para 3.733,1)
+      expect(guardados(1).some((v) => Math.abs(v - somaPor(1).get("S3")!) < 1)).toBe(true);
+      expect(guardados(3)).toEqual([]);
     } finally {
       ia.parar();
     }

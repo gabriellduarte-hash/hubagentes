@@ -391,6 +391,31 @@ export function devolverPelaRevisao(
   return ex;
 }
 
+/**
+ * Etapa 39: a conferência do hub achou um problema na entrega (um número que não está nos dados).
+ * A própria parte refaz, com o ajuste e a versão anterior; o que dependia dela volta a pendente.
+ */
+export function refazerPelaConferencia(execucao: Execucao, noId: string, ajuste: string): Execucao {
+  exigirEmAndamento(execucao);
+  const ex = structuredClone(execucao);
+  const ctx = contexto(ex);
+  const p = ctx.passo(noId);
+  if (ctx.no(noId).tipo !== "parte" || p.status !== "concluido") {
+    throw new ErroHub(`"${nomeDoNo(ctx.no(noId))}" não tem entrega para conferir.`);
+  }
+  for (const id of descendentes(noId, ctx.sucessores)) {
+    const d = ctx.passo(id);
+    d.status = "pendente";
+    delete d.resultado;
+  }
+  if (p.resultado !== undefined) p.anterior = p.resultado;
+  delete p.resultado;
+  p.status = "pendente";
+  p.ajustes.push(ajuste);
+  p.conferencias = (p.conferencias ?? 0) + 1;
+  return ex;
+}
+
 /** Etapa 22: a revisão não liberou e as voltas acabaram: ela espera a decisão da pessoa. */
 export function segurarRevisao(execucao: Execucao, noId: string): Execucao {
   exigirEmAndamento(execucao);

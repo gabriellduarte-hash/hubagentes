@@ -86,6 +86,10 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   gatilho: um arquivo numa pasta, outra tarefa que terminou, um commit novo ou falhas demais. A
   página Operações virou "Começam sozinhas": a lista das tarefas que começam pelo horário ou por um
   gatilho, com o que aconteceu e quanto gastou. Pausar a tarefa pausa também os gatilhos dela.
+- **A conferência dos números (D97):** quando uma IA entrega um texto sobre dados, o hub confere
+  cada número com os dados (a planilha, as consultas, as entregas anteriores e as contas simples
+  com eles). Um número que não está lá volta para a IA corrigir, e a conversa diz quais. Depois de
+  duas voltas, a entrega segue com um aviso dos números a conferir.
 
 ## 0.2.0-beta.8 (2026-12-09)
 

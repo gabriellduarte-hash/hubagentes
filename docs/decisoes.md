@@ -4674,3 +4674,53 @@ pessoa procurar onde configurar. Manter a operação por dentro preserva o que j
 **Com isto a Etapa 38 está pronta.** A tarefa do exemplo roda quatro segundas seguidas sem pedir
 nada (o teste do servidor da D94).
 
+## D97. Etapa 39 (1/3): os números do texto conferidos com os dados (2026-12-14)
+
+**Decisão.** Quando uma IA entrega uma parte, o hub confere os números do texto com os dados
+daquela execução (§5.5). É uma conta, sem IA.
+- **Os dados de uma parte:**
+  - o material (a planilha anexada e o pedido);
+  - as entregas das outras partes;
+  - as instruções da parte e as etapas do plano;
+  - o caderno (o "sobre", os pontos-chave e os documentos);
+  - os números que as ferramentas devolveram na execução. O servidor passou a guardar esses
+    números no evento da ferramenta (`dados.numeros`, até 400 por uso): `ler_arquivo`,
+    `consultar_dados`, `fazer_grafico`, `buscar_web`, `ler_pagina`, `ler_codigo` e `terminal`.
+    Também entram as ferramentas próprias do Claude Code, que o hub vê pelo resultado delas.
+- **Um número passa quando está nos dados ou sai deles por uma conta simples:**
+  - a soma, a média e a contagem de uma coluna de tabela;
+  - a diferença entre dois números;
+  - a variação ou a fatia em porcentagem entre dois números. Com muitos dados, essas contas usam
+    só os agregados (somas, médias e os números das ferramentas), para a conta não explicar
+    qualquer número.
+
+  Vale arredondado ou truncado no último dígito escrito ("981" para 980,50; "1,2 mil").
+- **Os dois jeitos de escrever valem.** "1.840,50" é o brasileiro e "1840.5" sai das consultas.
+  Um número que pode ser lido dos dois jeitos, como "1.840", vale dos dois.
+- **Não contam:**
+  - datas e horas;
+  - anos;
+  - itens de lista e ordinais;
+  - números até 10 sem %, sem R$ e sem "mil" (são contagens: "3 produtos");
+  - o que está em código, endereços e nomes de arquivo;
+  - rótulos com letra colada ("S49", "A4").
+
+  Sem pelo menos 3 números que contem nos dados, não há o que conferir e a parte segue.
+- **Quem é conferido:** só a entrega de uma IA (`ctx.via`: o servidor, o executor do HUD e o
+  cliente MCP). A pessoa que faz à mão não é conferida. A revisão e a escolha entre versões também
+  não, porque citam os números dos outros.
+- **Um número fora dos dados:** a própria parte volta para a IA (`refazerPelaConferencia`), com o
+  ajuste "estes números não estão nos dados…; use só números que vêm dos dados (consultar_dados,
+  fazer_grafico) ou tire-os" e a versão anterior. A conversa mostra "Conferência: 2 números do
+  texto não estão nos dados (R$ 87,40, 1.300). Devolvi para a IA corrigir (volta 1 de 2)".
+- **As voltas** seguem a política da revisão (`voltas_revisao`, padrão 2) e ficam contadas no
+  passo (`conferencias`). Acabadas as voltas, a entrega segue com o aviso "A conferência do hub
+  achou … Confira antes de usar.", para não travar uma tarefa agendada.
+
+**Pronto quando, conferido num teste do núcleo:** um insight com um número que não está na
+planilha ("O ticket médio foi R$ 87,40") volta para a IA corrigir. A versão corrigida ("de 1.000
+para 1.120", "+12%") termina a execução.
+
+**Por quê.** A IA erra números (risco 5 do plano). No exemplo do §3, os números vêm das ferramentas
+do hub, e a conferência garante que o texto não inventou nenhum.
+

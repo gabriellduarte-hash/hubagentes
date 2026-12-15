@@ -24,6 +24,7 @@ import {
   MODELOS_CLAUDE_CODE,
   dizQueEnviouEmail,
   etapasNaoFeitas,
+  numerosParaGuardar,
   montarRoteiro,
   type Roteiro,
   emailsDoPedido,
@@ -140,6 +141,16 @@ import { salvarConclusoes } from "./saidas";
 import { type Comparacoes, criarComparacoes } from "./comparacao";
 import { arquivos as nArquivos, type CopiaDaPasta, type Copias, criarCopias, type FotoDaPasta } from "./copias";
 import { enviarComCuidado, frasesDoNaoEnvio } from "./envios";
+
+/** Etapa 39: as ferramentas cujo resultado é dado (leem, consultam, desenham, buscam). */
+const FERRAMENTAS_DE_DADOS = new Set(["ler_arquivo", "consultar_dados", "fazer_grafico", "buscar_web", "ler_pagina", "ler_codigo", "terminal"]);
+
+/** Os números do resultado de uma ferramenta de dados, para a conferência (vazio: nada a guardar). */
+function numerosDoUso(ferramenta: string, resultado: string): { numeros?: number[] } {
+  if (!FERRAMENTAS_DE_DADOS.has(ferramenta) || !resultado) return {};
+  const numeros = numerosParaGuardar(resultado.slice(0, 200_000));
+  return numeros.length ? { numeros } : {};
+}
 
 /**
  * D53: sobre o que a ferramenta da vez trabalha, para o HUD mostrar como num chat ("Pesquisando
@@ -1482,6 +1493,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             // Etapa 31: o cartão da operação mostra os parâmetros e, no terminal e no git, a saída.
             parametros: parametrosDoUso(argumentos),
             ...(id === "terminal" || id === "git" ? { saida: feito.paraModelo.slice(0, 3000) } : {}),
+            // Etapa 39: os números que a ferramenta devolveu (os dados da conferência).
+            ...numerosDoUso(id, feito.paraModelo),
           });
           if (id === "enviar_email") enviouEmail = true;
           return feito.paraModelo;
@@ -1562,6 +1575,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               ...(u.alvo ? { caminho: curto(u.alvo, op.permissoes.casa) } : {}),
               ...(u.saida ? { saida: u.saida } : {}),
               ...(permissao ? { permissao } : {}),
+              // Etapa 39: o que a IA leu com as ferramentas dela também é dado para a conferência.
+              ...(ev.ok && typeof ev.resultado === "string" ? numerosDoUso(u.equivalente, ev.resultado) : {}),
             });
           }
           return;
