@@ -17,7 +17,7 @@ import { PaginaMotores } from "./componentes/PaginaMotores";
 import { PaginaTarefa } from "./componentes/PaginaTarefa";
 import { useVoltaDoLogin } from "./componentes/PrimeiroUso";
 import { cx } from "./componentes/util";
-import { notificarNoComputador, prontasNovas, textoDoAviso } from "./estado/avisoDePronto";
+import { notificarNoComputador, paradasNovas, prontasNovas, textoDoAviso } from "./estado/avisoDePronto";
 import { temaEfetivo, useLoja } from "./estado/loja";
 import { usePainel } from "./estado/painel";
 import { rotaDoEndereco } from "./estado/rota";
@@ -103,9 +103,31 @@ function useAvisoDePronto() {
       }
     };
     conferir(useLoja.getState());
-    return useLoja.subscribe((s, antes) => {
-      if (s.vidas !== antes.vidas) conferir(s);
+    // Etapa 40 (§3, passo 5): a execução que começou sozinha e parou diz o quê e o que fazer.
+    const paradas = () => {
+      const { tarefas, vidas } = useLoja.getState();
+      const { falhas, pedidos } = useMotores.getState();
+      for (const p of paradasNovas(tarefas, vidas, falhas, pedidos, vistas)) {
+        vistas.add(p.marca);
+        const abrir = () => abrirExecucao(p.tarefa.id, p.execucao_id);
+        useLoja.getState().avisar(`${p.titulo}: ${p.corpo}`, "erro", { rotulo: "Ver", aoClicar: abrir });
+        notificarNoComputador(p, abrir);
+      }
+    };
+    paradas();
+    const sairDaLoja = useLoja.subscribe((s, antes) => {
+      if (s.vidas !== antes.vidas) {
+        conferir(s);
+        paradas();
+      }
     });
+    const sairDosMotores = useMotores.subscribe((s, antes) => {
+      if (s.falhas !== antes.falhas || s.pedidos !== antes.pedidos) paradas();
+    });
+    return () => {
+      sairDaLoja();
+      sairDosMotores();
+    };
   }, []);
 }
 

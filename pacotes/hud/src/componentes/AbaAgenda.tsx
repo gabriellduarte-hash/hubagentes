@@ -7,6 +7,7 @@ import { useLoja } from "../estado/loja";
 import { useGatilhos } from "../estado/operacoes";
 import { usePainel } from "../estado/painel";
 import type { TarefaHud } from "../estado/tipos";
+import { abrirArquivoSalvo } from "../visualizador/Visualizador";
 import { AgendaCampos, agendamentoValido, proximasFormatadas } from "./AgendaCampos";
 import { Cartao } from "./campos";
 import { GatilhosDaTarefa } from "./GatilhosDaTarefa";
@@ -123,12 +124,26 @@ function OQueSaiu({ tarefa }: { tarefa: TarefaHud }) {
               ) : (
                 <>
                   {s.resumo && <p>{s.resumo}</p>}
+                  {s.entregues.length > 0 && (
+                    // Etapa 40: o que a IA entregou (o PDF do report) abre direto daqui.
+                    <p className="o-que-saiu-arquivos">
+                      <FileText size={13} />
+                      {s.entregues.map((e, i) => (
+                        <span key={e.caminho}>
+                          {i > 0 && ", "}
+                          <button type="button" className="link" title={e.caminho} onClick={() => void abrirArquivoSalvo(e.caminho)}>
+                            {e.nome}
+                          </button>
+                        </span>
+                      ))}
+                    </p>
+                  )}
                   {s.arquivos.length > 0 && (
                     <p className="o-que-saiu-arquivos">
                       <FileText size={13} /> {s.arquivos.join(", ")}
                     </p>
                   )}
-                  {!s.resumo && s.arquivos.length === 0 && <p className="dica">A entrega está na conversa.</p>}
+                  {!s.resumo && s.arquivos.length === 0 && s.entregues.length === 0 && <p className="dica">A entrega está na conversa.</p>}
                 </>
               )}
             </li>

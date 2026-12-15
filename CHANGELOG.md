@@ -102,6 +102,10 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   é escrever um texto importante (contrato, proposta, comunicado, carta…), o plano ganha uma
   revisão feita por uma IA diferente da que escreveu. "Sem revisão" no pedido dispensa. Dá para
   desligar a dos textos importantes em IAs > Avançado.
+- **O PDF no aviso de pronto, e o aviso quando algo falha (D100):** o "O que saiu" mostra o
+  arquivo que a IA entregou (o PDF do report), que abre com um clique, e o aviso de pronto diz qual
+  é. Uma execução que começou sozinha e parou também avisa: a IA falhou, uma parte espera a sua
+  permissão ou o tempo acabou. O aviso diz o quê e o que fazer.
 
 ## 0.2.0-beta.8 (2026-12-09)
 

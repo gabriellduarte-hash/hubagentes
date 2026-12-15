@@ -4849,3 +4849,47 @@ segundo olhar de outra IA pega o que a primeira deixou passar.
 - os números conferidos com os dados (D97);
 - os critérios de pronto medidos pelo hub (D98);
 - a revisão por outra IA quando vale a pena (D99).
+
+## D100. Etapa 40 (1/2): o exemplo do §3 de ponta a ponta num teste (2026-12-14)
+
+**Decisão.** O exemplo do §3 ganhou um teste de ponta a ponta (`servidor/testes/etapa40.test.ts`),
+com uma planilha de verdade e uma IA de mentira. O teste segue o caminho da pessoa:
+1. **O pedido do §3.** O planejador faz as três perguntas da tela: "Onde está a planilha de
+   vendas?", "Reports semanais: atualizo um arquivo que você já tem ou faço um novo a cada
+   semana?" e o horário.
+2. **As respostas** entram no pedido como na tela (`linhaDaResposta`). O plano sai em cinco linhas,
+   "Toda segunda às 08:00", com uma IA só e sem revisão a mais.
+3. **"Agendar".** O único risco é "repete sozinho", por isso a pessoa aprova. A tarefa guarda o
+   plano como modelo (D94).
+4. **A segunda às 08:01:** a agenda dispara, e a IA usa as ferramentas do hub:
+   - `consultar_dados` na planilha da pasta;
+   - dois `fazer_grafico`;
+   - `salvar_arquivo` com a apresentação em PDF em Resultados › Reports semanais.
+
+   Os insights saem só com os números que a consulta devolveu (o total e a variação sobre a
+   semana anterior).
+5. **A conferência (D97, D98) aprova de primeira:** os números estão nos dados, e o PDF tem uma
+   página por slide e os dois gráficos. A entrega mostra "Report S3.pdf abre: 3 páginas, 2
+   gráficos".
+6. **Na segunda seguinte,** com uma semana a mais na planilha, a mesma tarefa lê o arquivo de novo
+   e sai o "Report S4.pdf", com a queda da semana ("59,8% a menos").
+7. **Depois do "Agendar",** nada foi pedido à pessoa.
+
+**O teste mostrou três lacunas, resolvidas junto:**
+- **O PDF no "O que saiu" e no aviso de pronto.** Antes, o "O que saiu" (D95) só listava as
+  cópias que o hub guarda do resultado. Agora `oQueSaiu` traz também `entregues`: os arquivos que
+  a IA salvou na execução, com o caminho. A aba Agendamento abre o PDF direto. O aviso de pronto
+  diz o arquivo quando a primeira linha da entrega não o cita: "A S3 vendeu R$ 3.733,10. (Arquivo:
+  Report S3.pdf)".
+- **O aviso quando algo falha (§3, passo 5).** Uma execução que começou sozinha e parou também
+  avisa, uma vez só, com "Ver" e a notificação do computador, se ligada (`paradasNovas`):
+  - **a IA falhou e ninguém assumiu:** "parou: <o que houve>. <o que fazer>";
+  - **uma parte espera a permissão:** "espera você: … precisa da sua permissão";
+  - **a execução foi cancelada sozinha há pouco** (o tempo acabou): "não terminou: <motivo>".
+    O cancelamento pela pessoa não avisa.
+- **A IA de mentira leu "3733.1" como 37.331.** A conferência devolveu o número duas vezes, como
+  devia. O erro era do teste, e foi corrigido no teste; fica como prova de que a conferência pega
+  um número errado.
+
+**Por quê.** O "pronto quando" da v0.5 é a pessoa agendar o exemplo e receber o PDF na segunda.
+Este teste garante o caminho inteiro, sem as IAs de verdade.

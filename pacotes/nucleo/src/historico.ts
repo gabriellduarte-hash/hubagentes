@@ -209,6 +209,11 @@ export interface SaidaDaExecucao {
   resumo?: string;
   /** Os nomes dos arquivos que o hub guardou (sem a pasta). */
   arquivos: string[];
+  /**
+   * Etapa 40: os arquivos que a IA entregou na execução (pelo salvar_arquivo: o PDF do report), para
+   * abrir direto do "O que saiu" e para o aviso de pronto dizer qual é.
+   */
+  entregues: { nome: string; caminho: string }[];
   /** Por que não saiu nada (na cancelada). */
   motivo?: string;
 }
@@ -244,6 +249,11 @@ export function oQueSaiu(vida: Pick<Vida, "eventos" | "rodadas">, limite = 12): 
       ? (fim.dados.arquivos as unknown[]).filter((a): a is string => typeof a === "string").map((a) => a.split(/[\\/]/).at(-1) ?? a)
       : [];
     const resumo = texto ? primeiraLinha(texto) : "";
+    const entregues = new Map<string, string>();
+    for (const e of vida.eventos) {
+      if (e.execucao_id !== r.id || e.tipo !== "ferramenta" || e.dados?.ferramenta !== "salvar_arquivo" || e.dados?.ok !== true) continue;
+      if (typeof e.dados.arquivo === "string" && e.dados.arquivo) entregues.set(e.dados.arquivo, e.dados.arquivo.split(/[\\/]/).at(-1) ?? e.dados.arquivo);
+    }
     lista.push({
       execucao_id: r.id,
       numero: r.numero,
@@ -253,6 +263,7 @@ export function oQueSaiu(vida: Pick<Vida, "eventos" | "rodadas">, limite = 12): 
       estado: r.estado,
       ...(resumo ? { resumo } : {}),
       arquivos,
+      entregues: [...entregues].slice(-6).map(([caminho, nome]) => ({ nome, caminho })),
       ...(r.estado === "cancelada" ? { motivo: r.resumo ?? "Cancelada" } : {}),
     });
   }
