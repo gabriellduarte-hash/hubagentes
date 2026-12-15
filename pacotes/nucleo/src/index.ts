@@ -107,6 +107,7 @@ export {
   type PermissaoRegistrada,
 } from "./autonomia";
 export {
+  ajusteDaConferencia,
   ajusteDosNumeros,
   type DadosDaConferencia,
   dadosDaConferencia,
@@ -114,6 +115,8 @@ export {
   type NumeroLido,
   numerosForaDosDados,
   numerosParaGuardar,
+  type ProblemaDaConferencia,
+  problemasDaConferencia,
 } from "./conferencia";
 export {
   AcaoDaOperacao,

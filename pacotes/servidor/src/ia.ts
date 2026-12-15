@@ -115,6 +115,8 @@ import {
   FERRAMENTAS_DO_CLAUDE_CODE,
   pedidoDaPropria,
   usoDaPropria,
+  type RegistroDaEtapa,
+  type UsoDeFerramenta,
 } from "@hubagentes/nucleo";
 import { z } from "zod";
 import { caminhoDoAnexo } from "./anexos";
@@ -141,6 +143,8 @@ import { salvarConclusoes } from "./saidas";
 import { type Comparacoes, criarComparacoes } from "./comparacao";
 import { arquivos as nArquivos, type CopiaDaPasta, type Copias, criarCopias, type FotoDaPasta } from "./copias";
 import { enviarComCuidado, frasesDoNaoEnvio } from "./envios";
+import { type ArquivoSalvo, conferirCriterios, type ResultadoDoComando, type ResultadoDosCriterios } from "./criterios";
+import { rodarTestesDoHub } from "./codigo";
 
 /** Etapa 39: as ferramentas cujo resultado é dado (leem, consultam, desenham, buscam). */
 const FERRAMENTAS_DE_DADOS = new Set(["ler_arquivo", "consultar_dados", "fazer_grafico", "buscar_web", "ler_pagina", "ler_codigo", "terminal"]);
@@ -184,8 +188,11 @@ export interface TrabalhoIa {
   inicio: string;
   /** Tentativa automática (1 = primeira). */
   vez: number;
-  /** pensando = esperando o modelo; ferramenta = usando uma; permissao = esperando a pessoa; delegando = um colega está ajudando. */
-  fase: "pensando" | "ferramenta" | "permissao" | "delegando";
+  /**
+   * pensando = esperando o modelo; ferramenta = usando uma; permissao = esperando a pessoa;
+   * delegando = um colega está ajudando; conferindo = o hub confere a entrega (Etapa 39: os testes).
+   */
+  fase: "pensando" | "ferramenta" | "permissao" | "delegando" | "conferindo";
   ferramenta?: string | undefined;
   /** O arquivo ou pasta da ferramenta em uso ("~/Documentos/relatorio.xlsx"). */
   alvo?: string | undefined;
@@ -285,6 +292,8 @@ export interface OpcoesIa {
   gerarPdf?: ((html: string) => Promise<Uint8Array>) | undefined;
   /** Etapa 33: a cópia das pastas antes de cada parte que escreve (o "Desfazer"). */
   copias?: Copias;
+  /** Etapa 39: como o hub roda os testes de um projeto para conferir a parte (os testes trocam). */
+  testar?: (pasta: string, comando: string, sinal?: AbortSignal) => Promise<ResultadoDoComando>;
   /** O Codex instalado pela pessoa (o plano do ChatGPT), rodando como motor. */
   codex?: CodexDoHub;
   /** O Claude Code instalado e logado pela pessoa (o plano do Claude), rodando como motor (D39). */
@@ -989,6 +998,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // Modelo local (Ollama) roda no processador da pessoa: mais lento, então mais tempo por etapa.
       const sinal = AbortSignal.any([controle.signal, AbortSignal.timeout(op.limite ?? (motor.provedor === "ollama" ? 15 : 5) * 60_000)]);
       let usouFerramenta = false;
+      // Etapa 39: os arquivos que a parte gravou pelas ferramentas do hub (a conferência confere).
+      const salvos: ArquivoSalvo[] = [];
       // D38: quantas vezes tentar de novo sozinho vem da política (padrão: 1).
       const esperasDaEtapa = Array.from({ length: politica.tentativas }, (_, i) => esperas[Math.min(i, esperas.length - 1)] ?? 5_000);
 
@@ -1481,6 +1492,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               ...(op.criarTransporte ? { criarTransporte: op.criarTransporte } : {}),
             },
           });
+          if (id === "salvar_arquivo" || id === "editar_codigo") salvos.push({ caminho: feito.caminho, ferramenta: id, pdf: feito.pdf });
           registrarUso(feito.resumo, {
             ferramenta: id,
             caminho: curto(feito.caminho, op.permissoes.casa),
@@ -1493,6 +1505,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             // Etapa 31: o cartão da operação mostra os parâmetros e, no terminal e no git, a saída.
             parametros: parametrosDoUso(argumentos),
             ...(id === "terminal" || id === "git" ? { saida: feito.paraModelo.slice(0, 3000) } : {}),
+            ...(feito.pdf ? { pdf: feito.pdf } : {}),
             // Etapa 39: os números que a ferramenta devolveu (os dados da conferência).
             ...numerosDoUso(id, feito.paraModelo),
           });
@@ -1768,7 +1781,47 @@ export function criarIa(op: OpcoesIa): IaDoHub {
 
       // Etapa 33: antes de a parte começar, a cópia das pastas em que ela pode escrever; no fim (com
       // qualquer resultado), o que mudou vai para a conversa, com o "Desfazer".
-      const fotos = fotografarAntes(tarefa.id, execucaoId, etapa, pastasQueAParteMexe(ferramentas.map((f) => f.id), motor.provedor, modos.arquivos.modo));
+      const pastasDaParte = pastasQueAParteMexe(ferramentas.map((f) => f.id), motor.provedor, modos.arquivos.modo);
+      const fotos = fotografarAntes(tarefa.id, execucaoId, etapa, pastasDaParte);
+      // A foto de depois sai uma vez só: a conferência (Etapa 39) e a nota do "Desfazer" usam a mesma.
+      let depois: Promise<CopiaDaPasta[]> | undefined;
+      const compararUmaVez = () => (depois ??= compararDepois(etapa, fotos));
+      /** Etapa 39: os critérios de pronto que o hub mede (o arquivo abre, os testes passam…). Nunca falha. */
+      const conferirAParte = async (resposta: { usos: readonly UsoDeFerramenta[] }, registro: RegistroDaEtapa | undefined): Promise<ResultadoDosCriterios | undefined> => {
+        try {
+          const fotografadas = (await fotos.catch(() => [] as FotoDaPasta[])).map((f) => f.pasta);
+          const mudancas = await compararUmaVez();
+          const lidos = resposta.usos.flatMap((u) => (["ler_arquivo", "consultar_dados", "ler_codigo"].includes(u.ferramenta) && typeof u.argumentos.caminho === "string" ? [u.argumentos.caminho] : []));
+          const roteiro = op.armazem.retrato().vidas[tarefa.id]?.execucao?.roteiro;
+          // A parte que faz o pedido inteiro fica com o roteiro todo (D38).
+          const numeros = roteiro ? (partesDoNo(roteiro, etapa.no_id) ?? roteiro.etapas.map((_, i) => i + 1)) : [];
+          const doRoteiro = numeros.map((n) => roteiro?.etapas[n - 1]?.descricao ?? "");
+          const pede = [...(etapa.padrao ? [] : [etapa.tarefa]), ...doRoteiro].join("\n");
+          const testar = op.testar ?? rodarTestesDoHub;
+          return await conferirCriterios({
+            salvos,
+            registro,
+            mudancas,
+            fotografadas,
+            ondeProcurar: [...pastasDaParte, join(op.pastaSaidas, nomeDeArquivo(tarefa.nome))],
+            ignorar: [...anexos.map((a) => a.nome), ...lidos],
+            pastasDeCodigo: op.permissoes.pastas().filter((p) => p.codigo).map((p) => p.caminho),
+            retestar: testesQueFalharam(tarefa.id, execucaoId, etapa.no_id),
+            pedeGrafico: /(?<!sem\s)gr[aá]fic/i.test(pede),
+            // Com o terminal bloqueado na tarefa, o hub também não roda comandos.
+            ...(modos.terminal.modo !== "bloqueado" ? { testar: (pasta: string, comando: string) => testar(pasta, comando, controle.signal) } : {}),
+            aoTestar: (comando) => {
+              trabalho.fase = "conferindo";
+              trabalho.alvo = comando;
+              trabalho.ferramenta = undefined;
+              avisar();
+            },
+          });
+        } catch (erro) {
+          console.error("Conferência:", erro instanceof Error ? erro.message : erro);
+          return undefined;
+        }
+      };
       return (
         fotos
           .then(() => {
@@ -1776,8 +1829,12 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             if (controle.signal.aborted) throw new DOMException("parou", "AbortError");
             return fazer();
           })
-          .then((resposta) => {
+          .then(async (resposta) => {
             usar(resposta.modelo, resposta.tokens.entrada, resposta.tokens.saida, resposta.ms, resposta.usos.length, true);
+            if (controle.signal.aborted) return paradaPelaPessoa();
+            // Etapa 16: o "Registro da etapa" sai do resultado e fica no evento, para o histórico.
+            const { entrega, registro } = separarRegistro(resposta.texto);
+            const criterios = await conferirAParte(resposta, registro);
             if (controle.signal.aborted) return paradaPelaPessoa();
             op.armazem.transacao((atual) => {
               const t = atual.espaco.tarefas.find((x) => x.id === tarefa.id);
@@ -1799,13 +1856,13 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               // (num fluxo com várias partes, só na que tem envio: as outras nem deveriam enviar).
               const enviaAqui = !partes || partes.some((n) => roteiro?.etapas[n - 1]?.tipo === "enviar_email");
               const inventouEnvio = enviaAqui && !enviouEmail && dizQueEnviouEmail(resposta.texto);
-              const aviso = faltando.length
+              const avisoDoEnvio = faltando.length
                 ? `${faltando.map((f) => `A etapa ${f.numero} do roteiro não foi feita: ${f.etapa.descricao}.`).join(" ")} Para enviar, use "Enviar por e-mail" no resultado: o endereço já vem preenchido.`
                 : inventouEnvio
                   ? `${nomeCurto(motor.provedor)} escreveu que enviou um e-mail, mas nenhum e-mail saiu pelo hub. Para enviar, use "Enviar por e-mail" no resultado.`
                   : undefined;
-              // Etapa 16: o "Registro da etapa" sai do resultado e fica no evento, para o histórico.
-              const { entrega, registro } = separarRegistro(resposta.texto);
+              // Etapa 39: o que o hub não conseguiu medir (um teste que passou do tempo) vai junto no aviso.
+              const aviso = [avisoDoEnvio, ...(criterios?.avisos ?? [])].filter(Boolean).join(" ") || undefined;
               const nova = entregarEtapa(
                 v,
                 {
@@ -1823,6 +1880,10 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                   ...(escolha ? { escolha } : {}),
                   // Etapa 23: a IA continuou a conversa de uma tentativa anterior desta etapa.
                   ...(trabalho.sessao?.retomada ? { retomada: textoDaRetomada(motor.provedor) } : {}),
+                  // Etapa 39: os critérios de pronto que o hub mediu (o núcleo junta com os números).
+                  ...(criterios
+                    ? { criterios: { problemas: criterios.problemas, conferidos: criterios.conferidos, testes_falhando: criterios.testesFalhando } }
+                    : {}),
                 },
                 etapa.no_id,
               );
@@ -1883,7 +1944,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           })
           .finally(() => {
             if (trabalhos.get(chaveEtapa)?.controle === controle) trabalhos.delete(chaveEtapa);
-            void registrarMudancas(tarefa.id, execucaoId, etapa, fotos);
+            void registrarMudancas(tarefa.id, execucaoId, etapa, compararUmaVez());
             avisar();
             // Abriu uma vaga nesta IA: a próxima etapa da fila pode começar (D38).
             setTimeout(() => {
@@ -1937,18 +1998,32 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     return fotos;
   }
 
-  /** Etapa 33: depois da parte, compara com as fotos e, se algo mudou, a conversa mostra (com o "Desfazer"). */
-  async function registrarMudancas(tarefaId: string, execucaoId: string, etapa: Etapa, fotos: Promise<FotoDaPasta[]>) {
+  /** Etapa 33: depois da parte, a foto de cada pasta comparada com a de antes (todas, mudadas ou não). */
+  async function compararDepois(etapa: Etapa, fotos: Promise<FotoDaPasta[]>): Promise<CopiaDaPasta[]> {
     const antes = await fotos.catch(() => [] as FotoDaPasta[]);
-    const mudadas: CopiaDaPasta[] = [];
+    const comparadas: CopiaDaPasta[] = [];
     for (const foto of antes) {
       try {
-        const c = await copias.comparar(foto, `depois de "${etapa.parte.titulo}"`);
-        if (c.total) mudadas.push(c);
+        comparadas.push(await copias.comparar(foto, `depois de "${etapa.parte.titulo}"`));
       } catch (erro) {
         console.error("Cópia:", erro instanceof Error ? erro.message : erro);
       }
     }
+    return comparadas;
+  }
+
+  /** Etapa 39: as pastas cujos testes falharam na última volta da conferência desta parte. */
+  function testesQueFalharam(tarefaId: string, execucaoId: string, noId: string): string[] {
+    const ultima = op.armazem
+      .retrato()
+      .vidas[tarefaId]?.eventos.findLast((e) => e.tipo === "ajuste" && e.execucao_id === execucaoId && e.no_id === noId && e.autor === "sistema");
+    const testes = (ultima?.dados?.conferencia as { testes?: unknown } | undefined)?.testes;
+    return Array.isArray(testes) ? testes.filter((t): t is string => typeof t === "string") : [];
+  }
+
+  /** Etapa 33: depois da parte, se algo mudou, a conversa mostra (com o "Desfazer"). */
+  async function registrarMudancas(tarefaId: string, execucaoId: string, etapa: Etapa, comparadas: Promise<CopiaDaPasta[]>) {
+    const mudadas = (await comparadas.catch(() => [] as CopiaDaPasta[])).filter((c) => c.total);
     if (!mudadas.length) return;
     const total = mudadas.reduce((n, c) => n + c.total, 0);
     const onde = mudadas.length === 1 ? ` em ${basename(mudadas[0]!.pasta) || mudadas[0]!.pasta}` : ` em ${mudadas.length} pastas`;

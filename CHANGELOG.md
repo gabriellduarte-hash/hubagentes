@@ -90,6 +90,14 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   cada número com os dados (a planilha, as consultas, as entregas anteriores e as contas simples
   com eles). Um número que não está lá volta para a IA corrigir, e a conversa diz quais. Depois de
   duas voltas, a entrega segue com um aviso dos números a conferir.
+- **Os critérios de pronto conferidos pelo hub (D98):** antes de aceitar uma entrega, o hub confere
+  sozinho:
+  - se os arquivos salvos abrem;
+  - se o PDF tem as páginas e os gráficos que o texto cita;
+  - se os arquivos do registro da etapa mudaram de verdade;
+  - numa parte que mexeu em código, se os testes do projeto passam (o hub roda).
+
+  O que não passa volta para a IA com o motivo, e a entrega mostra o que foi conferido.
 
 ## 0.2.0-beta.8 (2026-12-09)
 

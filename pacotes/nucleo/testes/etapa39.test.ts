@@ -22,6 +22,8 @@ describe("Etapa 39: ler os números de um texto", () => {
   it("o que não é dado fica fora: datas, horas, código, arquivos, listas, ordinais e rótulos com letra", () => {
     const texto = "1. Na segunda 14/12/2026 às 08:00 (8h30), veja `SELECT 999` em vendas-2026.xlsx e https://x.com/a/777. É o 3º da S49 e do A4.";
     expect(lerNumeros(texto).map((n) => n.texto)).toEqual([]);
+    // Tamanhos de arquivo (o "Salvo: … (69 B)" que a ferramenta devolve) também ficam fora.
+    expect(lerNumeros("Salvo: Resultados/report.pdf (69 B). O anexo tem 2,3 MB e 512 KiB; são 340 bytes.").map((n) => n.texto)).toEqual([]);
   });
 });
 
@@ -90,7 +92,7 @@ describe("Etapa 39: a entrega de uma IA com um número fora dos dados volta para
     const seguiu = entregarEtapa(comPlanilha(c), c, INVENTADO);
     expect(seguiu.rodadas.at(-1)?.estado).toBe("concluida");
     const entrega = seguiu.eventos.findLast((e) => e.tipo === "entrega");
-    expect(entrega?.dados).toMatchObject({ aviso: "A conferência do hub achou um número que não está nos dados: R$ 87,40. Confira antes de usar.", conferencia: { numeros: ["R$ 87,40"] } });
+    expect(entrega?.dados).toMatchObject({ aviso: "A conferência do hub achou: um número do texto não está nos dados (R$ 87,40). Confira antes de usar.", conferencia: { numeros: ["R$ 87,40"] } });
   });
 
   it("a pessoa que faz à mão não é conferida; o número que a ferramenta devolveu conta", () => {
@@ -99,5 +101,64 @@ describe("Etapa 39: a entrega de uma IA com um número fora dos dados volta para
     const c = ctx("Codex");
     const consultou = registrarFerramenta(comPlanilha(c), c, { no_id: "insights", autor: DADOS, texto: "Consultou os dados", dados: { ferramenta: "consultar_dados", ok: true, numeros: [87.4] } });
     expect(entregarEtapa(consultou, c, INVENTADO).rodadas.at(-1)?.estado).toBe("concluida");
+  });
+});
+
+describe("Etapa 39 (2/3): os critérios de pronto que o servidor mediu entram na mesma volta", () => {
+  const p = planta([entrada("planilha"), parte("insights", DADOS), saida("resultado")], [["planilha", "insights"], ["insights", "resultado"]]);
+  const tarefa: Tarefa = { id: "vendas", nome: "Insights de vendas", descricao: "", agendamento: { tipo: "manual" }, fuso: "UTC", ativa: true, criada_em: "2026-12-14T10:00:00.000Z", fluxo: p.fluxo };
+  let n = 0;
+  const ctx = (via?: string, voltas?: number): ContextoVida => ({
+    agora: new Date("2026-12-14T11:00:00.000Z"),
+    novoId: () => `c-${++n}`,
+    catalogo,
+    tarefa,
+    caderno: voltas === undefined ? p.caderno : Caderno.parse({ ...p.caderno, politica: { ...p.caderno.politica, voltas_revisao: voltas } }),
+    ...(via ? { via } : {}),
+  });
+  const comPlanilha = (c: ContextoVida): Vida => receberEntrada(comecarRodada(vidaNova(), c), c, PLANILHA);
+  const CERTO = "As vendas subiram 12% na S2 (de 1.000 para 1.120).";
+  const NAO_ABRE = { problemas: [{ texto: "relatorio.pdf não abre: não é um PDF", detalhe: "O hub conferiu relatorio.pdf e ele não abre. Salve de novo." }], conferidos: [], testes_falhando: [] };
+
+  it("um arquivo que não abre volta para a IA, junto com os números, numa volta só", () => {
+    const c = ctx("Claude Code");
+    const devolvida = entregarEtapa(comPlanilha(c), c, "As vendas foram R$ 87,40.", { criterios: NAO_ABRE });
+    const ajuste = devolvida.eventos.findLast((e) => e.tipo === "ajuste");
+    expect(ajuste!.texto).toBe(
+      "Conferência: um número do texto não está nos dados (R$ 87,40); relatorio.pdf não abre: não é um PDF. Devolvi para a IA corrigir (volta 1 de 2).",
+    );
+    expect(ajuste!.dados).toMatchObject({ conferencia: { numeros: ["R$ 87,40"], criterios: ["relatorio.pdf não abre: não é um PDF"] }, volta: 1 });
+    const paraAIa = devolvida.execucao!.passos.insights!.ajustes.at(-1)!;
+    expect(paraAIa).toContain("R$ 87,40");
+    expect(paraAIa).toContain("Conferência do hub nos critérios de pronto:\n- O hub conferiu relatorio.pdf e ele não abre. Salve de novo.");
+    // A entrega devolvida não guarda os critérios crus (só o que passou, quando passa).
+    expect(devolvida.eventos.findLast((e) => e.tipo === "entrega")?.dados).not.toHaveProperty("criterios");
+  });
+
+  it("só os critérios (sem número fora): volta; os testes que falharam ficam marcados para rodar de novo", () => {
+    const c = ctx("Codex");
+    const testes = { problemas: [{ texto: "os testes não passam (npm test em app)" }], conferidos: [], testes_falhando: ["/projetos/app"] };
+    const devolvida = entregarEtapa(comPlanilha(c), c, CERTO, { criterios: testes });
+    const ajuste = devolvida.eventos.findLast((e) => e.tipo === "ajuste");
+    expect(ajuste!.texto).toBe("Conferência: os testes não passam (npm test em app). Devolvi para a IA corrigir (volta 1 de 2).");
+    expect(ajuste!.dados).toMatchObject({ conferencia: { numeros: [], criterios: ["os testes não passam (npm test em app)"], testes: ["/projetos/app"] } });
+    // Corrigida, o que passou fica na entrega e a execução termina.
+    const pronta = entregarEtapa(devolvida, c, CERTO, { criterios: { problemas: [], conferidos: ["testes passaram (npm test em app)"], testes_falhando: [] } });
+    expect(pronta.rodadas.at(-1)?.estado).toBe("concluida");
+    expect(pronta.eventos.findLast((e) => e.tipo === "entrega")?.dados).toMatchObject({ conferido: ["testes passaram (npm test em app)"] });
+  });
+
+  it("acabaram as voltas: segue com o aviso de tudo; a pessoa à mão, a revisão e o que vier torto não voltam", () => {
+    const c = ctx("Claude Code", 0);
+    const seguiu = entregarEtapa(comPlanilha(c), c, CERTO, { criterios: NAO_ABRE, aviso: "Um aviso de antes." });
+    expect(seguiu.rodadas.at(-1)?.estado).toBe("concluida");
+    expect(seguiu.eventos.findLast((e) => e.tipo === "entrega")?.dados).toMatchObject({
+      aviso: "Um aviso de antes. A conferência do hub achou: relatorio.pdf não abre: não é um PDF. Confira antes de usar.",
+      conferencia: { numeros: [], criterios: ["relatorio.pdf não abre: não é um PDF"] },
+    });
+    const manual = ctx();
+    expect(entregarEtapa(comPlanilha(manual), manual, CERTO, { criterios: NAO_ABRE }).rodadas.at(-1)?.estado).toBe("concluida");
+    const torto = ctx("Codex");
+    expect(entregarEtapa(comPlanilha(torto), torto, CERTO, { criterios: { problemas: [{ sem: "texto" }, 3] } }).rodadas.at(-1)?.estado).toBe("concluida");
   });
 });

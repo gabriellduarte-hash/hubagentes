@@ -19,6 +19,7 @@ import {
   Inbox,
   LoaderCircle,
   Paperclip,
+  ShieldCheck,
   ShieldEllipsis,
   Square,
   UserCheck,
@@ -826,6 +827,12 @@ export function BlocoExecucao(props: {
                 </span>
                 <TextoLongo texto={e.texto} linhas={5} markdown />
                 {e.dados?.registro ? <RegistroDaEntrega registro={e.dados.registro as RegistroDaEtapa} /> : null}
+                {Array.isArray(e.dados?.conferido) && e.dados.conferido.length > 0 && (
+                  // Etapa 39: o que o hub conferiu sozinho (o arquivo abre, os testes passaram).
+                  <p className="entrega-conferido">
+                    <ShieldCheck size={13} /> Conferido pelo hub: {(e.dados.conferido as string[]).join(" · ")}
+                  </p>
+                )}
               </div>
               ),
             )}

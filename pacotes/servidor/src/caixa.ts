@@ -23,11 +23,13 @@ import {
   markdownParaTexto,
   nomeDeArquivo,
   PASTA_DE_CONHECIMENTO,
+  slidesDoMarkdown,
   tabelaDoGrafico,
   type TipoDeDocumento,
   type TipoDeGrafico,
 } from "@hubagentes/nucleo";
 import { executarCodigo } from "./codigo";
+import type { InfoDoPdf } from "./criterios";
 import { chamarGithub, type ContaEmail, enviarEmail, previaDoEmail } from "./integracoes";
 import { type BancoDeDados, consultarDados, linhasDaConsulta, montarBanco, tabelasDoArquivo } from "./dados";
 import type { Acao, Permissoes } from "./permissoes";
@@ -135,6 +137,8 @@ export interface Feito {
   caminho: string;
   /** Um arquivo para o visualizador abrir a partir da conversa (D53). */
   arquivo?: string;
+  /** Etapa 39: o PDF salvo, para a conferência (os gráficos que entraram e os que faltaram). */
+  pdf?: InfoDoPdf;
 }
 
 const LIMITE_LEITURA = 20 * 1024 * 1024;
@@ -405,6 +409,7 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
   const caminho = naPastaDoHub ? nomeLivre(naPastaDoHub) : ctx.permissoes.resolver(args.caminho);
   const ext = extname(caminho).toLowerCase();
   let dados: Uint8Array;
+  let pdf: InfoDoPdf | undefined;
   if (ext === ".docx" || ext === ".xlsx") {
     const formato = ext === ".docx" ? "documento" : "planilha";
     const gerado = arquivosDaSaida({ rotulo: basename(caminho, ext), formato, conteudo: args.conteudo }).find((a) => a.nome.endsWith(ext));
@@ -414,7 +419,16 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
     // D53: PDF pelo Chromium do app desktop. Fora dele, o agente sabe o que fazer.
     if (!ctx.gerarPdf) throw new Error("Gerar PDF só funciona no app do HUD de Criação. Salve em .docx (o Word salva como PDF).");
     // Etapa 35: os gráficos dos Resultados entram no PDF; "apresentacao" sai em slides deitados.
-    dados = await ctx.gerarPdf(htmlParaImprimir(args.conteudo, basename(caminho, ext), { formato: args.formato, figura: (c) => svgDosResultados(ctx, c) }));
+    // Etapa 39: conta os gráficos que entraram e os que o texto cita mas não existem (a conferência).
+    pdf = { graficos: 0, faltando: [], ...(args.formato === "apresentacao" ? { slides: slidesDoMarkdown(args.conteudo).length } : {}) };
+    const contar = pdf;
+    const figura = (c: string, nome: string) => {
+      const svg = svgDosResultados(ctx, c);
+      if (svg) contar.graficos++;
+      else contar.faltando.push(nome || basename(c));
+      return svg;
+    };
+    dados = await ctx.gerarPdf(htmlParaImprimir(args.conteudo, basename(caminho, ext), { formato: args.formato, figura }));
   } else if (TEXTO.has(ext)) {
     dados = new TextEncoder().encode(args.conteudo);
   } else {
@@ -434,6 +448,7 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
     caminho,
     paraModelo: `Salvo: ${mostrar} (${tamanho(dados.length)}).`,
     resumo: `Salvou ${mostrar} (${tamanho(dados.length)})`,
+    ...(pdf ? { pdf } : {}),
   };
 }
 

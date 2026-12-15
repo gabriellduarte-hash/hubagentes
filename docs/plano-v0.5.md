@@ -350,7 +350,7 @@ adiantado) sem pedir nada depois da primeira.
 
 ### Etapa 39. A conferência
 
-- [ ] Os critérios de pronto de cada parte conferidos pelo hub (§5.5)
+- [x] Os critérios de pronto de cada parte conferidos pelo hub (§5.5, D98)
 - [x] Os números do texto conferidos com os dados (D97)
 - [ ] A revisão por outra IA quando vale a pena (o que era do Hex)
 

@@ -27,6 +27,9 @@ const somaPor = (coluna: number) => {
   for (const l of VENDAS) somas.set(l[coluna]!, Math.round(((somas.get(l[coluna]!) ?? 0) + reais(l[3]!)) * 100) / 100);
   return somas;
 };
+/** Etapa 39: o PDF de mentira tem uma página por slide (a conferência do hub conta as páginas). */
+const pdfDeMentira = (html: string) =>
+  new TextEncoder().encode(`%PDF-1.7\n${"<< /Type /Page >>\n".repeat(Math.max(1, html.split('<section class="slide">').length - 1))}%%EOF\n`);
 const br = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: Math.abs(n) >= 100 || Number.isInteger(n) ? 0 : 2 }).format(n);
 
 function contexto(extra: Partial<ContextoCaixa> = {}) {
@@ -276,7 +279,7 @@ describe("Etapa 35, pronto quando", () => {
       buscar,
       gerarPdf: async (html) => {
         impressos.push(html);
-        return new TextEncoder().encode("%PDF-de-mentira");
+        return pdfDeMentira(html);
       },
       esperas: [0, 0],
     });
@@ -303,7 +306,7 @@ describe("Etapa 35, pronto quando", () => {
 
       // O PDF ficou nos Resultados da tarefa, com os dois gráficos e os números da planilha.
       const pastaDaTarefa = join(pastaSaidas, "Report semanal de vendas");
-      expect(readFileSync(join(pastaDaTarefa, "Reports semanais", "report.pdf"), "utf8")).toBe("%PDF-de-mentira");
+      expect(readFileSync(join(pastaDaTarefa, "Reports semanais", "report.pdf"), "utf8")).toMatch(/^%PDF-/);
       const html = impressos[0]!;
       expect(html.match(/<figure class="grafico"><svg /g)).toHaveLength(2);
       for (const [semana, total] of somaPor(1)) expect(html).toContain(`${semana} = ${br(total)}`);
@@ -317,6 +320,9 @@ describe("Etapa 35, pronto quando", () => {
       // (a tabela do gráfico mostra o total arredondado: 3.733 para 3.733,1)
       expect(guardados(1).some((v) => Math.abs(v - somaPor(1).get("S3")!) < 1)).toBe(true);
       expect(guardados(3)).toEqual([]);
+      // Etapa 39 (2/3): o hub conferiu o PDF (uma página por slide, os dois gráficos) e a entrega seguiu.
+      expect(eventos.some((e) => e.tipo === "ajuste")).toBe(false);
+      expect(eventos.find((e) => e.tipo === "entrega")?.dados?.conferido).toEqual(["report.pdf abre: 3 páginas, 2 gráficos"]);
     } finally {
       ia.parar();
     }

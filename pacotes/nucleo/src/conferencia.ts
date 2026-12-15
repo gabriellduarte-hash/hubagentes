@@ -74,6 +74,8 @@ function limparParaConferir(texto: string): string {
       .replace(/<[^>]+>/g, " ")
       .replace(/\bhttps?:\/\/\S+/gi, " ")
       .replace(/[\w./\\~-]+\.(xlsx|xls|csv|pdf|docx?|md|txt|json|svg|png|jpe?g|html?|pptx?|zip)\b/gi, " ")
+      // Tamanhos de arquivo ("Salvo: report.pdf (69 B)", "2,3 MB"): não são dados.
+      .replace(/\b\d+(?:[.,]\d+)?\s?(?:[KMGT]i?B|kB|B|bytes?)\b/g, " ")
       // Datas e horas: 14/12, 14/12/2026, 2026-12-14, 08:00, 8h, 8h30.
       .replace(/\b\d{1,4}[-/]\d{1,2}(?:[-/]\d{1,4})?(?:T[\d:.]+Z?)?\b/g, " ")
       .replace(/\b\d{1,2}(?::\d{2}(?::\d{2})?|h\d{0,2})\b/gi, " ")
@@ -248,4 +250,33 @@ export function ajusteDosNumeros(fora: readonly string[]): string {
     `Conferência do hub: ${fora.length === 1 ? "este número do seu texto não está" : "estes números do seu texto não estão"} nos dados nem nas contas feitas com eles: ${lista}.`,
     "Refaça a entrega usando só números que vêm dos dados. Para calcular (totais, médias, variações), use as ferramentas do hub (consultar_dados, fazer_grafico) quando houver; se um número não puder ser conferido, tire-o do texto.",
   ].join("\n");
+}
+
+/** Etapa 39: um critério de pronto que o hub mediu e não passou (o arquivo não abre, os testes falham…). */
+export interface ProblemaDaConferencia {
+  /** Uma linha curta, para a conversa. */
+  texto: string;
+  /** O que a IA precisa saber para corrigir. */
+  detalhe?: string | undefined;
+}
+
+/** Etapa 39: o ajuste para a IA com tudo o que a conferência achou, os números e os critérios. */
+export function ajusteDaConferencia(fora: readonly string[], problemas: readonly ProblemaDaConferencia[]): string {
+  const partes = fora.length ? [ajusteDosNumeros(fora)] : [];
+  if (problemas.length) {
+    partes.push(
+      ["Conferência do hub nos critérios de pronto:", ...problemas.map((p) => `- ${p.detalhe ?? p.texto}`), "Corrija e entregue de novo."].join("\n"),
+    );
+  }
+  return partes.join("\n\n");
+}
+
+/** Etapa 39: os problemas que o servidor mandou na entrega (o que não for texto fica de fora). */
+export function problemasDaConferencia(valor: unknown): ProblemaDaConferencia[] {
+  if (!Array.isArray(valor)) return [];
+  return valor.flatMap((p) =>
+    p && typeof p === "object" && typeof (p as { texto?: unknown }).texto === "string" && (p as { texto: string }).texto.trim()
+      ? [{ texto: (p as { texto: string }).texto.trim().slice(0, 300), ...(typeof (p as { detalhe?: unknown }).detalhe === "string" ? { detalhe: ((p as { detalhe: string }).detalhe).slice(0, 4000) } : {}) }]
+      : [],
+  );
 }

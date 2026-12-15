@@ -4724,3 +4724,79 @@ para 1.120", "+12%") termina a execução.
 **Por quê.** A IA erra números (risco 5 do plano). No exemplo do §3, os números vêm das ferramentas
 do hub, e a conferência garante que o texto não inventou nenhum.
 
+
+## D98. Etapa 39 (2/3): os critérios de pronto conferidos pelo hub (2026-12-14)
+
+**Decisão.** Antes de aceitar a entrega de uma IA, o servidor mede os critérios de pronto que dá
+para medir sem IA (§5.5, `servidor/src/criterios.ts`). O que não passa volta para a IA na mesma
+volta dos números (D97): uma linha só na conversa, um ajuste só para a IA.
+- **O arquivo existe e abre.** Vale para os arquivos salvos pelo `salvar_arquivo` e para os
+  documentos que a IA gravou sozinha (Codex, Claude Code), achados pela cópia das pastas (D85).
+  O hub confere pelo começo do arquivo:
+  - PDF: `%PDF-` e páginas;
+  - Word, Excel, PowerPoint e OpenDocument: um zip;
+  - PNG, JPEG e GIF: a assinatura;
+  - JSON: abre sem erro;
+  - SVG: tem `<svg`.
+
+  Documento vazio não passa. Arquivo de código vazio passa (um `__init__.py` pode ser de
+  propósito).
+- **O PDF tem as páginas e os gráficos.**
+  - O `salvar_arquivo` conta os gráficos que entraram e os que o texto cita mas não existem
+    (`![Vendas](Resultados/graficos/vendas.svg)` sem o arquivo). O cartão da ferramenta guarda
+    isso em `dados.pdf`.
+  - Gráfico citado que não existe volta para a IA.
+  - Na apresentação, um PDF com menos páginas que slides volta.
+  - Quando as instruções da parte ou o roteiro pedem gráfico ("sem gráfico" não conta), um PDF
+    sem nenhum volta.
+  - As páginas saem dos objetos `/Type /Page` ou do `/Count` da árvore. Com tudo comprimido, o hub
+    não afirma nada.
+- **O registro bate com a cópia das pastas.** Os arquivos do campo Arquivos do "Registro da
+  etapa" (criados ou mudados) são comparados com o que mudou de verdade (D85) e com os salvos
+  pelo hub. Ficam de fora os anexos, os arquivos lidos e os marcados como "(lido)".
+  - **Não mudou:** o arquivo existe numa pasta fotografada e não mudou. O hub só afirma quando a
+    lista de mudanças daquela pasta veio inteira.
+  - **Não existe:** um caminho com pasta que não está em lugar nenhum. Um nome solto pode estar
+    numa subpasta, então o hub só afirma quando a parte não criou nem mudou arquivo nenhum (com as
+    pastas fotografadas). Sem Git, o "não mudou" fica de fora e o resto vale.
+- **Os testes passam, rodados pelo hub.** Quando a parte mexe em código numa pasta autorizada
+  como projeto de código, o hub roda os testes. Mexer só em texto, documentos e imagens não conta.
+  - **Onde:** na pasta mais perto do arquivo mudado que tem testes, sem sair da pasta de código.
+    No máximo duas pastas.
+  - **O comando:** `npm test` (ou `pnpm test` e `yarn test`, pelo lockfile; não vale o script
+    padrão do `npm init`), `pytest` (pelo `.venv` do projeto, se houver), `cargo test`,
+    `go test ./...` ou `make test`. São os mesmos comandos que o terminal da IA já roda sem
+    perguntar (etapa 7).
+  - **Como roda:** com `CI=1`, sem as variáveis que parecem segredo, por até 5 minutos e parando
+    junto com a parte. A conversa mostra "Conferindo a entrega: rodando npm test".
+  - **Falhou:** volta para a IA com o fim da saída. Se o registro dizia que passaram, a linha diz
+    isso também. Na volta, o hub roda de novo nessas pastas mesmo sem mudança.
+  - **Não deu para conferir** (passou do tempo, comando que não existe): vira aviso na entrega, sem
+    volta.
+  - **Terminal bloqueado na tarefa:** o hub também não roda nada.
+- **O envio confirmado** já era conferido (D36, D37). Uma etapa de envio do roteiro que não saiu,
+  ou o "enviei" sem e-mail pelo hub, vira aviso com o "Enviar por e-mail" no resultado. Não volta
+  para a IA porque quem confirma o envio é a pessoa.
+- **O que passou aparece.** A entrega mostra "Conferido pelo hub: relatorio.pdf abre: 3 páginas,
+  2 gráficos · testes passaram (npm test em app)".
+- **As mesmas regras da D97:**
+  - Só a entrega de uma IA é conferida. A revisão e a escolha entre versões não.
+  - As voltas seguem `voltas_revisao`. Acabadas, a entrega segue com o aviso de tudo o que a
+    conferência achou.
+  - A foto de depois da cópia sai uma vez só: a conferência e o "Desfazer" usam a mesma.
+- **De fora por enquanto:** a entrega pelo cliente MCP da pessoa (`entregar_etapa`). Lá o hub não
+  fotografa as pastas e não sabe o que a IA salvou. Esse caminho continua com os números (D97).
+- **Junto:** os tamanhos de arquivo ("Salvo: report.pdf (69 B)", "2,3 MB") não contam mais como
+  números do texto. O teste do exemplo da Etapa 35 mostrou o problema.
+
+**Pronto quando, conferido em testes:**
+- **O PDF:** uma IA de mentira salva um PDF que cita um gráfico que não existe. Ele volta ("1
+  gráfico citado no texto não existe (Vendas)"). Refeito sem a imagem, a entrega segue com
+  "relatorio (2).pdf abre: 1 página".
+- **Os testes:** a IA corrige uma função e o `npm test` falha. A parte volta com a saída do teste.
+  Corrigida, o hub roda de novo e a entrega segue com "testes passaram".
+- **O report do §3:** sai com "report.pdf abre: 3 páginas, 2 gráficos" e sem volta.
+
+**Por quê.** O plano pede que o hub confira o que dá para medir e que o relatório da IA valha só
+para o que não dá (§5.5). Antes, um PDF sem o gráfico, um teste quebrado ou um arquivo que não
+existia passavam como prontos, e só a pessoa descobria depois.

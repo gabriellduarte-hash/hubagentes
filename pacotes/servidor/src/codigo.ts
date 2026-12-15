@@ -82,11 +82,19 @@ export function ambienteLimpo(): NodeJS.ProcessEnv {
 }
 
 /** Roda e junta a saída; mata o grupo de processos no tempo limite. */
-function rodar(comando: string, args: string[] | null, pasta: string, tempo = TEMPO_COMANDO): Promise<{ codigo: number | null; saida: string; estourou: boolean }> {
+function rodar(
+  comando: string,
+  args: string[] | null,
+  pasta: string,
+  tempo = TEMPO_COMANDO,
+  mais: NodeJS.ProcessEnv = {},
+  sinal?: AbortSignal,
+): Promise<{ codigo: number | null; saida: string; estourou: boolean }> {
   return new Promise((pronto) => {
+    const env = { ...ambienteLimpo(), ...mais };
     const filho = args
-      ? spawn(comando, args, { cwd: pasta, env: ambienteLimpo(), detached: process.platform !== "win32", windowsHide: true })
-      : spawn(comando, { cwd: pasta, env: ambienteLimpo(), shell: true, detached: process.platform !== "win32", windowsHide: true });
+      ? spawn(comando, args, { cwd: pasta, env, detached: process.platform !== "win32", windowsHide: true })
+      : spawn(comando, { cwd: pasta, env, shell: true, detached: process.platform !== "win32", windowsHide: true });
     let saida = "";
     let estourou = false;
     const juntar = (d: Buffer) => {
@@ -100,15 +108,30 @@ function rodar(comando: string, args: string[] | null, pasta: string, tempo = TE
       // O comando e o que ele abriu (no Windows, pelo taskkill /T).
       encerrarProcesso(filho, true);
     }, tempo);
-    filho.on("error", (e) => {
+    // Etapa 39: a pessoa parou a parte enquanto o hub rodava os testes.
+    const parar = () => encerrarProcesso(filho, true);
+    sinal?.addEventListener("abort", parar, { once: true });
+    const fim = () => {
       clearTimeout(relogio);
+      sinal?.removeEventListener("abort", parar);
+    };
+    filho.on("error", (e) => {
+      fim();
       pronto({ codigo: 127, saida: `${saida}${e.message}`, estourou });
     });
     filho.on("close", (codigo) => {
-      clearTimeout(relogio);
+      fim();
       pronto({ codigo, saida, estourou });
     });
   });
+}
+
+/**
+ * Etapa 39: os testes que o hub roda para conferir uma parte de código. Sem terminal (CI=1, para
+ * nenhum teste ficar esperando mudanças) e com mais tempo que um comando da IA.
+ */
+export function rodarTestesDoHub(pasta: string, comando: string, sinal?: AbortSignal, tempo = 5 * 60_000) {
+  return rodar(comando, null, pasta, tempo, { CI: "1" }, sinal);
 }
 
 // ───────────── as ferramentas ─────────────

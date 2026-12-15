@@ -62,8 +62,11 @@ export interface Trabalho {
   vez?: number;
   /** Só no modo navegador: para cancelar. */
   controle?: AbortController;
-  /** Com o hub (etapa 3): pensando, usando uma ferramenta, esperando você permitir, ou com a ajuda de um colega. */
-  fase?: "pensando" | "ferramenta" | "permissao" | "delegando";
+  /**
+   * Com o hub (etapa 3): pensando, usando uma ferramenta, esperando você permitir, com a ajuda de um
+   * colega, ou o hub conferindo a entrega (Etapa 39: rodando os testes).
+   */
+  fase?: "pensando" | "ferramenta" | "permissao" | "delegando" | "conferindo";
   ferramenta?: string;
   alvo?: string;
   /** O texto chegando ao vivo (streaming), com o hub: os últimos 4000 caracteres. */
@@ -519,6 +522,7 @@ export function fazendoAgora(t: Pick<Trabalho, "fase" | "ferramenta" | "alvo" | 
   const alvo = t.alvo?.trim();
   if (t.fase === "permissao") return "Esperando a sua permissão";
   if (t.fase === "delegando" && alvo) return `Pedindo ajuda ao ${alvo}`;
+  if (t.fase === "conferindo") return alvo ? `Conferindo a entrega: rodando ${alvo}` : "Conferindo a entrega";
   if (t.fase === "ferramenta" && t.ferramenta) {
     const arquivo = alvo ? ` ${nomeDoArquivo(alvo)}` : "";
     switch (t.ferramenta) {
