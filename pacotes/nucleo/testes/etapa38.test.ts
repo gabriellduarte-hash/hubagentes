@@ -11,15 +11,20 @@ import {
   type ContextoVida,
   conferirAgenda,
   decidirHorarioPerdido,
+  descreverGatilhoDaTarefa,
   disparosEntre,
   fusoValido,
   modeloDoRoteiro,
+  nomeDoGatilho,
+  Operacao,
   oQueSaiu,
   primeiraLinha,
   proximosDisparos,
   type Roteiro,
   rodadaAberta,
   type Tarefa,
+  tarefaDoGatilho,
+  tarefasQueComecamSozinhas,
   vidaNova,
 } from "../src/index";
 import { catalogo, papelaria } from "./apoio";
@@ -264,5 +269,41 @@ describe("Etapa 38: o histórico simples (o que saiu)", () => {
     expect(primeiraLinha("| a | b |\n|---|---|", 50)).toBe("| a | b |");
     expect(primeiraLinha("- `item` um")).toBe("item um");
     expect(primeiraLinha("uma frase bem comprida demais", 12)).toBe("uma frase…");
+  });
+});
+
+describe("Etapa 38: o gatilho mora na tarefa", () => {
+  const op = (id: string, gatilho: unknown, acao: unknown) => Operacao.parse({ id, nome: id, criada_em: "2026-12-01T10:00:00.000Z", gatilho, acao });
+  const arquivo = op("pedidos", { tipo: "arquivo", pasta: "~/Documentos/Pedidos/", padrao: "*.csv" }, { tipo: "tarefa", tarefa: "vendas" });
+  const testes = op("testes", { tipo: "commit", repositorio: "/home/ana/loja" }, { tipo: "verificar", comando: "npm test", tarefa_se_falhar: "corrigir" });
+  const soVerifica = op("so-verifica", { tipo: "commit", repositorio: "/home/ana/site" }, { tipo: "verificar", comando: "npm test" });
+  const orfao = op("orfao", { tipo: "limite", falhas_acima_de: 3 }, { tipo: "tarefa", tarefa: "apagada" });
+  const tarefas = [
+    { id: "vendas", nome: "Relatório de vendas", agendamento: { tipo: "semanal" as const, dias: ["seg" as const], hora: "08:00" }, ativa: true },
+    { id: "manual", nome: "Só quando eu pedir", agendamento: { tipo: "manual" as const }, ativa: true },
+    { id: "corrigir", nome: "Corrigir os testes de loja", agendamento: { tipo: "manual" as const }, ativa: false },
+  ];
+
+  it("a tarefa do gatilho: a da ação, ou a de correção; a verificação sozinha não tem tarefa", () => {
+    expect([arquivo, testes, soVerifica].map(tarefaDoGatilho)).toEqual(["vendas", "corrigir", undefined]);
+  });
+
+  it("começam sozinhas: as com horário, com gatilho ou com os dois, na ordem das tarefas; os gatilhos sem tarefa ficam soltos", () => {
+    const { tarefas: lista, soltos } = tarefasQueComecamSozinhas(tarefas, [arquivo, testes, soVerifica, orfao]);
+    expect(lista.map((t) => [t.tarefa_id, t.agendamento?.tipo ?? null, t.gatilhos.map((g) => g.id), t.ativa])).toEqual([
+      ["vendas", "semanal", ["pedidos"], true],
+      ["corrigir", null, ["testes"], false],
+    ]);
+    expect(soltos.map((o) => o.id)).toEqual(["so-verifica", "orfao"]);
+  });
+
+  it("o gatilho em palavras, do ponto de vista da tarefa, e o nome curto quando a pessoa não dá um", () => {
+    const nome = (id: string) => tarefas.find((t) => t.id === id)?.nome ?? id;
+    expect(descreverGatilhoDaTarefa(arquivo, nome)).toBe("Arquivo novo ou mudado em ~/Documentos/Pedidos/ (*.csv)");
+    expect(descreverGatilhoDaTarefa(testes, nome)).toBe("Commit novo em /home/ana/loja: antes, roda `npm test` sem IA e só começa se falhar");
+    expect(nomeDoGatilho(arquivo.gatilho)).toBe("Arquivo novo em Pedidos (*.csv)");
+    expect(nomeDoGatilho(testes.gatilho)).toBe("Commit novo em loja");
+    expect(nomeDoGatilho({ tipo: "execucao", tarefa: "vendas", quando: "concluida" }, nome)).toBe('Depois de "Relatório de vendas"');
+    expect(nomeDoGatilho({ tipo: "limite", falhas_acima_de: 1 })).toBe("Mais de 1 falha de IA");
   });
 });

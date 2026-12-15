@@ -45,6 +45,7 @@ import { catalogo, nomeDoTrabalho } from "../dados/catalogo";
 import { type Atividade, type BlocoExecucao as Bloco, duracao, montarConversa } from "../estado/atividade";
 import { ordemDoFluxo, partesDaTarefa, pendenciasDaTarefa, servicosUsados } from "../estado/partesDaTarefa";
 import { useLoja } from "../estado/loja";
+import { useGatilhos } from "../estado/operacoes";
 import { type AbaDoPainel, usePainel } from "../estado/painel";
 import type { Aba, TarefaHud, VidaTarefa } from "../estado/tipos";
 import { fraseViva, useMotores } from "../motores/conexoes";
@@ -106,6 +107,8 @@ function Detalhes({ tarefa, aba, blocos }: { tarefa: TarefaHud; aba: Aba; blocos
   const falha = useMotores((s) => daTarefa(s.falhas, tarefa.id)[0]);
   const frase = aberto ? fraseViva(aberto, trabalho, falha) : undefined;
   const proximas = tarefa.ativa ? proximasFormatadas(tarefa.agendamento, 1, undefined, tarefa.fuso) : [];
+  // Etapa 38 (D96): com gatilhos, a tarefa sem horário ainda começa sozinha.
+  const gatilhos = useGatilhos(30_000).dados?.operacoes.filter((o) => o.tarefa_id === tarefa.id && o.ativa).length ?? 0;
   const recentes = [...blocos].reverse().slice(0, 8);
   const focar = (id: string) => focarNaConversa(tarefa.id, aba, id);
   return (
@@ -134,10 +137,12 @@ function Detalhes({ tarefa, aba, blocos }: { tarefa: TarefaHud; aba: Aba; blocos
 
       <h3 className="secao-titulo">Próxima execução</h3>
       <p className="dica">
-        {tarefa.agendamento.tipo === "manual"
-          ? "Só quando você mandar."
-          : !tarefa.ativa
-            ? "Agendamento pausado."
+        {tarefa.agendamento.tipo === "manual" && gatilhos && tarefa.ativa
+          ? `Quando ${gatilhos === 1 ? "o gatilho disparar" : `um dos ${gatilhos} gatilhos disparar`}.`
+          : tarefa.agendamento.tipo === "manual"
+            ? "Só quando você mandar."
+            : !tarefa.ativa
+              ? "Agendamento pausado."
             : (proximas[0] ?? "Nenhum horário pela frente.")}
       </p>
 

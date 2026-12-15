@@ -4627,3 +4627,50 @@ conversa e procurar.
 **Também nesta parte.** A regra das opções com caixa de marcar (`.opcao-linha`) passou a valer em
 todas as páginas. Em Operações, o texto de "Autorizar a pasta como projeto de código" aparecia
 colado no título.
+
+## D96. Etapa 38 (4/4): os gatilhos moram na tarefa (2026-12-14)
+
+**Decisão.** Para a pessoa, uma tarefa começa por ela, por um horário ou por um gatilho. O gatilho
+é criado e visto na própria tarefa. Por dentro, ele continua sendo uma operação (Etapa 19), com o
+marcador, a janela e o registro do que aconteceu.
+- **Na aba Agendamento,** o cartão "Começa sozinha quando…" lista os gatilhos da tarefa, com os
+  últimos eventos, Pausar, Remover e, na verificação, "Verificar agora". "Adicionar gatilho" tem
+  quatro tipos:
+  - chegar ou mudar um arquivo numa pasta (com os nomes e a janela);
+  - outra tarefa terminar (bem, com falha ou de qualquer jeito);
+  - um commit novo num repositório;
+  - falhas demais de IA em 24 horas.
+- **A ação é sempre começar esta tarefa,** com o que aconteceu como material. Como as outras
+  execuções que começam sozinhas, ela segue o plano aprovado (D94).
+- **O gatilho sem nome se chama pelo que ele é,** por exemplo "Arquivo novo em pedidos (*.csv)" ou
+  "Depois de "Relatório de vendas"". A conversa diz `Execução #1, pelo gatilho "…"`.
+- **A pasta do gatilho** (arquivo ou commit) ganha leitura, e só se ainda não estava liberada.
+  Autorizar de novo trocaria a permissão que a pessoa já deu: uma pasta de código perderia a
+  escrita. Para isso, a rota de pastas aceita `se_faltar`.
+- **Pausar a tarefa pausa o horário e os gatilhos dela.** O gatilho que dispara com a tarefa
+  pausada registra "está pausada" e não começa nada.
+- **A página Operações virou "Começam sozinhas"** (no menu também). Ela lista as tarefas com
+  horário, com gatilho ou com os dois, na ordem das tarefas. Cada uma mostra o horário, os
+  gatilhos, a última execução, o que os gatilhos viram por último e o gasto em 30 dias, com
+  "Horário e gatilhos" para abrir a aba.
+- **Também na página:**
+  - os gatilhos de antes que não começam nenhuma tarefa ("Gatilhos sem tarefa"), com Pausar e
+    Remover;
+  - o atalho "Acompanhar um repositório": ele cria a tarefa de correção, e o gatilho do commit roda
+    os testes sem IA antes. Ela só começa se eles falharem.
+- **Sem horário, mas com gatilho,** a tarefa diz "Sem horário: começa pelos gatilhos". No seletor,
+  "Só manual" virou "Sem horário". O painel diz "Quando o gatilho disparar".
+- **No núcleo:** `tarefaDoGatilho`, `tarefasQueComecamSozinhas`, `descreverGatilhoDaTarefa` e
+  `nomeDoGatilho`. `rotinasDasTarefas` saiu; a lista nova faz o papel dela. A rota
+  `/api/operacoes` devolve `tarefas` e `soltos` no lugar de `rotinas`.
+
+**Por quê.** Na v0.5 tudo é Tarefa. Duas páginas para a mesma ideia ("roda sozinho") faziam a
+pessoa procurar onde configurar. Manter a operação por dentro preserva o que já está testado:
+- o marcador (o mesmo evento não volta);
+- a janela;
+- a verificação sem IA;
+- o registro.
+
+**Com isto a Etapa 38 está pronta.** A tarefa do exemplo roda quatro segundas seguidas sem pedir
+nada (o teste do servidor da D94).
+

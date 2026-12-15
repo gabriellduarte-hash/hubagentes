@@ -92,9 +92,9 @@ describe("uma operação acompanha um repositório (o primeiro caso)", () => {
     const v = vida(armazem, "corrigir")!;
     expect(v.rodadas[0]).toMatchObject({ gatilho: "operacao", estado: "em_andamento" });
     const material = v.eventos.find((e) => e.tipo === "entrada")!.texto;
-    expect(material).toContain('A operação "Testes da loja" foi disparada (objetivo: manter os testes passando).');
+    expect(material).toContain('O gatilho "Testes da loja" disparou (objetivo: manter os testes passando).');
     expect(material).toContain("FAIL carrinho.test.ts");
-    expect(v.eventos.find((e) => e.tipo === "execucao_iniciada")?.texto).toBe('Execução #1, iniciada pela operação "Testes da loja".');
+    expect(v.eventos.find((e) => e.tipo === "execucao_iniciada")?.texto).toBe('Execução #1, pelo gatilho "Testes da loja".');
     // A operação não é uma IA conectada: a IA da equipe pega as etapas (nada de "via").
     expect(v.eventos.some((e) => e.dados?.via)).toBe(false);
     expect(eventos(armazem, o.id).map((e) => e.tipo)).toEqual(["gatilho", "verificacao", "acao"]);
@@ -223,7 +223,7 @@ afterEach(async () => {
 });
 
 describe("as rotas das operações", () => {
-  it("cria, lista com os textos, os eventos, o gasto e as rotinas; pausa e remove", async () => {
+  it("cria, lista com os textos, os eventos, o gasto e as tarefas que começam sozinhas; pausa e remove", async () => {
     const { armazem, permissoes, repo } = ambiente();
     const r = armazem.retrato();
     armazem.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: r.espaco.tarefas.map((t) => (t.id === TAREFA.id ? { ...t, agendamento: { tipo: "semanal", dias: ["seg"], hora: "09:00" } } : t)) }]);
@@ -234,11 +234,27 @@ describe("as rotas das operações", () => {
     expect(criada.operacao.id).toBe("testes");
     expect((await post("/api/operacoes", { nome: "Ruim" })).status).toBe(400);
     const lista = (await (await fetch(`${hub.url}/api/operacoes`)).json()) as {
-      operacoes: { gatilho_texto: string; acao_texto: string; gasto: { chamadas: number }; eventos: unknown[] }[];
-      rotinas: { tarefa_id: string; quando: string }[];
+      operacoes: { gatilho_texto: string; acao_texto: string; texto_na_tarefa: string; tarefa_id: string | null; gasto: { chamadas: number }; eventos: unknown[] }[];
+      tarefas: { tarefa_id: string; quando: string | null; gatilhos: string[] }[];
+      soltos: string[];
     };
-    expect(lista.operacoes[0]).toMatchObject({ gatilho_texto: `Commit novo em ${repo}`, acao_texto: 'Roda `npm test` sem IA; se falhar, "Corrigir os testes de loja"', gasto: { chamadas: 0 } });
-    expect(lista.rotinas).toEqual([expect.objectContaining({ tarefa_id: TAREFA.id, quando: "Toda seg às 09:00" })]);
+    expect(lista.operacoes[0]).toMatchObject({
+      gatilho_texto: `Commit novo em ${repo}`,
+      acao_texto: 'Roda `npm test` sem IA; se falhar, "Corrigir os testes de loja"',
+      texto_na_tarefa: `Commit novo em ${repo}: antes, roda \`npm test\` sem IA e só começa se falhar`,
+      tarefa_id: "corrigir",
+      gasto: { chamadas: 0 },
+    });
+    // Etapa 38: a agendada (pelo horário) e a de correção (pelo gatilho), na ordem das tarefas.
+    expect(lista.tarefas).toEqual([
+      expect.objectContaining({ tarefa_id: TAREFA.id, quando: "Toda seg às 09:00", gatilhos: [] }),
+      expect.objectContaining({ tarefa_id: "corrigir", quando: null, gatilhos: ["testes"] }),
+    ]);
+    expect(lista.soltos).toEqual([]);
+    // Sem nome, o gatilho criado na tarefa ganha o nome dele.
+    const semNome = (await (await post("/api/operacoes", { gatilho: { tipo: "execucao", tarefa: "corrigir" }, acao: { tipo: "tarefa", tarefa: TAREFA.id } })).json()) as { operacao: { id: string; nome: string } };
+    expect(semNome.operacao.nome).toBe('Depois de "Corrigir os testes de loja"');
+    expect((await post(`/api/operacoes/${semNome.operacao.id}/remover`)).status).toBe(200);
     expect((await post("/api/operacoes/testes/pausar")).status).toBe(200);
     expect(armazem.retrato().espaco.operacoes[0]!.ativa).toBe(false);
     expect((await post("/api/operacoes/testes/remover")).status).toBe(200);
@@ -268,5 +284,39 @@ describe("com o git de verdade", () => {
     await op.conferir();
     expect(armazem.eventosDaOperacao(o.id).at(-1)?.texto).toMatch(/^Commit novo em .*: [0-9a-f]{7} conserta o total \(Ana\)$/);
     expect(comandos).toEqual(["npm test"]);
+  });
+});
+
+describe("Etapa 38: o gatilho mora na tarefa", () => {
+  it("sem nome, o gatilho se chama pelo que ele é; com a tarefa pausada, ele não começa a execução", async () => {
+    const { armazem, permissoes } = ambiente();
+    const { op } = operador(armazem, permissoes);
+    const o = op.criar({ gatilho: { tipo: "execucao", tarefa: "corrigir", quando: "qualquer" }, acao: { tipo: "tarefa", tarefa: TAREFA.id } });
+    expect(o.nome).toBe('Depois de "Corrigir os testes de loja"');
+    await op.conferir(); // a primeira olhada só anota
+    const r = armazem.retrato();
+    armazem.aplicar([{ secao: "tarefas", base: r.revisoes.tarefas ?? 0, valor: r.espaco.tarefas.map((t) => (t.id === TAREFA.id ? { ...t, ativa: false } : t)) }]);
+    armazem.transacao(() => ({
+      vidas: { corrigir: { eventos: [{ id: "f1", em: "2026-12-01T11:00:00.000Z", tipo: "concluida" as const, autor: "sistema", texto: "Concluída.", execucao_id: "x1" }], rodadas: [] } },
+      resultado: undefined,
+    }));
+    await op.conferir();
+    expect(vida(armazem, TAREFA.id)?.rodadas ?? []).toEqual([]);
+    expect(eventos(armazem, o.id).at(-1)).toMatchObject({ tipo: "pulado", texto: `"${TAREFA.nome}" está pausada: o gatilho não começou a execução.` });
+  });
+
+  it("a pasta do gatilho ganha só leitura, e só se ainda não estava liberada", async () => {
+    const { armazem, permissoes, repo, casa } = ambiente();
+    const pedidos = join(casa, "pedidos");
+    mkdirSync(pedidos);
+    const hub = await iniciarServidor({ armazem, catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), permissoes, cofre: criarCofre(pastaTemporaria(), "arquivo") });
+    abertos.push(hub);
+    const post = (c: string, corpo: unknown) => fetch(`${hub.url}${c}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    expect((await post("/api/permissoes/pastas", { caminho: pedidos, se_faltar: true })).status).toBe(200);
+    expect((await post("/api/permissoes/pastas", { caminho: repo, se_faltar: true })).status).toBe(200);
+    const pastas = permissoes.pastas();
+    expect(pastas.find((p) => p.caminho.endsWith("pedidos"))).toMatchObject({ escrita: false });
+    // O repositório já era projeto de código: continua (autorizar de novo tiraria a escrita).
+    expect(pastas.find((p) => p.caminho.endsWith("loja"))).toMatchObject({ escrita: true, codigo: true });
   });
 });

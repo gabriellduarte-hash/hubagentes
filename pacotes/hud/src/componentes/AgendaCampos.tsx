@@ -14,7 +14,7 @@ import { useId } from "react";
 import { Segmentado } from "./campos";
 
 const TIPOS = [
-  { valor: "manual", rotulo: "Só manual" },
+  { valor: "manual", rotulo: "Sem horário" },
   { valor: "semanal", rotulo: "Semanal" },
   { valor: "mensal", rotulo: "Mensal" },
   { valor: "uma_vez", rotulo: "Uma vez" },
@@ -57,7 +57,16 @@ function trocarTipo(tipo: Agendamento["tipo"], atual: Agendamento): Agendamento 
 
 export const agendamentoValido = (ag: Agendamento) => EsquemaAgendamento.safeParse(ag).success;
 
-export function AgendaCampos({ valor, aoMudar }: { valor: Agendamento; aoMudar: (ag: Agendamento) => void }) {
+export function AgendaCampos({
+  valor,
+  aoMudar,
+  semHorario,
+}: {
+  valor: Agendamento;
+  aoMudar: (ag: Agendamento) => void;
+  /** Etapa 38: o resumo quando não há horário (com gatilhos, a tarefa ainda começa sozinha). */
+  semHorario?: string | undefined;
+}) {
   const idHora = useId();
   const idDia = useId();
   const idData = useId();
@@ -150,7 +159,7 @@ export function AgendaCampos({ valor, aoMudar }: { valor: Agendamento; aoMudar: 
       )}
 
       <p className={valido ? "frase-agenda" : "frase-agenda frase-erro"}>
-        {valido ? descreverAgendamento(valor) : "Escolha pelo menos um dia."}
+        {!valido ? "Escolha pelo menos um dia." : valor.tipo === "manual" && semHorario ? semHorario : descreverAgendamento(valor)}
       </p>
     </div>
   );

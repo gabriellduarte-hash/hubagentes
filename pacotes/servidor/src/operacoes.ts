@@ -25,8 +25,9 @@ import {
   comecarRodada,
   descreverGatilho,
   ErroHub,
-  type GatilhoDaOperacao,
+  GatilhoDaOperacao,
   materialDaOperacao,
+  nomeDoGatilho,
   type NovaOperacao,
   Operacao,
   receberEntrada,
@@ -225,6 +226,11 @@ export function criarOperador(op: OpcoesOperador) {
         registrar(o, "erro", `A tarefa da ação não existe mais (${tarefaId}). Edite a operação.`);
         return { resultado: false };
       }
+      // Etapa 38: o gatilho mora na tarefa; pausar a tarefa pausa os horários e os gatilhos dela.
+      if (!tarefa.ativa) {
+        registrar(o, "pulado", `"${tarefa.nome}" está pausada: o gatilho não começou a execução.`);
+        return { resultado: false };
+      }
       const vida = r.vidas[tarefa.id] ?? vidaNova();
       const aberta = rodadaAberta(vida);
       if (aberta) {
@@ -237,7 +243,7 @@ export function criarOperador(op: OpcoesOperador) {
         catalogo: op.catalogo,
         tarefa,
         caderno: r.espaco.caderno,
-        origem: `operação "${o.nome}"`,
+        origem: o.nome,
         paralelo: true,
       };
       let nova: Vida = comecarRodada(vida, ctx, "operacao");
@@ -335,8 +341,12 @@ export function criarOperador(op: OpcoesOperador) {
     },
     /** "Verificar agora": confere e age mesmo sem evento novo. */
     verificarAgora: (id: string) => conferirUma(id, true),
-    criar(nova: Omit<NovaOperacao, "id" | "criada_em" | "estado">): Operacao {
+    criar(pedida: Omit<NovaOperacao, "id" | "criada_em" | "estado" | "nome"> & { nome?: string | undefined }): Operacao {
       return op.armazem.alterarOperacoes((r) => {
+        // Etapa 38: o gatilho criado na tarefa pode vir sem nome; o nome é o próprio gatilho.
+        const gatilho = GatilhoDaOperacao.safeParse(pedida.gatilho);
+        const nomeDaTarefa = (id: string) => r.espaco.tarefas.find((t) => t.id === id)?.nome ?? id;
+        const nova = { ...pedida, nome: pedida.nome?.trim() || (gatilho.success ? nomeDoGatilho(gatilho.data, nomeDaTarefa) : "") };
         const ids = new Set(r.espaco.operacoes.map((x) => x.id));
         let id = lesma(nova.nome);
         for (let i = 2; ids.has(id); i++) id = `${lesma(nova.nome).slice(0, 36)}-${i}`;

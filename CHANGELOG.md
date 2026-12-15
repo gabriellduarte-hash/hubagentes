@@ -82,6 +82,10 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   HUD avisa com a entrega ("ficou pronta" e a primeira linha ou os arquivos) e um "Ver" que abre a
   execução. Também dá para ligar a notificação do computador. A aba Agendamento ganhou "O que
   saiu", com cada execução que terminou e a entrega dela.
+- **Os gatilhos moram na tarefa (D96):** na aba Agendamento, "Começa sozinha quando…" adiciona um
+  gatilho: um arquivo numa pasta, outra tarefa que terminou, um commit novo ou falhas demais. A
+  página Operações virou "Começam sozinhas": a lista das tarefas que começam pelo horário ou por um
+  gatilho, com o que aconteceu e quanto gastou. Pausar a tarefa pausa também os gatilhos dela.
 
 ## 0.2.0-beta.8 (2026-12-09)
 

@@ -4,9 +4,11 @@
  * pede (uma tarefa) ou quando um comando falha.
  *
  * - **Operação:** nome, objetivo, gatilho, regras, ação, ativa ou pausada (D82: sem agente dono).
+ *   Etapa 38 (D96): para a pessoa, a operação é o gatilho de uma tarefa ("começa quando…"). Ela
+ *   cria e vê o gatilho na própria tarefa; a operação fica por dentro, com o marcador e a janela.
  * - **Gatilhos:** arquivo novo ou mudado numa pasta; commit novo num repositório; execução de uma
- *   tarefa que terminou (ou falhou); falhas acima de um limite. O horário já existe: as tarefas
- *   agendadas aparecem como **rotinas** na mesma página.
+ *   tarefa que terminou (ou falhou); falhas acima de um limite. O horário é o da tarefa (o
+ *   agendamento): a página "Começam sozinhas" mostra os dois juntos.
  * - **Regras locais, antes de qualquer IA:** filtrar pelo nome do arquivo ou pelo ramo; não
  *   repetir o mesmo evento (o marcador); juntar os eventos de uma janela de tempo.
  * - **Ações:** rodar uma tarefa com o evento como material; ou verificar, que roda um comando (os
@@ -129,7 +131,7 @@ export function combinaPadrao(nome: string, padrao: string): boolean {
 /** O material que a tarefa recebe: o que aconteceu, em palavras. */
 export function materialDaOperacao(op: Pick<Operacao, "nome" | "objetivo">, eventos: readonly { texto: string }[], extra?: string): string {
   return [
-    `A operação "${op.nome}" foi disparada${op.objetivo ? ` (objetivo: ${op.objetivo})` : ""}.`,
+    `O gatilho "${op.nome}" disparou${op.objetivo ? ` (objetivo: ${op.objetivo})` : ""}.`,
     "",
     "O que aconteceu:",
     ...eventos.map((e) => `- ${e.texto}`),
@@ -175,17 +177,68 @@ export function modeloDeCorrecao(nomeDoRepositorio: string, comando: string): Mo
   };
 }
 
-// ─── as rotinas: as tarefas agendadas, na mesma página ───
+// ─── Etapa 38: o gatilho mora na tarefa ───
 
-export interface Rotina {
-  tarefa_id: string;
-  nome: string;
-  agendamento: Agendamento;
-  ativa: boolean;
+/**
+ * A tarefa que o gatilho começa: a da ação, ou a de correção (na verificação, ela só começa se o
+ * comando falhar). Sem tarefa: uma verificação que só registra.
+ */
+export function tarefaDoGatilho(o: Pick<Operacao, "acao">): string | undefined {
+  return o.acao.tipo === "tarefa" ? o.acao.tarefa : o.acao.tarefa_se_falhar || undefined;
 }
 
-export function rotinasDasTarefas(tarefas: readonly Pick<Tarefa, "id" | "nome" | "agendamento" | "ativa">[]): Rotina[] {
-  return tarefas
-    .filter((t) => t.agendamento.tipo !== "manual")
-    .map((t) => ({ tarefa_id: t.id, nome: t.nome, agendamento: t.agendamento, ativa: t.ativa }));
+/** O gatilho dito do ponto de vista da tarefa ("Começa quando…"). */
+export function descreverGatilhoDaTarefa(o: Pick<Operacao, "gatilho" | "acao">, nomeDaTarefa: (id: string) => string = (id) => id): string {
+  const quando = descreverGatilho(o.gatilho, nomeDaTarefa);
+  return o.acao.tipo === "verificar" ? `${quando}: antes, roda \`${o.acao.comando}\` sem IA e só começa se falhar` : quando;
+}
+
+/** O nome que o gatilho ganha quando a pessoa não dá um (o próprio gatilho, curto). */
+export function nomeDoGatilho(g: GatilhoDaOperacao, nomeDaTarefa: (id: string) => string = (id) => id): string {
+  const ultima = (caminho: string) => caminho.trim().replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || caminho;
+  switch (g.tipo) {
+    case "arquivo":
+      return `Arquivo novo em ${ultima(g.pasta)}${g.padrao ? ` (${g.padrao})` : ""}`;
+    case "commit":
+      return `Commit novo em ${ultima(g.repositorio)}`;
+    case "execucao":
+      return `Depois de "${nomeDaTarefa(g.tarefa)}"`;
+    case "limite":
+      return `Mais de ${g.falhas_acima_de} ${g.falhas_acima_de === 1 ? "falha" : "falhas"} de IA`;
+  }
+}
+
+/** Uma tarefa que começa sozinha: pelo horário, por um ou mais gatilhos, ou pelos dois. */
+export interface TarefaQueComecaSozinha {
+  tarefa_id: string;
+  nome: string;
+  ativa: boolean;
+  /** O horário (sem ele: só gatilhos). */
+  agendamento?: Agendamento;
+  gatilhos: Operacao[];
+}
+
+/**
+ * Etapa 38: a página "Começam sozinhas". As tarefas com horário ou com gatilho, na ordem das
+ * tarefas; e os gatilhos soltos (sem tarefa, ou com uma tarefa que não existe mais).
+ */
+export function tarefasQueComecamSozinhas(
+  tarefas: readonly Pick<Tarefa, "id" | "nome" | "agendamento" | "ativa">[],
+  operacoes: readonly Operacao[],
+): { tarefas: TarefaQueComecaSozinha[]; soltos: Operacao[] } {
+  const ids = new Set(tarefas.map((t) => t.id));
+  const lista = tarefas
+    .map((t) => ({
+      tarefa_id: t.id,
+      nome: t.nome,
+      ativa: t.ativa,
+      ...(t.agendamento.tipo !== "manual" ? { agendamento: t.agendamento } : {}),
+      gatilhos: operacoes.filter((o) => tarefaDoGatilho(o) === t.id),
+    }))
+    .filter((t) => t.agendamento || t.gatilhos.length);
+  const soltos = operacoes.filter((o) => {
+    const alvo = tarefaDoGatilho(o);
+    return !alvo || !ids.has(alvo);
+  });
+  return { tarefas: lista, soltos };
 }

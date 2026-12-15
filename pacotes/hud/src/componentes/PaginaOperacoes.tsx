@@ -1,50 +1,22 @@
 /**
- * Etapa 19 (D54, D55): as operações. Uma operação reage a algo que acontece (um commit, um
- * arquivo, uma tarefa que terminou, falhas demais) sem gastar IA: o hub confere sozinho e só
- * chama uma IA quando precisa. As tarefas agendadas aparecem aqui como rotinas.
+ * Etapa 38 (D96): "Começam sozinhas". A página das Operações (Etapa 19, D54, D55) virou a lista
+ * das tarefas que começam sozinhas: pelo horário, por um gatilho ou pelos dois. O horário e os
+ * gatilhos ficam na aba Agendamento de cada tarefa; aqui a pessoa vê tudo junto, com o que
+ * aconteceu e quanto gastou.
+ *
+ * Também ficam aqui os gatilhos soltos (de antes, sem tarefa) e o atalho "Acompanhar um
+ * repositório", que cria a tarefa de correção já com o gatilho do commit.
  *
  * Os dados vêm do hub (`/api/operacoes`): a página lê ao abrir, a cada poucos segundos e depois de
  * cada ação.
  */
-import { type AcaoDaOperacao, type EventoDaOperacao, type GatilhoDaOperacao, modeloDeCorrecao, type Operacao, type Rodada } from "@hubagentes/nucleo";
-import { CalendarClock, CircleCheck, CircleX, Pause, Play, RefreshCw, Trash, TriangleAlert, Zap } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
+import { modeloDeCorrecao, type Rodada } from "@hubagentes/nucleo";
+import { ArrowRight, CalendarClock, FolderGit2, TriangleAlert, Zap } from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
 import { useLoja } from "../estado/loja";
+import { type GatilhoNaTela, pedirAoHub, pedirOperacoes, type TarefaQueComecaNaTela, useGatilhos } from "../estado/operacoes";
+import { AcoesDoGatilho, EventosDoGatilho, horaDoEvento, IconeDoEvento } from "./GatilhosDaTarefa";
 import { cx, plural } from "./util";
-
-interface OperacaoNaTela extends Operacao {
-  gatilho_texto: string;
-  acao_texto: string;
-  eventos: EventoDaOperacao[];
-  gasto: { chamadas: number; tokens: number };
-}
-
-interface RotinaNaTela {
-  tarefa_id: string;
-  nome: string;
-  quando: string;
-  ativa: boolean;
-  ultimas: Rodada[];
-  gasto: { chamadas: number; tokens: number };
-  aprovadas: number;
-}
-
-async function pedir<T>(caminho: string, corpo?: unknown): Promise<T> {
-  const r = await fetch(`/api/operacoes${caminho}`, {
-    method: corpo === undefined ? "GET" : "POST",
-    ...(corpo === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) }),
-  });
-  const d = (await r.json().catch(() => ({}))) as T & { erro?: string };
-  if (!r.ok) throw new Error(d.erro ?? "O hub não respondeu.");
-  return d;
-}
-
-const hora = (iso: string) => {
-  const d = new Date(iso);
-  return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
-};
 
 const numero = (n: number) => n.toLocaleString("pt-BR");
 
@@ -58,87 +30,6 @@ function Gasto({ gasto }: { gasto: { chamadas: number; tokens: number } }) {
   );
 }
 
-function IconeDoEvento({ e }: { e: EventoDaOperacao }) {
-  if (e.tipo === "verificacao") return e.dados?.ok ? <CircleCheck size={13} className="ok" /> : <CircleX size={13} className="falhou" />;
-  if (e.tipo === "erro") return <TriangleAlert size={13} className="falhou" />;
-  if (e.tipo === "acao") return <Play size={13} />;
-  if (e.tipo === "pausada") return <Pause size={13} />;
-  return <Zap size={13} />;
-}
-
-function CartaoOperacao({ o, aoMudar }: { o: OperacaoNaTela; aoMudar: () => void }) {
-  const [ocupado, setOcupado] = useState(false);
-  const acoes = useLoja.getState;
-
-  async function fazer(acao: "pausar" | "ativar" | "remover" | "verificar") {
-    if (acao === "remover" && !window.confirm(`Remover a operação "${o.nome}"? As tarefas dela continuam.`)) return;
-    setOcupado(true);
-    try {
-      await pedir(`/${encodeURIComponent(o.id)}/${acao}`, {});
-      if (acao === "verificar") acoes().avisar(`"${o.nome}" conferida agora.`);
-      aoMudar();
-    } catch (falha) {
-      acoes().avisar(falha instanceof Error ? falha.message : String(falha), "erro");
-    } finally {
-      setOcupado(false);
-    }
-  }
-
-  return (
-    <li className={cx("cartao operacao", !o.ativa && "pausada")}>
-      <div className="operacao-topo">
-        <div>
-          <strong>{o.nome}</strong>
-          {o.objetivo && <small>{o.objetivo}</small>}
-        </div>
-        <span className={cx("pilula", o.ativa ? "pilula-ok" : "")}>{o.ativa ? "ativa" : "pausada"}</span>
-      </div>
-      <dl className="operacao-regras">
-        <div>
-          <dt>Quando</dt>
-          <dd>{o.gatilho_texto}</dd>
-        </div>
-        <div>
-          <dt>Faz</dt>
-          <dd>{o.acao_texto}</dd>
-        </div>
-        <div>
-          <dt>Gastou</dt>
-          <dd>
-            <Gasto gasto={o.gasto} />
-          </dd>
-        </div>
-      </dl>
-      {o.eventos.length > 0 ? (
-        <ul className="operacao-eventos" aria-label={`Últimos eventos de ${o.nome}`}>
-          {o.eventos.slice(0, 6).map((e) => (
-            <li key={e.id}>
-              <IconeDoEvento e={e} />
-              <span className="operacao-evento-texto">{e.texto}</span>
-              <time dateTime={e.em}>{hora(e.em)}</time>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="dica">Nada aconteceu ainda. A primeira olhada só anota o que já existe; o próximo {o.gatilho.tipo === "commit" ? "commit" : "evento"} dispara.</p>
-      )}
-      <div className="acoes-balao">
-        {o.acao.tipo === "verificar" && (
-          <button type="button" className="botao botao-p" disabled={ocupado} onClick={() => void fazer("verificar")}>
-            <RefreshCw size={13} /> Verificar agora
-          </button>
-        )}
-        <button type="button" className="botao botao-p" disabled={ocupado} onClick={() => void fazer(o.ativa ? "pausar" : "ativar")}>
-          {o.ativa ? <Pause size={13} /> : <Play size={13} />} {o.ativa ? "Pausar" : "Retomar"}
-        </button>
-        <button type="button" className="botao botao-fantasma botao-p" disabled={ocupado} onClick={() => void fazer("remover")} aria-label={`Remover ${o.nome}`}>
-          <Trash size={13} /> Remover
-        </button>
-      </div>
-    </li>
-  );
-}
-
 const ESTADO_DA_RODADA: Record<Rodada["estado"], string> = {
   coletando: "esperando material",
   em_andamento: "rodando",
@@ -147,31 +38,130 @@ const ESTADO_DA_RODADA: Record<Rodada["estado"], string> = {
   cancelada: "cancelada",
 };
 
-function Rotinas({ rotinas }: { rotinas: RotinaNaTela[] }) {
+const GATILHO_DA_RODADA: Record<Rodada["gatilho"], string> = { agendamento: "pelo horário", operacao: "por um gatilho", manual: "por você" };
+
+/** Uma tarefa que começa sozinha: o horário, os gatilhos, o que aconteceu por último e o gasto. */
+function CartaoDaTarefa({ t, gatilhos, aoMudar }: { t: TarefaQueComecaNaTela; gatilhos: GatilhoNaTela[]; aoMudar: () => void }) {
   const acoes = useLoja.getState;
-  if (!rotinas.length) return null;
+  const ultima = t.ultimas[0];
+  // O que os gatilhos viram por último, de todos juntos, do mais novo para o mais antigo.
+  const recentes = gatilhos
+    .flatMap((o) => o.eventos)
+    .sort((a, b) => b.em.localeCompare(a.em))
+    .slice(0, 3);
+  const verificacoes = gatilhos.filter((o) => o.acao.tipo === "verificar");
   return (
-    <section className="secao-projeto" aria-label="Rotinas">
+    <li className={cx("cartao operacao", !t.ativa && "pausada")}>
+      <div className="operacao-topo">
+        <div>
+          <strong>{t.nome}</strong>
+          <small>
+            {ultima ? `Última: #${ultima.numero} ${GATILHO_DA_RODADA[ultima.gatilho]}, ${ESTADO_DA_RODADA[ultima.estado]}` : "Ainda não rodou"}
+            {t.aprovadas ? ` · ${plural(t.aprovadas, "item segue", "itens seguem")} sem perguntar` : ""}
+          </small>
+        </div>
+        <span className={cx("pilula", t.ativa ? "pilula-ok" : "")}>{t.ativa ? "ativa" : "pausada"}</span>
+      </div>
+      <dl className="operacao-regras">
+        {t.quando && (
+          <div>
+            <dt>Horário</dt>
+            <dd>
+              <CalendarClock size={12} /> {t.quando}
+            </dd>
+          </div>
+        )}
+        {gatilhos.map((o) => (
+          <div key={o.id}>
+            <dt>Gatilho</dt>
+            <dd>
+              <Zap size={12} /> {o.texto_na_tarefa}
+              {!o.ativa && <span className="dica"> (pausado)</span>}
+            </dd>
+          </div>
+        ))}
+        <div>
+          <dt>Gastou</dt>
+          <dd>
+            <Gasto gasto={t.gasto} /> em 30 dias
+          </dd>
+        </div>
+      </dl>
+      {recentes.length > 0 && (
+        <ul className="operacao-eventos" aria-label={`O que os gatilhos de ${t.nome} viram por último`}>
+          {recentes.map((e) => (
+            <li key={`${e.operacao_id}-${e.id}`}>
+              <IconeDoEvento e={e} />
+              <span className="operacao-evento-texto">{e.texto}</span>
+              <time dateTime={e.em}>{horaDoEvento(e.em)}</time>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="acoes-balao">
+        <button type="button" className="botao botao-p" onClick={() => acoes().navegar({ pagina: "tarefa", id: t.tarefa_id, aba: "agenda" })}>
+          Horário e gatilhos <ArrowRight size={13} />
+        </button>
+        {verificacoes.map((o) => (
+          <VerificarAgora key={o.id} o={o} aoMudar={aoMudar} />
+        ))}
+      </div>
+    </li>
+  );
+}
+
+function VerificarAgora({ o, aoMudar }: { o: GatilhoNaTela; aoMudar: () => void }) {
+  const [ocupado, setOcupado] = useState(false);
+  return (
+    <button
+      type="button"
+      className="botao botao-p"
+      disabled={ocupado}
+      onClick={async () => {
+        setOcupado(true);
+        try {
+          await pedirOperacoes(`/${encodeURIComponent(o.id)}/verificar`, {});
+          useLoja.getState().avisar(`"${o.nome}" conferido agora.`);
+          aoMudar();
+        } catch (falha) {
+          useLoja.getState().avisar(falha instanceof Error ? falha.message : String(falha), "erro");
+        } finally {
+          setOcupado(false);
+        }
+      }}
+    >
+      Verificar agora
+    </button>
+  );
+}
+
+/** Os gatilhos de antes que não começam nenhuma tarefa (ou cuja tarefa foi apagada). */
+function GatilhosSoltos({ gatilhos, aoMudar }: { gatilhos: GatilhoNaTela[]; aoMudar: () => void }) {
+  if (!gatilhos.length) return null;
+  return (
+    <section className="secao-projeto" aria-label="Gatilhos sem tarefa">
       <h2 className="secao-titulo">
-        Rotinas <span>{rotinas.length}</span>
+        Gatilhos sem tarefa <span>{gatilhos.length}</span>
       </h2>
-      <p className="dica">As tarefas agendadas: o gatilho é o horário. O que você já aprovou nelas segue sozinho no horário (aba Agendamento).</p>
-      <ul className="lista-linhas">
-        {rotinas.map((r) => (
-          <li key={r.tarefa_id}>
-            <button type="button" className="lista-linhas-nome linha-clicavel" onClick={() => acoes().navegar({ pagina: "tarefa", id: r.tarefa_id, aba: "agenda" })}>
-              <strong>
-                <CalendarClock size={13} /> {r.nome}
-              </strong>
-              <small>
-                {r.quando}
-                {r.ultimas[0] ? ` · última: #${r.ultimas[0].numero} ${ESTADO_DA_RODADA[r.ultimas[0].estado]}` : " · ainda não rodou"}
-                {r.aprovadas ? ` · ${plural(r.aprovadas, "item segue", "itens seguem")} sem perguntar` : ""}
-                {" · "}
-                <Gasto gasto={r.gasto} /> em 30 dias
-              </small>
-            </button>
-            <span className={cx("pilula", r.ativa ? "pilula-ok" : "")}>{r.ativa ? "ativa" : "pausada"}</span>
+      <p className="dica">Estes não começam nenhuma tarefa: só registram (ou a tarefa deles foi apagada).</p>
+      <ul className="lista-operacoes">
+        {gatilhos.map((o) => (
+          <li key={o.id} className={cx("cartao operacao", !o.ativa && "pausada")}>
+            <div className="operacao-topo">
+              <div>
+                <strong>{o.nome}</strong>
+                <small>{o.gatilho_texto}</small>
+              </div>
+              <span className={cx("pilula", o.ativa ? "pilula-ok" : "")}>{o.ativa ? "ativo" : "pausado"}</span>
+            </div>
+            <dl className="operacao-regras">
+              <div>
+                <dt>Faz</dt>
+                <dd>{o.acao_texto}</dd>
+              </div>
+            </dl>
+            <EventosDoGatilho o={o} quantos={4} />
+            <AcoesDoGatilho o={o} aoMudar={aoMudar} />
           </li>
         ))}
       </ul>
@@ -179,29 +169,15 @@ function Rotinas({ rotinas }: { rotinas: RotinaNaTela[] }) {
   );
 }
 
-type Tipo = "repositorio" | "arquivo" | "execucao" | "limite";
-
-const TIPOS: { tipo: Tipo; nome: string; dica: string }[] = [
-  { tipo: "repositorio", nome: "Acompanhar um repositório", dica: "A cada commit, os testes rodam sem IA. Se falharem, a IA propõe a correção para você aprovar." },
-  { tipo: "arquivo", nome: "Arquivo novo numa pasta", dica: "Quando chegar (ou mudar) um arquivo, uma tarefa roda com ele." },
-  { tipo: "execucao", nome: "Quando uma tarefa terminar", dica: "Encadeia: o fim de uma tarefa começa outra." },
-  { tipo: "limite", nome: "Falhas demais", dica: "Mais falhas de IA que o limite em 24 horas: uma tarefa roda (no máximo uma vez por dia)." },
-];
-
-function NovaOperacao({ aoCriar }: { aoCriar: () => void }) {
-  // As próprias tarefas da loja (um map aqui criaria objetos novos a cada leitura: laço de renderização).
-  const tarefas = useLoja((s) => s.tarefas);
-  const [tipo, setTipo] = useState<Tipo>("repositorio");
-  const [nome, setNome] = useState("");
+/**
+ * O atalho do primeiro caso (D54): acompanhar um repositório. Cria a tarefa de correção (a IA
+ * diagnostica, você aprova, ela aplica) e o gatilho do commit, que roda os testes sem IA antes.
+ */
+function AcompanharRepositorio({ aoCriar }: { aoCriar: () => void }) {
+  const [aberto, setAberto] = useState(false);
   const [pasta, setPasta] = useState("");
-  const [padrao, setPadrao] = useState("");
   const [comando, setComando] = useState("npm test");
   const [codigo, setCodigo] = useState(true);
-  const [origem, setOrigem] = useState("");
-  const [quando, setQuando] = useState<"concluida" | "falhou" | "qualquer">("concluida");
-  const [alvo, setAlvo] = useState("");
-  const [limite, setLimite] = useState(5);
-  const [janela, setJanela] = useState(60);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const id = useId();
@@ -213,34 +189,18 @@ function NovaOperacao({ aoCriar }: { aoCriar: () => void }) {
     setEnviando(true);
     setErro(null);
     try {
-      let gatilho: GatilhoDaOperacao;
-      let acao: AcaoDaOperacao;
-      let objetivo = "";
-      if (tipo === "repositorio") {
-        if (codigo) {
-          const r = await fetch("/api/permissoes/pastas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caminho: pasta, escrita: true, codigo: true }) });
-          if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { erro?: string }).erro ?? "Não deu para autorizar a pasta.");
-        }
-        // A tarefa de correção: diagnostica, você aprova, a IA aplica e roda os testes.
-        const modelo = modeloDeCorrecao(nomeDaPasta, comando.trim());
-        const tarefa = acoes().criarTarefa({ nome: modelo.nome, descricao: modelo.descricao, modeloId: modelo.id, agendamento: { tipo: "manual" }, modelo, abrir: false });
-        objetivo = "manter os testes passando";
-        gatilho = { tipo: "commit", repositorio: pasta, ramo: "" };
-        acao = { tipo: "verificar", comando: comando.trim(), tarefa_se_falhar: tarefa };
-      } else if (tipo === "arquivo") {
-        gatilho = { tipo: "arquivo", pasta, padrao };
-        acao = { tipo: "tarefa", tarefa: alvo };
-      } else if (tipo === "execucao") {
-        gatilho = { tipo: "execucao", tarefa: origem, quando };
-        acao = { tipo: "tarefa", tarefa: alvo };
-      } else {
-        gatilho = { tipo: "limite", falhas_acima_de: limite };
-        acao = { tipo: "tarefa", tarefa: alvo };
-      }
-      const padraoDoNome = tipo === "repositorio" ? `Testes de ${nomeDaPasta}` : TIPOS.find((t) => t.tipo === tipo)!.nome;
-      await pedir("", { nome: nome.trim() || padraoDoNome, objetivo, gatilho, acao, janela_segundos: tipo === "arquivo" ? janela : 0 });
-      acoes().avisar(`Operação "${nome.trim() || padraoDoNome}" criada. A primeira olhada só anota o que já existe.`);
-      setNome("");
+      await pedirAoHub("/api/permissoes/pastas", codigo ? { caminho: pasta, escrita: true, codigo: true } : { caminho: pasta, se_faltar: true });
+      const modelo = modeloDeCorrecao(nomeDaPasta, comando.trim());
+      const tarefa = acoes().criarTarefa({ nome: modelo.nome, descricao: modelo.descricao, modeloId: modelo.id, agendamento: { tipo: "manual" }, modelo, abrir: false });
+      await pedirOperacoes("", {
+        nome: `Testes de ${nomeDaPasta}`,
+        objetivo: "manter os testes passando",
+        gatilho: { tipo: "commit", repositorio: pasta, ramo: "" },
+        acao: { tipo: "verificar", comando: comando.trim(), tarefa_se_falhar: tarefa },
+      });
+      acoes().avisar(`"${modelo.nome}" criada: começa sozinha quando um commit novo quebrar os testes.`);
+      setPasta("");
+      setAberto(false);
       aoCriar();
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : String(falha));
@@ -249,101 +209,52 @@ function NovaOperacao({ aoCriar }: { aoCriar: () => void }) {
     }
   }
 
-  const precisaAlvo = tipo !== "repositorio";
-  const pronto = (tipo === "repositorio" || tipo === "arquivo" ? !!pasta.trim() : true) && (!precisaAlvo || !!alvo) && (tipo !== "execucao" || !!origem) && (tipo !== "repositorio" || !!comando.trim());
-  const selecaoDeTarefa = (valor: string, mudar: (v: string) => void, rotulo: string, idCampo: string) => (
-    <div className="campo">
-      <label htmlFor={idCampo}>{rotulo}</label>
-      <select id={idCampo} value={valor} onChange={(e) => mudar(e.target.value)}>
-        <option value="">Escolha a tarefa…</option>
-        {tarefas.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.nome || "Tarefa sem nome"}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-
+  if (!aberto) {
+    return (
+      <div className="cartao atalho-repositorio">
+        <FolderGit2 size={16} />
+        <div>
+          <strong>Acompanhar um repositório</strong>
+          <p className="dica">A cada commit, os testes rodam sem IA. Se falharem, uma tarefa de correção começa sozinha: a IA propõe, você aprova.</p>
+        </div>
+        <button type="button" className="botao botao-p" onClick={() => setAberto(true)}>
+          Configurar
+        </button>
+      </div>
+    );
+  }
   return (
-    <form className="cartao nova-operacao" onSubmit={criar} aria-label="Nova operação">
+    <form className="cartao nova-operacao" onSubmit={criar} aria-label="Acompanhar um repositório">
       <h2 className="cartao-titulo">
-        <Zap size={15} /> Nova operação
+        <FolderGit2 size={15} /> Acompanhar um repositório
       </h2>
-      <div className="grade-tipos" role="radiogroup" aria-label="Tipo de operação">
-        {TIPOS.map((t) => (
-          <button key={t.tipo} type="button" role="radio" aria-checked={tipo === t.tipo} className={cx("tipo-operacao", tipo === t.tipo && "ativo")} onClick={() => setTipo(t.tipo)}>
-            <strong>{t.nome}</strong>
-            <small>{t.dica}</small>
-          </button>
-        ))}
-      </div>
-      {(tipo === "repositorio" || tipo === "arquivo") && (
-        <div className="campo">
-          <label htmlFor={`${id}-pasta`}>{tipo === "repositorio" ? "Pasta do repositório" : "Pasta"}</label>
-          <input id={`${id}-pasta`} value={pasta} onChange={(e) => setPasta(e.target.value)} placeholder={tipo === "repositorio" ? "~/projetos/loja" : "~/Documentos/Pedidos"} spellCheck={false} />
-        </div>
-      )}
-      {tipo === "repositorio" && (
-        <>
-          <div className="campo">
-            <label htmlFor={`${id}-comando`}>Comando dos testes</label>
-            <input id={`${id}-comando`} value={comando} onChange={(e) => setComando(e.target.value)} spellCheck={false} />
-            <small className="dica">Roda na pasta do repositório, sem IA, a cada commit novo.</small>
-          </div>
-          <label className="opcao-linha">
-            <input type="checkbox" checked={codigo} onChange={(e) => setCodigo(e.target.checked)} />
-            <span>
-              <strong>Autorizar a pasta como projeto de código</strong>
-              <small className="dica">Precisa, para o hub rodar o comando e a IA editar. O commit continua com você.</small>
-            </span>
-          </label>
-        </>
-      )}
-      {tipo === "arquivo" && (
-        <div className="novo-projeto-campos">
-          <div className="campo">
-            <label htmlFor={`${id}-padrao`}>Nomes (opcional)</label>
-            <input id={`${id}-padrao`} value={padrao} onChange={(e) => setPadrao(e.target.value)} placeholder="*.csv, pedido-*.xlsx" spellCheck={false} />
-          </div>
-          <div className="campo">
-            <label htmlFor={`${id}-janela`}>Juntar o que chegar em (segundos)</label>
-            <input id={`${id}-janela`} type="number" min={0} max={3600} value={janela} onChange={(e) => setJanela(Math.max(0, Math.min(3600, Number(e.target.value) || 0)))} />
-          </div>
-        </div>
-      )}
-      {tipo === "execucao" && (
-        <div className="novo-projeto-campos">
-          {selecaoDeTarefa(origem, setOrigem, "Quando esta tarefa", `${id}-origem`)}
-          <div className="campo">
-            <label htmlFor={`${id}-quando`}>Terminar</label>
-            <select id={`${id}-quando`} value={quando} onChange={(e) => setQuando(e.target.value as typeof quando)}>
-              <option value="concluida">bem</option>
-              <option value="falhou">com falha</option>
-              <option value="qualquer">de qualquer jeito</option>
-            </select>
-          </div>
-        </div>
-      )}
-      {tipo === "limite" && (
-        <div className="campo">
-          <label htmlFor={`${id}-limite`}>Mais falhas que</label>
-          <input id={`${id}-limite`} type="number" min={1} max={1000} value={limite} onChange={(e) => setLimite(Math.max(1, Number(e.target.value) || 1))} />
-        </div>
-      )}
-      {precisaAlvo && selecaoDeTarefa(alvo, setAlvo, "Rodar a tarefa", `${id}-alvo`)}
       <div className="campo">
-        <label htmlFor={`${id}-nome`}>Nome (opcional)</label>
-        <input id={`${id}-nome`} value={nome} onChange={(e) => setNome(e.target.value)} placeholder={tipo === "repositorio" ? `Testes de ${nomeDaPasta}` : TIPOS.find((t) => t.tipo === tipo)!.nome} />
+        <label htmlFor={`${id}-pasta`}>Pasta do repositório</label>
+        <input id={`${id}-pasta`} value={pasta} onChange={(e) => setPasta(e.target.value)} placeholder="~/projetos/loja" spellCheck={false} />
       </div>
+      <div className="campo">
+        <label htmlFor={`${id}-comando`}>Comando dos testes</label>
+        <input id={`${id}-comando`} value={comando} onChange={(e) => setComando(e.target.value)} spellCheck={false} />
+        <small className="dica">Roda na pasta do repositório, sem IA, a cada commit novo.</small>
+      </div>
+      <label className="opcao-linha">
+        <input type="checkbox" checked={codigo} onChange={(e) => setCodigo(e.target.checked)} />
+        <span>
+          <strong>Autorizar a pasta como projeto de código</strong>
+          <small className="dica">Precisa, para o hub rodar o comando e a IA editar. O commit continua com você.</small>
+        </span>
+      </label>
       {erro && (
         <p className="erro-linha" role="alert">
           <TriangleAlert size={14} /> {erro}
         </p>
       )}
-      <div>
-        <button type="submit" className="botao botao-primario" disabled={enviando || !pronto}>
-          {enviando ? "Criando…" : "Criar operação"}
+      <div className="linha-botoes">
+        <button type="submit" className="botao botao-primario" disabled={enviando || !pasta.trim() || !comando.trim()}>
+          {enviando ? "Criando…" : "Criar a tarefa de correção"}
+        </button>
+        <button type="button" className="botao botao-fantasma" onClick={() => setAberto(false)}>
+          Cancelar
         </button>
       </div>
     </form>
@@ -351,40 +262,24 @@ function NovaOperacao({ aoCriar }: { aoCriar: () => void }) {
 }
 
 export function PaginaOperacoes() {
-  const conexao = useLoja((s) => s.conexao);
-  const [dados, setDados] = useState<{ operacoes: OperacaoNaTela[]; rotinas: RotinaNaTela[] } | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-
-  const ler = useCallback(async () => {
-    try {
-      setDados(await pedir<{ operacoes: OperacaoNaTela[]; rotinas: RotinaNaTela[] }>(""));
-      setErro(null);
-    } catch (falha) {
-      setErro(falha instanceof Error ? falha.message : String(falha));
-    }
-  }, []);
-
-  useEffect(() => {
-    if (conexao === "local") return;
-    void ler();
-    const relogio = setInterval(() => void ler(), 8_000);
-    return () => clearInterval(relogio);
-  }, [ler, conexao]);
+  const { conectado, dados, erro, ler } = useGatilhos();
+  const porId = new Map((dados?.operacoes ?? []).map((o) => [o.id, o]));
+  const soltos = (dados?.soltos ?? []).flatMap((id) => porId.get(id) ?? []);
 
   return (
     <div className="pagina pagina-operacoes">
       <header className="pagina-topo">
         <div>
-          <span className="sobretitulo">Responsabilidades contínuas</span>
-          <h1>Operações</h1>
+          <span className="sobretitulo">Tarefas</span>
+          <h1>Começam sozinhas</h1>
           <p className="dica">
-            Uma operação reage ao que acontece (um commit, um arquivo, uma tarefa que terminou) sem gastar IA: o hub confere sozinho e só chama uma IA quando
-            precisa.
+            As tarefas que começam pelo horário ou por um gatilho (um arquivo numa pasta, outra tarefa que terminou, um commit). O hub confere sozinho, sem IA,
+            e só chama uma IA quando a tarefa começa. O horário e os gatilhos ficam na aba Agendamento de cada tarefa.
           </p>
         </div>
       </header>
-      {conexao === "local" ? (
-        <p className="cartao dica">Operações precisam do hub, que confere as pastas e os repositórios: abra pelo app do HUD de Criação (ou npm run hub).</p>
+      {!conectado ? (
+        <p className="cartao dica">Os gatilhos precisam do hub, que confere as pastas e os repositórios: abra pelo app do HUD de Criação (ou npm run hub).</p>
       ) : (
         <div className="pilha">
           {erro && (
@@ -392,15 +287,20 @@ export function PaginaOperacoes() {
               <TriangleAlert size={14} /> {erro}
             </p>
           )}
-          {dados && dados.operacoes.length > 0 && (
-            <ul className="lista-operacoes" aria-label="Operações">
-              {dados.operacoes.map((o) => (
-                <CartaoOperacao key={o.id} o={o} aoMudar={() => void ler()} />
+          {dados && dados.tarefas.length === 0 && (
+            <p className="cartao dica">
+              Nenhuma tarefa começa sozinha ainda. Numa tarefa, abra a aba Agendamento: escolha um horário ou adicione um gatilho.
+            </p>
+          )}
+          {dados && dados.tarefas.length > 0 && (
+            <ul className="lista-operacoes" aria-label="Tarefas que começam sozinhas">
+              {dados.tarefas.map((t) => (
+                <CartaoDaTarefa key={t.tarefa_id} t={t} gatilhos={t.gatilhos.flatMap((id) => porId.get(id) ?? [])} aoMudar={() => void ler()} />
               ))}
             </ul>
           )}
-          <NovaOperacao aoCriar={() => void ler()} />
-          {dados && <Rotinas rotinas={dados.rotinas} />}
+          <GatilhosSoltos gatilhos={soltos} aoMudar={() => void ler()} />
+          <AcompanharRepositorio aoCriar={() => void ler()} />
         </div>
       )}
     </div>

@@ -1,8 +1,8 @@
 /**
  * Etapa 28 (wireframe v0.2, §12): a Agenda. Tudo o que roda sozinho num lugar só: as próximas
  * execuções dos próximos 7 dias e as tarefas agendadas, com pausar e mudar o horário. Funciona com
- * ou sem o hub (os horários vêm das tarefas). As operações (reagir a um commit, a um arquivo) ficam
- * na página Operações.
+ * ou sem o hub (os horários vêm das tarefas). Os gatilhos (reagir a um commit, a um arquivo) ficam
+ * na aba Agendamento de cada tarefa, e a página "Começam sozinhas" mostra os dois juntos (D96).
  */
 import { descreverAgendamento, formatarQuando, proximosDisparos } from "@hubagentes/nucleo";
 import { CalendarClock, Check, CircleX, Pause, Play, Zap } from "lucide-react";
@@ -57,7 +57,7 @@ export function PaginaAgenda() {
           </p>
         </div>
         <button type="button" className="botao botao-fantasma botao-p" onClick={() => acoes().navegar({ pagina: "operacoes" })}>
-          <Zap size={13} /> Operações
+          <Zap size={13} /> Começam sozinhas
         </button>
       </header>
 

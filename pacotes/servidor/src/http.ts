@@ -13,7 +13,7 @@
  *   /api/projetos  Etapa 15: POST {nome, pasta} cria; GET /<id>/documentos; POST /<id>/renomear,
  *                  /<id>/remover, /<id>/propostas/<proposta>/aceitar e /descartar
  *   /api/historico Etapa 16: GET ?q=palavras[&projeto=id] procura nas entregas, pedidos, notas e documentos
- *   /api/operacoes Etapa 19: GET (operações e rotinas), POST cria; /<id>/pausar, /ativar, /remover, /verificar
+ *   /api/operacoes Etapa 19: GET (operações e as tarefas que começam sozinhas), POST cria; /<id>/pausar, /ativar, /remover, /verificar
  *   /api/conexoes  Etapa 20: GET (conexões, diagnóstico e o registro das ferramentas); POST /<id>/testar
  *   /api/auditoria Etapa 20: GET as chamadas de ferramenta, com filtro
  *   /api/google    D64: o Google pelos servidores MCP (o cliente da pessoa): GET; POST /cliente,
@@ -40,7 +40,7 @@ import { existsSync, type FSWatcher, readFileSync, realpathSync, statSync, watch
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, extname, isAbsolute, join, resolve, sep } from "node:path";
-import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, emailDaSaida, emailsNoTexto, ErroHub, ErroMotor, htmlParaImprimir, iasParaComparar, lerArquivo, nomeCurto, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, rotinasDasTarefas, tipoDeIa, tituloDaParte, VERSAO, vidaNova } from "@hubagentes/nucleo";
+import { aprovacoesDaTarefa, assuntoDaSaida, type Buscar, type Catalogo, canalDaVersao, type Desempenho, descreverAcao, descreverAgendamento, descreverGatilho, descreverGatilhoDaTarefa, emailDaSaida, emailsNoTexto, ErroHub, ErroMotor, htmlParaImprimir, iasParaComparar, lerArquivo, nomeCurto, nomeDeArquivo, numerosDaConversa, pedeAjuste, ProvedorMotor, registrarNaTarefa, tarefaDoGatilho, tarefasQueComecamSozinhas, tipoDeIa, tituloDaParte, VERSAO, vidaNova } from "@hubagentes/nucleo";
 import type { PacotesNativos } from "@hubagentes/nucleo/node";
 import { criarCodigoDasExtensoes, type Isolamento } from "@hubagentes/sdk";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -642,7 +642,11 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
     if (typeof corpo.caminho !== "string" || !corpo.caminho.trim()) throw new ErroHttp(400, "Diga o caminho da pasta.");
     try {
-      if (acao === "pastas") permissoes.autorizar(corpo.caminho, corpo.escrita === true, corpo.codigo === true);
+      if (acao === "pastas" && corpo.se_faltar === true) {
+        // Etapa 38: o gatilho de uma tarefa pede só leitura, e só se a pasta ainda não está
+        // liberada (autorizar de novo trocaria a permissão que a pessoa já deu).
+        if (permissoes.decidir("listar", permissoes.resolver(corpo.caminho)).tipo !== "permitir") permissoes.autorizar(corpo.caminho, false);
+      } else if (acao === "pastas") permissoes.autorizar(corpo.caminho, corpo.escrita === true, corpo.codigo === true);
       else if (acao === "remover") permissoes.remover(corpo.caminho);
       else throw new ErroHttp(404, "Não encontrado.");
     } catch (erro) {
@@ -845,8 +849,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   }
 
   /**
-   * Etapa 19: as operações. GET lista (com os últimos eventos e quanto gastaram) e as rotinas (as
-   * tarefas agendadas); POST cria; /<id>/pausar, /ativar, /remover e /verificar (agora).
+   * Etapa 19: as operações. GET lista (com os últimos eventos e quanto gastaram) e as tarefas que
+   * começam sozinhas (pelo horário ou por um gatilho, Etapa 38); POST cria; /<id>/pausar, /ativar, /remover e /verificar (agora).
    */
   async function tratarOperacoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
     const partes = caminho.slice("/api/operacoes".length).split("/").filter(Boolean).map(decodeURIComponent);
@@ -854,21 +858,29 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       const r = op.armazem.retrato();
       const nome = (id: string) => r.espaco.tarefas.find((t) => t.id === id)?.nome ?? id;
       const desde30 = new Date(Date.now() - 30 * 24 * 3600_000).toISOString();
+      // Etapa 38 (D96): a página lista as tarefas que começam sozinhas (horário e gatilhos).
+      const sozinhas = tarefasQueComecamSozinhas(r.espaco.tarefas, r.espaco.operacoes);
       return enviarJson(res, 200, {
         operacoes: r.espaco.operacoes.map((o) => ({
           ...o,
           gatilho_texto: descreverGatilho(o.gatilho, nome),
           acao_texto: descreverAcao(o.acao, nome),
+          texto_na_tarefa: descreverGatilhoDaTarefa(o, nome),
+          tarefa_id: tarefaDoGatilho(o) ?? null,
           eventos: op.armazem.eventosDaOperacao(o.id, 12),
           gasto: op.armazem.gastoDasTarefas(tarefasDaOperacao(o), o.criada_em),
         })),
-        rotinas: rotinasDasTarefas(r.espaco.tarefas).map((x) => ({
-          ...x,
-          quando: descreverAgendamento(x.agendamento),
+        tarefas: sozinhas.tarefas.map((x) => ({
+          tarefa_id: x.tarefa_id,
+          nome: x.nome,
+          ativa: x.ativa,
+          quando: x.agendamento ? descreverAgendamento(x.agendamento) : null,
+          gatilhos: x.gatilhos.map((o) => o.id),
           ultimas: (r.vidas[x.tarefa_id]?.rodadas ?? []).slice(-3).reverse(),
           gasto: op.armazem.gastoDasTarefas([x.tarefa_id], desde30),
           aprovadas: aprovacoesDaTarefa(r.espaco.tarefas.find((t) => t.id === x.tarefa_id)!, r.vidas[x.tarefa_id]).length,
         })),
+        soltos: sozinhas.soltos.map((o) => o.id),
       });
     }
     if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");

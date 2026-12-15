@@ -4,10 +4,12 @@ import { useState } from "react";
 import { armazenamento } from "../estado/armazenamento";
 import { AVISAR_NO_COMPUTADOR, avisarNoComputadorLigado } from "../estado/avisoDePronto";
 import { useLoja } from "../estado/loja";
+import { useGatilhos } from "../estado/operacoes";
 import { usePainel } from "../estado/painel";
 import type { TarefaHud } from "../estado/tipos";
 import { AgendaCampos, agendamentoValido, proximasFormatadas } from "./AgendaCampos";
 import { Cartao } from "./campos";
+import { GatilhosDaTarefa } from "./GatilhosDaTarefa";
 
 /**
  * Etapa 18 (D55): o que já foi aprovado nesta tarefa. No horário (e, com o agente coordenado,
@@ -182,11 +184,15 @@ export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
   const acoes = useLoja.getState;
   const mudou = JSON.stringify(rascunho) !== JSON.stringify(tarefa.agendamento);
   const proximas = proximasFormatadas(tarefa.agendamento, 5, undefined, tarefa.fuso);
+  // Etapa 38 (D96): os gatilhos desta tarefa (do hub).
+  const { conectado, dados, erro, ler } = useGatilhos();
+  const gatilhos = dados?.operacoes.filter((o) => o.tarefa_id === tarefa.id) ?? [];
+  const comecaSozinha = tarefa.agendamento.tipo !== "manual" || gatilhos.length > 0;
 
   return (
     <div className="aba-pagina">
       <Cartao titulo="Quando esta tarefa roda">
-        <AgendaCampos valor={rascunho} aoMudar={setRascunho} />
+        <AgendaCampos valor={rascunho} aoMudar={setRascunho} semHorario={gatilhos.length ? "Sem horário: começa pelos gatilhos" : undefined} />
         <FusoDaTarefa tarefa={tarefa} />
         <div className="linha-botoes">
           <button
@@ -208,7 +214,7 @@ export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
       <Cartao
         titulo="Próximas execuções"
         extra={
-          tarefa.agendamento.tipo !== "manual" && (
+          comecaSozinha && (
             <button type="button" className="botao" onClick={() => acoes().alternarAtiva(tarefa.id)}>
               {tarefa.ativa ? <Pause size={14} /> : <Play size={14} />}
               {tarefa.ativa ? "Pausar" : "Retomar"}
@@ -216,10 +222,12 @@ export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
           )
         }
       >
-        {tarefa.agendamento.tipo === "manual" ? (
+        {!comecaSozinha ? (
           <p className="dica">Esta tarefa só roda quando você clica em "Executar agora".</p>
         ) : !tarefa.ativa ? (
-          <p className="dica">Pausada. Os horários não disparam até você retomar.</p>
+          <p className="dica">Pausada. Os horários e os gatilhos não começam a tarefa até você retomar.</p>
+        ) : tarefa.agendamento.tipo === "manual" ? (
+          <p className="dica">Sem horário: começa pelos gatilhos abaixo (ou quando você clica em "Executar agora").</p>
         ) : proximas.length === 0 ? (
           <p className="dica">Nenhum horário pela frente.</p>
         ) : (
@@ -233,6 +241,8 @@ export function AbaAgenda({ tarefa }: { tarefa: TarefaHud }) {
         )}
         <JaAprovado tarefa={tarefa} />
       </Cartao>
+
+      <GatilhosDaTarefa tarefa={tarefa} conectado={conectado} gatilhos={gatilhos} erro={erro} aoMudar={() => void ler()} />
 
       <OQueSaiu tarefa={tarefa} />
 

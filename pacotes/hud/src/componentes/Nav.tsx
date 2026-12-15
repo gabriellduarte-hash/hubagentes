@@ -1,6 +1,6 @@
 /**
  * Menu da esquerda (v5, D33), no jeito de uma IDE: discreto, uma linha por item. Etapa 28: em cima o
- * dia a dia (Início, Projetos, Agenda, Operações), no meio as tarefas e embaixo a Gestão (IAs,
+ * dia a dia (Início, Projetos, Agenda, Começam sozinhas), no meio as tarefas e embaixo a Gestão (IAs,
  * Ferramentas, Conexões, Extensões, Preferências) e o Desempenho (D82: sem Equipe). As tarefas são uma lista de conversas; a situação aparece só quando importa (um ponto que chama, girando ou a
  * próxima execução). Exportar, importar e o exemplo ficam em "Mais opções".
  */
@@ -174,7 +174,7 @@ export function Nav() {
         ) : undefined,
       )}
       {item("agenda", CalendarDays, "Agenda")}
-      {item("operacoes", Zap, "Operações")}
+      {item("operacoes", Zap, "Começam sozinhas")}
 
       <h2 className="secao-titulo nav-secao">
         Tarefas <span>{tarefas.length || ""}</span>

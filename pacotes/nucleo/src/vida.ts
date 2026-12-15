@@ -401,7 +401,7 @@ export function comecarRodada(
     gatilho === "agendamento"
       ? evento(ctx, "disparo", "sistema", `Execução #${numero}, pelo agendamento de ${quando}.`, { execucao_id: id })
       : gatilho === "operacao"
-        ? evento(ctx, "execucao_iniciada", "sistema", `Execução #${numero}, iniciada pela ${quem}.`, { execucao_id: id, dados: { operacao: true } })
+        ? evento(ctx, "execucao_iniciada", "sistema", `Execução #${numero}, pelo gatilho "${quem}".`, { execucao_id: id, dados: { operacao: true } })
         : evento(ctx, "execucao_iniciada", "voce", `Execução #${numero}, iniciada por ${quem}.`, { execucao_id: id }),
   );
   return pedirOuIniciar(nova, ctx);
