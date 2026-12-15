@@ -359,7 +359,7 @@ adiantado) sem pedir nada depois da primeira.
 ### Etapa 40. O exemplo de ponta a ponta
 
 - [x] O exemplo do §3 num teste, com uma planilha e uma IA de mentira (D100)
-- [ ] Uma versão de teste para o Gabriel rodar com a planilha e as IAs dele
+- [ ] Uma versão de teste para o Gabriel rodar com a planilha e as IAs dele: a 0.2.0-beta.9, com o guia [teste-report-semanal.md](teste-report-semanal.md)
 
 **Pronto quando:** o Gabriel agenda o exemplo sem ajuda e recebe o PDF na segunda.
 

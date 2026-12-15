@@ -4,7 +4,10 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
-## Próxima versão (ainda sem número)
+## 0.2.0-beta.9 (2026-12-14)
+
+A versão de teste da v0.5: o hub coordena as IAs que você já usa, sem agentes. O teste dela é o
+report semanal com a sua planilha, descrito em `docs/teste-report-semanal.md`, no repositório.
 
 - **HUD de Criação, sem agentes (D82, D83, D84):**
   - **O app muda de nome na tela:** HUD de Criação. A pasta de dados, os instaladores e a linha de
