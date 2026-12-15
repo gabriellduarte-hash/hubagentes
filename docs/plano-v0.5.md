@@ -226,8 +226,8 @@ confere os itens Arquivos e Testes com o diff e com a própria execução dos te
 
 ### 5.6 A segurança da autonomia
 
-- **Cópia dos arquivos:** antes de cada parte que mexe em arquivos, o hub faz uma cópia (numa pasta
-  com Git, um commit). Depois mostra o que mudou e oferece o "Desfazer".
+- **Cópia dos arquivos:** antes de cada parte que mexe em arquivos, o hub faz uma cópia (as cópias
+  do próprio hub, sem Git, D101). Depois mostra o que mudou e oferece o "Desfazer".
 - **Envios para fora sem repetição** (e-mail, publicar, criar evento):
   - **o que já existe:** ao retomar uma etapa, o e-mail que já saiu vem marcado para não sair de
     novo (D57);
@@ -363,8 +363,14 @@ adiantado) sem pedir nada depois da primeira.
 
 **Pronto quando:** o Gabriel agenda o exemplo sem ajuda e recebe o PDF na segunda.
 
+### Etapa 41. O que a versão de teste pediu
+
+- [x] As cópias do próprio hub, sem Git, para o Windows limpo ter o "Desfazer" (D101)
+
 ### Mais tarde
 
+- Mapear o ACP: um conector genérico para IAs novas, sem escrever cada adaptador à mão (D102).
+- Ferramentas para quem programa começando: ver o que a IA mudou no código, linha a linha (D102).
 - Gatilhos novos: um e-mail novo e um webhook. Arquivo numa pasta, commit e outra tarefa já existem (D60).
 - Entregar o resultado onde a pessoa está (Slack, e-mail), como faz o Hermes Agent (§9).
 - O Google Planilhas e o Google com um clique (§8).

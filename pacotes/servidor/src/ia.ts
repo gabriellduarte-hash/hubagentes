@@ -1989,7 +1989,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     return todas.filter((p) => !todas.some((q) => !igual(p, q) && dentro(p, q)));
   }
 
-  /** Etapa 33: a foto de cada pasta, antes da parte. Sem cópia (sem Git, pasta grande), a conversa diz uma vez. */
+  /** Etapa 33: a foto de cada pasta, antes da parte. Sem cópia (pasta grande, sem leitura), a conversa diz uma vez. */
   async function fotografarAntes(tarefaId: string, execucaoId: string, etapa: Etapa, pastas: readonly string[]): Promise<FotoDaPasta[]> {
     const fotos: FotoDaPasta[] = [];
     for (const pasta of pastas) {

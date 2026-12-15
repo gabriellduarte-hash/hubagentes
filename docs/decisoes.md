@@ -4893,3 +4893,62 @@ com uma planilha de verdade e uma IA de mentira. O teste segue o caminho da pess
 
 **Por quê.** O "pronto quando" da v0.5 é a pessoa agendar o exemplo e receber o PDF na segunda.
 Este teste garante o caminho inteiro, sem as IAs de verdade.
+
+## D101. As cópias do próprio hub, sem Git (2026-12-14)
+
+**Contexto.** A rede de segurança (D85) guardava a cópia das pastas com o Git do computador. O
+instalador do Windows não traz o Git, então, numa instalação limpa de Windows, não havia cópia: sem
+"Desfazer" e sem a conferência do "não mudou" (D98). O Gabriel testa justamente numa máquina
+Windows separada, como um usuário real. A falta estava anotada como limite conhecido em D85, mas
+não entrou no plano.
+
+**Decisão.** O hub guarda as cópias sozinho, do jeito do Git, sem nada para instalar
+(`servidor/src/copias.ts`, mesma interface: fotografar, comparar, desfazer):
+- **Cada conteúdo é um objeto,** guardado uma vez só pelo sha256 e comprimido, em
+  `<dados>/copias/objetos/`. O mesmo arquivo em duas fotos, ou em duas pastas, ocupa um lugar.
+- **Cada pasta é uma árvore** (os nomes com o objeto de cada um), guardada do mesmo jeito. Uma
+  subpasta que não mudou é a mesma árvore: não custa nada na foto seguinte, e a comparação nem a
+  abre.
+- **A foto é a árvore de cima,** com o tempo no nome. Cada pasta guarda as últimas 200; de 20 em 20
+  fotos, a limpeza apaga os objetos que nenhuma foto usa, com uma hora de folga (um objeto reusado
+  ganha data nova, para a limpeza não levar o que uma foto em andamento usa).
+- **Um índice por pasta** guarda tamanho, datas e inode de cada arquivo: o que não mudou não é lido
+  de novo. Um arquivo mudado há menos de 2 s é lido de novo na próxima foto, porque a data pode
+  ainda não ter mudado.
+- **Fica de fora:**
+  - o que os .gitignore da pasta e das subpastas ignoram (pela biblioteca `ignore`, 7.0.14, sem
+    dependências);
+  - node_modules e afins, a pasta .git (o Git da pessoa nem percebe) e arquivos acima de 10 MB;
+  - os atalhos (links) e o que não dá para ler, como um arquivo travado por outro programa.
+- **O "Desfazer"** volta os bytes exatos (escritos ao lado e trocados de uma vez) e o bit de
+  executável. Ele:
+  - só mexe no que ainda está como a parte deixou;
+  - não escreve fora da pasta autorizada, nem quando uma subpasta virou atalho para outro lugar;
+  - trata arquivo que virou pasta e pasta que virou arquivo.
+
+**O que muda.**
+- **O Windows sem Git** passa a ter cópia, "Desfazer" e a conferência do "não mudou".
+- **Repositórios dentro da pasta** (antes ficavam de fora, como no Git) agora entram na cópia,
+  sem a pasta .git deles.
+- **As cópias feitas com o Git** nas versões de desenvolvimento (nenhuma versão publicada as tinha)
+  não se desfazem mais: o hub diz que a cópia é de uma versão de teste anterior. As pastas
+  `copias/*.git` antigas podem ser apagadas à mão.
+
+**Por quê, em vez de pôr um Git portátil no instalador.** Seria mais um programa para baixar,
+conferir e atualizar em cada sistema, só para quatro operações. Feito no hub, funciona igual nos
+três sistemas, e os testes cobrem tudo, sem depender do que está instalado. Medido no próprio
+repositório: a primeira foto leva cerca de 0,2 s, e a seguinte, sem mudança, cerca de 10 ms.
+
+## D102. Direção: ferramentas para quem programa começando; o ACP a mapear (2026-12-14)
+
+Depois de olhar o Omnigent (Databricks), um painel para quem já usa agentes de programação:
+- **O público continua sendo o usuário final leigo,** mas cabem ferramentas que facilitem o dia a
+  dia de quem programa começando ou por hobby. Por exemplo: ver, linha a linha, o que a IA mudou no
+  código, a partir das cópias (D101).
+- **Um conector genérico de IAs pelo ACP** (o protocolo aberto que liga editores a agentes) pode
+  virar o atalho para conectar IAs novas sem escrever cada adaptador à mão, útil para quem gosta de
+  testar tecnologia nova. Fica para mapear depois: quais IAs falam ACP, o que muda nos adaptadores
+  de hoje e quais as vantagens.
+- **Do Omnigent, ficam de fora:** o terminal da IA espelhado na tela, os contêineres e a nuvem, as
+  regras em YAML e Python, o servidor de equipe com login corporativo, e os gatilhos de Jira e
+  PagerDuty.

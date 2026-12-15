@@ -51,8 +51,9 @@ atualiza ao vivo quando a IA age, e os horários disparam pelo servidor mesmo co
 Aberto sem o hub (`npm run hud`, modo de desenvolvimento), o painel funciona só no navegador.
 
 **A rede de segurança (Etapa 33):** antes de cada parte que pode mudar arquivos, o hub guarda uma
-cópia das pastas em que ela escreve, em `~/.hubagentes/copias` (um repositório Git por pasta, feito
-com o Git do computador, sem tocar no Git da pasta). No fim, a conversa mostra o que mudou, com o
+cópia das pastas em que ela escreve, em `~/.hubagentes/copias`. As cópias são do próprio hub (D101),
+sem precisar do Git: cada conteúdo é guardado uma vez só, e uma subpasta que não mudou não custa nada
+na foto seguinte. O Git da pasta, se houver, fica intocado. No fim, a conversa mostra o que mudou, com o
 "Desfazer": volta o que ainda está como a parte deixou e mantém o que mudou depois. Cada envio para
 fora (por enquanto, o e-mail) tem uma chave (execução, destinatários e assunto) e não sai duas vezes
 na mesma execução, nem com "Tentar de novo". Se a conexão cair no meio, o hub não tenta sozinho: você

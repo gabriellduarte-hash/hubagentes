@@ -23,11 +23,13 @@ report semanal com a sua planilha, descrito em `docs/teste-report-semanal.md`, n
     para as Preferências, as partes e as tarefas. As conversas ficam inteiras.
   - **As skills instaladas valem para todas as partes.** Pacotes de agente não se instalam mais:
     o hub explica como transformar o que o agente sabia numa skill ou numa ferramenta.
-- **A rede de segurança (D85):**
+- **A rede de segurança (D85, D101):**
   - **"Desfazer" o que uma parte mudou:** antes de cada parte que pode mudar arquivos, o hub guarda
-    uma cópia das pastas liberadas para escrita (com o Git do computador, sem tocar no Git da
-    pasta). No fim, a conversa mostra os arquivos novos, mudados e apagados, com o "Desfazer". O que
-    você mudou depois fica como está.
+    uma cópia das pastas liberadas para escrita. No fim, a conversa mostra os arquivos novos, mudados
+    e apagados, com o "Desfazer". O que você mudou depois fica como está.
+  - **As cópias são do próprio hub, sem precisar do Git** (no Windows também): cada conteúdo é
+    guardado uma vez só, e uma subpasta que não mudou não ocupa nada na cópia seguinte. Os
+    .gitignore da pasta valem, e o Git dela, se houver, fica intocado.
   - **Um e-mail não sai duas vezes na mesma execução:** nem com "Tentar de novo", nem trocando de
     IA, nem pelo "Enviar agora" depois de a IA ter enviado. A IA fica sabendo que já saiu e segue.
   - **"Não sei se saiu":** se a conexão cair no meio do envio, o hub não tenta sozinho. Você confere
