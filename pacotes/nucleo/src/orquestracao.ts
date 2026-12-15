@@ -81,6 +81,8 @@ export function quemEnvia(catalogo: Catalogo, preferido?: string): string | unde
 export interface OpcoesDistribuir {
   catalogo: Catalogo;
   politica?: Politica | undefined;
+  /** Etapa 39: o pedido, para saber se ele pede revisão (ou se o trabalho é um texto importante). */
+  pedido?: string | undefined;
   /** A receita escolhida para todo o trabalho. Sem nada: a que a IA indicou em cada etapa. */
   escolhido?: string | undefined;
   /** No automático, a receita do que a IA não distribuiu (o palpite pelo pedido). Sem nada: a porta de entrada. */
@@ -90,12 +92,69 @@ export interface OpcoesDistribuir {
 /** A frase da revisão obrigatória, para o cartão e para a parte que revisa. */
 export const DESCRICAO_DA_REVISAO = "Revisar o resultado antes de ele sair do hub";
 
+const minusculoSemAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Etapa 39: os textos que valem a revisão de outra IA, e como a conversa chama cada um. */
+const TEXTOS_IMPORTANTES: [RegExp, string][] = [
+  [/\bcontratos?\b/, "um contrato"],
+  [/\bpropostas?\b/, "uma proposta"],
+  [/\bcomunicados?\b/, "um comunicado"],
+  [/\bcartas?\b/, "uma carta"],
+  [/\boficios?\b/, "um ofício"],
+  [/\bpareceres?\b|\bparecer\b/, "um parecer"],
+  [/\beditais\b|\bedital\b/, "um edital"],
+  [/\bpeticao\b|\bpeticoes\b/, "uma petição"],
+  [/\bnotificac(ao|oes)\b/, "uma notificação"],
+  [/\bprocurac(ao|oes)\b/, "uma procuração"],
+  [/\baditivos?\b/, "um aditivo"],
+  [/\btermos? de\b/, "um termo"],
+  [/\bpoliticas? de\b/, "uma política"],
+  [/\bregulamentos?\b/, "um regulamento"],
+  [/\bnota (oficial|a imprensa|de esclarecimento)\b/, "uma nota oficial"],
+  [/\b(press )?releases?\b/, "um release"],
+  [/\bdiscursos?\b/, "um discurso"],
+];
+
+/** Os verbos de quem escreve: o texto importante tem de ser o que a parte produz, não o que ela lê. */
+const ESCREVER = /\b(escrev|redij|redig|redat|elabor|prepar|fac[ao]|faz|fazer|cri[ae]|criar|mont|ger[ae]|gerar|minut|rascunh|produz|esbo[cç]|draft)\w*/;
+
+/**
+ * Etapa 39 (§5.5): por que outra IA revisa este pedido, ou nada. Vale quando o pedido pede revisão
+ * ("e revise", "peça uma revisão", "segunda opinião") ou, com `importantes`, quando o trabalho é
+ * escrever um texto importante (contrato, proposta, comunicado…). "Sem revisão" desliga as duas.
+ */
+export function motivoDaRevisao(pedido: string, etapas: readonly EtapaDoRoteiro[] = [], importantes = true): string | undefined {
+  const t = minusculoSemAcento(pedido);
+  if (/\b(sem|nao precisa(?: de)?|dispens\w*|nao quero)\s+(?:de\s+|uma\s+|a\s+)?revis/.test(t)) return undefined;
+  if (
+    /\b(outra ia\b.{0,30}\brevis|revis\w*\b.{0,30}\boutra ia|segunda opiniao|com revisao|revisad[oa]s? (por|pel[ao])|pe[cç]a (uma |a )?revis|pedir (uma )?revis|quero (uma )?revis|precisa de revis|pass[ae]r? (por|pela) (uma )?revis)/.test(t) ||
+    /(?:\be|\bdepois|\bentao|antes de \w+)\s+(revis[ae]\w*|confira)\b/.test(t)
+  ) {
+    return "o pedido pede revisão";
+  }
+  if (!importantes) return undefined;
+  const trabalho = [t, ...etapas.filter((e) => e.tipo === "fazer").map((e) => minusculoSemAcento(e.descricao))];
+  for (const texto of trabalho) {
+    for (const [padrao, nome] of TEXTOS_IMPORTANTES) {
+      const achado = padrao.exec(texto);
+      if (!achado) continue;
+      // O verbo de escrever logo antes ("escreva uma proposta comercial", "prepare o comunicado"), sem
+      // outro produto no meio ("faça um resumo das propostas" é um resumo).
+      const antes = texto.slice(Math.max(0, achado.index - 50), achado.index);
+      const verbo = [...antes.matchAll(new RegExp(ESCREVER.source, "g"))].at(-1);
+      if (verbo && !/\b(resumo|analise|lista|planilha|tabela|relatorio|comparac\w*|levantamento|grafico)\b/.test(antes.slice(verbo.index))) return `é ${nome}`;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Dá receita e ordem a cada etapa do roteiro e põe a revisão da política:
  * - fazer: a escolhida; no automático, a que a IA indicou; sem nenhuma, a porta de entrada;
  * - enviar_email: a receita que tem a ferramenta, a não ser que a de quem faz também tenha;
  * - depende_de: só etapas anteriores; sem nada, a anterior (a ordem em que a pessoa lê);
- * - com a política ligada, a revisão entra logo antes do primeiro envio.
+ * - com a política ligada, a revisão entra logo antes do primeiro envio;
+ * - Etapa 39: quando o pedido pede revisão ou o trabalho é um texto importante, outra IA revisa.
  * Pode ser chamada de novo no mesmo roteiro: não duplica a revisão.
  */
 export function distribuir(roteiro: Roteiro, op: OpcoesDistribuir): Roteiro {
@@ -142,6 +201,33 @@ export function distribuir(roteiro: Roteiro, op: OpcoesDistribuir): Roteiro {
       const trabalho = lista.filter((e) => e.tipo !== "enviar_email");
       const todosEnvios = lista.filter((e) => e.tipo === "enviar_email");
       lista.splice(0, lista.length, ...trabalho, revisao, ...todosEnvios);
+    }
+  }
+
+  // Etapa 39 (§5.5): outra IA revisa quando o pedido pede ou quando o trabalho é um texto importante.
+  // Já tem revisão (a de antes do envio, ou uma pedida)? Ela passa a ir com outra IA. Senão, entra uma
+  // depois do trabalho (e antes dos envios).
+  const motivo = op.catalogo.get(REVISOR) ? motivoDaRevisao(op.pedido ?? "", roteiro.etapas, politica.revisao_importante) : undefined;
+  if (motivo) {
+    const revisoes = lista.filter((e) => e.tipo === "revisar");
+    if (revisoes.length) for (const r of revisoes) r.outra_ia = true;
+    else if (lista.length < 8) {
+      const trabalho = lista.filter((e) => e.tipo !== "enviar_email");
+      const envios = lista.filter((e) => e.tipo === "enviar_email");
+      const revisao: Interna = {
+        tipo: "revisar",
+        descricao: `Outra IA revisa antes de entregar (${motivo})`,
+        para: [],
+        anexar: [],
+        receita: REVISOR,
+        automatica: true,
+        outra_ia: true,
+        chave: -2,
+        deps: trabalho.map((e) => e.chave),
+      };
+      const doTrabalho = new Set(trabalho.map((e) => e.chave));
+      for (const e of envios) e.deps = [-2, ...e.deps.filter((d) => !doTrabalho.has(d))];
+      lista.splice(0, lista.length, ...trabalho, revisao, ...envios);
     }
   }
 

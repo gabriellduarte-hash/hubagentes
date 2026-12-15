@@ -12,6 +12,7 @@
  * - tentativas: quantas vezes o hub tenta de novo sozinho quando a IA falha de um jeito que
  *   costuma passar (fora do ar, limite por minuto).
  * - revisao_externa: o que sai do hub (e-mail) passa antes por uma revisão.
+ * - revisao_importante (Etapa 39): outra IA revisa os textos importantes (contrato, proposta…).
  * - orcamento_tokens: limite de tokens por execução (0 = sem limite).
  * - contexto_ollama: o contexto do Ollama da pessoa (Etapa 17), para o hub cortar de propósito.
  * - partes_por_tarefa (D44, D82): no máximo quantas partes de uma execução ao mesmo tempo,

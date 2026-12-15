@@ -85,7 +85,7 @@ export function useRoteiro() {
     setEstado({
       roteiro: quem.fixo
         ? simples
-        : distribuir(simples, { catalogo, politica: politicaDe(useLoja.getState().caderno), escolhido: quem.escolhido, sugerido: quem.sugerido }),
+        : distribuir(simples, { catalogo, politica: politicaDe(useLoja.getState().caderno), escolhido: quem.escolhido, sugerido: quem.sugerido, pedido }),
       revisando: comIa,
       pedido,
     });
@@ -372,11 +372,17 @@ export function RoteiroProposto(props: {
                     <IconeDaReceita receita={dono} tamanho={12} />
                   </span>
                   {nomeDoTrabalho(dono)}
-                  {e.automatica && (
-                    <span className="roteiro-tag" title="As regras mandam revisar o que sai do hub. Dá para desligar em IAs > Avançado.">
-                      <ShieldCheck size={11} /> revisão antes de sair
-                    </span>
-                  )}
+                  {e.automatica &&
+                    (e.outra_ia ? (
+                      // Etapa 39: o pedido pede revisão, ou o trabalho é um texto importante.
+                      <span className="roteiro-tag" title="Uma IA diferente da que fez o trabalho revisa (quando há outra conectada). Dá para desligar em IAs > Avançado.">
+                        <ShieldCheck size={11} /> outra IA revisa
+                      </span>
+                    ) : (
+                      <span className="roteiro-tag" title="As regras mandam revisar o que sai do hub. Dá para desligar em IAs > Avançado.">
+                        <ShieldCheck size={11} /> revisão antes de sair
+                      </span>
+                    ))}
                   {ordem && <span className="roteiro-ordem">· {ordem}</span>}
                 </span>
               )}

@@ -452,6 +452,7 @@ export { paralelasDaPlanta, POLITICA_PADRAO, politicaDe, simultaneasDo, type Tip
 export {
   receitaDoRoteiro,
   DESCRICAO_DA_REVISAO,
+  motivoDaRevisao,
   distribuir,
   idDaEtapa,
   modeloDaEquipe,

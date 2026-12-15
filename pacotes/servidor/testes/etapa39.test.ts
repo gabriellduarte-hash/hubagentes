@@ -5,7 +5,18 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { comecarRodada, type ContextoVida, receberEntrada, type Tarefa, vidaNova } from "@hubagentes/nucleo";
+import {
+  comecarRodada,
+  type ContextoVida,
+  distribuir,
+  fluxoDoModelo,
+  modeloDaEquipe,
+  Planta,
+  receberEntrada,
+  roteiroSimples,
+  type Tarefa,
+  vidaNova,
+} from "@hubagentes/nucleo";
 import { describe, expect, it } from "vitest";
 import { criarCofre } from "../src/cofre";
 import type { CopiaDaPasta } from "../src/copias";
@@ -363,5 +374,69 @@ describe("Etapa 39 (2/3), pela IA: a conferência devolve e a IA corrige", () =>
     } finally {
       ia.parar();
     }
+  });
+});
+
+describe("Etapa 39 (3/3), pela IA: a revisão de um texto importante vai com outra IA", () => {
+  /** Duas IAs de mentira (Groq e Mistral); cada uma diz quem fez. */
+  function duasIas() {
+    const hosts: string[] = [];
+    const modelos: Record<string, string> = { "api.groq.com": "openai/gpt-oss-120b", "api.mistral.ai": "mistral-small-latest" };
+    const buscar = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = new URL(String(url));
+      const modelo = modelos[u.host] ?? "m";
+      if (u.pathname.endsWith("/models")) return Response.json({ data: [{ id: modelo }] });
+      const corpo = JSON.parse(String(init?.body)) as { model: string; tools?: { function: { name: string } }[] };
+      // O teste da conexão (a ferramenta "verificar") não conta.
+      if (!corpo.tools || corpo.tools.some((t) => t.function.name === "verificar")) return Response.json({ model: corpo.model, choices: [{ message: { content: "pronto" } }] });
+      hosts.push(u.host);
+      return Response.json({ model: corpo.model, choices: [{ message: { content: `Feito com ${u.host}.` } }] });
+    }) as typeof fetch;
+    return { buscar, hosts };
+  }
+
+  async function rodarProposta(conectar: string[]) {
+    const pedido = "Escreva uma proposta comercial para a Acme";
+    const roteiro = distribuir(roteiroSimples(pedido, [], new Date()), { catalogo, escolhido: "assistente-geral", pedido });
+    const modelo = modeloDaEquipe(roteiro, pedido);
+    const fluxo = Planta.parse({ versao: 2, nome: modelo.nome, caderno: { empresa: "Papelaria" }, fluxo: fluxoDoModelo(modelo) }).fluxo;
+    const tarefa: Tarefa = { id: "proposta", nome: "Proposta", descricao: "", agendamento: { tipo: "manual" }, fuso: "America/Sao_Paulo", ativa: true, criada_em: new Date().toISOString(), fluxo };
+    const armazem = armazemDeTeste();
+    armazem.aplicar([{ secao: "tarefas", base: armazem.retrato().revisoes.tarefas ?? 0, valor: [tarefa] }]);
+    const { buscar, hosts } = duasIas();
+    const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), buscar, esperas: [0, 0] });
+    try {
+      for (const p of conectar) await ia.conectar(p as "groq", `chave-${p}`);
+      // A política de sempre: a revisão independente desligada (quem pôs a outra IA foi o plano).
+      expect(armazem.retrato().espaco.caderno.politica?.revisao_independente ?? false).toBe(false);
+      let n = 0;
+      armazem.transacao((r) => {
+        const t = r.espaco.tarefas[0]!;
+        const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: t, caderno: r.espaco.caderno };
+        return { vidas: { [t.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, pedido, [], roteiro) }, resultado: undefined };
+      });
+      await rodarAteParar(ia);
+      return { vida: armazem.retrato().vidas[tarefa.id]!, hosts, roteiro };
+    } finally {
+      ia.parar();
+    }
+  }
+
+  it("a proposta é escrita pela IA principal e revisada por outra conectada", async () => {
+    const { vida, hosts, roteiro } = await rodarProposta(["groq", "mistral"]);
+    expect(roteiro.etapas.map((e) => [e.tipo, e.outra_ia])).toEqual([
+      ["fazer", undefined],
+      ["revisar", true],
+    ]);
+    expect(hosts).toEqual(["api.groq.com", "api.mistral.ai"]);
+    expect(vida.rodadas.at(-1)?.estado).toBe("concluida");
+    expect(vida.eventos.find((e) => e.dados?.passagem && e.no_id === "r2")?.texto).toMatch(/^Revisão por outra IA: Groq fez o trabalho; a revisão vai com Mistral/);
+  });
+
+  it("com uma IA só, ela mesma revisa, e a conversa diz", async () => {
+    const { vida, hosts } = await rodarProposta(["groq"]);
+    expect(hosts).toEqual(["api.groq.com", "api.groq.com"]);
+    expect(vida.rodadas.at(-1)?.estado).toBe("concluida");
+    expect(vida.eventos.some((e) => /^Revisão por outra IA: só Groq está conectada, então ela mesma revisa/.test(e.texto))).toBe(true);
   });
 });

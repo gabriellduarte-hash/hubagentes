@@ -774,7 +774,14 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       // Etapa 26: a parte que escolhe entre as versões é um juiz de fora: vai com uma IA que não fez
       // nenhuma delas, sempre que houver uma conectada (mesmo sem a revisão independente).
       const escolheEntreVersoes = parte?.escolhe === true;
-      if (!trocada && ((politica.revisao_independente && etapa.parte.receita === REVISOR) || escolheEntreVersoes) && motor && vida.execucao) {
+      // Etapa 39 (§5.5): a revisão que o plano pôs por o pedido pedir, ou por ser um texto importante,
+      // vai com outra IA mesmo sem a revisão independente ligada.
+      const roteiroDaExecucao = vida.execucao?.roteiro;
+      const outraIa =
+        etapa.parte.receita === REVISOR &&
+        !!roteiroDaExecucao &&
+        (partesDoNo(roteiroDaExecucao, etapa.no_id) ?? roteiroDaExecucao.etapas.map((_, i) => i + 1)).some((n) => roteiroDaExecucao.etapas[n - 1]?.outra_ia === true);
+      if (!trocada && (((politica.revisao_independente || outraIa) && etapa.parte.receita === REVISOR) || escolheEntreVersoes) && motor && vida.execucao) {
         const feitoPor = escolheEntreVersoes
           ? iasAntes(vida.execucao, etapa.no_id).map((x) => x.provedor)
           : provedoresDaExecucao(vida.execucao.id, etapa.no_id);
@@ -789,8 +796,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           if (outra) {
             revisaoIndependente = escolheEntreVersoes
               ? `Escolha de fora: ${nomeDaIa(motor.provedor)} fez uma das versões; quem escolhe vai com ${nomeDaIa(outra.provedor)}`
-              : `Revisão independente: ${nomeDaIa(motor.provedor)} fez o trabalho; a revisão vai com ${nomeDaIa(outra.provedor)}`;
+              : `${outraIa ? "Revisão por outra IA" : "Revisão independente"}: ${nomeDaIa(motor.provedor)} fez o trabalho; a revisão vai com ${nomeDaIa(outra.provedor)}`;
             motor = outra;
+          } else if (outraIa && !escolheEntreVersoes) {
+            // Só uma IA conectada: ela mesma revisa, e a conversa diz.
+            revisaoIndependente = `Revisão por outra IA: só ${nomeDaIa(motor.provedor)} está conectada, então ela mesma revisa`;
           }
         }
       }
@@ -2442,7 +2452,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         receitas: receita ? undefined : op.catalogo,
         conversar: conversaDe(motor.provedor, chave, AbortSignal.timeout(90_000)),
       });
-      return distribuir(montado, { catalogo: op.catalogo, politica: politicaDe(r.espaco.caderno), escolhido: receita, sugerido });
+      return distribuir(montado, { catalogo: op.catalogo, politica: politicaDe(r.espaco.caderno), escolhido: receita, sugerido, pedido });
     },
 
     async planejar(pedido) {

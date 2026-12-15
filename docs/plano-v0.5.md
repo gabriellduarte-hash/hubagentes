@@ -352,7 +352,7 @@ adiantado) sem pedir nada depois da primeira.
 
 - [x] Os critérios de pronto de cada parte conferidos pelo hub (§5.5, D98)
 - [x] Os números do texto conferidos com os dados (D97)
-- [ ] A revisão por outra IA quando vale a pena (o que era do Hex)
+- [x] A revisão por outra IA quando vale a pena (o que era do Hex) (D99)
 
 **Pronto quando:** um insight com um número que não está na planilha volta para a IA corrigir.
 

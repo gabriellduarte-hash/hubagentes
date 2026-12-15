@@ -251,7 +251,7 @@ export const useMotores = create<EstadoMotores>()((set, get) => ({
     const chave = motor ? get().conexoes[motor.provedor]?.chave : undefined;
     if (!motor || chave === undefined) throw new ErroMotor("config", "Sem IA conectada: o roteiro fica o simples.");
     const montado = await montarRoteiro({ provedor: motor.provedor, chave, modelo: motor.modelo, pedido, anexos, receitas: receita ? undefined : catalogo });
-    return distribuir(montado, { catalogo, politica: politicaDe(caderno), escolhido: receita, sugerido });
+    return distribuir(montado, { catalogo, politica: politicaDe(caderno), escolhido: receita, sugerido, pedido });
   },
 
   async responderPermissao(tarefaId, id, permitir, lembrar = false) {

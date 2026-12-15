@@ -98,6 +98,10 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   - numa parte que mexeu em código, se os testes do projeto passam (o hub roda).
 
   O que não passa volta para a IA com o motivo, e a entrega mostra o que foi conferido.
+- **Outra IA revisa quando vale a pena (D99):** quando o pedido pede revisão, ou quando o trabalho
+  é escrever um texto importante (contrato, proposta, comunicado, carta…), o plano ganha uma
+  revisão feita por uma IA diferente da que escreveu. "Sem revisão" no pedido dispensa. Dá para
+  desligar a dos textos importantes em IAs > Avançado.
 
 ## 0.2.0-beta.8 (2026-12-09)
 

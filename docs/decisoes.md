@@ -4800,3 +4800,52 @@ volta dos números (D97): uma linha só na conversa, um ajuste só para a IA.
 **Por quê.** O plano pede que o hub confira o que dá para medir e que o relatório da IA valha só
 para o que não dá (§5.5). Antes, um PDF sem o gráfico, um teste quebrado ou um arquivo que não
 existia passavam como prontos, e só a pessoa descobria depois.
+
+## D99. Etapa 39 (3/3): outra IA revisa quando vale a pena (2026-12-14)
+
+**Decisão.** O plano põe a revisão por outra IA em dois casos (§5.5). Antes, só o Hex revisava, e
+só o que saía por e-mail (D38).
+- **Quando:**
+  - **O pedido pede revisão.** Exemplos: "e revise", "depois revise", "peça uma revisão", "com
+    revisão", "segunda opinião", "outra IA revisar". Vale sempre, mesmo com a opção abaixo
+    desligada.
+  - **O trabalho é escrever um texto importante.** Exemplos: contrato, proposta, comunicado,
+    carta, ofício, parecer, edital, petição, notificação, procuração, aditivo, acordo, termo de,
+    política de, regulamento, nota oficial, release, discurso. Vale também quando a palavra está
+    numa etapa do plano feito pela IA.
+    - Só conta quando um verbo de escrever vem logo antes ("escreva uma proposta", "prepare o
+      comunicado", "faça um contrato").
+    - Ler, analisar ou resumir um texto desses não conta ("analise a planilha de contratos", "faça
+      um resumo das propostas", "revise este contrato").
+    - A opção "Outra IA revisa textos importantes" (IAs > Avançado) liga e desliga este caso. Vem
+      ligada (`politica.revisao_importante`).
+  - **"Sem revisão" no pedido** dispensa os dois casos.
+- **Como entra no plano (`distribuir`, com o pedido):**
+  - Se o plano já tem uma revisão (a de antes do e-mail, ou uma pedida), ela passa a ir com outra
+    IA (`outra_ia` na etapa do roteiro).
+  - Se não tem, entra uma: "Outra IA revisa antes de entregar (é uma proposta)". Ela vem depois de
+    todo o trabalho e antes dos envios, que passam a esperar por ela.
+  - O plano mostra a marca "outra IA revisa".
+  - Não duplica quando o plano é distribuído de novo. Com 8 etapas, não cabe outra.
+- **Quem revisa:** a mesma escolha da revisão independente (Etapa 21), agora também sem a opção
+  ligada. Quando a IA da revisão fez o trabalho, a revisão vai com a IA principal (se ela não fez)
+  ou com a conectada que mais combina.
+  - A conversa mostra "Revisão por outra IA: Groq fez o trabalho; a revisão vai com Mistral".
+  - Com uma IA só, ela mesma revisa, e a conversa diz.
+- **O resto é o que era do Hex (Etapa 22):** a revisão devolve o trabalho com as notas, até
+  `voltas_revisao`, e depois a pessoa decide.
+
+**Pronto quando, conferido em testes:**
+- **Duas IAs:** "Escreva uma proposta comercial para a Acme" vira "escrever" e "Outra IA revisa
+  antes de entregar (é uma proposta)". Rodando, o Groq escreve, o Mistral revisa e a execução
+  termina.
+- **Uma IA:** o Groq faz as duas etapas, e a conversa avisa.
+
+**Por quê.** O plano pede que outra IA revise "quando o pedido pede, ou quando a parte é um texto
+importante". Revisar tudo custaria tempo e uso das IAs sem ganho. Num contrato ou numa proposta, um
+segundo olhar de outra IA pega o que a primeira deixou passar.
+
+**A Etapa 39 está completa:**
+- os números conferidos com os dados (D97);
+- os critérios de pronto medidos pelo hub (D98);
+- a revisão por outra IA quando vale a pena (D99).

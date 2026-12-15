@@ -533,6 +533,16 @@ function Orquestracao() {
           <small className="dica">A revisão usa uma IA diferente das que fizeram o trabalho (quando há outra conectada), para um olhar independente.</small>
         </span>
       </label>
+      <label className="opcao-linha">
+        <input type="checkbox" checked={politica.revisao_importante} onChange={(e) => mudar({ revisao_importante: e.target.checked })} />
+        <span>
+          <strong>Outra IA revisa textos importantes</strong>
+          <small className="dica">
+            Quando o trabalho é escrever um contrato, uma proposta, um comunicado ou uma carta, outra IA revisa antes de entregar. O que o pedido manda
+            revisar é revisado mesmo com isto desligado; "sem revisão" no pedido dispensa.
+          </small>
+        </span>
+      </label>
       <CampoPolitica
         rotulo="Voltas da revisão"
         ajuda="Quando a revisão não libera, o hub devolve o trabalho com as notas dela à parte que fez, sozinho, até este número de vezes. Depois, pergunta a você."

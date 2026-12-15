@@ -4,7 +4,23 @@
  */
 import { describe, expect, it } from "vitest";
 import { dadosDaConferencia, lerNumeros, numerosForaDosDados, numerosParaGuardar } from "../src/conferencia";
-import { Caderno, type ContextoVida, comecarRodada, entregarEtapa, etapaAtual, receberEntrada, registrarFerramenta, type Tarefa, type Vida, vidaNova } from "../src/index";
+import {
+  Caderno,
+  type ContextoVida,
+  comecarRodada,
+  distribuir,
+  entregarEtapa,
+  etapaAtual,
+  motivoDaRevisao,
+  politicaDe,
+  receberEntrada,
+  registrarFerramenta,
+  type Roteiro,
+  roteiroSimples,
+  type Tarefa,
+  type Vida,
+  vidaNova,
+} from "../src/index";
 import { catalogo, DADOS, entrada, parte, planta, saida } from "./apoio";
 
 const PLANILHA = ["| Semana | Vendas | Pedidos |", "|---|---|---|", "| S1 | 1.000 | 40 |", "| S2 | 1.120 | 44 |", "| S3 | 980,50 | 38 |"].join("\n");
@@ -160,5 +176,76 @@ describe("Etapa 39 (2/3): os critérios de pronto que o servidor mediu entram na
     expect(entregarEtapa(comPlanilha(manual), manual, CERTO, { criterios: NAO_ABRE }).rodadas.at(-1)?.estado).toBe("concluida");
     const torto = ctx("Codex");
     expect(entregarEtapa(comPlanilha(torto), torto, CERTO, { criterios: { problemas: [{ sem: "texto" }, 3] } }).rodadas.at(-1)?.estado).toBe("concluida");
+  });
+});
+
+describe("Etapa 39 (3/3): outra IA revisa quando vale a pena (o que era do Hex)", () => {
+  const SEXTA = new Date(2026, 11, 11, 10, 0);
+
+  it("o pedido que pede revisão, e o trabalho que é escrever um texto importante", () => {
+    expect(motivoDaRevisao("Escreva uma proposta comercial para a Acme")).toBe("é uma proposta");
+    expect(motivoDaRevisao("Prepare o comunicado aos clientes sobre o novo horário")).toBe("é um comunicado");
+    expect(motivoDaRevisao("Faça um contrato de prestação de serviço")).toBe("é um contrato");
+    expect(motivoDaRevisao("Escreva o post do blog e peça uma revisão")).toBe("o pedido pede revisão");
+    expect(motivoDaRevisao("Monte o relatório e revise antes de enviar")).toBe("o pedido pede revisão");
+    expect(motivoDaRevisao("Quero uma segunda opinião sobre o texto do site")).toBe("o pedido pede revisão");
+    expect(motivoDaRevisao("Escreva a apresentação e peça para outra IA revisar")).toBe("o pedido pede revisão");
+    // Ler, analisar ou resumir um texto importante não é escrever um.
+    expect(motivoDaRevisao("Analise a planilha de contratos e faça um gráfico")).toBeUndefined();
+    expect(motivoDaRevisao("Faça um resumo das propostas recebidas")).toBeUndefined();
+    expect(motivoDaRevisao("Revise este contrato e aponte os riscos")).toBeUndefined();
+    expect(motivoDaRevisao("Monte a planilha das contas do mês")).toBeUndefined();
+    // "Sem revisão" desliga; com a política desligada, só o pedido conta.
+    expect(motivoDaRevisao("Escreva o contrato de locação, sem revisão")).toBeUndefined();
+    expect(motivoDaRevisao("Escreva uma proposta para a Acme", [], false)).toBeUndefined();
+    expect(motivoDaRevisao("Escreva uma proposta e depois revise", [], false)).toBe("o pedido pede revisão");
+    // As etapas do plano também contam ("Redigir o contrato", vindo da IA que planejou).
+    expect(motivoDaRevisao("Faça o que combinamos", [{ tipo: "fazer", descricao: "Redigir o contrato de locação", para: [], anexar: [] }])).toBe("é um contrato");
+  });
+
+  it("entra uma revisão com outra IA depois do trabalho; com envio, a de antes do envio passa a ir com outra IA", () => {
+    const pedido = "Escreva uma proposta comercial para a Acme";
+    const r = distribuir(roteiroSimples(pedido, [], SEXTA), { catalogo, escolhido: "assistente-geral", pedido });
+    expect(r.etapas.map((e) => [e.tipo, e.receita, e.depende_de, e.outra_ia])).toEqual([
+      ["fazer", "assistente-geral", [], undefined],
+      ["revisar", "revisor-qualidade", [1], true],
+    ]);
+    expect(r.etapas[1]).toMatchObject({ automatica: true, descricao: "Outra IA revisa antes de entregar (é uma proposta)" });
+    // De novo no mesmo roteiro: não repete.
+    expect(distribuir(r, { catalogo, escolhido: "assistente-geral", pedido }).etapas).toHaveLength(2);
+
+    const comEnvio = "Escreva uma proposta comercial e envie para compras@acme.com";
+    const e = distribuir(roteiroSimples(comEnvio, [], SEXTA), { catalogo, escolhido: "assistente-geral", pedido: comEnvio });
+    expect(e.etapas.map((x) => [x.tipo, x.depende_de, x.outra_ia])).toEqual([
+      ["fazer", [], undefined],
+      ["revisar", [1], true],
+      ["enviar_email", [2], undefined],
+    ]);
+    // Sem a revisão antes de sair (política), a de outra IA entra antes do envio, e o envio espera por ela.
+    const semExterna = distribuir(roteiroSimples(comEnvio, [], SEXTA), {
+      catalogo,
+      escolhido: "assistente-geral",
+      pedido: comEnvio,
+      politica: politicaDe({ politica: { revisao_externa: false } as never }),
+    });
+    expect(semExterna.etapas.map((x) => [x.tipo, x.depende_de, x.outra_ia])).toEqual([
+      ["fazer", [], undefined],
+      ["revisar", [1], true],
+      ["enviar_email", [2], undefined],
+    ]);
+  });
+
+  it("sem motivo nada muda; com 8 etapas não cabe outra; a política desligada não põe a do texto importante", () => {
+    const simples = distribuir(roteiroSimples("Monte a planilha das contas do mês", [], SEXTA), { catalogo, escolhido: "analista-dados", pedido: "Monte a planilha das contas do mês" });
+    expect(simples.etapas.map((e) => e.tipo)).toEqual(["fazer"]);
+    const cheio: Roteiro = { ...roteiroSimples("Escreva uma proposta", [], SEXTA), etapas: Array.from({ length: 8 }, (_, i) => ({ tipo: "fazer" as const, descricao: `Parte ${i + 1}`, para: [], anexar: [] })) };
+    expect(distribuir(cheio, { catalogo, escolhido: "assistente-geral", pedido: "Escreva uma proposta" }).etapas).toHaveLength(8);
+    const desligada = distribuir(roteiroSimples("Escreva uma proposta", [], SEXTA), {
+      catalogo,
+      escolhido: "assistente-geral",
+      pedido: "Escreva uma proposta",
+      politica: politicaDe({ politica: { revisao_importante: false } as never }),
+    });
+    expect(desligada.etapas.map((e) => e.tipo)).toEqual(["fazer"]);
   });
 });

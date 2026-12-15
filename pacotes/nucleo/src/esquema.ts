@@ -83,6 +83,11 @@ export const Politica = z.strictObject({
   /** Etapa 21: a revisão do Hex usa uma IA diferente das que fizeram o trabalho (quando há outra conectada). */
   revisao_independente: z.boolean().catch(false).default(false),
   /**
+   * Etapa 39 (§5.5): outra IA revisa sozinha os textos importantes (contrato, proposta,
+   * comunicado…). O que o pedido manda revisar é revisado mesmo com isto desligado.
+   */
+  revisao_importante: z.boolean().catch(true).default(true),
+  /**
    * Etapa 17: o contexto do Ollama da pessoa, em tokens (o hub não consegue mudar pelo endereço
    * compatível com a OpenAI). Quem aumentou no app do Ollama informa aqui; o padrão é o dele.
    */
@@ -288,6 +293,8 @@ export const EtapaDoRoteiro = z.strictObject({
   automatica: z.boolean().optional(),
   /** Etapa 21: a IA desta etapa, escolhida pela pessoa (o hub sugere). Sem nada: a automática. */
   motor: Motor.optional(),
+  /** Etapa 39: a revisão vai com uma IA diferente das que fizeram o trabalho (quando há outra conectada). */
+  outra_ia: z.boolean().optional(),
 });
 export type EtapaDoRoteiro = z.infer<typeof EtapaDoRoteiro>;
 
