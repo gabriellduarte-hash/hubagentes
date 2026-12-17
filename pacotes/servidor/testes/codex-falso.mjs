@@ -38,6 +38,17 @@ createInterface({ input: process.stdin }).on("line", (linha) => {
         enviar({ method: "account/login/completed", params: { loginId: "L1", success: true, error: null } });
       }, 30);
       return;
+    // Etapa 44: os modelos, em duas páginas, com um escondido (não aparece no hub).
+    case "model/list": {
+      const pagina2 = m.params?.cursor === "p2";
+      const data = pagina2
+        ? [{ id: "m3", model: "gpt-mini-falso", displayName: "Mini (falso)", description: "rápido", hidden: false, isDefault: false }]
+        : [
+            { id: "m1", model: "gpt-falso", displayName: "GPT falso", description: "o padrão", hidden: false, isDefault: true },
+            { id: "m2", model: "gpt-escondido", displayName: "Escondido", description: "", hidden: true, isDefault: false },
+          ];
+      return enviar({ id: m.id, result: { data, nextCursor: pagina2 ? null : "p2" } });
+    }
     case "thread/start": {
       const id = `thr_${++threads}`;
       // Como o Codex de verdade: dynamicTools só com a API experimental ligada.
@@ -71,7 +82,8 @@ createInterface({ input: process.stdin }).on("line", (linha) => {
       enviar({ method: "item/agentMessage/delta", params: { ...base, itemId: "a1", delta: " mundo" } });
       const pedido = `srv_${m.params.threadId}`;
       const terminar = (decisao) => {
-        enviar({ method: "item/completed", params: { ...base, item: { type: "agentMessage", id: "a1", text: `Feito (${decisao}). Pedido: ${m.params.input[0].text.slice(0, 20)}`, phase: "final_answer" } } });
+        const modelo = m.params.model ? ` Modelo: ${m.params.model}.` : "";
+        enviar({ method: "item/completed", params: { ...base, item: { type: "agentMessage", id: "a1", text: `Feito (${decisao}). Pedido: ${m.params.input[0].text.slice(0, 20)}${modelo}`, phase: "final_answer" } } });
         enviar({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: "turn_1", status: "completed", error: null, items: [] } } });
       };
       esperando.set(pedido, (r) => terminar(r.decision));

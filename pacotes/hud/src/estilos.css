@@ -2097,6 +2097,327 @@ textarea:focus {
   display: block;
 }
 
+/* ───── Etapa 44: o plano em cartões, com a IA e o modelo de cada etapa ───── */
+
+.plano-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.plano-resumo {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.plano-resumo .dica {
+  font-weight: 400;
+}
+
+.plano-vistas {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--superficie-2);
+}
+
+.plano-vista {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--texto-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.plano-vista.atual {
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--sombra-dura);
+}
+
+.plano-cartoes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plano-cartao {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  /* "backwards": depois de entrar, o cartão não guarda o transform (senão cada um vira uma camada
+     e o seguinte cobre o menu aberto do anterior). */
+  animation: subir 0.25s ease-out backwards;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+
+/* O cartão com o menu aberto fica na frente dos seguintes. */
+.plano-cartao:has(.seletor-menu) {
+  z-index: 5;
+}
+
+/* A linha que liga um cartão ao seguinte. */
+.plano-cartoes .plano-cartao:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 23px;
+  bottom: -11px;
+  height: 10px;
+  border-left: 1px solid var(--linha);
+}
+
+.plano-numero {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--superficie-2);
+  color: var(--texto-2);
+  font: 500 11.5px var(--fonte-mono);
+}
+
+.plano-cartao-corpo {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+}
+
+.plano-titulo {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.plano-cartao-rotulo {
+  color: var(--texto-3);
+  font: 500 11.5px var(--fonte-mono);
+  letter-spacing: 0.02em;
+}
+
+.plano-passos {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+.plano-passos li > span:first-child {
+  display: block;
+}
+
+.plano-cartao-pe {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.plano-fluxo {
+  display: flex;
+  gap: 26px;
+  margin: 0;
+  padding: 4px 2px 8px;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.plano-no {
+  position: relative;
+  display: grid;
+  flex: none;
+  align-content: start;
+  gap: 4px;
+  width: 172px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  animation: subir 0.25s ease-out backwards;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+
+.plano-no-etapa {
+  color: var(--texto-3);
+  font: 500 11px var(--fonte-mono);
+}
+
+.plano-no-titulo {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.plano-no-ia {
+  color: var(--texto-2);
+  font-size: 12px;
+}
+
+.plano-no-seta {
+  position: absolute;
+  top: 50%;
+  right: -21px;
+  color: var(--linha);
+  transform: translateY(-50%);
+}
+
+/* Os seletores: o valor atual com um fundo leve; o menu abre embaixo. */
+.seletores-ia {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.seletor-caixa {
+  position: relative;
+}
+
+.seletor {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px 3px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--superficie-2);
+  color: var(--texto-2);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.seletor:hover,
+.seletor.aberto {
+  background: color-mix(in oklab, var(--superficie-2) 70%, var(--texto) 8%);
+  color: var(--texto);
+}
+
+.seletor:focus-visible {
+  outline: none;
+  box-shadow: var(--selecao);
+}
+
+.seletor svg {
+  color: var(--texto-3);
+}
+
+.seletor-fixo {
+  background: transparent;
+  color: var(--texto-3);
+  cursor: default;
+}
+
+.seletor-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 230px;
+  max-height: 300px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--borda-forte);
+  border-radius: 10px;
+  background: var(--superficie);
+  box-shadow: var(--sombra-dura-g);
+  animation: seletor-abre 0.12s ease-out;
+  transform-origin: top right;
+}
+
+@keyframes seletor-abre {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+}
+
+.seletor-opcao {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.seletor-opcao:hover,
+.seletor-opcao:focus-visible {
+  outline: none;
+  background: var(--superficie-2);
+}
+
+.seletor-opcao.atual {
+  background: var(--superficie-2);
+}
+
+.seletor-opcao-nome {
+  grid-column: 1;
+}
+
+.seletor-opcao-nota {
+  grid-column: 1;
+  color: var(--texto-3);
+  font-size: 11.5px;
+}
+
+.seletor-check {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  color: var(--texto-2);
+}
+
+.seletor-carregando {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.seletores-erro {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plano-cartao,
+  .plano-no,
+  .seletor-menu {
+    animation: none;
+  }
+}
+
 /* D38: quem faz cada etapa, quando a equipe divide. */
 .roteiro-quem {
   display: flex;

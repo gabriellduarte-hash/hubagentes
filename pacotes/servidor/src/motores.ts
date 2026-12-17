@@ -352,6 +352,7 @@ export function motorCodex(codex: CodexDoHub | undefined): MotorDeExecucao {
       executar: comEventosDeFerramenta(e, usos),
       ...(e.cautela ? { cautela: e.cautela } : {}),
       ...(e.retomar ? { retomar: e.retomar } : {}),
+      ...(e.modelo ? { modelo: e.modelo } : {}),
       aoSessao: (id, retomada) => {
         sessao = { id, retomada };
         e.aoEvento?.({ tipo: "sessao", id, retomada });
@@ -362,7 +363,7 @@ export function motorCodex(codex: CodexDoHub | undefined): MotorDeExecucao {
       },
     });
     if (!r.texto) throw new ErroMotor("resposta", "O Codex terminou sem resposta.");
-    return { texto: r.texto, modelo: "Codex", ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 }, sessao };
+    return { texto: r.texto, modelo: e.modelo && e.modelo !== "padrão" ? e.modelo : "Codex", ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 }, sessao };
   });
 }
 

@@ -35,15 +35,18 @@ import {
   type Roteiro,
   roteiroIndividual,
   receitaDoRoteiro,
-  necessidadesDaEtapa, nomeDaIa, ORDEM_PROVEDORES, sugerirIa } from "@hubagentes/nucleo";
-import { CircleHelp, Clock, LoaderCircle, Mail, MessageCircleQuestion, Paperclip, ShieldCheck, Split, Cpu } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+  type EtapaDoRoteiro,
+  type Motor,
+  necessidadesDaEtapa, ORDEM_PROVEDORES, sugerirIa } from "@hubagentes/nucleo";
+import { ArrowRight, CircleHelp, Clock, LoaderCircle, Mail, MessageCircleQuestion, Paperclip, ShieldCheck, Split } from "lucide-react";
+import { type CSSProperties, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { catalogo, nomeDoTrabalho } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
 import { useMotores } from "../motores/conexoes";
 import { IconeDaReceita } from "./IconeDaReceita";
 import { NecessidadesDoPlano, useNecessidadesDoPlano } from "./NecessidadesDoPlano";
-import { corDaReceita } from "./util";
+import { type EscolhaDeIa, modeloAutomatico, nomeNoSeletor, SeletoresDeIa } from "./SeletoresDeIa";
+import { corDaReceita, cx } from "./util";
 
 export interface EstadoRoteiro {
   roteiro: Roteiro;
@@ -122,6 +125,31 @@ function ordemDaEtapa(depende: readonly number[] | undefined, numero: number): s
   if (depende.length === 1 && depende[0] === numero - 1) return undefined;
   return `usa ${depende.length === 1 ? "a" : "as"} ${depende.join(" e ")}`;
 }
+
+/** Etapa 44: a escolha que o plano já traz (a IA que a pessoa pediu falando, ou nenhuma). */
+function escolhaDoMotor(motor: Motor | undefined, padrao: Motor | undefined): EscolhaDeIa {
+  return motor ? { motor, modeloAuto: motor.modelo === modeloAutomatico(motor.provedor, padrao) } : { modeloAuto: true };
+}
+
+/**
+ * Etapa 44: o roteiro com a IA e o modelo que a pessoa escolheu. Dividido, a escolha é de cada
+ * etapa (chave: o índice); numa parte só, a escolha "todas" vale para todo o trabalho. O envio por
+ * e-mail é do hub (não tem IA). "Automático" tira a IA da etapa: o hub escolhe.
+ */
+export function roteiroComEscolhas(roteiro: Roteiro, escolhas: Readonly<Record<string, EscolhaDeIa>>, dividido: boolean): Roteiro {
+  return {
+    ...roteiro,
+    etapas: roteiro.etapas.map((e, i) => {
+      const escolha = escolhas[dividido ? String(i) : "todas"];
+      if (e.tipo === "enviar_email" || !escolha) return e;
+      const { motor: _antes, ...resto } = e;
+      return escolha.motor ? { ...resto, motor: escolha.motor } : resto;
+    }),
+  };
+}
+
+/** "Automático", "Codex", "Codex · gpt-5": como a etapa vai, numa linha (o canvas). */
+const linhaDaIa = (e: EscolhaDeIa) => (!e.motor ? "Automático" : e.modeloAuto ? nomeNoSeletor(e.motor.provedor) : `${nomeNoSeletor(e.motor.provedor)} · ${e.motor.modelo}`);
 
 /**
  * Etapa 37: as perguntas que impedem o plano, juntas e numa tela só (no máximo 3). Cada resposta
@@ -274,39 +302,91 @@ export function RoteiroProposto(props: {
   const quemFaz = receitaDoRoteiro(roteiro) ?? props.receita;
   const agendado = roteiro.quando.tipo === "agendado" && !!roteiro.quando.agendamento;
   const tipos = new Set(roteiro.etapas.map((e) => e.receita)).size;
-  // Etapa 21: com mais de uma IA conectada, o hub sugere a IA de cada etapa (só sugestão).
+  // Etapa 21: com mais de uma IA conectada, o palpite do hub para o "Automático" de cada etapa.
   const conexoes = useMotores((s) => s.conexoes);
   const conectadas = ORDEM_PROVEDORES.filter((p) => conexoes[p]);
-  const sugestaoDe = (receita: string) => {
+  const palpiteDe = (receita: string | undefined) => {
     if (conectadas.length < 2) return undefined;
-    const s = sugerirIa(necessidadesDaEtapa(catalogo.get(receita)), conectadas);
-    return s ? `sugestão: ${nomeDaIa(s.provedor)} (${s.motivo})` : undefined;
+    const s = sugerirIa(necessidadesDaEtapa(catalogo.get(receita ?? quemFaz)), conectadas);
+    return s ? `o hub escolhe: ${nomeNoSeletor(s.provedor)}, ${s.motivo}` : undefined;
   };
 
   // Etapa 37: com perguntas que impedem o plano, começar espera as respostas.
   const perguntas = roteiro.perguntas ?? [];
   const esperandoRespostas = perguntas.length > 0 && !!props.aoResponder;
-  // "Quem faz" num detalhe: a IA escolhida para as etapas (falando) ou a sugestão do hub.
-  // A mesma IA em todas as etapas aparece aqui; escolhida só em algumas, a marca fica em cada uma.
-  const doTrabalho = roteiro.etapas.filter((e) => e.tipo !== "enviar_email");
-  const iasDasEtapas = new Set(doTrabalho.map((e) => e.motor?.provedor));
-  const sugestao = conectadas.length > 1 ? sugerirIa(necessidadesDaEtapa(catalogo.get(quemFaz)), conectadas) : undefined;
-  const unica = iasDasEtapas.size === 1 ? [...iasDasEtapas][0] : undefined;
-  const iaDoPlano = unica ? nomeDaIa(unica) : iasDasEtapas.size === 1 && sugestao ? nomeDaIa(sugestao.provedor) : undefined;
-  const todasComAMesma = !!unica;
+
+  // Etapa 44: a IA e o modelo de cada etapa (dividido) ou do trabalho todo (uma parte faz tudo).
+  // A escolha fica aqui até começar; o roteiro que sai (começar, agendar, canvas) já a leva.
+  const padrao = useLoja((s) => s.caderno.motor_padrao);
+  const [escolhas, setEscolhas] = useState<Record<string, EscolhaDeIa>>({});
+  const [vista, setVista] = useState<"cartoes" | "canvas">("cartoes");
+  const totalDeEtapas = roteiro.etapas.length;
+  useEffect(() => setEscolhas({}), [totalDeEtapas, dividido]);
+  const chaveDa = (i: number) => (dividido ? String(i) : "todas");
+  const escolhaDa = (e: EtapaDoRoteiro, i: number): EscolhaDeIa => escolhas[chaveDa(i)] ?? escolhaDoMotor(dividido ? e.motor : motorDoRoteiro(roteiro), padrao);
+  const efetivo = useMemo(() => roteiroComEscolhas(roteiro, escolhas, dividido), [roteiro, escolhas, dividido]);
+  const trabalho = roteiro.etapas.filter((e) => e.tipo !== "enviar_email");
 
   // Etapa 37 (§4): o risco do plano, e o começo sozinho quando não há nenhum.
   const caderno = useLoja((s) => s.caderno);
   const pedido = props.estado.pedido ?? "";
-  const necessidades = useNecessidadesDoPlano(roteiro, pedido);
-  const riscos = riscosDoPlano(roteiro, pedido, { motor: motorDoRoteiro(roteiro) ?? caderno.motor_padrao });
+  const necessidades = useNecessidadesDoPlano(efetivo, pedido);
+  const riscos = riscosDoPlano(efetivo, pedido, { motor: motorDoRoteiro(efetivo) ?? caderno.motor_padrao });
   const [esperar, setEsperar] = useState(false);
   const sozinho =
     !revisando &&
     !corrigindo &&
     !esperar &&
-    comecaSozinho({ permitido: !!props.comecarSozinho, politica: politicaDe(caderno).aprovar_plano, roteiro, riscos, necessidades });
-  const resta = useContagem(sozinho, JSON.stringify(roteiro.etapas), () => props.aoComecar(roteiro));
+    comecaSozinho({ permitido: !!props.comecarSozinho, politica: politicaDe(caderno).aprovar_plano, roteiro: efetivo, riscos, necessidades });
+  const resta = useContagem(sozinho, JSON.stringify(efetivo.etapas), () => props.aoComecar(efetivo));
+  /** Mexer na IA ou no modelo é conferir o plano: o começo sozinho para. */
+  const mexeu = () => setEsperar(true);
+  const mudarEscolha = (i: number, escolha: EscolhaDeIa) => {
+    setEsperar(true);
+    setEscolhas((atual) => ({ ...atual, [chaveDa(i)]: escolha }));
+  };
+
+  /** O que acompanha a etapa: o envio, o tipo de trabalho (dividido), a ordem e a revisão. */
+  function detalhesDa(e: EtapaDoRoteiro, i: number) {
+    const dono = e.receita && catalogo.get(e.receita) ? e.receita : undefined;
+    const ordem = dividido ? ordemDaEtapa(e.depende_de, i + 1) : undefined;
+    return (
+      <>
+        {e.tipo === "enviar_email" && (
+          <span className="roteiro-detalhe">
+            <Mail size={12} /> {e.para.length ? e.para.join(", ") : "sem endereço"}
+            {e.anexar.length > 0 && (
+              <>
+                {" · "}
+                <Paperclip size={12} /> {e.anexar.join(", ")}
+              </>
+            )}
+          </span>
+        )}
+        {/* Etapa 37: um tipo de trabalho só (dividido pelas IAs): o tipo não se repete em cada etapa. */}
+        {dividido && dono && (tipos > 1 || e.automatica || ordem) && (
+          <span className="roteiro-quem" style={corDaReceita(dono)}>
+            <span className="quem-faz-avatar">
+              <IconeDaReceita receita={dono} tamanho={12} />
+            </span>
+            {nomeDoTrabalho(dono)}
+            {e.automatica &&
+              (e.outra_ia ? (
+                // Etapa 39: o pedido pede revisão, ou o trabalho é um texto importante.
+                <span className="roteiro-tag" title="Uma IA diferente da que fez o trabalho revisa (quando há outra conectada). Dá para desligar em IAs > Avançado.">
+                  <ShieldCheck size={11} /> outra IA revisa
+                </span>
+              ) : (
+                <span className="roteiro-tag" title="As regras mandam revisar o que sai do hub. Dá para desligar em IAs > Avançado.">
+                  <ShieldCheck size={11} /> revisão antes de sair
+                </span>
+              ))}
+            {ordem && <span className="roteiro-ordem">· {ordem}</span>}
+          </span>
+        )}
+      </>
+    );
+  }
 
   const corrigir = () => {
     if (!correcao.trim()) return;
@@ -342,64 +422,85 @@ export function RoteiroProposto(props: {
         ) : null}
       </header>
 
-      <ol className="roteiro-etapas">
-        {roteiro.etapas.map((e, i) => {
-          const dono = e.receita && catalogo.get(e.receita) ? e.receita : undefined;
-          const ordem = dividido ? ordemDaEtapa(e.depende_de, i + 1) : undefined;
-          return (
-            <li key={`${i}-${e.descricao}`}>
-              <span>{e.descricao}</span>
-              {e.motor && !dividido && !todasComAMesma && (
-                <span className="roteiro-detalhe roteiro-ia-da-etapa" title="A IA desta etapa (mude falando: “use o Gemini nos insights”)">
-                  <Cpu size={11} /> {nomeDaIa(e.motor.provedor)}
-                </span>
-              )}
-              {e.tipo === "enviar_email" && (
-                <span className="roteiro-detalhe">
-                  <Mail size={12} /> {e.para.length ? e.para.join(", ") : "sem endereço"}
-                  {e.anexar.length > 0 && (
-                    <>
-                      {" · "}
-                      <Paperclip size={12} /> {e.anexar.join(", ")}
-                    </>
-                  )}
-                </span>
-              )}
-              {/* Etapa 37: um tipo de trabalho só (dividido pelas IAs): o tipo não se repete em cada etapa. */}
-              {dividido && dono && (tipos > 1 || e.automatica || ordem) && (
-                <span className="roteiro-quem" style={corDaReceita(dono)}>
-                  <span className="quem-faz-avatar">
-                    <IconeDaReceita receita={dono} tamanho={12} />
+      {dividido ? (
+        <>
+          <div className="plano-topo">
+            <span className="plano-resumo">
+              {roteiro.etapas.length} etapas
+              <small className="dica">
+                {trabalho.every((e) => !e.motor) ? " · todas começam no automático; mude a IA ou o modelo onde quiser" : " · mude a IA ou o modelo onde quiser"}
+              </small>
+            </span>
+            <span className="plano-vistas" role="group" aria-label="Ver o plano como">
+              <button type="button" aria-pressed={vista === "cartoes"} className={cx("plano-vista", vista === "cartoes" && "atual")} onClick={() => setVista("cartoes")}>
+                Cartões
+              </button>
+              <button type="button" aria-pressed={vista === "canvas"} className={cx("plano-vista", vista === "canvas" && "atual")} onClick={() => setVista("canvas")}>
+                Canvas
+              </button>
+            </span>
+          </div>
+          {vista === "cartoes" ? (
+            <ol className="plano-cartoes">
+              {roteiro.etapas.map((e, i) => (
+                <li key={`${i}-${e.descricao}`} className="plano-cartao" style={{ "--i": i } as CSSProperties}>
+                  <span className="plano-numero" aria-hidden="true">
+                    {i + 1}
                   </span>
-                  {nomeDoTrabalho(dono)}
-                  {e.automatica &&
-                    (e.outra_ia ? (
-                      // Etapa 39: o pedido pede revisão, ou o trabalho é um texto importante.
-                      <span className="roteiro-tag" title="Uma IA diferente da que fez o trabalho revisa (quando há outra conectada). Dá para desligar em IAs > Avançado.">
-                        <ShieldCheck size={11} /> outra IA revisa
-                      </span>
-                    ) : (
-                      <span className="roteiro-tag" title="As regras mandam revisar o que sai do hub. Dá para desligar em IAs > Avançado.">
-                        <ShieldCheck size={11} /> revisão antes de sair
-                      </span>
-                    ))}
-                  {ordem && <span className="roteiro-ordem">· {ordem}</span>}
-                </span>
-              )}
-              {dividido && e.motor && (
-                <span className="roteiro-ia" title="A IA desta etapa, escolhida por você">
-                  <Cpu size={11} /> {nomeDaIa(e.motor.provedor)}
-                </span>
-              )}
-              {dividido && dono && !e.motor && sugestaoDe(dono) && (
-                <span className="roteiro-ia" title="A sugestão do hub pelo que a etapa precisa. Para usar, escolha a IA na parte, no fluxo da tarefa.">
-                  <Cpu size={11} /> {sugestaoDe(dono)}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+                  <div className="plano-cartao-corpo">
+                    <strong className="plano-titulo">{e.descricao}</strong>
+                    {detalhesDa(e, i)}
+                    {e.tipo !== "enviar_email" && (
+                      <div className="plano-cartao-pe">
+                        <SeletoresDeIa escolha={escolhaDa(e, i)} aoMudar={(x) => mudarEscolha(i, x)} sugestao={palpiteDe(e.receita)} aoAbrir={mexeu} />
+                      </div>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <ol className="plano-fluxo" aria-label="O plano como fluxo">
+              {roteiro.etapas.map((e, i) => (
+                <li key={`${i}-${e.descricao}`} className="plano-no" style={{ "--i": i } as CSSProperties}>
+                  <span className="plano-no-etapa">Etapa {i + 1}</span>
+                  <strong className="plano-no-titulo">{e.descricao}</strong>
+                  <span className="plano-no-ia">{e.tipo === "enviar_email" ? "o hub envia" : linhaDaIa(escolhaDa(e, i))}</span>
+                  {i < roteiro.etapas.length - 1 && <ArrowRight size={14} className="plano-no-seta" aria-hidden="true" />}
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
+      ) : (
+        <div className="plano-cartao plano-cartao-unico">
+          <div className="plano-cartao-corpo">
+            <span className="plano-cartao-rotulo">
+              {trabalho.length <= 1 ? "Uma etapa" : `${trabalho.length} passos, uma IA`} · {nomeDoTrabalho(quemFaz)}
+            </span>
+            {roteiro.etapas.length === 1 ? (
+              <>
+                <strong className="plano-titulo">{roteiro.etapas[0]!.descricao}</strong>
+                {detalhesDa(roteiro.etapas[0]!, 0)}
+              </>
+            ) : (
+              <ol className="plano-passos">
+                {roteiro.etapas.map((e, i) => (
+                  <li key={`${i}-${e.descricao}`}>
+                    <span>{e.descricao}</span>
+                    {detalhesDa(e, i)}
+                  </li>
+                ))}
+              </ol>
+            )}
+            {trabalho.length > 0 && (
+              <div className="plano-cartao-pe">
+                <SeletoresDeIa escolha={escolhaDa(trabalho[0]!, 0)} aoMudar={(x) => mudarEscolha(0, x)} sugestao={palpiteDe(quemFaz)} aoAbrir={mexeu} />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <p className="roteiro-quando">
         <Clock size={13} />{" "}
@@ -408,7 +509,7 @@ export function RoteiroProposto(props: {
       {!agendado && roteiro.quando.sugerido && (
         <p className="roteiro-sugestao">
           O pedido fala em {quandoEmPalavras(roteiro.quando.sugerido).toLowerCase()}.{" "}
-          <button type="button" className="link" onClick={() => props.aoAgendar({ ...roteiro, quando: quandoDe(roteiro.quando.sugerido) })}>
+          <button type="button" className="link" onClick={() => props.aoAgendar({ ...efetivo, quando: quandoDe(roteiro.quando.sugerido) })}>
             Agendar assim
           </button>
         </p>
@@ -417,16 +518,10 @@ export function RoteiroProposto(props: {
         <p className="dica">Os arquivos anexados não se repetem no agendamento: a cada vez, a IA trabalha com o texto do pedido.</p>
       )}
 
-      {!dividido && (
-        <p className="roteiro-quem-faz dica" title="Para mudar, use Corrigir: “use o Claude”, “use o Gemini nos insights”">
-          Quem faz: {nomeDoTrabalho(quemFaz)}
-          {iaDoPlano ? ` · ${iaDoPlano}` : ""}
-        </p>
-      )}
 
       {perguntas.length > 0 && props.aoResponder && <PerguntasDoPlano key={perguntas.map((p) => p.id).join()} perguntas={perguntas} aoResponder={props.aoResponder} />}
 
-      <NecessidadesDoPlano roteiro={roteiro} pedido={props.estado.pedido ?? ""} />
+      <NecessidadesDoPlano roteiro={efetivo} pedido={props.estado.pedido ?? ""} />
 
       {roteiro.duvidas.length > 0 && (
         <ul className="roteiro-duvidas" aria-label="Dúvidas">
@@ -486,15 +581,15 @@ export function RoteiroProposto(props: {
         <div className="linha-botoes">
           {esperandoRespostas ? null : agendado ? (
             <>
-              <button type="button" className="botao botao-primario botao-p" onClick={() => props.aoAgendar(roteiro)}>
+              <button type="button" className="botao botao-primario botao-p" onClick={() => props.aoAgendar(efetivo)}>
                 Agendar
               </button>
-              <button type="button" className="botao botao-p" onClick={() => props.aoComecar(paraAgora(roteiro))}>
+              <button type="button" className="botao botao-p" onClick={() => props.aoComecar(paraAgora(efetivo))}>
                 Fazer agora
               </button>
             </>
           ) : (
-            <button type="button" className="botao botao-primario botao-p" onClick={() => props.aoComecar(roteiro)}>
+            <button type="button" className="botao botao-primario botao-p" onClick={() => props.aoComecar(efetivo)}>
               {resta !== null ? "Começar agora" : "Começar"}
             </button>
           )}
@@ -507,7 +602,7 @@ export function RoteiroProposto(props: {
             Corrigir
           </button>
           {dividido && props.aoVerNoCanvas && !agendado && (
-            <button type="button" className="botao botao-fantasma botao-p" onClick={() => props.aoVerNoCanvas?.(roteiro)}>
+            <button type="button" className="botao botao-fantasma botao-p" onClick={() => props.aoVerNoCanvas?.(efetivo)}>
               Ver no canvas
             </button>
           )}

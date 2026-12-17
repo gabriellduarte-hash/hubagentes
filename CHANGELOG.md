@@ -16,6 +16,13 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
     mostra as linhas dele enquanto instala.
   - **"Entrar no navegador" abre o login da própria IA.** Se a página mostrar um código, você cola
     no hub. Se não der pelo painel, "Entrar pelo terminal" abre uma janela com o login.
+- **O plano em cartões (D105):**
+  - **Um pedido simples vira um cartão. Um pedido dividido vira cartões em sequência,** com
+    "Cartões | Canvas" para ver o fluxo na horizontal.
+  - **Cada etapa tem a IA e o modelo em seletores discretos.** Começam em "Automático"; um
+    clique mostra as IAs conectadas e os modelos de cada uma. Os modelos vêm da própria IA: o
+    Codex lista os da sua conta, e o `agy` os dele.
+  - **O modelo escolhido para o Codex agora vale:** antes, o Codex sempre usava o padrão da conta.
 - **O Antigravity agora é o `agy`, o CLI do Google (D104):** entra com a sua conta Google, sem
   chave do Gemini. Os modelos vêm do próprio `agy`. Continua experimental.
 

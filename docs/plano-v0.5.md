@@ -388,9 +388,10 @@ aprovado (telas Conectar, Plano e Execução):
 - [ ] Tirar o Python do instalador (espera o OK do Gabriel)
 
 **Etapa 44. O plano em cartões**
-- [ ] Um cartão para a tarefa simples; cartões em sequência (e o canvas, se quiser) para a longa
-- [ ] A IA e o modelo de cada etapa, em seletores só de texto (o atual, com um fundo leve);
-  todas começam em "Automático"; os modelos vêm de cada CLI
+- [x] Um cartão para a tarefa simples; cartões em sequência (e o canvas, se quiser) para a longa
+  (D105)
+- [x] A IA e o modelo de cada etapa, em seletores só de texto (o atual, com um fundo leve);
+  todas começam em "Automático"; os modelos vêm de cada CLI (D105)
 
 **Etapa 45. A execução e a conversa como no terminal**
 - [ ] A visão de terminal durante a execução: os arquivos lidos e editados (+N −N), a lista de

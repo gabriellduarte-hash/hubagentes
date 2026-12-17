@@ -6,7 +6,9 @@
  *   initialize → initialized
  *   account/read                     quem está logado (chatgpt, apiKey ou ninguém)
  *   account/login/start {chatgpt}    devolve authUrl; o login termina em account/login/completed
- *   thread/start {cwd, approvalPolicy, sandbox} → turn/start {threadId, input}
+ *   thread/start {cwd, approvalPolicy, sandbox} → turn/start {threadId, input, model?}
+ *   model/list {cursor, limit}        Etapa 44: os modelos da conta ({data, nextCursor}; cada um
+ *                                    com model, displayName, hidden e isDefault)
  *   item/agentMessage/delta          o texto chegando (streaming)
  *   item/completed {agentMessage}    o texto final
  *   turn/completed                   fim (completed, interrupted ou failed)
@@ -47,6 +49,8 @@ export interface CodexDoHub {
   /** Começa o login com o ChatGPT; `aoTerminar` avisa quando a pessoa termina no navegador. */
   entrar(aoTerminar: (ok: boolean, erro?: string) => void): Promise<{ authUrl: string }>;
   sair(): Promise<void>;
+  /** Etapa 44: os modelos que o Codex oferece para esta conta (sem os escondidos). */
+  modelos(): Promise<ModeloDoCodex[]>;
   rodar(op: {
     instrucoes: string;
     pedido: string;
@@ -66,10 +70,39 @@ export interface CodexDoHub {
     cautela?: { aprovacao: "on-request" | "untrusted"; sandbox: "workspace-write" | "read-only" };
     /** Etapa 23: o thread de uma tentativa anterior desta etapa, para continuar a conversa. */
     retomar?: string;
+    /** Etapa 44: o modelo da etapa (vale deste turno em diante). "padrão" ou nada: o do plano. */
+    modelo?: string;
     /** Etapa 23: o thread da etapa, assim que existe (`retomada`: é o de antes). */
     aoSessao?: (id: string, retomada: boolean) => void;
   }): Promise<{ texto: string; ms: number; sessao: string; retomada: boolean }>;
   fechar(): void;
+}
+
+/** Etapa 44: um modelo do Codex (o `model` é o que vai no turn/start). */
+export interface ModeloDoCodex {
+  id: string;
+  nome: string;
+  descricao?: string;
+  padrao?: boolean;
+}
+
+/** Etapa 44: a resposta do model/list, lida com cuidado (o hub mostra só o que entende). */
+export function modelosDoCodex(resposta: unknown): { modelos: ModeloDoCodex[]; proximo?: string } {
+  const r = (resposta ?? {}) as { data?: unknown; nextCursor?: unknown };
+  const lista = Array.isArray(r.data) ? r.data : [];
+  const modelos: ModeloDoCodex[] = [];
+  for (const item of lista) {
+    const m = (item ?? {}) as { id?: unknown; model?: unknown; displayName?: unknown; description?: unknown; hidden?: unknown; isDefault?: unknown };
+    const id = typeof m.model === "string" && m.model ? m.model : typeof m.id === "string" ? m.id : "";
+    if (!id || m.hidden === true) continue;
+    modelos.push({
+      id,
+      nome: typeof m.displayName === "string" && m.displayName ? m.displayName : id,
+      ...(typeof m.description === "string" && m.description ? { descricao: m.description } : {}),
+      ...(m.isDefault === true ? { padrao: true } : {}),
+    });
+  }
+  return { modelos, ...(typeof r.nextCursor === "string" && r.nextCursor ? { proximo: r.nextCursor } : {}) };
 }
 
 /** Uma ferramenta do hub, no formato do dynamicTools do Codex. */
@@ -238,6 +271,20 @@ export function criarCodex(qual: string[] | (() => string[]) = comandoPadrao()):
       await pedir("account/logout", {});
     },
 
+    async modelos() {
+      await iniciar();
+      const todos: ModeloDoCodex[] = [];
+      let cursor: string | undefined;
+      // Poucas páginas bastam (a lista de uma conta é curta); o limite evita um laço sem fim.
+      for (let pagina = 0; pagina < 5; pagina++) {
+        const r = modelosDoCodex(await pedir("model/list", { limit: 100, ...(cursor ? { cursor } : {}) }));
+        for (const m of r.modelos) if (!todos.some((t) => t.id === m.id)) todos.push(m);
+        if (!r.proximo) break;
+        cursor = r.proximo;
+      }
+      return todos;
+    },
+
     async rodar(op) {
       ativos++;
       try {
@@ -347,7 +394,11 @@ export function criarCodex(qual: string[] | (() => string[]) = comandoPadrao()):
             falha(new DOMException("parado", "AbortError"));
           }, { once: true });
           const comecar = () =>
-            pedir("turn/start", { threadId, input: [{ type: "text", text: retomada ? pedidoAoRetomar(op.pedido) : op.pedido }] }).catch(async (e: unknown) => {
+            pedir("turn/start", {
+              threadId,
+              input: [{ type: "text", text: retomada ? pedidoAoRetomar(op.pedido) : op.pedido }],
+              ...(op.modelo && op.modelo !== "padrão" ? { model: op.modelo } : {}),
+            }).catch(async (e: unknown) => {
               // O thread de antes não existe mais no Codex: começa outro, com o pedido de sempre.
               if (retomada && !op.sinal?.aborted) {
                 threads.delete(threadId);

@@ -5037,3 +5037,38 @@ verdade do computador.
 
 **Testado com programas de mentira**, incluindo o `agy` sem tela com o MCP do hub e uma tela
 vista num hub de teste. Nenhum `agy`, Codex ou Claude Code de verdade rodou.
+
+## D105. O plano em cartões, com a IA e o modelo de cada etapa (2026-12-17)
+
+O Gabriel aprovou a tela Plano do protótipo e pediu seletores mínimos, como no Claude: o valor
+atual como texto, com um fundo leve que mostra onde clicar (Etapa 44).
+
+**Como fica:**
+- **Uma parte faz tudo: um cartão.** O rótulo diz "Uma etapa" ou "N passos, uma IA" e o tipo de
+  trabalho. Embaixo, um par de seletores (IA e modelo) vale para o trabalho todo, e o plano
+  continua numa parte.
+- **Dividido: um cartão por etapa, em sequência,** ligados por uma linha. Cada cartão tem o seu
+  par de seletores. O envio por e-mail é do hub e não tem seletor. "Cartões | Canvas" troca para
+  o fluxo na horizontal, com "IA · modelo" em cada etapa. O "Ver no canvas" da tarefa continua.
+- **Tudo começa em "Automático".** Na IA, a nota do Automático traz o palpite do hub ("o hub
+  escolhe: Claude Code, …"). A lista mostra só as IAs conectadas. Escolher "Automático" de novo
+  tira a IA da etapa.
+- **No modelo, "Automático" é o padrão da IA:** o modelo da IA principal (se for a mesma), o
+  "Modelo do seu plano" do Codex, do Claude Code e do Antigravity, ou o primeiro recomendado da
+  lista.
+- **Os modelos vêm de cada IA:**
+  - **Codex:** o `model/list` do app-server, sem os escondidos.
+  - **Antigravity:** `agy models`.
+  - **Claude Code:** os apelidos (opus, sonnet, haiku).
+  - **As outras:** a API de cada uma.
+  Sem resposta, a lista fica só com o modelo do plano, e a etapa roda do mesmo jeito.
+- **O modelo do Codex agora chega ao Codex:** o hub manda o `model` no `turn/start` (o "padrão"
+  não manda nada). Antes, o Codex sempre usava o modelo da conta.
+- **Mexer num seletor para o começo sozinho** (Etapa 37): a pessoa está conferindo o plano.
+- **O plano que sai leva as escolhas,** em Começar, Agendar, "Fazer agora" e "Ver no canvas". O
+  risco e as conexões do plano também passam a olhar a IA escolhida.
+
+**Testado:** o `model/list` lido com cuidado (os escondidos e as páginas) e o modelo no turno,
+com o Codex de mentira. As escolhas aplicadas ao plano têm testes no HUD. As telas foram vistas num
+hub de teste com o Claude Code e o agy de mentira. A tela mostrou um defeito, já corrigido: o
+cartão seguinte cobria o menu aberto.

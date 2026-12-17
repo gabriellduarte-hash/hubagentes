@@ -19,6 +19,11 @@ if (args[0] === "--version") {
   console.log(`${versao} (falso)`);
   process.exit(0);
 }
+// Etapa 44: os modelos, como o `agy models` lista ("slug   Nome").
+if (args[0] === "models") {
+  console.log("gemini-falso-pro     Gemini Pro (falso)\ngemini-falso-flash   Gemini Flash (falso)");
+  process.exit(0);
+}
 if ((args[0] === "auth" && args[1] === "status") || (args[0] === "login" && args[1] === "--status")) {
   if (args[0] === "auth") console.log(JSON.stringify({ loggedIn: logado(), authMethod: logado() ? "claude.ai" : "none" }));
   process.exit(logado() ? 0 : 1);

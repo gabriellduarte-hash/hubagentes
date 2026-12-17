@@ -2388,9 +2388,16 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     },
 
     async modelos(provedor) {
+      // Etapa 44: os do Codex, do próprio Codex (model/list). Sem resposta, só o do plano.
+      if (provedor === "codex" && op.codex) {
+        const plano = { id: "padrão", nome: "Modelo do seu plano", recomendado: true };
+        const lista = await op.codex.modelos().catch(() => []);
+        return [plano, ...lista.map((m) => ({ id: m.id, nome: m.nome }))];
+      }
       // Etapa 43: os modelos do Antigravity vêm do próprio agy (`agy models`).
       if (provedor === "antigravity" && op.antigravity) {
-        const lista = await op.antigravity.modelos();
+        // Sem resposta (não entrou, ou o agy mudou a lista), só o padrão: a etapa ainda roda.
+        const lista = await op.antigravity.modelos().catch(() => []);
         return [{ id: "padrão", nome: "Modelo padrão do Antigravity", recomendado: true }, ...lista.map((m) => ({ id: m.id, nome: m.nome }))];
       }
       return listarModelos(provedor, chaveDe(provedor), buscar);
