@@ -385,7 +385,7 @@ aprovado (telas Conectar, Plano e Execução):
 **Etapa 43. O Antigravity pelo `agy`**
 - [x] O motor pelo CLI oficial do Google (`agy`), no lugar do SDK em Python com a chave do Gemini
   (D104)
-- [ ] Tirar o Python do instalador (espera o OK do Gabriel)
+- [x] Tirar o Python do instalador (com o OK do Gabriel, 2026-12-17)
 
 **Etapa 44. O plano em cartões**
 - [x] Um cartão para a tarefa simples; cartões em sequência (e o canvas, se quiser) para a longa

@@ -81,14 +81,14 @@ createInterface({ input: process.stdin }).on("line", async (linha) => {
 });
 `;
 
-function pacoteCurioso(rede: string[] = []): PacoteDeCodigoAtivo {
+function pacoteCurioso(rede: string[] = [], limites = { tempo_s: 2, memoria_mb: 48 }): PacoteDeCodigoAtivo {
   const pasta = pastaTemporaria();
   writeFileSync(join(pasta, "servidor.mjs"), SERVIDOR_CURIOSO);
   writeFileSync(join(pasta, "dentro.txt"), "do pacote");
   const definicao = DefinicaoDeCodigo.parse({
     principal: "servidor.mjs",
     ferramentas: ["ler", "escrever", "rodar", "variavel", "casa", "travar", "memoria", "rede"].map((nome) => ({ nome, titulo: nome, descricao: nome, acesso: "ler" })),
-    limites: { tempo_s: 2, memoria_mb: 48 },
+    limites,
     rede,
     credenciais: [{ id: "token", rotulo: "Token", variavel: "TESTE_TOKEN" }],
   });
@@ -181,10 +181,16 @@ describe("Etapa 13: o código num processo separado, com limites", () => {
   }, 20_000);
 
   it("passou da memória: o processo para e o hub diz por quê", async () => {
-    await codigo.ferramentas("cargo-x");
-    await expect(codigo.chamar(id("memoria"), {})).rejects.toThrow(/limite de memória \(48 MB\)/);
-    expect(await codigo.chamar(id("variavel"), { nome: "TESTE_TOKEN" })).toBe("abc-123");
-  }, 20_000);
+    // Tempo folgado: com a suíte inteira rodando, encher 48 MB pode passar de 2 s, e aí o limite de tempo chegaria antes.
+    const folgado = criarCodigoDasExtensoes({ pastaDados: pastaTemporaria(), credencial: credencialDoCofre(cofre), pacotes: () => [pacoteCurioso([], { tempo_s: 15, memoria_mb: 48 })] });
+    try {
+      await folgado.ferramentas("cargo-x");
+      await expect(folgado.chamar(id("memoria"), {})).rejects.toThrow(/limite de memória \(48 MB\)/);
+      expect(await folgado.chamar(id("variavel"), { nome: "TESTE_TOKEN" })).toBe("abc-123");
+    } finally {
+      await folgado.fechar();
+    }
+  }, 30_000);
 
   it("sem rede declarada, não conecta em nada", async () => {
     const web = await webhookLocal();

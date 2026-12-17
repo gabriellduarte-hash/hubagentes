@@ -9,6 +9,5 @@ pacotes/desktop/dist/
 pacotes/desktop/release/
 # site público montado pelo scripts/paginas.ts (D47)
 site/
-# Etapa 24: o Python gera estes ao rodar o worker e os testes; o Python do instalador fica em cache
+# O Python gera estes ao rodar scripts e testes de quem usa o repositório
 __pycache__/
-pacotes/desktop/.cache-python/

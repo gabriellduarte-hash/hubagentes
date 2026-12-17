@@ -98,16 +98,16 @@ diz "continuou a conversa".
 
 | | IAs pela API (compatíveis com a OpenAI) | Claude pela API | Codex (plano do ChatGPT) | Claude Code (plano do Claude) | Antigravity (experimental) |
 |---|---|---|---|---|---|
-| **Onde** | `motorDeChat` → `rodarAgente` (núcleo) | `motorClaude` (SDK oficial da Anthropic) | `codex.ts` (`codex app-server`, JSON-RPC) | `claude-code.ts` (o `claude` da pessoa, `-p` e `stream-json`) | `antigravity.ts` + `python/antigravity_worker.py` (SDK `google-antigravity` no Python do hub, linhas JSON) |
+| **Onde** | `motorDeChat` → `rodarAgente` (núcleo) | `motorClaude` (SDK oficial da Anthropic) | `codex.ts` (`codex app-server`, JSON-RPC) | `claude-code.ts` (o `claude` da pessoa, `-p` e `stream-json`) | `antigravity.ts` (o `agy` da pessoa, `stream-json` na entrada e na saída; D104) |
 | **IAs** | Groq, Gemini, Mistral, OpenRouter, GitHub Models, OpenAI, Ollama | Claude | Codex | Claude Code | Antigravity |
-| **Começar** | mensagem de sistema + mensagem da pessoa | `system` + mensagem | `thread/start` + `turn/start` (ou só `turn/start`, ao continuar) | `--append-system-prompt-file` + entrada padrão, com `--session-id` (ou `--resume`) | o pedido em JSON na entrada padrão; `Agent` com `system_instructions` e `conversation_id` (`CREATE_ONLY` ou `RESUME`) |
-| **Texto ao vivo** | `stream: true`, os pedaços `delta.content` | `messages.stream`, os pedaços `text_delta` | `item/agentMessage/delta` | `text_delta` do `stream-json` | os pedaços de texto do `chat`, por passo |
-| **Ferramentas** | `tools` no formato da OpenAI; o laço do núcleo chama `executar` | `tools` do SDK; o laço do adaptador chama `executar` | `dynamicTools` no `thread/start`; o Codex chama com `item/tool/call` (D50) | Tool Gateway: um endereço MCP só da etapa, com só as ferramentas do hub (D39) | Tool Gateway como o único servidor MCP (`McpStreamableHttpServer`) |
-| **Permissão** | a do hub, dentro de `executar` | a do hub | a do hub; os pedidos de aprovação do próprio Codex também vão para a caixa do hub | a do hub (as ferramentas próprias do Claude Code ficam desligadas: `--tools ""`) | a do hub (as ferramentas embutidas ficam desligadas, e a política nega tudo menos o hub) |
-| **Cancelar** | aborta o `fetch` | aborta o stream | `turn/interrupt` e encerra o processo | encerra o processo | `{"parar": true}`; se não parar em 5 s, encerra o processo |
-| **Uso** | `usage` da resposta | `usage` do SDK | o fim do turno | o evento `result` | o evento `fim` do worker |
+| **Começar** | mensagem de sistema + mensagem da pessoa | `system` + mensagem | `thread/start` + `turn/start` (ou só `turn/start`, ao continuar) | `--append-system-prompt-file` + entrada padrão, com `--session-id` (ou `--resume`) | uma linha `user` na entrada padrão, com as instruções da etapa no começo da mensagem (o `agy` não tem instruções de sistema); `--conversation` para continuar |
+| **Texto ao vivo** | `stream: true`, os pedaços `delta.content` | `messages.stream`, os pedaços `text_delta` | `item/agentMessage/delta` | `text_delta` do `stream-json` | `text_delta` dos `step_update` |
+| **Ferramentas** | `tools` no formato da OpenAI; o laço do núcleo chama `executar` | `tools` do SDK; o laço do adaptador chama `executar` | `dynamicTools` no `thread/start`; o Codex chama com `item/tool/call` (D50) | Tool Gateway: um endereço MCP só da etapa, com só as ferramentas do hub (D39) | Tool Gateway pelo `.agents/mcp_config.json` da pasta de trabalho da etapa |
+| **Permissão** | a do hub, dentro de `executar` | a do hub | a do hub; os pedidos de aprovação do próprio Codex também vão para a caixa do hub | a do hub (as ferramentas próprias do Claude Code ficam desligadas: `--tools ""`) | a do hub; o `--settings` da sessão libera só o MCP do hub e nega comandos (sem tela, o `agy` nega sozinho o que pediria) |
+| **Cancelar** | aborta o `fetch` | aborta o stream | `turn/interrupt` e encerra o processo | encerra o processo | encerra o processo |
+| **Uso** | `usage` da resposta | `usage` do SDK | o fim do turno | o evento `result` | o `usage` do evento `result` |
 | **Voltas por etapa** | a política (`turnos_etapa`, padrão 8) | a política | o laço do Codex | `--max-turns 30` | o laço do Antigravity |
-| **Login** | a chave no cofre do sistema | a chave no cofre | o login do próprio Codex (o hub não vê) | o login do próprio Claude Code (o hub não vê) | a chave do Gemini, do cofre, só para o worker |
+| **Login** | a chave no cofre do sistema | a chave no cofre | o login do próprio Codex (o hub não vê) | o login do próprio Claude Code (o hub não vê) | o login do próprio `agy`, com a conta Google (o hub não vê) |
 
 ## A passagem entre IAs
 

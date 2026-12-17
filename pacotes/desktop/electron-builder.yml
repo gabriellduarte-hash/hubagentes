@@ -20,9 +20,6 @@ extraResources:
   # Etapa 11: as skills nativas (SKILL.md), que os agentes pedem no manifesto.
   - from: dist/skills-nativas
     to: skills-nativas
-  # D66: o Python do hub (scripts/python.mjs). Sem uso desde a Etapa 43; sai com o OK do Gabriel.
-  - from: dist/python
-    to: python
 asar: true
 asarUnpack:
   - "**/node_modules/@napi-rs/**"

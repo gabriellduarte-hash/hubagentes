@@ -5018,6 +5018,8 @@ oficial do Google, como já faz com o Codex e o Claude Code:
 
 **Saem o processo do Python, o SDK e os testes dele.** O Python que o instalador traz fica por
 enquanto, até o Gabriel decidir. Hoje mais nada no hub o usa; tirar deixa o instalador menor.
+**Atualização (2026-12-17):** com o OK do Gabriel, o Python saiu do instalador (`python.mjs`, a
+pasta `python` dos recursos e o `HUBAGENTES_PYTHON` do app).
 
 **O painel (fim da Etapa 42).** Codex, Claude Code e Antigravity aparecem como as três primeiras
 opções, no primeiro uso e na página IAs:
