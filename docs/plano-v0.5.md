@@ -367,6 +367,34 @@ adiantado) sem pedir nada depois da primeira.
 
 - [x] As cópias do próprio hub, sem Git, para o Windows limpo ter o "Desfazer" (D101)
 
+### Etapas 42 a 45. Como usar o CLI direto (D103, depois do teste no Windows)
+
+O Gabriel testou a beta.9 numa máquina Windows limpa. O que pediu (2026-12-17), com o protótipo
+aprovado (telas Conectar, Plano e Execução):
+
+**Etapa 42. O hub instala, acha e faz o login das IAs de terminal**
+- [x] Achar antes de instalar: as pastas oficiais, npm (nvm, Volta, pnpm, bun), Homebrew, WinGet e
+  o PATH; uma cópia escolhida e guardada; as outras aparecem como "outras cópias" (D103)
+- [x] Instalar pelo instalador oficial, na pasta que o hub manda; o progresso com as linhas do
+  instalador (D103)
+- [x] Entrar pelo navegador: o hub lê o endereço, o painel abre, e o código da página é colado no
+  hub; sem dar pelo painel, o login abre numa janela de terminal (D103)
+- [ ] O painel: Codex, Claude Code e Antigravity como as três primeiras opções, com Instalar,
+  Entrar e as cópias (a tela Conectar do protótipo)
+
+**Etapa 43. O Antigravity pelo `agy`**
+- [ ] O motor pelo CLI oficial do Google (`agy`), no lugar do SDK em Python com a chave do Gemini
+
+**Etapa 44. O plano em cartões**
+- [ ] Um cartão para a tarefa simples; cartões em sequência (e o canvas, se quiser) para a longa
+- [ ] A IA e o modelo de cada etapa, em seletores só de texto (o atual, com um fundo leve);
+  todas começam em "Automático"; os modelos vêm de cada CLI
+
+**Etapa 45. A execução e a conversa como no terminal**
+- [ ] A visão de terminal durante a execução: os arquivos lidos e editados (+N −N), a lista de
+  afazeres, a animação de "pensando", o recado para a IA e o rodapé (IA · modelo · contexto ·
+  arquivos mudados); a pessoa alterna para as etapas no canvas
+
 ### Mais tarde
 
 - Mapear o ACP: um conector genérico para IAs novas, sem escrever cada adaptador à mão (D102).

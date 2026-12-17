@@ -87,9 +87,17 @@ function comandoPadrao(): string[] {
   return env ? (JSON.parse(env) as string[]) : ["codex"];
 }
 
-export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
+/**
+ * Etapa 42: `comando` pode ser uma função (o arquivo que o hub escolheu, clis.ts). Se a cópia
+ * mudar, o app-server aberto fecha e abre com a nova, quando estiver parado (sem etapa nem login).
+ */
+export function criarCodex(qual: string[] | (() => string[]) = comandoPadrao()): CodexDoHub {
+  const comandoAgora = () => (typeof qual === "function" ? qual() : qual);
   let processo: ChildProcessWithoutNullStreams | null = null;
   let pronto: Promise<void> | null = null;
+  /** O comando do app-server aberto, e quantas etapas estão rodando nele. */
+  let doProcesso = "";
+  let ativos = 0;
   let proximoId = 1;
   const esperando = new Map<number | string, { ok: (r: unknown) => void; falha: (e: Error) => void }>();
   const ouvintes = new Set<(m: Mensagem) => void>();
@@ -113,7 +121,15 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
   }
 
   function iniciar(): Promise<void> {
+    const comando = comandoAgora();
+    if (pronto && processo && doProcesso !== JSON.stringify(comando) && ativos === 0 && esperando.size === 0 && ouvintes.size === 0) {
+      threads.clear();
+      encerrarProcesso(processo);
+      processo = null;
+      pronto = null;
+    }
     if (pronto) return pronto;
+    doProcesso = JSON.stringify(comando);
     pronto = new Promise<void>((ok, falha) => {
       const [programa, ...args] = comandoParaRodar(comando);
       const filho = spawn(programa!, [...args, "app-server"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
@@ -184,7 +200,7 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
 
   return {
     async detectar() {
-      const [programa, ...args] = comandoParaRodar(comando);
+      const [programa, ...args] = comandoParaRodar(comandoAgora());
       return new Promise((ok) => {
         const filho = spawn(programa!, [...args, "--version"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
         let saida = "";
@@ -223,6 +239,23 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
     },
 
     async rodar(op) {
+      ativos++;
+      try {
+        return await rodarJa(op);
+      } finally {
+        ativos--;
+      }
+    },
+
+    fechar() {
+      threads.clear();
+      if (processo) encerrarProcesso(processo);
+      processo = null;
+      pronto = null;
+    },
+  };
+
+  async function rodarJa(op: Parameters<CodexDoHub["rodar"]>[0]): ReturnType<CodexDoHub["rodar"]> {
       await iniciar();
       const inicio = Date.now();
       const assinatura = JSON.stringify({
@@ -336,13 +369,5 @@ export function criarCodex(comando: string[] = comandoPadrao()): CodexDoHub {
       } finally {
         desligar(threadId);
       }
-    },
-
-    fechar() {
-      threads.clear();
-      if (processo) encerrarProcesso(processo);
-      processo = null;
-      pronto = null;
-    },
-  };
+  }
 }

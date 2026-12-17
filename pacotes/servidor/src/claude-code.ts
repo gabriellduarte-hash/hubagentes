@@ -219,14 +219,27 @@ function textoDoResultado(conteudo: unknown): string {
   return "";
 }
 
-export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCodeDoHub {
-  /** A versão instalada (uma vez por hub): decide o `--restricted`. */
-  let versao: Promise<string | undefined> | undefined;
-  const versaoInstalada = () =>
-    (versao ??= executar(comando, ["--version"]).then(
-      (r) => (r.codigo === 0 ? r.saida.trim() : undefined),
-      () => undefined,
-    ));
+/**
+ * Etapa 42: `comando` pode ser uma função (o arquivo que o hub escolheu, clis.ts), lida a cada vez
+ * que o programa roda: trocar de cópia vale na próxima etapa.
+ */
+export function criarClaudeCode(qual: string[] | (() => string[]) = comandoPadrao()): ClaudeCodeDoHub {
+  const comandoAgora = () => (typeof qual === "function" ? qual() : qual);
+  /** A versão instalada (uma vez por cópia): decide o `--restricted`. */
+  let versao: { de: string; promessa: Promise<string | undefined> } | undefined;
+  const versaoInstalada = () => {
+    const comando = comandoAgora();
+    if (versao?.de !== JSON.stringify(comando)) {
+      versao = {
+        de: JSON.stringify(comando),
+        promessa: executar(comando, ["--version"]).then(
+          (r) => (r.codigo === 0 ? r.saida.trim() : undefined),
+          () => undefined,
+        ),
+      };
+    }
+    return versao.promessa;
+  };
   async function rodarUmaVez(op: RodadaClaudeCode, sessao: SessaoDaRodada | undefined): Promise<ResultadoClaudeCode> {
     const inicio = Date.now();
     const restrito = op.proprias?.ferramentas.length ? temRestrito(await versaoInstalada()) : false;
@@ -238,7 +251,7 @@ export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCode
     if (sessao) op.aoSessao?.(sessao.id, sessao.retomar);
 
     return new Promise((pronto, falhar) => {
-      const [programa, ...antes] = comandoParaRodar(comando);
+      const [programa, ...antes] = comandoParaRodar(comandoAgora());
       const filho = spawn(programa!, [...antes, ...argumentosDaEtapa(op, arquivo, sessao, { restrito })], { cwd: op.cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       let final: Evento | undefined;
       let erroTexto = "";
@@ -316,13 +329,13 @@ export function criarClaudeCode(comando: string[] = comandoPadrao()): ClaudeCode
 
   return {
     async detectar() {
-      const r = await executar(comando, ["--version"]);
+      const r = await executar(comandoAgora(), ["--version"]);
       if (r.codigo !== 0) return { instalado: false };
       return { instalado: true, versao: r.saida.trim().split("\n")[0]?.trim() || undefined };
     },
 
     async conta() {
-      const r = await executar(comando, ["auth", "status"]);
+      const r = await executar(comandoAgora(), ["auth", "status"]);
       let metodo: string | undefined;
       try {
         metodo = (JSON.parse(r.saida) as { authMethod?: string }).authMethod;

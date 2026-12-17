@@ -55,6 +55,7 @@ import { criarServidorMcp } from "./ferramentas";
 import { criarCodex } from "./codex";
 import { criarAntigravity } from "./antigravity";
 import { criarClaudeCode } from "./claude-code";
+import { CLIS, criarClis, type OpcoesClis } from "./clis";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
 import { criarIa } from "./ia";
 import { clienteGoogleEmbutido, comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin, testarGoogle } from "./google";
@@ -113,6 +114,8 @@ export interface OpcoesHttp {
   nativos?: () => Promise<PacotesNativos> | PacotesNativos;
   /** Etapa 13, para os testes: finge o que o computador garante ao rodar o código dos pacotes. */
   isolamento?: Isolamento;
+  /** Etapa 42, para os testes: onde procurar as IAs de terminal e os instaladores de mentira. */
+  opcoesClis?: Omit<OpcoesClis, "dados" | "aoMudar" | "aoEntrar"> | undefined;
 }
 
 /** O estado da atualização do app (D46), para o painel mostrar. */
@@ -296,13 +299,28 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   if (google.conta()) void google.atualizarFerramentas().catch((erro) => console.error("Google:", erro instanceof Error ? erro.message : erro));
   // Etapa 33: a cópia das pastas antes de cada parte que escreve (a mesma para a IA e o "Desfazer").
   const copias = op.copias ?? criarCopias({ dados: op.armazem.pasta });
+  // Etapa 42: as IAs de terminal (onde estão, a cópia que o hub roda, instalar e entrar).
+  const clis = criarClis({
+    ...op.opcoesClis,
+    dados: op.armazem.pasta,
+    aoMudar: () => avisarIa(),
+    // Entrou no Claude Code: a detecção já o conecta (o login é do próprio programa).
+    aoEntrar: () => void ia.detectar().catch(() => undefined),
+  });
+  const avisarIa = () => {
+    clearTimeout(esperaIa);
+    esperaIa = setTimeout(() => {
+      for (const o of ouvintes) o.write("event: ia\ndata: 1\n\n");
+    }, 40);
+  };
   const ia = criarIa({
     copias,
     mcp,
     extensoes: codigoDasExtensoes,
     google,
-    codex: criarCodex(),
-    claudeCode: criarClaudeCode(),
+    clis,
+    codex: criarCodex(() => clis.comando("codex")),
+    claudeCode: criarClaudeCode(() => clis.comando("claude_code")),
     // Etapa 24: o Antigravity (experimental), instalado e guardado na pasta de dados do hub.
     antigravity: criarAntigravity({ pasta: op.armazem.pasta }),
     gateway,
@@ -315,12 +333,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     pastaSaidas,
     ...(op.buscar ? { buscar: op.buscar } : {}),
     ...(op.esperasIa ? { esperas: op.esperasIa } : {}),
-    aoMudar: () => {
-      clearTimeout(esperaIa);
-      esperaIa = setTimeout(() => {
-        for (const o of ouvintes) o.write("event: ia\ndata: 1\n\n");
-      }, 40);
-    },
+    aoMudar: () => avisarIa(),
   });
   // D48: os dados de uso (sem destino neste build, não existem; com destino, só com o aceite).
   const telemetria = criarTelemetria({
@@ -541,6 +554,9 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         return enviarJson(res, 200, { modelos: await ia.modelos(provedor) });
       }
       if (req.method === "GET" && acao === "detectar") return enviarJson(res, 200, await ia.detectar());
+      // Etapa 42: as IAs de terminal. GET: como estão (sem procurar de novo: para acompanhar).
+      if (req.method === "GET" && acao === "clis") return enviarJson(res, 200, { clis: CLIS.map((c) => clis.estado(c)) });
+      if (req.method === "POST" && acao.startsWith("clis/")) return enviarJson(res, 200, await tratarClis(acao.slice("clis/".length), ((await lerCorpo(req)) ?? {}) as Record<string, unknown>));
       // Etapa 24: instala o Antigravity (versão testada) no Python do hub. Demora uns minutos.
       if (req.method === "POST" && acao === "antigravity-instalar") return enviarJson(res, 200, await ia.instalarAntigravity());
       // Baixar um modelo no Ollama (D35): POST começa, GET mostra o progresso.
@@ -631,6 +647,47 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       }
       throw erro;
     }
+  }
+
+  /** Etapa 42: instalar, entrar e escolher a cópia das IAs de terminal. */
+  async function tratarClis(acao: string, corpo: Record<string, unknown>): Promise<unknown> {
+    const cli = CLIS.find((c) => c === corpo.cli);
+    if (acao === "procurar") return { clis: await clis.procurarTodos() };
+    if (!cli) throw new ErroHttp(400, "Diga qual IA: codex, claude_code ou antigravity.");
+    const comErro = async <T>(fazer: () => T | Promise<T>): Promise<T> => {
+      try {
+        return await fazer();
+      } catch (erro) {
+        if (erro instanceof ErroMotor || erro instanceof ErroHttp) throw erro;
+        throw new ErroHttp(400, erro instanceof Error ? erro.message : String(erro));
+      }
+    };
+    if (acao === "instalar") return { instalacao: clis.instalar(cli, { atualizar: corpo.atualizar === true }) };
+    if (acao === "cancelar") {
+      clis.cancelarInstalacao(cli);
+      return { cli: clis.estado(cli) };
+    }
+    if (acao === "usar") {
+      if (typeof corpo.caminho !== "string") throw new ErroHttp(400, "Diga qual cópia.");
+      const caminho = corpo.caminho;
+      return { cli: await comErro(() => clis.usar(cli, caminho)) };
+    }
+    if (acao === "entrar") {
+      // O Codex entra pelo app-server: o painel abre o endereço no navegador.
+      if (cli === "codex") {
+        await clis.procurar("codex");
+        return { login: { fase: "esperando", url: (await ia.entrarNoCodex()).authUrl, abreSozinho: false, pedeCodigo: false } };
+      }
+      return { login: await comErro(() => clis.entrar(cli)) };
+    }
+    if (cli === "codex") throw new ErroHttp(400, "O Codex não pede código nem terminal.");
+    if (acao === "codigo") {
+      if (typeof corpo.codigo !== "string") throw new ErroHttp(400, "Cole o código.");
+      const texto = corpo.codigo;
+      return { login: await comErro(() => clis.codigo(cli, texto)) };
+    }
+    if (acao === "terminal") return { login: clis.entrarNoTerminal(cli) };
+    throw new ErroHttp(404, "Não encontrado.");
   }
 
   // ── pastas que as IAs podem usar (etapa 3) ──
@@ -1527,6 +1584,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     operar();
     operacoes = setInterval(operar, op.intervaloAgenda ?? 30_000);
   }
+  // Etapa 42: logo ao ligar, onde cada IA de terminal está (a cópia que o hub roda fica guardada).
+  const procuraInicial = op.agendar === false ? undefined : setTimeout(() => void clis.procurarTodos().catch(() => undefined), 1500);
   // A IA confere de tempos em tempos também (uma etapa que parou por cota pode voltar).
   rodarIa();
   const cicloIa = setInterval(rodarIa, op.intervaloAgenda ?? 30_000);
@@ -1542,6 +1601,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       clearInterval(cicloIa);
       clearTimeout(esperaIa);
       ia.parar();
+      clis.parar();
+      clearTimeout(procuraInicial);
       await mcp.fechar();
       await codigoDasExtensoes.fechar();
       await google.fechar();

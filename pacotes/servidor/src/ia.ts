@@ -127,6 +127,7 @@ import type { Cofre, ConexaoIa } from "./cofre";
 import { type ContaEmail, type enviarEmail, lerConfig } from "./integracoes";
 import type { CodexDoHub, ContaCodex } from "./codex";
 import type { ClaudeCodeDoHub, ContaClaudeCode } from "./claude-code";
+import type { ClisDoHub, EstadoDoCli } from "./clis";
 import type { DecisaoDoHub, Gateway, PedidoDoMotor } from "./gateway";
 import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
 import type { AntigravityDoHub, DeteccaoAntigravity } from "./antigravity";
@@ -298,6 +299,8 @@ export interface OpcoesIa {
   codex?: CodexDoHub;
   /** O Claude Code instalado e logado pela pessoa (o plano do Claude), rodando como motor (D39). */
   claudeCode?: ClaudeCodeDoHub;
+  /** Etapa 42: as IAs de terminal achadas, instaladas e logadas pelo hub (Codex, Claude Code, agy). */
+  clis?: ClisDoHub;
   /** O Tool Gateway (D39): as ferramentas do hub por MCP para motores com laço próprio. */
   gateway?: Gateway;
   /** Etapa 24: o Antigravity (experimental), num worker Python, com a chave do Gemini. */
@@ -313,6 +316,8 @@ export interface Deteccao {
   ollama: EstadoOllama;
   /** Etapa 24: o Python do hub e o Antigravity instalado nele. */
   antigravity?: DeteccaoAntigravity | undefined;
+  /** Etapa 42: as IAs de terminal (onde estão, as outras cópias, se a pessoa já entrou). */
+  clis?: (EstadoDoCli & { logado?: boolean | undefined })[] | undefined;
 }
 
 export interface IaDoHub {
@@ -2312,6 +2317,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     },
 
     async detectar() {
+      // Etapa 42: primeiro, onde cada IA de terminal está (o hub escolhe a cópia que vai rodar).
+      const clis = op.clis ? await op.clis.procurarTodos().catch(() => undefined) : undefined;
       const [codex, ollama, claudeCode, antigravity] = await Promise.all([
         op.codex?.detectar().catch(() => ({ instalado: false as const })) ?? Promise.resolve({ instalado: false as const }),
         detectarOllama({ buscar, ...(op.comandoOllama ? { comando: op.comandoOllama } : {}) }),
@@ -2345,6 +2352,14 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           avisar();
         }
       }
+      if (clis && op.clis) {
+        const agy = clis.find((c) => c.cli === "antigravity");
+        const agyLogado = agy?.caminho ? await op.clis.logado("antigravity").catch(() => undefined) : undefined;
+        deteccao.clis = clis.map((c) => ({
+          ...c,
+          logado: c.cli === "codex" ? (deteccao.codex.conta ? !!deteccao.codex.conta.tipo : undefined) : c.cli === "claude_code" ? deteccao.claudeCode.conta?.logado : agyLogado,
+        }));
+      }
       return deteccao;
     },
 
@@ -2360,7 +2375,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const { instalado } = await op.codex.detectar();
       if (!instalado) {
         throw new ErroMotor("config", "O Codex não está instalado.", undefined, {
-          texto: "No terminal: npm install -g @openai/codex. Depois, volte e clique de novo.",
+          texto: "Na página IAs, clique em Instalar no Codex: o hub baixa o instalador oficial. Depois, clique em Entrar.",
           link: PROVEDORES.codex.criarChave,
           rotulo: PROVEDORES.codex.rotuloCriar,
         });

@@ -4952,3 +4952,46 @@ Depois de olhar o Omnigent (Databricks), um painel para quem já usa agentes de 
 - **Do Omnigent, ficam de fora:** o terminal da IA espelhado na tela, os contêineres e a nuvem, as
   regras em YAML e Python, o servidor de equipe com login corporativo, e os gatilhos de Jira e
   PagerDuty.
+
+## D103. O hub instala, acha e faz o login das IAs de terminal (2026-12-17)
+
+No teste da beta.9 numa máquina Windows limpa, o Gabriel teve dificuldade para instalar e entrar
+em algumas IAs. Em outros momentos, o hub não achou uma IA instalada. E o Claude Code ficou com
+duas instalações, com o PATH achando a errada. Ele pediu que o hub controle a instalação e as
+pastas, e procure sempre onde a IA já pode estar.
+
+**Como fica (Etapa 42):**
+- **Achar antes de instalar.** O hub procura cada programa (codex, claude, agy) em vários
+  lugares e confere cada cópia com `--version`:
+  - as pastas dos instaladores oficiais;
+  - as do npm, incluindo nvm, Volta, pnpm e bun;
+  - as do Homebrew e do WinGet;
+  - o PATH.
+  Achando uma que funciona, usa essa: não instala uma segunda.
+- **Uma cópia só, guardada.** O hub guarda o caminho do arquivo que usa (`config.json`, `clis`) e
+  roda sempre esse arquivo, não o primeiro que o PATH achar. A escolha segue esta ordem:
+  1. a que a pessoa escolheu ("Usar esta");
+  2. a da pasta oficial;
+  3. a que já estava guardada;
+  4. a mais nova.
+  As outras aparecem como "outras cópias".
+- **A pasta é do hub.** Ao instalar, o hub diz ao instalador oficial onde pôr o programa: no
+  Codex, `CODEX_INSTALL_DIR`; no agy, `--dir` (ou `-d` no Windows). A pasta é a oficial de cada
+  um, a mesma que o instalador usaria: se a pessoa instalar pelo terminal depois, cai na mesma
+  cópia. O instalador do Claude Code não deixa escolher a pasta (é sempre `~/.local/bin`).
+- **Instalar com um clique.** O hub baixa o script oficial (o mesmo do `curl … | bash` e do
+  `irm … | iex` das documentações) e o roda sem perguntas, mostrando as linhas do instalador. O
+  próprio script confere o que baixa. Se o site devolver uma página em vez do script, o hub para
+  e avisa.
+- **Entrar pelo navegador.** O login continua sendo do próprio programa; o hub nunca vê senha nem
+  token.
+  - **Claude Code:** `claude auth login`.
+  - **agy:** `agy login --no-browser`.
+  - **Codex:** pelo app-server, como antes.
+  O hub lê o endereço da página de login, e o painel o abre. Se a página mostrar um código, a
+  pessoa cola no hub, que o passa ao programa. O hub confere de tempos em tempos se a pessoa já
+  entrou. Se o programa não aceitar o login assim, o hub abre o login numa janela de terminal.
+
+**Testado com programas e instaladores de mentira.** Nenhum instalador de verdade rodou na
+máquina de desenvolvimento. O teste de verdade é o do Gabriel, no Windows limpo.
+
