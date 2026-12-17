@@ -4,6 +4,21 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## Próxima versão (ainda sem número)
+
+- **O hub instala e faz o login das IAs da sua conta (D103, D104):**
+  - **Codex, Claude Code e Antigravity são as três primeiras opções,** no primeiro uso e na
+    página IAs. Cada uma tem um botão só: Instalar, Entrar no navegador ou Conectado.
+  - **Antes de instalar, o hub procura onde a IA já está:** a pasta do instalador oficial, as do
+    npm (nvm, Volta, pnpm, bun), Homebrew, WinGet e o PATH. Achando uma cópia que funciona, usa
+    essa e guarda o caminho; as outras aparecem como "outras cópias", com "Usar esta".
+  - **"Instalar" roda o instalador oficial** na pasta que o hub escolhe (a oficial de cada IA) e
+    mostra as linhas dele enquanto instala.
+  - **"Entrar no navegador" abre o login da própria IA.** Se a página mostrar um código, você cola
+    no hub. Se não der pelo painel, "Entrar pelo terminal" abre uma janela com o login.
+- **O Antigravity agora é o `agy`, o CLI do Google (D104):** entra com a sua conta Google, sem
+  chave do Gemini. Os modelos vêm do próprio `agy`. Continua experimental.
+
 ## 0.2.0-beta.9 (2026-12-14)
 
 A versão de teste da v0.5: o hub coordena as IAs que você já usa, sem agentes. O teste dela é o

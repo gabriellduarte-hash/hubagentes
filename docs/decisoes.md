@@ -4995,3 +4995,45 @@ pastas, e procure sempre onde a IA já pode estar.
 **Testado com programas e instaladores de mentira.** Nenhum instalador de verdade rodou na
 máquina de desenvolvimento. O teste de verdade é o do Gabriel, no Windows limpo.
 
+
+## D104. O Antigravity pelo `agy`, e as três IAs de conta no painel (2026-12-17)
+
+**O Antigravity muda de caminho (Etapa 43).** Antes, o hub usava o SDK do Antigravity em Python,
+com a chave do Gemini, num processo do Python que vinha no instalador. Agora usa o `agy`, o CLI
+oficial do Google, como já faz com o Codex e o Claude Code:
+- **O login é do `agy`, com a conta Google da pessoa.** Não há chave para colar. Quem entrou no
+  `agy` conta como conectado (como no Claude Code), e quem saiu deixa de contar.
+- **Uma etapa é uma conversa do `agy` sem tela:** `--input-format stream-json --output-format
+  stream-json`, a mensagem da etapa pela entrada e as respostas em eventos. O `agy` não tem opção
+  de instruções de sistema, então a mensagem leva "Como trabalhar nesta etapa" e "O pedido".
+  Continuar a mesma conversa usa `--conversation`; se a conversa sumiu, o hub começa outra.
+- **Cada etapa roda numa pasta só dela** (`<dados>/antigravity/trabalho/<id>`), apagada no fim. As
+  ferramentas do hub chegam pelo MCP (`.agents/mcp_config.json` nessa pasta). As configurações
+  da sessão (`--settings`) liberam só as ferramentas do hub e negam comandos. As configurações
+  globais do `agy` da pessoa ficam intocadas.
+- **Os modelos vêm do próprio `agy`** (`agy models`), mais o "Modelo do seu plano".
+- **O que o `agy` ainda não faz no hub:** pedir permissão ao hub no meio da etapa (sem tela, ele
+  nega sozinho o que precisaria perguntar). Por isso os comandos ficam negados e o trabalho fica
+  nas ferramentas do hub. Continua "experimental".
+
+**Saem o processo do Python, o SDK e os testes dele.** O Python que o instalador traz fica por
+enquanto, até o Gabriel decidir. Hoje mais nada no hub o usa; tirar deixa o instalador menor.
+
+**O painel (fim da Etapa 42).** Codex, Claude Code e Antigravity aparecem como as três primeiras
+opções, no primeiro uso e na página IAs:
+- **Cada uma numa linha:** o nome, a conta e uma ação só (Instalar, Entrar no navegador ou
+  Conectado).
+- **Instalando:** as últimas linhas do instalador e uma barra que anda. "Cancelar" para.
+- **Entrando:** o link da página de login, o campo para o código ("O navegador mostrou um
+  código? Cole aqui.") e "Não deu? Entrar pelo terminal".
+- **Embaixo:** a versão, o caminho, quem escolheu a cópia e as outras cópias, com "Usar esta".
+- **Os outros jeitos** (OpenRouter, Ollama, chave de API) ficam recolhidos embaixo, a não ser o
+  Ollama já rodando com modelo, que fica à vista.
+
+**O hub nunca roda uma cópia que não achou.** Sem nada achado, o comando de cada IA é o caminho
+oficial (que não existe: "não instalado"), e não o nome solto no PATH. O nome solto só vale antes
+da primeira procura. Assim, um hub de teste (ou um ambiente trocado) não cai no programa de
+verdade do computador.
+
+**Testado com programas de mentira**, incluindo o `agy` sem tela com o MCP do hub e uma tela
+vista num hub de teste. Nenhum `agy`, Codex ou Claude Code de verdade rodou.

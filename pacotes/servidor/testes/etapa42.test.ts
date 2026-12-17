@@ -82,9 +82,16 @@ describe("Etapa 42: achar as IAs de terminal antes de instalar", () => {
     expect(clis.comando("claude_code")).toEqual([daOficial]);
     expect(JSON.parse(readFileSync(join(dados, "config.json"), "utf8")).clis.claude_code).toMatchObject({ caminho: daOficial, escolha: "hub" });
     expect(mudancas).toContainEqual(["claude_code", true]);
-    // Sem nada achado: o nome, como antes (o PATH do sistema).
-    expect(clis.comando("antigravity")).toEqual(["agy"]);
+    // Sem nada achado, nunca o nome solto (num ambiente de teste, ele acharia o programa de verdade
+    // do computador): o caminho oficial, que não existe, e o programa conta como não instalado.
+    const oficialDoAgy = join(oficial("antigravity"), WINDOWS ? "agy.exe" : "agy");
+    expect(clis.comando("antigravity")).toEqual([oficialDoAgy]);
     expect((await clis.procurar("antigravity")).caminho).toBeUndefined();
+    expect(clis.comando("antigravity")).toEqual([oficialDoAgy]);
+    // Com o ambiente de verdade, antes da primeira procura, o nome no PATH (como antes).
+    const real = criarClis({ dados: pastaTemporaria(), pastasDoSistema: [] });
+    abertos.push(real);
+    expect(real.comando("antigravity")).toEqual(["agy"]);
   });
 
   it.skipIf(WINDOWS)("um link para a mesma cópia conta uma vez só", async () => {

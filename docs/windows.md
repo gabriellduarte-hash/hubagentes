@@ -47,11 +47,10 @@ Na máquina limpa não precisa de Node: o app já traz tudo.
 2. **Uma IA.** Escolha uma destas:
    - o **Ollama**: a introdução sugere o modelo e o download;
    - uma **chave grátis** do Gemini ou do Groq;
-   - o **Claude Code**. **PowerShell:** `irm https://claude.ai/install.ps1 | iex`, depois
-     `claude auth login`. No app, em IA › Avançado › Claude Code, clique em "Verificar". O
-     Claude Code no Windows precisa do Git for Windows.
-   - o **Codex**. **PowerShell:** `npm i -g @openai/codex` (precisa do Node), depois
-     "Verificar" no app.
+   - o **Codex**, o **Claude Code** ou o **Antigravity**. **No app:** clique em "Instalar" na IA
+     da sua conta e espere as linhas do instalador terminarem. Depois, "Entrar no navegador". Se a
+     página de login mostrar um código, cole no app. Nada para digitar no PowerShell. O Claude
+     Code no Windows precisa do Git for Windows.
 3. **Pedido simples.** "Resuma este texto: …".
 4. **Pedido com pesquisa.** "Pesquise o preço da resma de papel A4". Confira na conversa por
    onde a busca foi.

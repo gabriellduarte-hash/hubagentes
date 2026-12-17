@@ -419,22 +419,74 @@ export interface Deteccao {
   ollama: EstadoOllama;
   /** D39: o Claude Code instalado, e se a pessoa já entrou nele (o hub conecta sozinho se sim). */
   claudeCode?: { instalado: boolean; versao?: string; conta?: { logado: boolean; metodo?: string } };
-  /** Etapa 24: o Python do hub e o Antigravity instalado nele (experimental). */
-  antigravity?: DeteccaoAntigravity;
+  /** Etapa 43: o agy (Antigravity) instalado, e se a pessoa já entrou nele (o hub conecta sozinho se sim). */
+  antigravity?: { instalado: boolean; versao?: string; logado?: boolean };
+  /** Etapa 42: as IAs de terminal (onde estão, as outras cópias, se a pessoa já entrou). */
+  clis?: (EstadoDoCli & { logado?: boolean })[];
 }
 
-export interface DeteccaoAntigravity {
-  python?: string;
-  pythonOk: boolean;
-  instalado: boolean;
+// ───────────── Etapa 42: as IAs de terminal (instalar, entrar, a cópia que o hub usa) ─────────────
+
+export type Cli = "codex" | "claude_code" | "antigravity";
+/** A ordem na tela: o Codex, o Claude Code e o Antigravity (D103). */
+export const CLIS: readonly Cli[] = ["codex", "claude_code", "antigravity"];
+/** A IA de cada programa (a conexão que aparece quando a pessoa entra). */
+export const PROVEDOR_DO_CLI: Record<Cli, Provedor> = { codex: "codex", claude_code: "claude_code", antigravity: "antigravity" };
+
+export interface CopiaDoCli {
+  caminho: string;
+  origem: "oficial" | "npm" | "homebrew" | "winget" | "app" | "caminho" | "ambiente";
   versao?: string;
-  versaoTestada: string;
+  funciona: boolean;
 }
 
-/** Etapa 24: instala o Antigravity (a versão testada) no Python do hub. Demora uns minutos. */
-export async function instalarAntigravity(): Promise<DeteccaoAntigravity> {
-  return hub<DeteccaoAntigravity>("/antigravity-instalar", {});
+export interface ProgressoDaInstalacao {
+  fase: "baixando" | "instalando" | "conferindo" | "pronto" | "erro";
+  linhas: string[];
+  erro?: string;
+  jaEstava?: boolean;
+  inicio: string;
 }
+
+export interface LoginDoCli {
+  fase: "abrindo" | "esperando" | "pronto" | "erro";
+  url?: string;
+  /** O programa abre o navegador sozinho (o painel só mostra o link, para abrir de novo). */
+  abreSozinho: boolean;
+  pedeCodigo: boolean;
+  codigoEnviado?: boolean;
+  noTerminal?: boolean;
+  erro?: string;
+}
+
+export interface EstadoDoCli {
+  cli: Cli;
+  nome: string;
+  caminho?: string;
+  versao?: string;
+  escolha?: "hub" | "pessoa";
+  doHub: boolean;
+  pasta: string;
+  pastaFixa: boolean;
+  copias: CopiaDoCli[];
+  doAmbiente: boolean;
+  instalacao?: ProgressoDaInstalacao;
+  login?: LoginDoCli;
+}
+
+/** Instalar, entrar e escolher a cópia, pelo hub (/api/ia/clis). */
+export const programas = {
+  estado: async () => (await hub<{ clis: EstadoDoCli[] }>("/clis")).clis,
+  instalar: async (cli: Cli, atualizar = false) => (await hub<{ instalacao: ProgressoDaInstalacao }>("/clis/instalar", { cli, atualizar })).instalacao,
+  cancelar: async (cli: Cli) => void (await hub("/clis/cancelar", { cli })),
+  usar: async (cli: Cli, caminho: string) => (await hub<{ cli: EstadoDoCli }>("/clis/usar", { cli, caminho })).cli,
+  entrar: async (cli: Cli) => (await hub<{ login: LoginDoCli }>("/clis/entrar", { cli })).login,
+  codigo: async (cli: Cli, codigo: string) => (await hub<{ login: LoginDoCli }>("/clis/codigo", { cli, codigo })).login,
+  terminal: async (cli: Cli) => (await hub<{ login: LoginDoCli }>("/clis/terminal", { cli })).login,
+};
+
+/** "~/.local/bin/claude" no lugar de "/home/ana/.local/bin/claude" (e o mesmo no Windows e no macOS). */
+export const caminhoCurto = (caminho: string) => caminho.replace(/^(\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[\\/]|$)/, "~");
 
 /** Sem hub não dá para procurar nada no computador. */
 const NADA_DETECTADO: Deteccao = {

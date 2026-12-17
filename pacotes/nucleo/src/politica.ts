@@ -31,8 +31,8 @@ export type TipoDeIa = keyof Politica["simultaneas"];
 /** Em que tipo de IA o provedor roda: no computador, na nuvem com chave, ou numa assinatura. */
 export function tipoDeIa(provedor: ProvedorMotor): TipoDeIa {
   if (provedor === "ollama") return "local";
-  if (provedor === "codex" || provedor === "claude_code") return "assinatura";
-  // Etapa 24: o Antigravity usa a chave do Gemini, na nuvem.
+  // Etapa 43: o Antigravity (agy) também usa a conta da pessoa (a Google).
+  if (provedor === "codex" || provedor === "claude_code" || provedor === "antigravity") return "assinatura";
   return "nuvem";
 }
 

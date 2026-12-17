@@ -22,7 +22,7 @@ export const NOMES_DOS_ADAPTADORES: Record<AdaptadorDeIa, string> = {
   claude: "Claude pela API",
   codex: "Codex (plano do ChatGPT)",
   claude_code: "Claude Code (plano do Claude)",
-  antigravity: "Antigravity (SDK do Google, experimental)",
+  antigravity: "Antigravity (agy, do Google, experimental)",
 };
 
 export function adaptadorDaIa(provedor: Provedor): AdaptadorDeIa {
@@ -123,7 +123,8 @@ export const CAPACIDADES_DOS_ADAPTADORES: Readonly<Record<AdaptadorDeIa, DoAdapt
   // Claude Code: a conversa fica no histórico do próprio Claude Code (`--session-id`, `--resume`).
   // Etapa 34: os pedidos de permissão dele vão para a caixa do hub (`--permission-prompt-tool`).
   claude_code: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: true },
-  // Antigravity (Etapa 24): o SDK do Google num worker Python; a conversa fica na pasta do hub (`conversation_id`).
+  // Antigravity (Etapa 43): o agy, com a conta Google; a conversa fica no próprio agy (`--conversation`).
+  // Os pedidos de permissão dele não chegam ao hub: as próprias ficam na pasta do hub e sem comandos.
   antigravity: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: false },
 };
 
@@ -131,7 +132,7 @@ export const CAPACIDADES_DOS_ADAPTADORES: Readonly<Record<AdaptadorDeIa, DoAdapt
  * Etapa 34, a tabela do §5.2: as ferramentas próprias de cada adaptador.
  * - Codex: arquivos e comandos, no sandbox da pasta da parte (fora dela, pede ao hub);
  * - Claude Code: arquivos, comandos e web, em todas as pastas liberadas, com cada permissão no hub;
- * - Antigravity: continua com as do hub até as políticas do SDK serem conferidas;
+ * - Antigravity (agy): continua com as do hub; as dele (arquivos) só na pasta de trabalho do hub;
  * - o resto (APIs e Ollama): nenhuma, usam as do hub.
  */
 export const FERRAMENTAS_PROPRIAS: Readonly<Record<AdaptadorDeIa, readonly FerramentaPropria[]>> = {

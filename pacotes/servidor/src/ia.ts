@@ -303,7 +303,7 @@ export interface OpcoesIa {
   clis?: ClisDoHub;
   /** O Tool Gateway (D39): as ferramentas do hub por MCP para motores com laço próprio. */
   gateway?: Gateway;
-  /** Etapa 24: o Antigravity (experimental), num worker Python, com a chave do Gemini. */
+  /** Etapa 43: o Antigravity (experimental), pelo agy, com a conta Google da pessoa. */
   antigravity?: AntigravityDoHub;
   /** Como criar o cliente do SDK da Anthropic (os testes trocam o fetch). */
   criarClaude?: CriarClaude;
@@ -314,7 +314,7 @@ export interface Deteccao {
   /** D39: o Claude Code instalado, e se a pessoa já entrou nele. */
   claudeCode: { instalado: boolean; versao?: string | undefined; conta?: ContaClaudeCode | undefined };
   ollama: EstadoOllama;
-  /** Etapa 24: o Python do hub e o Antigravity instalado nele. */
+  /** Etapa 43: o agy instalado, e se a pessoa já entrou nele. */
   antigravity?: DeteccaoAntigravity | undefined;
   /** Etapa 42: as IAs de terminal (onde estão, as outras cópias, se a pessoa já entrou). */
   clis?: (EstadoDoCli & { logado?: boolean | undefined })[] | undefined;
@@ -354,8 +354,6 @@ export interface IaDoHub {
   roteiro(pedido: string, anexos: readonly string[], receita?: string, sugerido?: string): Promise<Roteiro>;
   /** O que já existe no computador: Codex (e se está logado) e Ollama (e os modelos). */
   detectar(): Promise<Deteccao>;
-  /** Etapa 24: instala (ou atualiza) o Antigravity na versão testada, no Python do hub. */
-  instalarAntigravity(): Promise<DeteccaoAntigravity>;
   /** Começa o login do ChatGPT pelo Codex; devolve o endereço para abrir no navegador. */
   entrarNoCodex(): Promise<{ authUrl: string }>;
   /** Baixa um modelo no Ollama do computador (D35); o progresso vem em `ollama.progresso()`. */
@@ -457,7 +455,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
 
   const chaveDe = (provedor: Provedor) => op.cofre.chave(provedor);
   /** A chave que o motor usa: a dele, ou a do Gemini no Antigravity (Etapa 24). */
-  const chaveDoMotor = (provedor: Provedor, chave: string) => (provedor === "antigravity" ? (op.cofre.chave("gemini") ?? "") : chave);
+  const chaveDoMotor = (_provedor: Provedor, chave: string) => chave;
 
   /** A execução foi começada por uma IA conectada por MCP: as etapas são dela. */
   const daIaConectada = (vida: Vida) => {
@@ -674,28 +672,21 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     return { modelo: modelo ?? "padrão", respondeu: r.modelo ?? "Claude Code", ms: r.ms, totalModelos: MODELOS_CLAUDE_CODE.length, ferramentas: !!op.gateway, streaming: pedacos > 0 };
   }
 
-  /**
-   * Etapa 24: o teste do Antigravity: o Python do hub, o pacote instalado, a chave do Gemini e uma
-   * resposta curta pelo worker (sem ferramentas).
-   */
-  async function testarAntigravity(): Promise<ResultadoTeste> {
+  /** Etapa 43: o teste do Antigravity: o agy instalado, a conta Google e uma resposta curta (sem ferramentas). */
+  async function testarAntigravity(modelo?: string): Promise<ResultadoTeste> {
     if (!op.antigravity) throw new ErroMotor("config", "O Antigravity não está disponível neste hub.");
-    const ajuda = { texto: "Clique em Instalar o Antigravity e depois em Verificar.", link: PROVEDORES.antigravity.criarChave, rotulo: PROVEDORES.antigravity.rotuloCriar };
     const d = await op.antigravity.detectar();
-    if (!d.pythonOk) throw new ErroMotor("config", d.python ? `O Antigravity precisa do Python 3.10 ou mais novo; o do hub é o ${d.python}.` : "O hub não achou o Python dele.", undefined, ajuda);
-    if (!d.instalado) throw new ErroMotor("config", "O Antigravity ainda não está instalado no hub.", undefined, ajuda);
-    const chave = op.cofre.chave("gemini");
-    if (!chave) throw new ErroMotor("chave", "O Antigravity usa a chave do Gemini: conecte o Gemini antes.", undefined, { texto: "Na página IAs, conecte o Gemini com a sua chave." });
+    if (!d.instalado) throw new ErroMotor("config", "O Antigravity (agy) não está instalado neste computador.", undefined, { texto: "Na página IAs, no Antigravity, clique em Instalar." });
+    if (!d.logado) throw new ErroMotor("chave", "O Antigravity está instalado, mas ninguém entrou nele.", undefined, { texto: "Na página IAs, no Antigravity, clique em Entrar." });
     let pedacos = 0;
     const r = await op.antigravity.rodar({
-      chave,
       instrucoes: "Você testa uma conexão.",
       pedido: "Responda apenas com a palavra: pronto",
-      cwd: pastaDoCodex(),
+      modelo,
       sinal: AbortSignal.timeout(120_000),
       aoTexto: () => pedacos++,
     });
-    return { modelo: "padrão", respondeu: r.modelo, ms: r.ms, totalModelos: 1, ferramentas: !!op.gateway, streaming: pedacos > 0 };
+    return { modelo: modelo ?? "padrão", respondeu: r.modelo, ms: r.ms, totalModelos: 1, ferramentas: !!op.gateway, streaming: pedacos > 0 };
   }
 
   /** O roteiro e o plano esperam uma conversa sem ferramentas: o Claude pela API também serve. */
@@ -2284,7 +2275,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           : provedor === "claude_code"
             ? await testarClaudeCode(modelo)
             : provedor === "antigravity"
-              ? await testarAntigravity()
+              ? await testarAntigravity(modelo)
               : await testarIa(provedor, limpa, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
       const conexao = op.cofre.guardar(provedor, limpa);
       // Conectou de novo: as etapas que pararam por essa IA podem tentar outra vez.
@@ -2312,7 +2303,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       }
       if (provedor === "claude") return testarClaude(chave, modelo);
       if (provedor === "claude_code") return testarClaudeCode(modelo);
-      if (provedor === "antigravity") return testarAntigravity();
+      if (provedor === "antigravity") return testarAntigravity(modelo);
       return testarIa(provedor, chave, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
     },
 
@@ -2352,23 +2343,29 @@ export function criarIa(op: OpcoesIa): IaDoHub {
           avisar();
         }
       }
-      if (clis && op.clis) {
-        const agy = clis.find((c) => c.cli === "antigravity");
-        const agyLogado = agy?.caminho ? await op.clis.logado("antigravity").catch(() => undefined) : undefined;
+      // Etapa 43: o agy com a conta Google conta como conectado (o login é dele), como o Claude Code.
+      if (antigravity?.instalado && antigravity.logado !== undefined) {
+        if (antigravity.logado && op.cofre.chave("antigravity") === undefined) {
+          op.cofre.guardar("antigravity", "");
+          virarDaEquipe("antigravity", "padrão");
+          avisar();
+          rodar();
+        }
+        if (!antigravity.logado && op.cofre.chave("antigravity") !== undefined) {
+          op.cofre.apagar("antigravity");
+          avisar();
+        }
+      }
+      if (clis) {
         deteccao.clis = clis.map((c) => ({
           ...c,
-          logado: c.cli === "codex" ? (deteccao.codex.conta ? !!deteccao.codex.conta.tipo : undefined) : c.cli === "claude_code" ? deteccao.claudeCode.conta?.logado : agyLogado,
+          logado: c.cli === "codex" ? (deteccao.codex.conta ? !!deteccao.codex.conta.tipo : undefined) : c.cli === "claude_code" ? deteccao.claudeCode.conta?.logado : antigravity?.logado,
         }));
       }
       return deteccao;
     },
 
     ollama: baixador,
-
-    async instalarAntigravity() {
-      if (!op.antigravity) throw new ErroMotor("config", "O Antigravity não está disponível neste hub.");
-      return op.antigravity.instalar();
-    },
 
     async entrarNoCodex() {
       if (!op.codex) throw new ErroMotor("config", "O Codex não está disponível neste hub.");
@@ -2391,6 +2388,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     },
 
     async modelos(provedor) {
+      // Etapa 43: os modelos do Antigravity vêm do próprio agy (`agy models`).
+      if (provedor === "antigravity" && op.antigravity) {
+        const lista = await op.antigravity.modelos();
+        return [{ id: "padrão", nome: "Modelo padrão do Antigravity", recomendado: true }, ...lista.map((m) => ({ id: m.id, nome: m.nome }))];
+      }
       return listarModelos(provedor, chaveDe(provedor), buscar);
     },
 

@@ -9,23 +9,24 @@
  * - Depois, o teste automático aparece como uma lista: conta, modelos, resposta, ferramentas e
  *   streaming. Deu certo: sugestões de primeiro pedido. Detalhes ficam na página IAs.
  *
- * Etapa 37 (§7, risco 1): no topo, o caminho com menos passos pelo que o hub achou
- * (`caminhoRecomendado`); sem nada instalado, o OpenRouter. Logo abaixo, as três principais
- * (Claude, ChatGPT e Antigravity, este com a chave do Gemini e a instalação num clique). O
- * OpenRouter, o Ollama e a chave ficam em "Outros jeitos" quando não são os recomendados.
+ * Etapa 42 (D103): no topo, sempre, o Codex, o Claude Code e o Antigravity (IasDeTerminal): o hub
+ * instala o programa oficial e abre o login no navegador, sem nada para copiar no terminal. A fala
+ * recomenda o que o hub já achou no computador (`caminhoRecomendado`). O OpenRouter, o Ollama e a
+ * chave ficam em "Outros jeitos" (o Ollama aparece se já está rodando com modelos).
  */
 import { ArrowRight, ArrowUpRight, Check, ChevronRight, KeyRound, LoaderCircle, LogIn, Mail, Minus, Search, Sparkles, TriangleAlert, X } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { armazenamento } from "../estado/armazenamento";
 import { useLoja } from "../estado/loja";
-import { conectarOpenRouter, type Deteccao, detectarNoComputador, entrarNoCodex, instalarAntigravity, type ResultadoConexao, useMotores } from "../motores/conexoes";
+import { type Cli, conectarOpenRouter, type Deteccao, detectarNoComputador, type ResultadoConexao, useMotores } from "../motores/conexoes";
 import { type Ajuda, detectarProvedor, ErroMotor, nomeCurto, type Provedor, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import type { ResultadoTeste } from "@hubagentes/nucleo";
 import { useContaEmail } from "../estado/contaEmail";
 import { Comando } from "./Comando";
 import { ConectarTavily } from "./ConectarTavily";
 import { PerguntaDadosDeUso, registrarPrimeiroUso } from "./DadosDeUso";
+import { IasDeTerminal } from "./IasDeTerminal";
 import { FormularioEmail } from "./Integracoes";
 import { PassoOllama } from "./PassoOllama";
 import { SUGESTOES } from "./PedidoRapido";
@@ -43,8 +44,10 @@ export const useVoltaDoLogin = create<{ resultado: (ResultadoConexao & { provedo
 
 export type Caminho = "claude" | "chatgpt" | "antigravity" | "openrouter" | "ollama" | "chave";
 
-/** As IAs principais (D83), sempre à vista; as outras ficam em "Outros jeitos". */
-export const CAMINHOS_PRINCIPAIS: readonly Caminho[] = ["claude", "chatgpt", "antigravity"];
+/** As IAs principais (D83), sempre à vista e nesta ordem (D103); as outras ficam em "Outros jeitos". */
+export const CAMINHOS_PRINCIPAIS: readonly Caminho[] = ["chatgpt", "claude", "antigravity"];
+/** O programa de cada caminho principal. */
+export const CLI_DO_CAMINHO: Partial<Record<Caminho, Cli>> = { chatgpt: "codex", claude: "claude_code", antigravity: "antigravity" };
 export const OUTROS_CAMINHOS: readonly Caminho[] = ["openrouter", "ollama", "chave"];
 
 const ROTULO_DO_CAMINHO: Record<Caminho, string> = {
@@ -59,32 +62,31 @@ const rotuloDoCaminho = (c: Caminho) => ROTULO_DO_CAMINHO[c];
 
 /**
  * Etapa 37 (§7, risco 1): o caminho com menos passos até uma IA funcionando, pelo que o hub achou
- * no computador. Sem nada instalado, o OpenRouter: grátis, sem cartão e sem instalar nada.
+ * no computador. Etapa 42: sem nada achado, nenhum é recomendado; o hub instala qualquer um dos três.
  */
-export function caminhoRecomendado(d: Deteccao | null, conexoes: Partial<Record<Provedor, unknown>> = {}): { caminho: Caminho; fala: string } {
+export function caminhoRecomendado(d: Deteccao | null, conexoes: Partial<Record<Provedor, unknown>> = {}): { caminho: Caminho | null; fala: string } {
   if (conexoes.claude_code || d?.claudeCode?.conta?.logado)
     return { caminho: "claude", fala: "Achei o Claude Code neste computador, já com a sua conta. Um clique e o hub usa o seu plano do Claude." };
   if (conexoes.codex || d?.codex?.conta?.tipo) return { caminho: "chatgpt", fala: "Achei o Codex neste computador, já com a sua conta do ChatGPT." };
+  if (conexoes.antigravity || d?.antigravity?.logado) return { caminho: "antigravity", fala: "Achei o Antigravity neste computador, já com a sua conta Google." };
   if (d?.codex?.instalado) return { caminho: "chatgpt", fala: "Achei o Codex neste computador. Entre com a sua conta do ChatGPT e o hub usa o seu plano." };
   if (d?.claudeCode?.instalado) return { caminho: "claude", fala: "Achei o Claude Code neste computador. Falta entrar com a sua conta do Claude, uma vez." };
-  if (d?.antigravity?.instalado) return { caminho: "antigravity", fala: "Achei o Antigravity no Python do hub. Falta só a chave do Gemini." };
+  if (d?.antigravity?.instalado) return { caminho: "antigravity", fala: "Achei o Antigravity neste computador. Falta entrar com a sua conta Google, uma vez." };
   if (d?.ollama?.rodando && d.ollama.modelos.length)
     return {
       caminho: "ollama",
       fala: `Achei o Ollama rodando aqui, com ${d.ollama.modelos.length} modelo${d.ollama.modelos.length === 1 ? "" : "s"}. Roda neste computador, sem conta.`,
     };
   return {
-    caminho: "openrouter",
-    fala: "Não achei nenhuma IA instalada. O jeito mais rápido: entrar com o OpenRouter, grátis e sem cartão. Para usar o seu plano do Claude ou do ChatGPT, veja as opções abaixo.",
+    caminho: null,
+    fala: "Escolha a IA da sua conta. O hub instala o programa oficial e abre o login no navegador: nada para copiar no terminal.",
   };
 }
 
-/** A ordem na tela: a recomendada primeiro, depois as principais; as outras, em "Outros jeitos". */
-export function ordemDosCaminhos(recomendado: Caminho): { visiveis: Caminho[]; outros: Caminho[] } {
-  return {
-    visiveis: [recomendado, ...CAMINHOS_PRINCIPAIS.filter((c) => c !== recomendado)],
-    outros: OUTROS_CAMINHOS.filter((c) => c !== recomendado),
-  };
+/** Os outros jeitos: o recomendado (o Ollama já rodando) fica à vista, o resto em "Outros jeitos". */
+export function ordemDosCaminhos(recomendado: Caminho | null): { visiveis: Caminho[]; outros: Caminho[] } {
+  const fora = recomendado && OUTROS_CAMINHOS.includes(recomendado) ? recomendado : null;
+  return { visiveis: fora ? [fora] : [], outros: OUTROS_CAMINHOS.filter((c) => c !== fora) };
 }
 
 type Teste =
@@ -306,13 +308,10 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
   const [deteccao, setDeteccao] = useState<Deteccao | null>(null);
   const [procurando, setProcurando] = useState(false);
   const [teste, setTeste] = useState<Teste | null>(null);
-  const [esperandoLogin, setEsperandoLogin] = useState(false);
-  const [erroCodex, setErroCodex] = useState<string | null>(null);
   const [chave, setChave] = useState("");
   const [escolhaManual, setEscolhaManual] = useState<Provedor | null>(null);
   const [verOnde, setVerOnde] = useState(false);
   const [verOutros, setVerOutros] = useState(false);
-  const [chaveGemini, setChaveGemini] = useState("");
   const tentar = useRef<() => void>(() => undefined);
   const hub = modo === "hub";
 
@@ -371,7 +370,6 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
   // biome-ignore lint/correctness/useExhaustiveDependencies: reage à conexão do Codex aparecer
   useEffect(() => {
     if (!codexConectado || codexJaEstava.current || teste) return;
-    setEsperandoLogin(false);
     setCaminho("chatgpt");
     void rodarTeste("codex", () => useMotores.getState().testar("codex"));
   }, [codexConectado]);
@@ -391,15 +389,24 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
     });
   }, [claudeLigado]);
 
-  async function entrarComChatgpt() {
-    setErroCodex(null);
-    try {
-      const url = await entrarNoCodex();
-      setEsperandoLogin(true);
-      window.open(url, "_blank", "noopener");
-    } catch (e) {
-      setErroCodex(e instanceof Error ? e.message : "Não deu para começar o login.");
-    }
+  // Etapa 43: o Antigravity (agy) também conecta sozinho quando a pessoa entra: o teste aparece.
+  const agyLigado = !!conexoes.antigravity;
+  const agyJaEstava = useRef(agyLigado);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reage à conexão do Antigravity aparecer
+  useEffect(() => {
+    if (!agyLigado || agyJaEstava.current || teste) return;
+    setCaminho("antigravity");
+    void rodarTeste("antigravity", () => useMotores.getState().testar("antigravity"));
+  }, [agyLigado]);
+
+  /** "Usar" numa IA de terminal já conectada: testa e, no primeiro uso, vira a IA principal. */
+  function usarIa(provedor: Provedor) {
+    setCaminho(provedor === "codex" ? "chatgpt" : provedor === "claude_code" ? "claude" : "antigravity");
+    void rodarTeste(provedor, async () => {
+      const t = await useMotores.getState().testar(provedor);
+      if (!embutido) useLoja.getState().atualizarCaderno({ motor_padrao: { provedor, modelo: t.modelo } });
+      return t;
+    });
   }
 
   const detectada = detectarProvedor(chave);
@@ -435,219 +442,19 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
 
   const pronto = teste?.estado === "ok";
   const motor = useLoja((s) => s.caderno.motor_padrao);
-  const codex = deteccao?.codex;
   const ollama = deteccao?.ollama;
-  const claudeCode = deteccao?.claudeCode;
-  const claudeConectado = !!conexoes.claude_code;
-  const agDetectado = deteccao?.antigravity;
-  // Etapa 37 (§7, risco 1): um caminho recomendado no topo; as IAs principais logo abaixo.
+  // Etapa 37 (§7, risco 1): a fala recomenda o que o hub achou; as três IAs de terminal vêm primeiro.
   const recomendacao = caminhoRecomendado(deteccao, conexoes);
   const recomendado = recomendacao.caminho;
   const { visiveis, outros } = ordemDosCaminhos(recomendado);
-
-  /**
-   * O Antigravity em um clique: conecta a chave do Gemini (se faltar), instala o Antigravity no
-   * Python do hub (se faltar) e testa. Na introdução, ele vira a IA principal.
-   */
-  function conectarAntigravity() {
-    const valor = chaveGemini.trim();
-    void rodarTeste("antigravity", async () => {
-      const motores = useMotores.getState();
-      if (!motores.conexoes.gemini) {
-        if (!valor) throw new Error("Cole a chave do Gemini.");
-        setTeste({ estado: "rodando", provedor: "antigravity", fala: "Conectando a chave do Gemini…" });
-        await motores.conectar("gemini", valor);
-      }
-      if (!agDetectado?.instalado) {
-        setTeste({ estado: "rodando", provedor: "antigravity", fala: "Instalando o Antigravity no Python do hub. Pode levar alguns minutos…" });
-        const d = await instalarAntigravity();
-        setDeteccao((atual) => (atual ? { ...atual, antigravity: d } : atual));
-      }
-      setTeste({ estado: "rodando", provedor: "antigravity" });
-      const r = await useMotores.getState().conectar("antigravity", "", false);
-      if (!embutido) useLoja.getState().atualizarCaderno({ motor_padrao: { provedor: "antigravity", modelo: r.teste.modelo } });
-      return r.teste;
-    }).then(() => setChaveGemini(""));
-  }
-  // D44: o comando de instalação oficial do Claude Code muda com o sistema.
-  const instalarClaude =
-    ollama?.plataforma === "windows" ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash";
-
-  /** Conecta o Claude Code (o login é dele: o hub só confere e testa) e o torna a IA principal. */
-  function conectarClaude() {
-    void rodarTeste("claude_code", async () => {
-      const r = claudeConectado ? { teste: await useMotores.getState().testar("claude_code") } : await useMotores.getState().conectar("claude_code", "");
-      if (!embutido) useLoja.getState().atualizarCaderno({ motor_padrao: { provedor: "claude_code", modelo: r.teste.modelo } });
-      return r.teste;
-    });
-  }
 
   /** Etapa 37: cada caminho (a opção e o que abre embaixo), para mostrar na ordem da recomendação. */
   function blocoDoCaminho(c: Caminho): ReactNode {
     switch (c) {
       case "claude":
-        return (
-          <Fragment key="claude">
-          <Opcao
-            icone={<span className="opcao-letra">C</span>}
-            titulo="Entrar com o Claude"
-            detalhe="Usa o seu plano (Pro ou Max), pelo Claude Code"
-            selo={claudeConectado ? "conectado" : claudeCode?.instalado ? "encontrado" : undefined}
-            recomendada={recomendado === "claude"}
-            ativa={caminho === "claude"}
-            aoClicar={() => setCaminho(caminho === "claude" ? null : "claude")}
-          />
-          {caminho === "claude" && (
-            <div className="opcao-corpo">
-              {!hub ? (
-                <p className="dica">O Claude Code precisa do hub ligado. No terminal: <code>npm run hub</code> e abra http://localhost:4321.</p>
-              ) : claudeCode && !claudeCode.instalado ? (
-                <>
-                  <p>O Claude Code ainda não está instalado. Instale uma vez, no {ollama?.plataforma === "windows" ? "PowerShell" : "terminal"}:</p>
-                  <Comando texto={instalarClaude} />
-                  <p>Depois, entre com a sua conta do Claude:</p>
-                  <Comando texto="claude auth login" />
-                  <div className="linha-botoes">
-                    <button type="button" className="botao" disabled={procurando} onClick={() => void procurar()}>
-                      {procurando ? <LoaderCircle size={14} className="girando" /> : null} Verificar de novo
-                    </button>
-                    <a className="link" href={PROVEDORES.claude_code.criarChave} target="_blank" rel="noreferrer">
-                      Sobre o Claude Code <ArrowUpRight size={12} />
-                    </a>
-                  </div>
-                </>
-              ) : claudeCode?.instalado && !claudeCode.conta?.logado && !claudeConectado ? (
-                <>
-                  <p>O Claude Code está instalado. Entre com a sua conta do Claude, uma vez, no {ollama?.plataforma === "windows" ? "PowerShell" : "terminal"}:</p>
-                  <Comando texto="claude auth login" />
-                  <div className="linha-botoes">
-                    <button type="button" className="botao botao-primario" disabled={procurando} onClick={() => void procurar()}>
-                      {procurando ? <LoaderCircle size={14} className="girando" /> : null} Já entrei, verificar
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="botao botao-primario" disabled={procurando} onClick={conectarClaude}>
-                    {claudeConectado ? "Usar o Claude Code" : "Conectar o Claude Code"} <ArrowRight size={14} />
-                  </button>
-                  <p className="dica">O login fica no Claude Code; o hub nunca vê a sua senha.</p>
-                </>
-              )}
-            </div>
-          )}
-          </Fragment>
-        );
       case "chatgpt":
-        return (
-          <Fragment key="chatgpt">
-          <Opcao
-            icone={<LogIn size={16} strokeWidth={1.75} />}
-            titulo="Entrar com o ChatGPT"
-            detalhe="Usa o seu plano, pelo Codex"
-            selo={codex?.instalado ? "encontrado" : undefined}
-            recomendada={recomendado === "chatgpt"}
-            ativa={caminho === "chatgpt"}
-            aoClicar={() => setCaminho(caminho === "chatgpt" ? null : "chatgpt")}
-          />
-          {caminho === "chatgpt" && (
-            <div className="opcao-corpo">
-              {!hub ? (
-                <p className="dica">O Codex precisa do hub ligado. No terminal: <code>npm run hub</code> e abra http://localhost:4321.</p>
-              ) : codex && !codex.instalado ? (
-                <>
-                  <p>O Codex ainda não está instalado. Instale uma vez e volte:</p>
-                  <Comando texto="npm install -g @openai/codex" />
-                  <div className="linha-botoes">
-                    <button type="button" className="botao" disabled={procurando} onClick={() => void procurar()}>
-                      {procurando ? <LoaderCircle size={14} className="girando" /> : null} Verificar de novo
-                    </button>
-                    <a className="link" href={PROVEDORES.codex.criarChave} target="_blank" rel="noreferrer">
-                      Sobre o Codex <ArrowUpRight size={12} />
-                    </a>
-                  </div>
-                </>
-              ) : esperandoLogin ? (
-                <p className="esperando">
-                  <LoaderCircle size={14} className="girando" /> Termine o login na janela que abriu. Esta tela continua sozinha.
-                </p>
-              ) : (
-                <>
-                  <button type="button" className="botao botao-primario" disabled={procurando} onClick={() => void entrarComChatgpt()}>
-                    Abrir o login do ChatGPT <ArrowUpRight size={14} />
-                  </button>
-                  <p className="dica">O login fica no Codex; o hub nunca vê a sua senha.</p>
-                </>
-              )}
-              {erroCodex && <p className="dica dica-aviso">{erroCodex}</p>}
-            </div>
-          )}
-          </Fragment>
-        );
       case "antigravity":
-        return (
-          <Fragment key="antigravity">
-          <Opcao
-            icone={<span className="opcao-letra">A</span>}
-            titulo="Antigravity, do Google"
-            detalhe="Grátis, com uma chave do Gemini · experimental"
-            selo={conexoes.antigravity ? "conectado" : agDetectado?.instalado ? "encontrado" : undefined}
-            recomendada={recomendado === "antigravity"}
-            ativa={caminho === "antigravity"}
-            aoClicar={() => setCaminho(caminho === "antigravity" ? null : "antigravity")}
-          />
-          {caminho === "antigravity" && (
-            <div className="opcao-corpo">
-              {!hub ? (
-                <p className="dica">O Antigravity precisa do hub ligado. No terminal: <code>npm run hub</code> e abra http://localhost:4321.</p>
-              ) : agDetectado && !agDetectado.pythonOk ? (
-                <p className="dica">
-                  {agDetectado.python
-                    ? `O Python do hub é o ${agDetectado.python}; o Antigravity precisa do 3.10 ou mais novo.`
-                    : "O hub não achou o Python dele. Ele vem com o app; fora do app, instale o Python 3.12."}{" "}
-                  Enquanto isso, escolha outro jeito.
-                </p>
-              ) : (
-                <>
-                  {conexoes.gemini ? (
-                    <p>A chave do Gemini já está conectada: o Antigravity usa a mesma.</p>
-                  ) : (
-                    <>
-                      <p>O Antigravity usa uma chave do Gemini, que é grátis. Cole aqui:</p>
-                      <div className="linha-editavel">
-                        <input
-                          type="password"
-                          autoComplete="off"
-                          spellCheck={false}
-                          placeholder="Cole a chave do Gemini (AIza…)"
-                          value={chaveGemini}
-                          onChange={(e) => setChaveGemini(e.target.value)}
-                          onKeyDown={(e) => e.key === "Enter" && chaveGemini.trim() && conectarAntigravity()}
-                          aria-label="Chave do Gemini"
-                        />
-                      </div>
-                    </>
-                  )}
-                  <div className="linha-botoes">
-                    <button type="button" className="botao botao-primario" disabled={procurando || (!conexoes.gemini && !chaveGemini.trim())} onClick={conectarAntigravity}>
-                      {agDetectado?.instalado ? "Conectar o Antigravity" : "Instalar e conectar"} <ArrowRight size={14} />
-                    </button>
-                    {!conexoes.gemini && (
-                      <a className="link" href={PROVEDORES.gemini.criarChave} target="_blank" rel="noreferrer">
-                        Pegar uma chave do Gemini <ArrowUpRight size={12} />
-                      </a>
-                    )}
-                  </div>
-                  <p className="dica">
-                    {agDetectado?.instalado ? "" : "O hub instala o Antigravity no Python dele (cerca de 40 MB); pode levar alguns minutos. "}A chave fica no cofre do
-                    sistema.
-                  </p>
-                </>
-              )}
-            </div>
-          )}
-          </Fragment>
-        );
+        return null;
       case "openrouter":
         return (
           <Fragment key="openrouter">
@@ -785,6 +592,8 @@ export function PrimeiroUso({ aoTerminar, embutido = false }: { aoTerminar: (ped
                 {procurando ? "Procurando o que já existe neste computador…" : embutido || !hub ? "Como você quer conectar?" : recomendacao.fala}
               </p>
             </Fala>
+
+            <IasDeTerminal deteccao={deteccao} recomendada={recomendado ? CLI_DO_CAMINHO[recomendado] : undefined} aoAtualizar={procurar} aoUsar={usarIa} />
 
             <div className="opcoes" role="list">
               {visiveis.map(blocoDoCaminho)}

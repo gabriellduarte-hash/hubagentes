@@ -18,8 +18,8 @@ export interface InfoProvedor {
   /**
    * oauth = login com a conta; chave = colar uma chave; local = sem chave (no computador);
    * codex = pelo Codex instalado (o hub abre o login do ChatGPT); app = um programa que a pessoa
-   * instalou e em que ELA entrou (Claude Code, D39): o hub só confere; antigravity = o SDK do
-   * Google no Python do hub, com a chave do Gemini (Etapa 24, D74).
+   * instalou e em que ELA entrou (Claude Code, D39): o hub só confere; antigravity = o CLI do
+   * Google (`agy`), com a conta Google da pessoa (Etapa 43, D104). Etapa 42: o hub instala os três.
    */
   conecta: "oauth" | "chave" | "local" | "codex" | "app" | "antigravity";
   /** assinatura = usa o plano da pessoa (ChatGPT, pelo Codex). */
@@ -66,27 +66,26 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     criarChave: "https://developers.openai.com/codex/cli",
     rotuloCriar: "Como instalar o Codex",
     resumo: "Usa o seu plano do ChatGPT, pelo Codex instalado no seu computador.",
-    passos: ["Instale o Codex no terminal: npm install -g @openai/codex", "Clique em Entrar com o ChatGPT e entre na sua conta."],
+    passos: ["Clique em Instalar: o hub baixa o instalador oficial do Codex.", "Clique em Entrar e entre com a sua conta do ChatGPT no navegador."],
     limites: "Vale o limite do seu plano do ChatGPT.",
     recomendados: ["padrão"],
     modeloExtra: { id: "padrão", nome: "Modelo do seu plano" },
   },
   antigravity: {
-    nome: "Antigravity (experimental)",
+    nome: "Antigravity (Google)",
     base: "",
     conecta: "antigravity",
-    plano: "gratis",
+    plano: "assinatura",
     navegador: false,
-    criarChave: "https://antigravity.google/docs/sdk/overview/",
-    rotuloCriar: "O que é o Antigravity",
-    resumo: "O Antigravity do Google (versão Alpha), com a sua chave do Gemini. Experimental.",
+    criarChave: "https://antigravity.google/docs/cli",
+    rotuloCriar: "Sobre o Antigravity CLI",
+    resumo: "O Antigravity do Google, pelo agy (o CLI oficial), com a sua conta Google. Experimental.",
     passos: [
-      "Conecte o Gemini com a sua chave: o Antigravity usa a mesma.",
-      "Clique em Instalar o Antigravity. O hub instala a versão testada no Python dele.",
-      "Clique em Verificar.",
+      "Clique em Instalar: o hub baixa o instalador oficial do Google.",
+      "Clique em Entrar e entre com a sua conta Google no navegador. Se a página mostrar um código, cole no hub.",
     ],
-    limites: "Vale o limite da sua chave do Gemini.",
-    privacidade: "O Antigravity guarda a conversa de cada etapa na pasta de dados do hub, para continuar quando você refaz a etapa.",
+    limites: "Vale a cota da sua conta Google no Antigravity.",
+    privacidade: "A conversa de cada etapa fica no próprio Antigravity, para continuar quando você refaz a etapa.",
     recomendados: ["padrão"],
     modeloExtra: { id: "padrão", nome: "Modelo padrão do Antigravity" },
     experimental: true,
@@ -99,11 +98,10 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     navegador: false,
     criarChave: "https://code.claude.com/docs/en/quickstart",
     rotuloCriar: "Como instalar o Claude Code",
-    resumo: "Usa o seu plano do Claude, pelo Claude Code instalado e logado por você. O hub nunca vê a sua senha.",
+    resumo: "Usa o seu plano do Claude, pelo Claude Code. O login é do próprio Claude Code: o hub nunca vê a sua senha.",
     passos: [
-      "Instale o Claude Code no seu computador (o guia oficial está no botão abaixo).",
-      "No terminal, entre na sua conta: claude auth login",
-      "Volte aqui e clique em Verificar.",
+      "Clique em Instalar: o hub baixa o instalador oficial do Claude Code.",
+      "Clique em Entrar: o login abre no navegador. Se a página mostrar um código, cole no hub.",
     ],
     limites: "Vale o limite do seu plano do Claude.",
     recomendados: ["padrão"],

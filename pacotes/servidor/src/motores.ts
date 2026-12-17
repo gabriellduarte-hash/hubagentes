@@ -422,27 +422,28 @@ export function motorClaudeCode(claudeCode: ClaudeCodeDoHub | undefined, gateway
 }
 
 /**
- * Etapa 24 (D74): o Antigravity, experimental. O SDK do Google num worker Python, com a chave do
- * Gemini, as ferramentas do hub pelo Tool Gateway (as embutidas desligadas) e a conversa guardada
- * na pasta do hub, para continuar numa nova tentativa.
+ * Etapa 43 (D104): o Antigravity pelo `agy`, com a conta Google da pessoa. As ferramentas do hub
+ * pelo Tool Gateway (um servidor MCP no workspace da rodada); as próprias dele (arquivos) ficam na
+ * pasta do hub, e cada uso vira um cartão na conversa. Com `retomar`, continua a conversa de antes.
  */
 export function motorAntigravity(antigravity: AntigravityDoHub | undefined, gateway: Gateway | undefined): MotorDeExecucao {
   return comFim("antigravity", "gateway", async (e) => {
     if (!antigravity) throw new ErroMotor("config", "O Antigravity não está disponível neste hub.");
-    if (!e.chave) throw new ErroMotor("chave", "O Antigravity usa a chave do Gemini: conecte o Gemini antes.", undefined, { texto: "Na página IAs, conecte o Gemini com a sua chave." });
     const usos: UsoDeFerramenta[] = [];
     let sessao: SessaoDoMotor | undefined;
     e.aoEvento?.({ tipo: "pensando" });
     const aberto = e.ferramentas.length ? gateway?.abrir(e.ferramentas, comEventosDeFerramenta(e, usos)) : undefined;
     try {
       const r = await antigravity.rodar({
-        chave: e.chave,
         instrucoes: e.instrucoes,
         pedido: e.pedido,
-        cwd: e.cwd ?? process.cwd(),
         modelo: e.modelo,
         sinal: e.sinal,
         aoTexto: (pedaco) => e.aoEvento?.({ tipo: "texto", pedaco }),
+        aoFerramenta: (u) => {
+          e.aoEvento?.({ tipo: "ferramenta_propria", ferramenta: u.nome, argumentos: u.entrada, ok: u.ok, resultado: u.resultado });
+          usos.push({ ferramenta: u.nome, argumentos: u.entrada, resultado: u.resultado.slice(0, 500), ok: u.ok });
+        },
         gateway: aberto ? { url: aberto.url } : undefined,
         retomar: e.retomar,
         aoSessao: (id, retomada) => {

@@ -11,18 +11,22 @@
  */
 import { capacidadesDaIa, descreverCapacidades, modeloDoPerfil, motorEfetivo, PERFIS, type Politica, POLITICA_PADRAO, politicaDe, type ResultadoTeste } from "@hubagentes/nucleo";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, KeyRound, LoaderCircle, LogIn, Minus, Plug, Plus, ShieldAlert, TriangleAlert, Unplug } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { nomeDoTrabalho, receitas } from "../dados/catalogo";
 import { useLoja } from "../estado/loja";
-import { conectarOpenRouter, type DeteccaoAntigravity, detectarNoComputador, instalarAntigravity, useMotores } from "../motores/conexoes";
+import { CLIS, conectarOpenRouter, type Cli, type Deteccao, detectarNoComputador, PROVEDOR_DO_CLI, useMotores } from "../motores/conexoes";
 import { type Ajuda, ErroMotor, type ModeloIa, nomeCurto, ORDEM_PROVEDORES, type Provedor, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import { armazenamento } from "../estado/armazenamento";
+import { IasDeTerminal } from "./IasDeTerminal";
 import { IconeDaReceita } from "./IconeDaReceita";
 import { PrimeiroUso } from "./PrimeiroUso";
 import { corDaReceita, cx, nomeDoBloco } from "./util";
 
 type Retorno = { tom: "ok" | "erro"; texto: string; ajuda?: Ajuda | undefined } | null;
+
+/** A IA de terminal de cada provedor (Codex, Claude Code, Antigravity). */
+const CLI_DO_PROVEDOR: Partial<Record<Provedor, Cli>> = Object.fromEntries(CLIS.map((c) => [PROVEDOR_DO_CLI[c], c]));
 
 const segundos = (ms: number) => (ms < 100 ? "menos de 0,1 s" : `${(ms / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s`);
 
@@ -176,7 +180,7 @@ function ListaDeConexoes() {
               <span className="lista-linhas-nome">
                 <strong>{PROVEDORES[p].nome}</strong>
                 <small>
-                  {p === "codex" ? "login do ChatGPT" : p === "claude_code" ? "login do próprio Claude Code" : c.onde === "sistema" ? "cofre do sistema" : c.onde === "arquivo" ? "arquivo protegido" : "neste navegador"}
+                  {p === "codex" ? "login do ChatGPT" : p === "claude_code" ? "login do próprio Claude Code" : p === "antigravity" ? "login do próprio Antigravity" : c.onde === "sistema" ? "cofre do sistema" : c.onde === "arquivo" ? "arquivo protegido" : "neste navegador"}
                 </small>
               </span>
               {daEquipe ? (
@@ -616,71 +620,22 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
   }
 
   /**
-   * D39: um programa que a pessoa instalou e em que ELA entrou (Claude Code). O hub só confere:
-   * instalado? logado? Se sim, conecta e testa; se não, diz o que falta.
+   * Etapa 42: as IAs de terminal (Codex, Claude Code, Antigravity). O hub acha o programa,
+   * instala o oficial se faltar e abre o login no navegador; quem entrou conecta sozinho.
    */
-  async function verificar() {
-    setOcupado(true);
-    setRetorno(null);
+  const cli = CLI_DO_PROVEDOR[provedor];
+  const [deteccao, setDeteccao] = useState<Deteccao | null>(null);
+  const procurar = useCallback(async () => {
     try {
-      const d = await detectarNoComputador();
-      const cc = d.claudeCode;
-      if (!cc?.instalado) {
-        setRetorno({ tom: "erro", texto: "O Claude Code não foi encontrado neste computador. Instale pelo guia oficial e clique em Verificar de novo." });
-        return;
-      }
-      if (!cc.conta?.logado) {
-        setRetorno({ tom: "erro", texto: `Achei o Claude Code ${cc.versao ?? ""}, mas ninguém entrou nele. No terminal: claude auth login. Depois, Verificar.`.replace("  ", " ") });
-        return;
-      }
-      const r = await useMotores.getState().conectar(provedor, "", false);
-      setRetorno({ tom: "ok", texto: `Funcionou: o Claude Code ${cc.versao ?? ""} respondeu em ${segundos(r.teste.ms)}.${r.daEquipe ? " Ele já é a IA principal." : ""}`.replace("  ", " ") });
+      setDeteccao(await detectarNoComputador());
     } catch (e) {
       setRetorno(retornoDeErro(e));
-    } finally {
-      setOcupado(false);
     }
-  }
-
-  /**
-   * Etapa 24: o Antigravity. Confere o Python do hub e o pacote; "Instalar" põe a versão testada
-   * na pasta do hub; "Verificar" conecta e testa (com a chave do Gemini).
-   */
-  const [ag, setAg] = useState<DeteccaoAntigravity | undefined>();
-  const [instalando, setInstalando] = useState(false);
+  }, []);
   useEffect(() => {
-    if (provedor !== "antigravity" || !aberto || modo !== "hub") return;
-    void detectarNoComputador()
-      .then((d) => setAg(d.antigravity))
-      .catch(() => undefined);
-  }, [provedor, aberto, modo]);
-
-  async function instalar() {
-    setInstalando(true);
-    setRetorno({ tom: "ok", texto: "Instalando o Antigravity no Python do hub. Pode levar alguns minutos…" });
-    try {
-      const d = await instalarAntigravity();
-      setAg(d);
-      setRetorno({ tom: "ok", texto: `Pronto: Antigravity ${d.versao ?? d.versaoTestada} instalado. Agora clique em Verificar.` });
-    } catch (e) {
-      setRetorno(retornoDeErro(e));
-    } finally {
-      setInstalando(false);
-    }
-  }
-
-  async function verificarAntigravity() {
-    setOcupado(true);
-    setRetorno(null);
-    try {
-      const r = await useMotores.getState().conectar(provedor, "", false);
-      setRetorno({ tom: "ok", texto: `Funcionou: o Antigravity (${r.teste.respondeu}) respondeu em ${segundos(r.teste.ms)}.` });
-    } catch (e) {
-      setRetorno(retornoDeErro(e));
-    } finally {
-      setOcupado(false);
-    }
-  }
+    if (!cli || !aberto || modo !== "hub" || conexao) return;
+    void procurar();
+  }, [cli, aberto, modo, conexao, procurar]);
 
   async function testar() {
     setOcupado(true);
@@ -710,8 +665,8 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
   }
 
   const onde =
-    provedor === "claude_code"
-      ? "o login fica no próprio Claude Code"
+    cli
+      ? `o login fica no próprio ${info.nome}`
       : conexao?.onde === "sistema"
       ? "chave no cofre do sistema"
       : conexao?.onde === "arquivo"
@@ -785,7 +740,9 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
                 </div>
               )}
 
-              {(info.conecta !== "oauth" || colar) && (
+              {cli && <IasDeTerminal deteccao={deteccao} clis={[cli]} aoAtualizar={procurar} />}
+
+              {!cli && (info.conecta !== "oauth" || colar) && (
                 <>
                   <ol className="ia-passos">
                     {(info.conecta === "oauth"
@@ -802,35 +759,7 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
                   <a className="botao ia-abrir" href={info.criarChave} target="_blank" rel="noreferrer">
                     {info.rotuloCriar} <ArrowUpRight size={14} />
                   </a>
-                  {info.conecta === "app" ? (
-                    <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void verificar()}>
-                      <Plug size={14} /> {ocupado ? "Verificando…" : "Verificar"}
-                    </button>
-                  ) : info.conecta === "antigravity" ? (
-                    <div className="ia-antigravity">
-                      <p className="dica" role="status">
-                        {!ag
-                          ? "Conferindo o Python do hub…"
-                          : !ag.pythonOk
-                            ? ag.python
-                              ? `O Python do hub é o ${ag.python}; o Antigravity precisa do 3.10 ou mais novo.`
-                              : "O hub não achou o Python dele. Ele vem com o app; fora do app, instale o Python 3.12."
-                            : ag.instalado
-                              ? `Python ${ag.python} · Antigravity ${ag.versao} instalado${ag.versao !== ag.versaoTestada ? ` (o hub testou a ${ag.versaoTestada})` : ""}.`
-                              : `Python ${ag.python} pronto. Falta instalar o Antigravity ${ag.versaoTestada} (cerca de 40 MB, mais os pacotes de que ele precisa).`}
-                      </p>
-                      <div className="linha-botoes">
-                        {ag?.pythonOk && (!ag.instalado || ag.versao !== ag.versaoTestada) && (
-                          <button type="button" className="botao" disabled={instalando || ocupado} onClick={() => void instalar()}>
-                            {instalando ? <LoaderCircle size={14} className="girando" /> : <Plus size={14} />} {instalando ? "Instalando…" : "Instalar o Antigravity"}
-                          </button>
-                        )}
-                        <button type="button" className="botao botao-primario" disabled={ocupado || instalando || !ag?.instalado} onClick={() => void verificarAntigravity()}>
-                          <Plug size={14} /> {ocupado ? "Verificando…" : "Verificar"}
-                        </button>
-                      </div>
-                    </div>
-                  ) : info.conecta === "local" ? (
+                  {info.conecta === "local" ? (
                     <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void conectar()}>
                       <Plug size={14} /> {ocupado ? "Testando…" : "Conectar"}
                     </button>
@@ -873,7 +802,7 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
                 </p>
               )}
 
-              {modo === "navegador" && info.conecta !== "local" && info.conecta !== "app" && info.conecta !== "antigravity" && (
+              {modo === "navegador" && info.conecta !== "local" && !cli && (
                 <>
                   <label className="motor-lembrar">
                     <input type="checkbox" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} />

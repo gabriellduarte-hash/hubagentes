@@ -379,11 +379,13 @@ aprovado (telas Conectar, Plano e Execução):
   instalador (D103)
 - [x] Entrar pelo navegador: o hub lê o endereço, o painel abre, e o código da página é colado no
   hub; sem dar pelo painel, o login abre numa janela de terminal (D103)
-- [ ] O painel: Codex, Claude Code e Antigravity como as três primeiras opções, com Instalar,
-  Entrar e as cópias (a tela Conectar do protótipo)
+- [x] O painel: Codex, Claude Code e Antigravity como as três primeiras opções, com Instalar,
+  Entrar e as cópias (a tela Conectar do protótipo) (D104)
 
 **Etapa 43. O Antigravity pelo `agy`**
-- [ ] O motor pelo CLI oficial do Google (`agy`), no lugar do SDK em Python com a chave do Gemini
+- [x] O motor pelo CLI oficial do Google (`agy`), no lugar do SDK em Python com a chave do Gemini
+  (D104)
+- [ ] Tirar o Python do instalador (espera o OK do Gabriel)
 
 **Etapa 44. O plano em cartões**
 - [ ] Um cartão para a tarefa simples; cartões em sequência (e o canvas, se quiser) para a longa

@@ -129,7 +129,10 @@ export interface OpcoesClis {
 }
 
 export interface ClisDoHub {
-  /** O comando para rodar: o arquivo escolhido (HUBAGENTES_… vem antes; sem nada, o nome no PATH). */
+  /**
+   * O comando para rodar: o arquivo escolhido (HUBAGENTES_… vem antes). Sem nada achado, o nome no
+   * PATH só antes da primeira procura; depois, o caminho oficial (que não existe: "não instalado").
+   */
   comando(cli: Cli): string[];
   /** Procura as cópias, escolhe uma e guarda a escolha. */
   procurar(cli: Cli): Promise<EstadoDoCli>;
@@ -434,7 +437,13 @@ export function criarClis(op: OpcoesClis): ClisDoHub {
     const doAmb = doAmbiente(cli);
     if (doAmb) return doAmb;
     const caminho = ultimos.get(cli)?.caminho ?? guardados[cli]?.caminho;
-    return caminho && ehArquivo(caminho) ? [caminho] : [PROGRAMAS[cli]];
+    if (caminho && ehArquivo(caminho)) return [caminho];
+    // Nada achado. O nome solto (o PATH do processo) só antes da primeira procura e com o ambiente
+    // de verdade. Depois de procurar, ou com um ambiente de teste, o caminho oficial: se não existe,
+    // o programa "não está instalado", sem cair numa cópia que o hub não achou nem conferiu.
+    if (!ultimos.has(cli) && !op.ambiente) return [PROGRAMAS[cli]];
+    const nome = plataforma === "win32" ? `${PROGRAMAS[cli]}.exe` : PROGRAMAS[cli];
+    return [(plataforma === "win32" ? win32.join : join)(pastaDoHub(cli), nome)];
   }
 
   /**

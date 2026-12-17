@@ -321,8 +321,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     clis,
     codex: criarCodex(() => clis.comando("codex")),
     claudeCode: criarClaudeCode(() => clis.comando("claude_code")),
-    // Etapa 24: o Antigravity (experimental), instalado e guardado na pasta de dados do hub.
-    antigravity: criarAntigravity({ pasta: op.armazem.pasta }),
+    // Etapa 43: o Antigravity (experimental), pelo agy que o hub achou ou instalou.
+    antigravity: criarAntigravity({ pasta: op.armazem.pasta, comando: () => clis.comando("antigravity") }),
     gateway,
     ...(op.criarTransporte ? { criarTransporte: op.criarTransporte } : {}),
     ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
@@ -557,8 +557,6 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       // Etapa 42: as IAs de terminal. GET: como estão (sem procurar de novo: para acompanhar).
       if (req.method === "GET" && acao === "clis") return enviarJson(res, 200, { clis: CLIS.map((c) => clis.estado(c)) });
       if (req.method === "POST" && acao.startsWith("clis/")) return enviarJson(res, 200, await tratarClis(acao.slice("clis/".length), ((await lerCorpo(req)) ?? {}) as Record<string, unknown>));
-      // Etapa 24: instala o Antigravity (versão testada) no Python do hub. Demora uns minutos.
-      if (req.method === "POST" && acao === "antigravity-instalar") return enviarJson(res, 200, await ia.instalarAntigravity());
       // Baixar um modelo no Ollama (D35): POST começa, GET mostra o progresso.
       if (req.method === "GET" && acao === "ollama/baixar") return enviarJson(res, 200, { progresso: ia.ollama.progresso() });
       // Etapa 25: comparar as IAs. GET: a mais recente; POST: começa; POST parar.

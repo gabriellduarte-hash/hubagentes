@@ -20,11 +20,9 @@ extraResources:
   # Etapa 11: as skills nativas (SKILL.md), que os agentes pedem no manifesto.
   - from: dist/skills-nativas
     to: skills-nativas
-  # Etapa 24 (D66): o Python do hub (scripts/python.mjs) e o worker do Antigravity.
+  # D66: o Python do hub (scripts/python.mjs). Sem uso desde a Etapa 43; sai com o OK do Gabriel.
   - from: dist/python
     to: python
-  - from: dist/python-worker
-    to: python-worker
 asar: true
 asarUnpack:
   - "**/node_modules/@napi-rs/**"

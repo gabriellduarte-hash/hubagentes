@@ -101,7 +101,9 @@ parte (pelo tipo de trabalho e pelo que deu certo antes); no modo Assistido, a t
 
 | IA | Como conecta | Custo |
 |---|---|---|
-| ChatGPT (Codex) | "Entrar com o ChatGPT": usa o seu plano pelo Codex instalado no computador (`npm install -g @openai/codex`). O login fica no Codex | o do seu plano |
+| ChatGPT (Codex) | "Instalar" e "Entrar no navegador": o hub instala o Codex oficial (se ainda não houver um no computador) e abre o login do ChatGPT. O login fica no Codex | o do seu plano |
+| Claude Code | "Instalar" e "Entrar no navegador": o hub instala o Claude Code oficial (se ainda não houver um) e abre o login da sua conta do Claude. O login fica no Claude Code | o do seu plano |
+| Antigravity (Google) | "Instalar" e "Entrar no navegador": o hub instala o `agy` oficial do Google e abre o login da sua conta Google. Experimental | o da sua conta Google |
 | OpenRouter | "Entrar com o OpenRouter" (entra com a conta, sem copiar chave) | grátis |
 | Gemini (Google) | chave do Google AI Studio | grátis |
 | Groq | chave do console do Groq | grátis |
@@ -109,7 +111,6 @@ parte (pelo tipo de trabalho e pelo que deu certo antes); no modo Assistido, a t
 | Mistral | chave do console da Mistral | grátis |
 | Ollama | sem chave, roda no seu computador. O hub sugere o modelo pela memória do computador e baixa com barra de progresso | sem custo |
 | OpenAI | chave da plataforma | pago |
-| Claude Code | "Verificar": usa o seu plano do Claude pelo Claude Code que você instalou e em que você entrou (`claude auth login`). O hub só confere; o login fica no Claude Code | o do seu plano |
 | Claude (API) | chave do Claude Console (começa com sk-ant-), pelo SDK oficial da Anthropic; só com o hub | pago |
 
 Em "Avançado", cada IA tem o passo a passo para pegar a chave e o botão que abre a página certa.
