@@ -304,6 +304,9 @@ export const CONVERSA = {
   resultadoAntigo: 600,
   /** Em caracteres (uns 5,5 mil tokens): passou, as mais antigas saem primeiro. */
   total: 20_000,
+  /** Etapa 46: as perguntas e respostas depois da última execução (as últimas, cada uma encurtada). */
+  mensagens: 8,
+  mensagem: 800,
 };
 
 const encurtar = (texto: string, limite: number) =>
@@ -341,7 +344,25 @@ export function conversaAnterior(vida: Vida, quantas = 10): string | undefined {
   });
   // O teto: as mais antigas saem até caber (as duas inteiras cabem sempre: 11 mil caracteres).
   while (partes.length > 1 && partes.join("\n\n").length > CONVERSA.total) partes.shift();
+  // Etapa 46 (D106): o que a pessoa conversou depois da última execução vai junto ("agora faça
+  // como combinamos").
+  const conversa = conversaDepois(vida, escolhidas.at(-1)?.id);
+  if (conversa) partes.push(conversa);
   return partes.length ? partes.join("\n\n") : undefined;
+}
+
+/** As perguntas e respostas depois da execução (ou todas, sem execução), as últimas, resumidas. */
+function conversaDepois(vida: Vida, execucaoId: string | undefined): string | undefined {
+  const fim = execucaoId ? vida.eventos.findLastIndex((e) => e.execucao_id === execucaoId) : -1;
+  const mensagens = vida.eventos
+    .slice(fim + 1)
+    .filter((e) => e.tipo === "pergunta" || e.tipo === "resposta")
+    .slice(-CONVERSA.mensagens);
+  if (!mensagens.length) return undefined;
+  return [
+    "### O que vocês conversaram depois",
+    ...mensagens.map((e) => `${e.tipo === "pergunta" ? "Pessoa" : "IA"}: ${encurtar(e.texto.trim(), CONVERSA.mensagem)}`),
+  ].join("\n");
 }
 
 /** Pede o material da próxima entrada; se não falta nenhum, começa a execução. */

@@ -538,6 +538,10 @@ export const TipoEvento = z.enum([
   "erro",
   /** Uma IA usou (ou pediu) uma ferramenta: ler um arquivo, salvar, buscar... (etapa 3). */
   "ferramenta",
+  /** Etapa 46 (D106): uma pergunta ou uma conversa na tarefa, fora das execuções. */
+  "pergunta",
+  /** Etapa 46: a resposta da IA à pergunta (sem trabalho: nada muda). */
+  "resposta",
 ]);
 export type TipoEvento = z.infer<typeof TipoEvento>;
 

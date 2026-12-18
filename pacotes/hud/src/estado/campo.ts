@@ -6,9 +6,5 @@
  * pessoa, no editor da parte).
  */
 
-/** "mude o plano: a tabela vem antes" → "a tabela vem antes". Também "mudar o plano", "muda o plano". */
-export function pedidoDeMudarPlano(texto: string): string | undefined {
-  const achado = /^\s*mud(?:e|ar|a)\s+o\s+plano\s*[:,\-–—]?\s*([\s\S]*)$/i.exec(texto);
-  const resto = achado?.[1]?.trim();
-  return resto ? resto : undefined;
-}
+/** "mude o plano: a tabela vem antes" → "a tabela vem antes" (Etapa 46: mora no núcleo, com a leitura da intenção). */
+export { pedidoDeMudarPlano } from "@hubagentes/nucleo";

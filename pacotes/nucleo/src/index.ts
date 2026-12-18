@@ -512,3 +512,21 @@ export {
   roteiroDeRelatorio,
 } from "./planejador";
 export { contarLinhas, type LinhasMudadas, linhasDe, linhasDoDiff, textoDasLinhas } from "./linhas";
+export {
+  type ConversaSolta,
+  contextoDaTarefa,
+  INSTRUCOES_DA_CONVERSA,
+  type Intencao,
+  intencaoDaMensagem,
+  type LeituraDaIntencao,
+  LIMITES_DA_CONVERSA,
+  type MensagemDaConversa,
+  type MensagemGuardada,
+  mensagemDoEvento,
+  mensagensDaTarefa,
+  type OndeEstaAMensagem,
+  pedidoDaConversa,
+  pedidoDeMudarPlano,
+  sugestaoDeTarefa,
+  tituloDaConversa,
+} from "./conversa";
