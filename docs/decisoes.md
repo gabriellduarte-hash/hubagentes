@@ -5151,3 +5151,39 @@ quanto do contexto já ocupou. Antes, do Codex só chegava o texto.
 
 **Testes que sobem processos:** os testes do Claude Code e do agy dentro do hub ganharam 20 s de
 limite. Com a suíte inteira rodando, eles passavam dos 5 s, até no código de antes desta etapa.
+
+## D108. A execução como no terminal (2026-12-18)
+
+Na conversa da tarefa, a execução agora aparece como no CLI (o protótipo aprovado em 2026-12-17).
+A troca **Terminal | Etapas** fica no topo do bloco. Começa no Terminal e o navegador lembra a
+escolha. Na execução já entregue, o terminal fica dentro do "Como foi feito".
+
+**O que o terminal mostra:**
+- **O pedido** em cima, como a linha do prompt (›).
+- **Uma seção por etapa:** o sinal (✓ feita, girando enquanto trabalha, ? esperando você, ○ na
+  fila, ✗ parada), "Etapa N · título", a IA e o modelo, e o tempo.
+- **O que a IA fez,** uma linha por ação (⎿): "Leu vendas.csv", "Editou totais.py +2 −1",
+  "Rodou `npm test`" com "falhou" em vermelho.
+  - Clicar na linha abre o diff (com as linhas novas em verde e as que saíram em vermelho), a
+    saída do comando ou o conteúdo do arquivo criado.
+  - Com mais de 12 ações, as de antes ficam recolhidas em "mais N ações antes".
+- **A lista de afazeres da IA** (☒ feito, ▣ fazendo, ☐ falta) e o texto dela chegando ao vivo.
+- **O "pensando" animado,** com os segundos e "parar (Esc)". O Esc funciona com o foco no terminal.
+  Quem prefere menos movimento no sistema vê o sinal parado.
+- **A permissão dentro da etapa,** com o comando e os mesmos botões de antes.
+- **No fim, o rodapé:** IA · modelo · contexto ocupado · arquivos mudados.
+  - Os arquivos mudados vêm da cópia das pastas (Etapa 33); sem cópia, contam os arquivos que a IA
+    salvou ou editou.
+  - O contexto aparece em porcentagem quando a janela é conhecida ("3% do contexto"); sem ela, em
+    tokens ("6,1 mil tokens de contexto").
+
+**O que a pessoa decide não mudou:** permissão, falha, revisão que não liberou, aprovação, "Fazer à
+mão" e a cópia com "Desfazer" são os mesmos das Etapas. Só o desenho muda. O canvas continua na
+aba Fluxo. O recado para a IA durante a execução fica na Etapa 46 (D106).
+
+**Testado:**
+- A montagem da tela tem testes próprios, sem navegador.
+- Num hub de teste com o Codex de mentira (`CODEX_FALSO_TERMINAL=1`), conferido no Chrome: a
+  etapa trabalhando com a permissão, o diff aberto, a execução entregue, e a troca para Etapas
+  continuando depois de recarregar a página.
+

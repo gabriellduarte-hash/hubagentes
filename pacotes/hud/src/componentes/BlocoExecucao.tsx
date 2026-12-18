@@ -29,9 +29,10 @@ import {
   Send,
   Undo2,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { nomeDoTrabalho } from "../dados/catalogo";
+import { armazenamento } from "../estado/armazenamento";
 import { type Atividade, type BlocoExecucao as Bloco, duracao, resumoDaEtapa, type StatusAtividade } from "../estado/atividade";
 import { useLoja } from "../estado/loja";
 import type { TarefaHud } from "../estado/tipos";
@@ -41,10 +42,16 @@ import { nomeCurto, PROVEDORES, rotuloDoMotor } from "../motores/provedores";
 import { IconeDaReceita } from "./IconeDaReceita";
 import { copiaDaNota, NotaDaCopia } from "./NotaDaCopia";
 import { PreviaInstrucoes } from "./PreviaInstrucoes";
+import { TerminalDaExecucao } from "./TerminalDaExecucao";
 import { type DadosSaida, SaidaFinal } from "./SaidaFinal";
 import { abrirArquivoSalvo, useVisualizador } from "../visualizador/Visualizador";
 import { BotaoCopiar, TextoLongo } from "./Textos";
 import { corDaReceita, cx } from "./util";
+
+/** Etapa 45: como a pessoa prefere ver as execuções (o navegador lembra). */
+const VISTA = "hubagentes:vista-da-execucao";
+type Vista = "terminal" | "etapas";
+const vistaLembrada = (): Vista => (armazenamento.ler(VISTA) === "etapas" ? "etapas" : "terminal");
 
 /** Sem execução aberta: nada a mostrar (o mesmo objeto, para o seletor não mudar à toa). */
 const SEM_NADA = {} as Record<string, never>;
@@ -445,6 +452,12 @@ export function BlocoExecucao(props: {
   const acoes = useLoja.getState;
   const agora = useAgora(bloco.aberta);
   const [verInstrucoes, setVerInstrucoes] = useState(false);
+  // Etapa 45: Terminal (como no CLI) ou Etapas (a lista de antes).
+  const [vista, setVista] = useState<Vista>(vistaLembrada);
+  const escolherVista = (v: Vista) => {
+    setVista(v);
+    armazenamento.gravar(VISTA, v);
+  };
   // D38: com ramos em paralelo, cada etapa tem o seu trabalho, a sua falha e o seu pedido.
   const trabalhos = useMotores((s) => (bloco.aberta ? s.trabalhos : SEM_NADA));
   const falhas = useMotores((s) => (bloco.aberta ? s.falhas : SEM_NADA));
@@ -900,10 +913,94 @@ export function BlocoExecucao(props: {
     }
   }
 
+  /**
+   * Etapa 45: no terminal, o que pede a pessoa em cada etapa (o resto do desenho é do terminal):
+   * as notas do hub, a cópia com o "Desfazer", a revisão que não liberou, a falha, o "fazer à mão"
+   * e, nas outras etapas, o mesmo corpo das Etapas (o material, a aprovação).
+   */
+  function extrasNoTerminal(a: Atividade): ReactNode {
+    if (a.tipo === "saida") return null;
+    if (a.tipo !== "parte") return a.status === "feito" && a.tipo === "entrada" ? null : corpo(a);
+    const etapaAqui = bloco.aberta ? props.etapas.find((e) => e.no_id === a.noId) : undefined;
+    const notas = a.eventos.filter((e) => e.tipo === "nota");
+    const daCopia = (e: (typeof notas)[number]) => !!copiaDaNota(e) || typeof e.dados?.desfeita === "string";
+    const desfeitas = new Set(notas.map((e) => e.dados?.desfeita).filter((x): x is string => typeof x === "string"));
+    const segurada = bloco.aberta && props.aprovacoes.includes(a.noId) ? a.eventos.findLast((e) => e.tipo === "aprovacao_pedida") : undefined;
+    const ajustes = a.eventos.filter((e) => e.tipo === "ajuste" || e.tipo === "aprovado");
+    return (
+      <>
+        {notas
+          .filter((e) => !daCopia(e))
+          .map((e) => (
+            <p key={e.id} className="term-nota">
+              · {e.texto}
+            </p>
+          ))}
+        {ajustes.map((e) => (
+          <p key={e.id} className="term-nota">
+            · {e.tipo === "aprovado" ? `Você decidiu: ${e.texto}` : e.autor === "voce" ? `Você respondeu: ${e.texto}` : e.texto}
+          </p>
+        ))}
+        {notas.filter(daCopia).map((e) =>
+          copiaDaNota(e) ? (
+            <NotaDaCopia key={e.id} tarefaId={tarefa.id} evento={e} desfeita={desfeitas.has(copiaDaNota(e)!.id)} />
+          ) : (
+            <p key={e.id} className="term-nota">
+              · {e.texto}
+            </p>
+          ),
+        )}
+        {segurada && <DecisaoDaRevisao pedido={segurada} aoAprovar={() => acoes().aprovar(tarefa.id, a.noId)} aoResponder={() => props.aoPedirAjuste(a.noId)} aoParar={() => acoes().pararNaRevisao(tarefa.id, a.noId)} />}
+        {etapaAqui && avisoDoMotor(a)}
+        {etapaAqui && !trabalhos[chaveDaEtapa(tarefa.id, a.noId)] && fazAMao(a) && (
+          <div className="atividade-acoes">
+            {iaFazSozinha({ modo, conexoes }, parteDe(a), motorEfetivo(parteDe(a), caderno)) ? (
+              <details className="a-mao">
+                <summary>Fazer à mão</summary>
+                {manual(etapaAqui)}
+              </details>
+            ) : (
+              manual(etapaAqui)
+            )}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const trabalhoDe = useCallback((noId: string) => trabalhos[chaveDaEtapa(tarefa.id, noId)], [trabalhos, tarefa.id]);
+  const pedidoDe = useCallback((noId: string) => pedidos[chaveDaEtapa(tarefa.id, noId)], [pedidos, tarefa.id]);
+  const terminal = props.expandido && vista === "terminal" && (
+    <TerminalDaExecucao
+      bloco={bloco}
+      agora={agora}
+      pedido={pedidoDaExecucao}
+      trabalhoDe={trabalhoDe}
+      pedidoDe={pedidoDe}
+      acoesDoPedido={acoesDoPedido}
+      extrasDa={extrasNoTerminal}
+      aoParar={pararEtapa}
+      aoAbrirArquivo={(c) => void abrirArquivoSalvo(c)}
+      vivo={(texto) => <AoVivo texto={texto} />}
+    />
+  );
+  const trocaDeVista = props.expandido && (
+    <div className="exec-vista">
+      <div className="segmentado segmentado-p" role="group" aria-label="Como ver a execução">
+        <button type="button" aria-pressed={vista === "terminal"} onClick={() => escolherVista("terminal")}>
+          Terminal
+        </button>
+        <button type="button" aria-pressed={vista === "etapas"} onClick={() => escolherVista("etapas")}>
+          Etapas
+        </button>
+      </div>
+    </div>
+  );
+
   // Etapa 37 (§4): terminada com resultado, a entrega vem primeiro e o caminho fica recolhido.
   const entregue = !bloco.aberta && saidas.length > 0;
   // O caminho só é montado com o bloco aberto (a conversa tem muitas execuções fechadas).
-  const trilha = props.expandido && (
+  const trilha = props.expandido && vista === "etapas" && (
     <ol className="exec-atividades">
       {bloco.atividades.map((a) => {
         const ativa =
@@ -1038,11 +1135,15 @@ export function BlocoExecucao(props: {
                 Como foi feito · {bloco.total === 1 ? "1 etapa" : `${bloco.total} etapas`}
                 {tempo ? ` · ${tempo}` : ""}
               </summary>
+              {trocaDeVista}
+              {terminal}
               {trilha}
             </details>
           </>
         ) : (
           <>
+            {trocaDeVista}
+            {terminal}
             {trilha}
             {problema}
             {arquivos}

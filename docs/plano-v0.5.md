@@ -396,9 +396,10 @@ aprovado (telas Conectar, Plano e Execução):
 **Etapa 45. A execução e a conversa como no terminal**
 - [x] O que as IAs de terminal fazem chega ao hub: os comandos e os arquivos do Codex, a lista de
   afazeres (Codex e Claude Code) e o uso do contexto; as cópias contam as linhas (+N −N) (D107)
-- [ ] A visão de terminal durante a execução: os arquivos lidos e editados (+N −N), a lista de
-  afazeres, a animação de "pensando", o recado para a IA e o rodapé (IA · modelo · contexto ·
-  arquivos mudados); a pessoa alterna para as etapas no canvas
+- [x] A visão de terminal durante a execução: os arquivos lidos e editados (+N −N), a lista de
+  afazeres, a animação de "pensando" e o rodapé (IA · modelo · contexto · arquivos mudados); a
+  pessoa alterna para as Etapas, e o canvas continua na aba Fluxo. O recado para a IA ficou na
+  Etapa 46 (D108)
 
 **Etapa 46. Conversar, perguntar e pedir (D106)**
 - [ ] O hub lê a intenção de cada mensagem (conversa, tarefa, recado, mudar o plano), pelas

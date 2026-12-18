@@ -10029,3 +10029,332 @@ ul.pacote-problemas {
   align-items: center;
   gap: 6px;
 }
+
+/*
+ * Etapa 45: a execução como no terminal. Fonte de código, uma seção por etapa, as ações em ramos
+ * (⎿) e o rodapé com a IA, o contexto e os arquivos mudados.
+ */
+.exec-vista {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 14px 0;
+}
+
+.term {
+  display: grid;
+  gap: 12px;
+  margin: 8px 14px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--superficie);
+  font-family: var(--fonte-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--texto);
+}
+
+.term:focus-visible {
+  outline: none;
+  box-shadow: var(--selecao);
+}
+
+.term button.link {
+  font: inherit;
+}
+
+.term-prompt {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--borda);
+  color: var(--texto-2);
+}
+
+.term-prompt > span {
+  color: var(--texto-3);
+  font-weight: 600;
+}
+
+.term-prompt .texto-longo,
+.term-texto .texto-longo {
+  font-family: var(--fonte);
+  font-size: 13px;
+}
+
+.term-etapa {
+  display: grid;
+  gap: 4px;
+}
+
+.term-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.term-cabeca strong {
+  font-weight: 600;
+}
+
+.term-sinal {
+  display: inline-block;
+  width: 14px;
+  text-align: center;
+  color: var(--texto-3);
+}
+
+.term-feito .term-sinal {
+  color: var(--ok);
+}
+
+.term-trabalhando .term-sinal {
+  color: var(--destaque);
+}
+
+.term-esperando_voce .term-sinal {
+  color: var(--aviso);
+}
+
+.term-interrompido .term-sinal {
+  color: var(--erro);
+}
+
+.term-pendente {
+  color: var(--texto-3);
+}
+
+.term-meta {
+  color: var(--texto-3);
+  font-size: 11.5px;
+}
+
+.term-acoes,
+.term-afazeres ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.term-acao {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  padding-left: 6px;
+  color: var(--texto-2);
+}
+
+.term-ramo {
+  color: var(--texto-3);
+}
+
+.term-acao-texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.term-acao-falhou .term-acao-texto,
+.term-acao-bloqueado .term-acao-texto {
+  color: var(--erro);
+}
+
+.term-acao-cancelado .term-acao-texto {
+  color: var(--texto-3);
+  text-decoration: line-through;
+}
+
+.term-linhas {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 8px;
+  font-size: 11.5px;
+}
+
+.term-mais {
+  color: var(--ok);
+}
+
+.term-menos {
+  color: var(--erro);
+}
+
+.term-acao-estado {
+  margin-left: 8px;
+  font-size: 11px;
+  text-transform: lowercase;
+}
+
+.term-cmd {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--superficie-2);
+  color: var(--texto);
+  font: inherit;
+}
+
+.term-detalhe {
+  min-width: 0;
+}
+
+.term-detalhe > summary {
+  width: fit-content;
+  max-width: 100%;
+  list-style: none;
+  cursor: pointer;
+}
+
+.term-detalhe > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A seta discreta depois da linha diz que ela abre. */
+.term-detalhe > summary .term-acao-texto::after {
+  content: " ▸";
+  color: var(--texto-3);
+  font-size: 10px;
+}
+
+.term-detalhe[open] > summary .term-acao-texto::after {
+  content: " ▾";
+}
+
+.term-detalhe > summary:hover .term-acao-texto {
+  color: var(--texto);
+}
+
+.term-detalhe pre,
+.term-permissao pre {
+  max-height: 260px;
+  margin: 4px 0 2px;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--superficie-2);
+  color: var(--texto);
+  font: 11.5px/1.5 var(--fonte-mono);
+  white-space: pre;
+}
+
+.term-diff-mais {
+  color: var(--ok);
+  background: color-mix(in oklab, var(--ok) 8%, transparent);
+}
+
+.term-diff-menos {
+  color: var(--erro);
+  background: color-mix(in oklab, var(--erro) 8%, transparent);
+}
+
+.term-diff-trecho {
+  color: var(--texto-3);
+}
+
+.term-afazeres {
+  margin: 2px 0 0 28px;
+  padding-left: 10px;
+  border-left: 1px solid var(--borda);
+}
+
+.term-afazeres > p {
+  margin: 0 0 2px;
+  color: var(--texto-3);
+  font-size: 11.5px;
+}
+
+.term-afazer-feito {
+  color: var(--texto-3);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, var(--texto-3) 60%, transparent);
+}
+
+.term-afazer-fazendo {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.term-afazer-falta {
+  color: var(--texto-2);
+}
+
+.term-texto {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.term-bola {
+  color: var(--texto-3);
+  font-size: 10px;
+  line-height: 2;
+}
+
+.term-pensando {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 2px 0 0;
+  color: var(--texto-2);
+}
+
+.term-pensando > small {
+  flex: none;
+  color: var(--texto-3);
+  font-size: 11px;
+}
+
+.term-giro {
+  display: inline-block;
+  width: 14px;
+  color: var(--laranja);
+  text-align: center;
+}
+
+.term-permissao {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0 28px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklab, var(--aviso) 45%, var(--borda-forte));
+  border-radius: var(--raio-p);
+  font-family: var(--fonte);
+}
+
+.term-permissao p {
+  margin: 0;
+}
+
+.term-nota {
+  margin: 0 0 0 28px;
+  color: var(--texto-3);
+  font-size: 11.5px;
+}
+
+/* O que pede a pessoa (aprovação, falha, cópia) usa o desenho de sempre, alinhado às ações. */
+.term-extras {
+  display: grid;
+  gap: 6px;
+  margin-left: 28px;
+  font-family: var(--fonte);
+  font-size: 13px;
+}
+
+.term-extras:empty {
+  display: none;
+}
+
+.term-extras .term-nota {
+  margin-left: 0;
+}
+
+.term-rodape {
+  padding-top: 8px;
+  border-top: 1px dashed var(--borda);
+  color: var(--texto-3);
+  font-size: 11.5px;
+}
