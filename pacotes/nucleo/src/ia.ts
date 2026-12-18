@@ -102,10 +102,10 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     resumo: "Qualquer agente que fale o ACP (Agent Client Protocol), pelo comando dele. O login é do próprio agente. Experimental.",
     passos: [
       "Instale o agente e entre na conta dele pelo terminal, como ele ensina.",
-      "Escreva o comando que abre o agente no modo ACP (o site dele diz qual é) e clique em Conectar.",
+      "Escreva o comando que abre o agente no modo ACP (o site dele diz qual é) e clique em Conectar e testar.",
     ],
     limites: "Vale o limite da conta do próprio agente.",
-    privacidade: "O agente trabalha na pasta de trabalho do hub e pede permissão ao hub para mexer em arquivos, rodar comandos e abrir páginas. O que ele fizer sem pedir fica registrado na conversa.",
+    privacidade: "O agente trabalha na pasta de trabalho do hub e pede permissão ao hub para mexer em arquivos, rodar comandos e abrir páginas. O que ele fizer sem pedir fica registrado na conversa, e o que ele mudar nos arquivos dá para desfazer.",
     recomendados: ["padrão"],
     modeloExtra: { id: "padrão", nome: "Modelo do próprio agente" },
     experimental: true,

@@ -785,7 +785,7 @@ export function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; a
                         aria-label={info.conecta === "acp" ? "Comando do agente ACP" : `Chave do ${info.nome}`}
                       />
                       <button type="button" className="botao botao-primario" disabled={!chave.trim() || ocupado} onClick={() => void conectar()}>
-                        <KeyRound size={14} /> {ocupado ? "Testando…" : "Conectar e testar"}
+                        {info.conecta === "acp" ? <Plug size={14} /> : <KeyRound size={14} />} {ocupado ? "Testando…" : "Conectar e testar"}
                       </button>
                     </div>
                   )}
