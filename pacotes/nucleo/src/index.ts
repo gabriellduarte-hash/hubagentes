@@ -278,6 +278,7 @@ export {
   registrarFerramenta,
   registrarNaTarefa,
   registrarNaConversa,
+  registrarRecado,
   rodadaAberta,
   vidaNova,
 } from "./vida";
@@ -525,9 +526,11 @@ export {
   type MensagemGuardada,
   mensagemDoEvento,
   mensagensDaTarefa,
+  notaDosRecados,
   type OndeEstaAMensagem,
   pedidoDaConversa,
   pedidoDeMudarPlano,
+  recadosDaExecucao,
   sugestaoDeTarefa,
   tituloDaConversa,
 } from "./conversa";

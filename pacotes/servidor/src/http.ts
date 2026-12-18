@@ -586,6 +586,13 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         return enviarJson(res, 200, r);
       }
       if (acao === "conversar/parar") return enviarJson(res, 200, { parou: typeof corpo.chave === "string" && ia.conversas.parar(corpo.chave) });
+      // Etapa 46: o recado durante a execução (a etapa que roda recomeça já com ele).
+      if (acao === "recado") {
+        if (typeof corpo.tarefa_id !== "string" || typeof corpo.texto !== "string") throw new ErroHttp(400, "Faltou a tarefa ou o recado.");
+        const r = ia.recado(corpo.tarefa_id, corpo.texto);
+        avisarEmBreve();
+        return enviarJson(res, 200, r);
+      }
       if (acao === "comparacao") {
         const pedidas = Array.isArray(corpo.provedores) ? corpo.provedores.map(provedorDe) : [];
         const conectadas = new Set(ia.estado().conexoes.map((c) => c.provedor));

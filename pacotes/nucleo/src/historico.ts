@@ -108,7 +108,7 @@ export function notaDeRetomada(c: Checkpoint): string {
   const mais = c.acoes.length > 20 ? [`- …e mais ${c.acoes.length - 20} ações antes destas`] : [];
   return [
     "## Retomando esta etapa",
-    "Esta etapa começou antes e parou no meio (o app fechou, ou a IA falhou). Pelo registro do hub, o que já foi feito:",
+    "Esta etapa começou antes e parou no meio (o app fechou, a IA falhou ou a pessoa mandou um recado). Pelo registro do hub, o que já foi feito:",
     ...mais,
     ...linhas,
     "Continue de onde parou: não repita o que já foi feito (confira um arquivo só se precisar) e entregue o trabalho completo.",

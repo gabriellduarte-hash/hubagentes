@@ -19,6 +19,8 @@ export interface AcaoNoTerminal {
   detalhe?: { rotulo: string; texto: string } | undefined;
   /** Um arquivo para abrir no visualizador. */
   arquivo?: string | undefined;
+  /** Etapa 46: o recado da pessoa, na ordem em que chegou (como a mensagem dela num CLI). */
+  recado?: boolean | undefined;
 }
 
 export interface EtapaNoTerminal {
@@ -76,6 +78,11 @@ export function acaoDoUso(e: Evento): AcaoNoTerminal {
   };
 }
 
+/** Etapa 46: o recado da pessoa durante a execução (uma nota com `dados.recado`). */
+export const ehRecado = (e: Pick<Evento, "tipo" | "dados">) => e.tipo === "nota" && typeof e.dados?.recado === "string";
+
+const acaoDoRecado = (e: Evento): AcaoNoTerminal => ({ id: e.id, texto: String(e.dados?.recado), estado: "ok", recado: true });
+
 const afazeresDe = (bruto: unknown): Afazer[] =>
   Array.isArray(bruto)
     ? bruto.flatMap((a) => {
@@ -110,7 +117,8 @@ export function etapasNoTerminal(bloco: BlocoExecucao, agora: Date, trabalhoDe: 
       status: a.status,
       via: trabalho?.via ?? a.via,
       tempo,
-      acoes: a.eventos.filter((e) => e.tipo === "ferramenta").map(acaoDoUso),
+      // O que a IA fez e os recados da pessoa, na ordem em que aconteceram.
+      acoes: a.eventos.flatMap((e) => (e.tipo === "ferramenta" ? [acaoDoUso(e)] : ehRecado(e) ? [acaoDoRecado(e)] : [])),
       afazeres: trabalho?.afazeres ?? afazeresDe(entrega?.dados?.afazeres),
       texto: entrega?.texto,
       contexto: trabalho?.contexto ?? contextoDe(entrega?.dados?.contexto),

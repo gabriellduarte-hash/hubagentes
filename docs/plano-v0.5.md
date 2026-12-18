@@ -406,8 +406,8 @@ aprovado (telas Conectar, Plano e Execução):
   palavras, com a troca a um clique (D106)
 - [x] A conversa responde pela mesma IA das etapas, sem nada que mude algo, com o contexto da
   tarefa; fica na conversa da tarefa ou, no início, guardada no hub (D109)
-- [ ] Durante a execução, o recado vai para a IA (a etapa recomeça na mesma sessão) e a pergunta
-  é respondida sem parar; depois da entrega, discutir, continuar ou mudar a rota
+- [x] Durante a execução, o recado vai para a IA (a etapa recomeça na mesma sessão) e a pergunta
+  é respondida sem parar; depois da entrega, discutir, continuar ou mudar a rota (D110)
 
 ### Mais tarde
 

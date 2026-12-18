@@ -3,6 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { htmlChegando, IntencaoDoCampo, PerguntaNaConversa, pedidoDaConversa, RespostaNaConversa } from "../src/componentes/Conversa";
+import type { Atividade } from "../src/estado/atividade";
+import { ehRecado, etapasNoTerminal } from "../src/estado/terminal";
 
 const msg = (autor: MensagemGuardada["autor"], texto: string, extra: Partial<MensagemGuardada> = {}): MensagemGuardada => ({
   id: `${autor}-${texto.length}`,
@@ -85,5 +87,30 @@ describe("Etapa 46: a conversa no HUD", () => {
     expect(htmlChegando("- um\n- dois")).toMatch(/dois<span class="cursor-vivo"[^>]*><\/span><\/li>\s*<\/ul>$/);
     // O que vem do modelo continua escapado.
     expect(htmlChegando("<script>x</script>")).not.toContain("<script>");
+  });
+});
+
+describe("Etapa 46: o recado no terminal", () => {
+  it("aparece entre as ações, na ordem em que chegou, como a mensagem da pessoa", () => {
+    const ev = (id: string, tipo: Evento["tipo"], texto: string, dados?: Record<string, unknown>): Evento => ({ id, em: "2026-12-18T10:00:00.000Z", tipo, autor: "x", texto, ...(dados ? { dados } : {}) });
+    const eventos = [
+      ev("u1", "ferramenta", "Leu vendas.csv", { ferramenta: "ler_arquivo", ok: true }),
+      ev("r1", "nota", "Recado para a IA: só dezembro", { recado: "só dezembro" }),
+      ev("n1", "nota", 'Retomando "Resumo" de onde parou (1 ação já feita).', { retomada: 1 }),
+      ev("u2", "ferramenta", "Leu dezembro.csv", { ferramenta: "ler_arquivo", ok: true }),
+    ];
+    const parte: Atividade = { noId: "p", tipo: "parte", nome: "Resumo", status: "trabalhando", tentativa: 1, eventos, inicio: "2026-12-18T10:00:00.000Z" };
+    const [etapa] = etapasNoTerminal(
+      { id: "x", numero: 1, gatilho: "manual", estado: "em_andamento", aberta: true, inicio: "2026-12-18T10:00:00.000Z", atividades: [parte], feitas: 0, total: 1 },
+      new Date("2026-12-18T10:00:30.000Z"),
+      () => undefined,
+    );
+    expect(etapa!.acoes.map((a) => [a.texto, !!a.recado])).toEqual([
+      ["Leu vendas.csv", false],
+      ["só dezembro", true],
+      ["Leu dezembro.csv", false],
+    ]);
+    expect(ehRecado(eventos[1]!)).toBe(true);
+    expect(ehRecado(eventos[2]!)).toBe(false);
   });
 });

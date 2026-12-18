@@ -25,6 +25,7 @@ import {
   UserCheck,
   TriangleAlert,
   Maximize2,
+  MessageSquare,
   Reply,
   Send,
   Undo2,
@@ -47,6 +48,8 @@ import { type DadosSaida, SaidaFinal } from "./SaidaFinal";
 import { abrirArquivoSalvo, useVisualizador } from "../visualizador/Visualizador";
 import { BotaoCopiar, TextoLongo } from "./Textos";
 import { corDaReceita, cx } from "./util";
+import { ehRecado } from "../estado/terminal";
+
 
 /** Etapa 45: como a pessoa prefere ver as execuções (o navegador lembra). */
 const VISTA = "hubagentes:vista-da-execucao";
@@ -778,8 +781,9 @@ export function BlocoExecucao(props: {
         return (
           <>
             {notasAntes.map((e) => (
-              <p key={e.id} className="revisao-volta nota-da-etapa">
-                <ArrowLeftRight size={13} /> {e.texto}
+              // Etapa 46: o recado da pessoa aparece como dela (não como uma decisão do hub).
+              <p key={e.id} className={cx("revisao-volta nota-da-etapa", ehRecado(e) && "nota-recado")}>
+                {ehRecado(e) ? <MessageSquare size={13} /> : <ArrowLeftRight size={13} />} {e.texto}
               </p>
             ))}
             {aqui ? (
@@ -931,6 +935,8 @@ export function BlocoExecucao(props: {
       <>
         {notas
           .filter((e) => !daCopia(e))
+          // Etapa 46: os recados já aparecem entre as ações, na ordem.
+          .filter((e) => !ehRecado(e))
           .map((e) => (
             <p key={e.id} className="term-nota">
               · {e.texto}

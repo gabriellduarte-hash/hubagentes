@@ -108,6 +108,16 @@ export function registrarNaConversa(vida: Vida, ctx: ContextoVida, tipo: "pergun
 }
 
 /**
+ * Etapa 46 (D106): o recado da pessoa para a IA durante a execução. Vale para a etapa que está
+ * rodando (que recomeça com ele) e para as próximas. O texto cru fica em `dados.recado`.
+ */
+export function registrarRecado(vida: Vida, ctx: ContextoVida, texto: string, noId?: string): Vida {
+  const execucao_id = vida.execucao?.id;
+  if (!execucao_id) return vida;
+  return registrar(vida, evento(ctx, "nota", "voce", `Recado para a IA: ${texto}`, { execucao_id, ...(noId ? { no_id: noId } : {}), dados: { recado: texto } }));
+}
+
+/**
  * Registra o uso de uma ferramenta na execução aberta, na parte que a usou.
  * Não muda o estado da execução: é só o rastro do que a IA fez (leu, salvou, pediu).
  * `autor`: a receita da parte (como nos outros eventos dela).

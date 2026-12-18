@@ -324,6 +324,21 @@ export interface MensagemGuardada {
 }
 
 /** As mensagens de uma pergunta/resposta guardadas na tarefa, no formato das conversas soltas. */
+/** Etapa 46: os recados que a pessoa mandou durante esta execução, na ordem. */
+export function recadosDaExecucao(vida: Pick<Vida, "eventos">, execucaoId: string): string[] {
+  return vida.eventos.flatMap((e) => (e.tipo === "nota" && e.execucao_id === execucaoId && typeof e.dados?.recado === "string" ? [e.dados.recado] : []));
+}
+
+/** Os recados no pedido da etapa (no fim, onde a IA lê por último). Sem recado, nada. */
+export function notaDosRecados(recados: readonly string[]): string | undefined {
+  if (!recados.length) return undefined;
+  return [
+    "## Recados da pessoa durante esta execução",
+    "A pessoa mandou estes recados enquanto o trabalho rodava. Siga-os junto com o pedido: quando um recado muda algo do pedido, vale o recado, e o mais recente vale mais que os anteriores.",
+    ...recados.slice(-10).map((r, i) => `${i + 1}. ${r.trim().slice(0, 2000)}`),
+  ].join("\n");
+}
+
 export function mensagemDoEvento(e: Evento): MensagemGuardada | undefined {
   if (e.tipo !== "pergunta" && e.tipo !== "resposta") return undefined;
   const texto = (k: string) => (typeof e.dados?.[k] === "string" ? (e.dados[k] as string) : undefined);

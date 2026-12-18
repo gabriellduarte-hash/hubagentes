@@ -10474,3 +10474,25 @@ ul.pacote-problemas {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* O recado para a IA durante a execução (Etapa 46): é da pessoa, não uma decisão do hub. */
+.modo-recado .compositor-rotulo {
+  color: var(--texto);
+}
+
+.term-recado {
+  color: var(--texto);
+}
+
+.term-recado .term-ramo {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.term-recado-quem {
+  color: var(--texto-3);
+}
+
+.nota-recado {
+  color: var(--texto);
+}

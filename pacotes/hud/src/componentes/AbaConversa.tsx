@@ -9,7 +9,9 @@
  *
  * Etapa 46 (D106): com o hub, o campo também conversa. Pela leitura das palavras, a mensagem é
  * respondida (uma pergunta, uma ideia, uma conversa sobre a entrega: a IA responde sem fazer
- * trabalho) ou vira trabalho (o pedido de sempre); um clique troca antes de enviar.
+ * trabalho) ou vira trabalho (o pedido de sempre); um clique troca antes de enviar. Durante a
+ * execução, o campo é o recado para a IA (a etapa recomeça com ele) ou uma pergunta, respondida
+ * sem parar o trabalho.
  */
 import {
   chaveDaEtapa,
@@ -34,7 +36,7 @@ import { type ModoEnvio, useLoja } from "../estado/loja";
 import { aprovacoesPendentes, entradaPendente, etapasAtuais } from "../estado/rodar";
 import type { TarefaHud, VidaTarefa } from "../estado/tipos";
 import { usePainel } from "../estado/painel";
-import { conversar, iaFazSozinha, pararConversa, useMotores } from "../motores/conexoes";
+import { conversar, iaFazSozinha, mandarRecado, pararConversa, useMotores } from "../motores/conexoes";
 import { conversaPorChat } from "../motores/provedores";
 import { materialCom, referenciasDosAnexos } from "../arquivos/ler";
 import { BotaoAnexar, ListaAnexos, useAnexos } from "./Anexos";
@@ -183,9 +185,11 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tarefa.id, temRascunho]);
 
+  // Etapa 46 (D106): com o hub, o campo conversa e, durante a execução, manda recados para a IA.
+  const conversa = modoIa === "hub";
   const primeiraEntrada = tarefa.nos.find((n) => n.data.tipo === "entrada");
   const rotuloDaEntrada = primeiraEntrada?.data.tipo === "entrada" ? primeiraEntrada.data.rotulo : "material";
-  const composer: { modo: ModoEnvio | "comecar"; rotulo: string; marcador: string; botao: string; noId?: string } = entrada
+  const composer: { modo: ModoEnvio | "comecar" | "recado"; rotulo: string; marcador: string; botao: string; noId?: string } = entrada
     ? {
         modo: "entrada",
         rotulo: `Material para: ${entrada.rotulo}`,
@@ -233,7 +237,15 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
                 marcador: "Escreva o pedido ou anexe arquivos (\"mude o plano:\" refaz o plano)",
                 botao: "Começar",
               }
-          : {
+          : aberto && conversa && !anotando
+            ? {
+                // Etapa 46: o recado vai para a IA na hora; a pergunta é respondida sem parar.
+                modo: "recado",
+                rotulo: "Recado para a IA · a etapa recomeça já com ele",
+                marcador: "Mande um recado (\"use só os urgentes\") ou pergunte algo: a pergunta é respondida sem parar o trabalho",
+                botao: "Mandar recado",
+              }
+            : {
               modo: "nota",
               rotulo: aberto ? "Execução em andamento · nota no registro" : "Nota no registro",
               marcador: "Escreva uma nota (fica no registro e não vai para nenhuma IA)",
@@ -255,17 +267,22 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
   const [confirmando, setConfirmando] = useState(false);
   const pedindo = composer.modo === "comecar";
   // Etapa 46 (D106): com o hub, a mensagem pode ser conversa (a IA responde, sem trabalho) ou
-  // trabalho. O hub lê pelas palavras; o que a pessoa escolher manda.
-  const conversa = modoIa === "hub";
+  // trabalho (durante a execução, o recado). O hub lê pelas palavras; o que a pessoa escolher manda.
+  const recadando = composer.modo === "recado";
   const [escolha, setEscolha] = useState<Intencao | undefined>();
-  const leitura = pedindo && conversa && material.trim() ? intencaoDaMensagem(texto, { lugar: "tarefa", entregue: temConcluida, anexos: anexos.anexos.length }) : undefined;
+  const leitura =
+    (pedindo || recadando) && conversa && material.trim()
+      ? intencaoDaMensagem(texto, { lugar: "tarefa", entregue: temConcluida, executando: recadando, anexos: anexos.anexos.length })
+      : undefined;
   const respondendo = !!leitura && (escolha ?? leitura.intencao) === "conversa";
   const novoPlano = pedindo && !respondendo ? pedidoDeMudarPlano(texto) : undefined;
   // Quem monta o plano novo é a IA principal, como no pedido rápido (D38).
   const motorDoPlano = motorEfetivo(undefined, caderno);
   const iaDoPlano = !!motorDoPlano && !!conexoesIa[motorDoPlano.provedor] && conversaPorChat(motorDoPlano.provedor);
   const rotulo = respondendo
-    ? "Conversa · a IA responde aqui, sem fazer trabalho"
+    ? recadando
+      ? "Pergunta · a IA responde sem parar a execução"
+      : "Conversa · a IA responde aqui, sem fazer trabalho"
     : novoPlano
       ? "Mudar o plano · o hub propõe um plano novo e você confirma"
       : conversa && pedindo && temConcluida
@@ -338,10 +355,25 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
     setEnviarJa(true);
   }
 
+  /** Etapa 46: o recado vai para a IA da etapa que roda (ela recomeça com ele) e para as próximas. */
+  async function recado() {
+    if (!material.trim() || anexos.lendo) return;
+    try {
+      await mandarRecado(tarefa.id, material);
+      limparCampo();
+    } catch (erro) {
+      acoes().avisar(erro instanceof Error ? erro.message : String(erro), "erro");
+    }
+  }
+
   function enviar() {
     if (!material.trim() || anexos.lendo) return;
-    if (pedindo && respondendo) {
+    if ((pedindo || recadando) && respondendo) {
       void perguntar();
+      return;
+    }
+    if (composer.modo === "recado") {
+      void recado();
       return;
     }
     if (roteiro.estado) return;
@@ -595,9 +627,14 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
                   cancelar
                 </button>
               )}
-              {composer.modo === "comecar" && (
+              {(composer.modo === "comecar" || composer.modo === "recado") && (
                 <button type="button" className="link" onClick={() => setAnotando(true)}>
                   ou anotar no registro
+                </button>
+              )}
+              {composer.modo === "nota" && aberto && conversa && (
+                <button type="button" className="link" onClick={() => setAnotando(false)}>
+                  voltar ao recado
                 </button>
               )}
               {composer.modo === "nota" && !aberto && (
@@ -609,7 +646,7 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
             <textarea
               value={texto}
               placeholder={marcador}
-              rows={composer.modo === "nota" ? 1 : 3}
+              rows={composer.modo === "nota" ? 1 : composer.modo === "recado" ? 2 : 3}
               onChange={(e) => {
                 setTexto(e.target.value);
                 if (!e.target.value.trim()) setEscolha(undefined);
@@ -627,7 +664,7 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
             <div className="compositor-pe">
               <span className="compositor-pe-esq">
                 <BotaoAnexar rotulo="" aoEscolher={(arquivos) => void anexos.adicionar(arquivos)} />
-                {leitura && <IntencaoDoCampo lida={leitura.intencao} escolhida={escolha} aoEscolher={setEscolha} fazer={temConcluida ? "Fazer" : "Fazer como tarefa"} />}
+                {leitura && <IntencaoDoCampo lida={leitura.intencao} escolhida={escolha} aoEscolher={setEscolha} fazer={recadando ? "Recado" : temConcluida ? "Fazer" : "Fazer como tarefa"} />}
                 {!aberto && composer.modo === "comecar" && !material.trim() && (
                   <button
                     type="button"

@@ -36,6 +36,10 @@ import {
   distribuir,
   nomeCurto,
   registrarNaTarefa,
+  registrarRecado,
+  ErroHub,
+  recadosDaExecucao,
+  notaDosRecados,
   entregarEtapa,
   paraOModelo,
   partesDoNo,
@@ -351,6 +355,12 @@ export interface IaDoHub {
    * interrompida, a conversa registra, e a etapa espera um "Tentar de novo". false: não rodava.
    */
   interromper(tarefaId: string, noId: string): boolean;
+  /**
+   * Etapa 46 (D106): o recado da pessoa durante a execução. Fica na execução; a etapa que roda
+   * para sem contar como falha e recomeça já com ele (na mesma sessão, no Codex e no Claude Code).
+   * As próximas etapas também recebem. Lança sem execução aberta.
+   */
+  recado(tarefaId: string, texto: string): { recomecadas: number };
   /** Os limites mudaram: etapas paradas por limite tentam de novo. */
   limitesMudaram(): void;
   /** A IA principal monta o plano de um pedido (etapa 5). */
@@ -420,7 +430,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   const novoId = op.novoId ?? (() => crypto.randomUUID());
   const esperas = op.esperas ?? [5_000, 20_000];
   /** Por etapa: `chaveDaEtapa(tarefa, bloco)` (D38). */
-  const trabalhos = new Map<string, TrabalhoIa & { controle: AbortController; interrompida?: boolean }>();
+  /** `recado`: parou pelo recado da pessoa (Etapa 46): recomeça sozinha, sem falha. */
+  const trabalhos = new Map<string, TrabalhoIa & { controle: AbortController; interrompida?: boolean; recado?: boolean }>();
   /**
    * Etapa 27 (antes D40, a reserva): por etapa, a IA que assumiu nesta tentativa, porque a de antes
    * falhou ou porque a pessoa permitiu a troca. `tentadas`: as que já falharam (não voltam).
@@ -835,7 +846,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       const chave = chaveDe(motor.provedor);
       if (chave === undefined) return undefined; // a tela avisa que a IA não está conectada
       const emCurso = trabalhos.get(chaveEtapa);
-      if (emCurso && !emCurso.controle.signal.aborted && emCurso.tentativa === etapa.tentativa) return undefined;
+      // Etapa 46: a que parou pelo recado só recomeça depois de terminar de parar (a sessão é a mesma).
+      if (emCurso && (!emCurso.controle.signal.aborted || emCurso.recado) && emCurso.tentativa === etapa.tentativa) return undefined;
       const falha = falhas.get(chaveEtapa);
       if (falha && falha.tentativa === etapa.tentativa) return undefined;
       falhas.delete(chaveEtapa);
@@ -990,6 +1002,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             notaDeFerramentas(doCargo.length > 0, etapa.parte.receita, ferramentas.includes(PEDIR_AJUDA)),
           ],
           busca: noProjeto ? buscaDaEtapa(noProjeto.projeto, etapa, execucaoId) : undefined,
+          recados: notaDosRecados(recadosDaExecucao(vida, execucaoId)),
         }),
         janela,
         orcamentoDe(janela, estimarTokens(JSON.stringify(ferramentas.map(paraOModelo)))),
@@ -1780,6 +1793,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
 
       /** Etapa 31: a pessoa parou esta etapa. Fica parada, com "Tentar de novo", e a conversa diz. */
       const paradaPelaPessoa = () => {
+        // Etapa 46: parou pelo recado: sem falha; o "finally" chama a fila e ela recomeça com ele.
+        if (trabalhos.get(chaveEtapa)?.recado) return;
         if (!trabalhos.get(chaveEtapa)?.interrompida) return;
         falhas.set(chaveEtapa, {
           tarefaId: tarefa.id,
@@ -2517,6 +2532,30 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       trabalho.interrompida = true;
       trabalho.controle.abort();
       return true;
+    },
+
+    recado(tarefaId, texto) {
+      const limpo = texto.trim();
+      if (!limpo) throw new ErroHub("Escreva o recado antes de enviar.");
+      if (limpo.length > 20_000) throw new ErroHub("O recado passa de 20.000 caracteres: anexe como arquivo.");
+      const vida = op.armazem.retrato().vidas[tarefaId];
+      if (!vida?.execucao) throw new ErroHub("Nenhuma execução aberta nesta tarefa: a mensagem vira um pedido novo.");
+      const rodando = [...trabalhos.values()].filter((t) => t.tarefaId === tarefaId && !t.controle.signal.aborted);
+      // A nota fica na etapa que roda (ou na primeira que espera), para aparecer na linha dela.
+      const noId = rodando[0]?.noId ?? etapasAtuais(vida, op.catalogo)[0]?.no_id;
+      op.armazem.transacao((atual) => {
+        const t = atual.espaco.tarefas.find((x) => x.id === tarefaId);
+        const v = atual.vidas[tarefaId];
+        if (!t || !v?.execucao) throw new ErroHub("Nenhuma execução aberta nesta tarefa: a mensagem vira um pedido novo.");
+        const ctx = { agora: agora(), novoId, catalogo: op.catalogo, tarefa: t, caderno: atual.espaco.caderno };
+        return { vidas: { [tarefaId]: registrarRecado(v, ctx, limpo, noId) }, resultado: undefined };
+      });
+      for (const t of rodando) {
+        t.recado = true;
+        t.controle.abort();
+      }
+      avisar();
+      return { recomecadas: rodando.length };
     },
 
     responder(tarefaId, pedidoId, permitir, lembrar) {

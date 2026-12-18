@@ -141,7 +141,14 @@ function pecasDaSecao(
  */
 export function pecasDaEtapa(
   etapa: { instrucoes: TextoMontado; pedido: TextoMontado },
-  extras: { projeto?: string | undefined; retomada?: string | undefined; notas?: readonly (string | undefined)[]; busca?: string | undefined } = {},
+  extras: {
+    projeto?: string | undefined;
+    retomada?: string | undefined;
+    notas?: readonly (string | undefined)[];
+    busca?: string | undefined;
+    /** Etapa 46: os recados da pessoa durante a execução (no fim do pedido, nunca cortados). */
+    recados?: string | undefined;
+  } = {},
 ): PecaDoContexto[] {
   const sistema = etapa.instrucoes.secoes.map((s) =>
     s.camada === "empresa" ? pecasDaSecao(s, "sistema", "instrucoes", /^### Material de referência: /, 2) : pecasDaSecao(s, "sistema", "instrucoes", undefined, 0),
@@ -160,10 +167,11 @@ export function pecasDaEtapa(
     ...(extras.notas ?? []).filter((n): n is string => !!n).map((n) => [{ camada: "instrucoes" as const, onde: "sistema" as const, texto: n, corte: 0 as const }]),
   ];
   const busca: PecaDoContexto[][] = extras.busca ? [[{ camada: "busca", onde: "pedido", texto: extras.busca, corte: 1 }]] : [];
+  const recados: PecaDoContexto[][] = extras.recados ? [[{ camada: "material", onde: "pedido", texto: extras.recados, corte: 0 }]] : [];
   // Cada grupo (seção ou nota) começa separado do anterior por uma linha em branco.
   const comSeparador = (grupos: PecaDoContexto[][]) =>
     grupos.flatMap((g, i) => (i === 0 || !g.length ? g : [{ ...g[0]!, texto: `\n\n${g[0]!.texto}` }, ...g.slice(1)]));
-  return [...comSeparador([...sistema, ...notas]), ...comSeparador([...pedido, ...busca])];
+  return [...comSeparador([...sistema, ...notas]), ...comSeparador([...pedido, ...busca, ...recados])];
 }
 
 // ───────────────────────────── o corte ─────────────────────────────

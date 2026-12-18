@@ -5249,3 +5249,46 @@ Segunda parte da Etapa 46 (D106): a conversa funcionando, com o hub.
   - no início, a pergunta, a resposta chegando e terminada, a sugestão de tarefa e o "Fazer como
     tarefa" abrindo um plano de uma etapa;
   - na tarefa entregue, a pergunta respondida entre as execuções e o "Refaça…" lido como "Fazer".
+
+## D110. O recado para a IA durante a execução (2026-12-18)
+
+Terceira parte da Etapa 46 (D106).
+
+**O que a pessoa vê:**
+- **Durante a execução, o campo vira "Recado para a IA".** Antes era uma nota que nenhuma IA lia.
+  - O hub lê a mensagem e marca "Responder" ou "Recado", e um clique troca.
+  - "ou anotar no registro" continua para a nota que não vai para nenhuma IA.
+- **Uma pergunta** ("quanto falta?", "por que leu esse arquivo?") é respondida na conversa, sem
+  parar o trabalho.
+- **Um recado** ("use só os números de dezembro") vai para a IA na hora.
+  - A etapa que está rodando para e recomeça já com ele, sem virar falha e sem pedir "Tentar de
+    novo".
+  - No Codex e no Claude Code, recomeça na mesma sessão: a IA aproveita o que já leu e fez.
+  - As próximas etapas da execução também recebem o recado.
+- **No terminal,** o recado aparece entre as ações, na ordem em que chegou ("› Seu recado: …").
+  Nas Etapas, aparece na linha da etapa.
+
+**Por dentro:**
+- **O caminho:** `POST /api/ia/recado` grava uma nota na execução, com o texto em `dados.recado`,
+  na linha da etapa que roda (ou da primeira que espera).
+- **O que recomeça:** cada etapa que roda é interrompida com a marca de recado.
+  - Ao parar, ela não grava falha nem "Você parou".
+  - Só recomeça depois de terminar de parar, porque a sessão é a mesma.
+- **O que a IA recebe:** o pedido da etapa ganha, no fim, "Recados da pessoa durante esta
+  execução", com os recados numerados.
+  - Quando um recado muda algo do pedido, vale o recado, e o mais recente vale mais.
+  - Essa parte nunca é cortada para caber no contexto.
+- **Retomada:** a nota de retomada (Etapa 16) inclui "a pessoa mandou um recado" entre os motivos
+  de a etapa ter parado no meio.
+- **Sem execução aberta,** o hub recusa o recado: a mensagem vira um pedido novo.
+- **Só com o hub.** Numa execução feita pela IA conectada por MCP, o recado fica registrado, mas
+  não há etapa do hub para recomeçar.
+
+**Testado:**
+- **Com uma IA de chat:** a etapa para sem falha, recomeça com o recado no fim do pedido, e as
+  etapas seguintes também o recebem.
+- **Com o Codex de mentira:** a etapa recomeça no mesmo thread ("continuou a conversa de antes no
+  Codex") e entrega.
+- **No Chrome,** num hub de teste com um Ollama de mentira: o campo como "Recado", a etapa
+  recomeçando com "Refiz seguindo o seu recado", a linha do recado no terminal e a pergunta
+  respondida durante a execução.

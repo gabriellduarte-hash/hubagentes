@@ -79,6 +79,19 @@ function LinhasDoDiff({ texto }: { texto: string }) {
 }
 
 function LinhaDaAcao({ acao, aoAbrirArquivo }: { acao: AcaoNoTerminal; aoAbrirArquivo: (caminho: string) => void }) {
+  // Etapa 46: o recado da pessoa, como a mensagem dela no meio do trabalho.
+  if (acao.recado) {
+    return (
+      <li className="term-acao term-recado">
+        <span className="term-ramo" aria-hidden="true">
+          ›
+        </span>
+        <span className="term-acao-texto">
+          <span className="term-recado-quem">Seu recado:</span> {acao.texto}
+        </span>
+      </li>
+    );
+  }
   const linhas = textoDasLinhas(acao);
   const resto = (
     <>

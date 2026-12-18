@@ -6,7 +6,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type ConversaSolta, ErroMotor, type Tarefa } from "@hubagentes/nucleo";
+import { comecarRodada, type ContextoVida, type ConversaSolta, ErroMotor, receberEntrada, type Tarefa, vidaNova } from "@hubagentes/nucleo";
+import type { Armazem } from "../src/armazem";
 import { describe, expect, it } from "vitest";
 import { criarCodex } from "../src/codex";
 import { criarCofre } from "../src/cofre";
@@ -226,4 +227,96 @@ describe("Etapa 46: no hub", () => {
       codex.fechar();
     }
   }, 20_000);
+});
+
+/** Abre uma execução da tarefa com um pedido (como o "Começar" do HUD). */
+function abrirExecucao(armazem: Armazem, pedido = "Resuma os e-mails de hoje.") {
+  let n = 0;
+  armazem.transacao((r) => {
+    const tarefa = r.espaco.tarefas[0]!;
+    const ctx: ContextoVida = { agora: new Date(), novoId: () => `ex-${++n}`, catalogo, tarefa, caderno: r.espaco.caderno };
+    return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, pedido) }, resultado: undefined };
+  });
+}
+
+async function ate(condicao: () => boolean, ms = 5_000) {
+  const fim = Date.now() + ms;
+  while (!condicao()) {
+    if (Date.now() > fim) throw new Error("não aconteceu a tempo");
+    await new Promise((ok) => setTimeout(ok, 10));
+  }
+}
+
+describe("Etapa 46: o recado durante a execução", () => {
+  it("a etapa que roda para sem contar falha e recomeça com o recado no fim do pedido", async () => {
+    const pedidos: string[] = [];
+    const buscar = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+      const corpo = JSON.parse(String(init?.body)) as { tools?: { function: { name: string } }[]; messages: { content: unknown }[] };
+      // O teste de conexão responde na hora.
+      if (!corpo.tools || corpo.tools.some((t) => t.function.name === "verificar")) return Response.json({ model: "m", choices: [{ message: { content: "pronto" } }] });
+      pedidos.push(corpo.messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n"));
+      // A primeira vez fica pensando até ser interrompida; as outras entregam.
+      if (pedidos.length === 1) return new Promise<Response>((_, rejeitar) => init?.signal?.addEventListener("abort", () => rejeitar(new DOMException("parou", "AbortError"))));
+      return Response.json({ model: "m", choices: [{ message: { content: "Resumo curto, como você pediu." } }] });
+    }) as typeof fetch;
+    const armazem = armazemDeTeste();
+    const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), buscar, esperas: [0] });
+    try {
+      await ia.conectar("groq", "gsk_x");
+      // Sem execução aberta, o recado não tem para onde ir (a mensagem vira um pedido novo).
+      expect(() => ia.recado(TAREFA.id, "Faça mais curto")).toThrow(/Nenhuma execução aberta/);
+      abrirExecucao(armazem);
+      const [promessa] = ia.rodar();
+      await ate(() => pedidos.length === 1);
+      expect(() => ia.recado(TAREFA.id, "   ")).toThrow(/Escreva o recado/);
+      expect(ia.recado(TAREFA.id, "Faça o resumo bem mais curto, só os urgentes")).toEqual({ recomecadas: 1 });
+      await promessa;
+      const vida = () => armazem.retrato().vidas[TAREFA.id]!;
+      await ate(() => vida().eventos.some((e) => e.tipo === "entrega" && e.no_id === "triagem"));
+      // Não virou falha, nem "Você parou".
+      expect(ia.estado().falhas).toEqual({});
+      expect(vida().eventos.some((e) => e.dados?.interrompida)).toBe(false);
+      // O recado fica na linha da etapa, com o texto cru para a IA.
+      const nota = vida().eventos.find((e) => typeof e.dados?.recado === "string");
+      expect(nota).toMatchObject({ tipo: "nota", autor: "voce", no_id: "triagem", texto: "Recado para a IA: Faça o resumo bem mais curto, só os urgentes" });
+      // A primeira tentativa não tinha recado; a nova (e as etapas seguintes) recebem no fim do pedido.
+      expect(pedidos[0]).not.toContain("Recados da pessoa");
+      expect(pedidos.length).toBeGreaterThanOrEqual(2);
+      for (const p of pedidos.slice(1)) {
+        expect(p).toContain("## Recados da pessoa durante esta execução");
+        expect(p.trimEnd().endsWith("1. Faça o resumo bem mais curto, só os urgentes")).toBe(true);
+      }
+    } finally {
+      ia.parar();
+    }
+  });
+
+  it("com o Codex: a etapa recomeça na mesma sessão (o thread de antes) e entrega", async () => {
+    const armazem = armazemDeTeste();
+    const codex = criarCodex(CODEX);
+    const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), codex, esperas: [0] });
+    try {
+      await ia.entrarNoCodex();
+      await ate(() => ia.estado().conexoes.some((c) => c.provedor === "codex"));
+      abrirExecucao(armazem);
+      ia.rodar();
+      // O Codex de mentira pede para rodar "npm test" e espera a pessoa: a etapa está trabalhando.
+      await ate(() => Object.keys(ia.estado().pedidos).length === 1, 10_000);
+      expect(ia.recado(TAREFA.id, "Não rode os testes, só leia")).toEqual({ recomecadas: 1 });
+      // Recomeça sozinha, no mesmo thread, e pede de novo: agora a pessoa permite.
+      await ate(() => Object.values(ia.estado().pedidos).some((p) => p.tarefaId === TAREFA.id) && Object.values(ia.estado().trabalhos).some((t) => t.sessao?.retomada), 10_000);
+      const pedido = Object.values(ia.estado().pedidos)[0]!;
+      ia.responder(TAREFA.id, pedido.id, true);
+      const vida = () => armazem.retrato().vidas[TAREFA.id]!;
+      await ate(() => vida().eventos.some((e) => e.tipo === "entrega" && e.no_id === "triagem"), 10_000);
+      const entrega = vida().eventos.find((e) => e.tipo === "entrega" && e.no_id === "triagem")!;
+      expect(entrega.texto).toMatch(/^Feito \(accept/);
+      expect(entrega.dados?.retomada).toBe("continuou a conversa de antes no Codex");
+      expect(ia.estado().falhas).toEqual({});
+    } finally {
+      ia.parar();
+      codex.fechar();
+    }
+  }, 30_000);
 });

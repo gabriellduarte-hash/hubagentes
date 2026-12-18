@@ -14,10 +14,15 @@ import {
   intencaoDaMensagem,
   mensagemDoEvento,
   mensagensDaTarefa,
+  montarPacote,
+  notaDosRecados,
   type OndeEstaAMensagem,
+  pecasDaEtapa,
   pedidoDaConversa,
+  recadosDaExecucao,
   receberEntrada,
   registrarNaTarefa,
+  registrarRecado,
   sugestaoDeTarefa,
   type Tarefa,
   tituloDaConversa,
@@ -199,5 +204,39 @@ describe("Etapa 46: o que a IA da conversa recebe", () => {
     expect(tituloDaConversa("O que é EBITDA?\nE o lucro?")).toBe("O que é EBITDA?");
     expect(tituloDaConversa("x".repeat(30) + " " + "y".repeat(40))).toBe(`${"x".repeat(30)}…`);
     expect(tituloDaConversa("  ")).toBe("Conversa");
+  });
+});
+
+describe("Etapa 46: o recado durante a execução", () => {
+  const ctx = (): ContextoVida => {
+    let n = 0;
+    return { agora: new Date("2026-12-18T10:00:00Z"), novoId: () => `r-${++n}`, catalogo, tarefa: TAREFA, caderno: Caderno.parse({}) };
+  };
+
+  it("fica na execução aberta (na linha da etapa), e a IA recebe os desta execução, na ordem", () => {
+    const c = ctx();
+    // Sem execução aberta, nada muda.
+    expect(registrarRecado(vidaNova(), c, "use só os urgentes")).toEqual(vidaNova());
+    let vida = receberEntrada(comecarRodada(vidaNova(), c), c, "Um post sobre o relógio Azul.");
+    const execucao = vida.execucao!.id;
+    vida = registrarRecado(vida, c, "Mais curto", "escrever");
+    vida = registrarRecado(vida, c, "E sem emojis", "escrever");
+    expect(vida.eventos.at(-1)).toMatchObject({ tipo: "nota", autor: "voce", execucao_id: execucao, no_id: "escrever", texto: "Recado para a IA: E sem emojis", dados: { recado: "E sem emojis" } });
+    expect(recadosDaExecucao(vida, execucao)).toEqual(["Mais curto", "E sem emojis"]);
+    expect(recadosDaExecucao(vida, "outra")).toEqual([]);
+    expect(notaDosRecados([])).toBeUndefined();
+    const nota = notaDosRecados(recadosDaExecucao(vida, execucao))!;
+    expect(nota).toContain("vale o recado, e o mais recente vale mais");
+    expect(nota.endsWith("1. Mais curto\n2. E sem emojis")).toBe(true);
+  });
+
+  it("vai no fim do pedido da etapa e nunca é cortado", () => {
+    const etapa = {
+      instrucoes: { texto: "", secoes: [{ camada: "instrucoes", titulo: "Instruções", linhas: ["Escreva o post."] }] },
+      pedido: { texto: "", secoes: [{ camada: "material", titulo: "Material recebido", linhas: ["### De: Pedido", "x".repeat(40_000)] }] },
+    } as unknown as Parameters<typeof pecasDaEtapa>[0];
+    const pacote = montarPacote(pecasDaEtapa(etapa, { recados: "## Recados da pessoa durante esta execução\n1. Mais curto" }), 4_000, 3_000);
+    expect(pacote.uso.cortes).toBeGreaterThan(0);
+    expect(pacote.pedido.endsWith("## Recados da pessoa durante esta execução\n1. Mais curto")).toBe(true);
   });
 });

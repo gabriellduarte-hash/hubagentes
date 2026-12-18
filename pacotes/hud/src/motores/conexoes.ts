@@ -274,6 +274,13 @@ export async function conversar(p: PerguntaParaIa): Promise<{ chave: string; con
   return r;
 }
 
+/** Etapa 46: o recado para a IA durante a execução (a etapa que roda recomeça já com ele). Lança ErroMotor. */
+export async function mandarRecado(tarefaId: string, texto: string): Promise<{ recomecadas: number }> {
+  const r = await hub<{ recomecadas: number }>("/recado", { tarefa_id: tarefaId, texto });
+  await atualizarIaDoHub();
+  return r;
+}
+
 export async function pararConversa(chave: string): Promise<void> {
   await hub("/conversar/parar", { chave });
   await atualizarIaDoHub();
