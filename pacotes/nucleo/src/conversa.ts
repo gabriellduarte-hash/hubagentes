@@ -85,6 +85,8 @@ const IRREGULARES = [
   "seguir", "leia", "ler", "veja",
 ];
 const FAZER = new Set([...VERBOS_DE_FAZER.flatMap(formas), ...IRREGULARES]);
+// "para" quase sempre é a preposição ("E para as contas da casa, como…?"); "pare" continua.
+FAZER.delete("para");
 
 /** Os verbos de conversar: "explique", "me diga", "fale sobre". */
 const VERBOS_DE_CONVERSAR = new Set(
@@ -315,13 +317,25 @@ export interface MensagemGuardada {
   via?: string | undefined;
   /** Na resposta: o pedido que a IA sugeriu fazer como tarefa. */
   tarefa?: string | undefined;
-  /** Na resposta que não veio: o porquê. */
+  /** Na resposta que não veio: o porquê ("parada" quando a pessoa parou). */
   erro?: string | undefined;
+  /** Na pergunta: os nomes dos arquivos que foram junto. */
+  anexos?: string[] | undefined;
 }
 
 /** As mensagens de uma pergunta/resposta guardadas na tarefa, no formato das conversas soltas. */
 export function mensagemDoEvento(e: Evento): MensagemGuardada | undefined {
   if (e.tipo !== "pergunta" && e.tipo !== "resposta") return undefined;
   const texto = (k: string) => (typeof e.dados?.[k] === "string" ? (e.dados[k] as string) : undefined);
-  return { id: e.id, em: e.em, autor: e.tipo === "pergunta" ? "voce" : "ia", texto: e.texto, via: texto("via"), tarefa: texto("tarefa"), erro: texto("erro") };
+  const anexos = Array.isArray(e.dados?.anexos) ? (e.dados.anexos as unknown[]).filter((a): a is string => typeof a === "string") : [];
+  return {
+    id: e.id,
+    em: e.em,
+    autor: e.tipo === "pergunta" ? "voce" : "ia",
+    texto: e.texto,
+    via: texto("via"),
+    tarefa: texto("tarefa"),
+    erro: texto("erro"),
+    ...(anexos.length ? { anexos } : {}),
+  };
 }

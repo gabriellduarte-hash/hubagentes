@@ -169,7 +169,7 @@ export function Inicio() {
           {saudacao(agora)} · {agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
         </span>
         <h1>O que vamos criar agora?</h1>
-        <PedidoRapido key={inicial.chave} inicial={inicial.texto} inicialReceita={inicial.receita} sugestoes />
+        <PedidoRapido key={inicial.chave} inicial={inicial.texto} inicialReceita={inicial.receita} sugestoes conversa />
       </section>
       <Resumo />
     </div>

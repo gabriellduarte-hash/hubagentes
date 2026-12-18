@@ -70,6 +70,7 @@ describe("Etapa 46: a intenção de cada mensagem", () => {
       "obrigado!",
       "Bom dia",
       "Valeu, ficou ótimo",
+      "E para as contas da casa, como você organizaria a planilha?",
     ]) {
       expect(intencao(texto), texto).toEqual({ intencao: "conversa", certeza: "alta" });
     }

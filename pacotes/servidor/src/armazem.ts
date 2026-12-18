@@ -27,9 +27,11 @@ import type { Envio } from "./envios";
 import {
   agentesAntigos,
   type Caderno,
+  type ConversaSolta,
   ErroHub,
   Espaco,
   type EventoDaOperacao,
+  type MensagemGuardada,
   migrarCaderno,
   migrarEspaco,
   migrarOperacao,
@@ -208,8 +210,32 @@ export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: Data
       );
       CREATE INDEX IF NOT EXISTS envios_execucao ON envios (execucao_id);`),
   },
+  {
+    para: 10,
+    o_que: "Etapa 46: as conversas do início (perguntas e respostas fora das tarefas)",
+    fazer: (db) =>
+      db.exec(`CREATE TABLE IF NOT EXISTS conversas (
+        id TEXT PRIMARY KEY,
+        titulo TEXT NOT NULL,
+        criada_em TEXT NOT NULL,
+        atualizada_em TEXT NOT NULL,
+        mensagens TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS conversas_atualizada ON conversas (atualizada_em);`),
+  },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
+/** Etapa 46: quantas mensagens uma conversa do início guarda (as mais antigas saem). */
+export const MENSAGENS_POR_CONVERSA = 200;
+
+/** Uma conversa do início na lista (sem as mensagens). */
+export interface ResumoDaConversa {
+  id: string;
+  titulo: string;
+  criada_em: string;
+  atualizada_em: string;
+  mensagens: number;
+}
 const BACKUPS_GUARDADOS = 5;
 
 export interface Secao<T> {
@@ -688,6 +714,41 @@ export class Armazem {
            detalhe = excluded.detalhe, resumo = excluded.resumo, no_id = COALESCE(excluded.no_id, envios.no_id)`,
       )
       .run(e.chave, e.tarefa_id ?? null, e.execucao_id ?? null, e.no_id ?? null, e.tipo, e.destino, e.resumo, e.estado, e.processo, e.criado_em, e.atualizado_em, e.detalhe ?? null);
+  }
+
+  // ─── conversas do início (Etapa 46, D106) ───
+
+  /** As conversas mais recentes, sem as mensagens (a lista do início). */
+  conversas(limite = 30): ResumoDaConversa[] {
+    const linhas = this.db.prepare("SELECT id, titulo, criada_em, atualizada_em, json_array_length(mensagens) AS n FROM conversas ORDER BY atualizada_em DESC LIMIT ?").all(limite) as {
+      id: string;
+      titulo: string;
+      criada_em: string;
+      atualizada_em: string;
+      n: number;
+    }[];
+    return linhas.map((l) => ({ id: l.id, titulo: l.titulo, criada_em: l.criada_em, atualizada_em: l.atualizada_em, mensagens: l.n }));
+  }
+
+  lerConversa(id: string): ConversaSolta | undefined {
+    const linha = this.db.prepare("SELECT * FROM conversas WHERE id = ?").get(id) as Record<string, string> | undefined;
+    if (!linha) return undefined;
+    return { id: linha.id!, titulo: linha.titulo!, criada_em: linha.criada_em!, atualizada_em: linha.atualizada_em!, mensagens: JSON.parse(linha.mensagens!) as MensagemGuardada[] };
+  }
+
+  /** Grava a conversa inteira (as mensagens mais antigas saem depois de MENSAGENS_POR_CONVERSA). */
+  gravarConversa(c: ConversaSolta) {
+    const mensagens = c.mensagens.slice(-MENSAGENS_POR_CONVERSA);
+    this.db
+      .prepare(
+        `INSERT INTO conversas (id, titulo, criada_em, atualizada_em, mensagens) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET titulo = excluded.titulo, atualizada_em = excluded.atualizada_em, mensagens = excluded.mensagens`,
+      )
+      .run(c.id, c.titulo, c.criada_em, c.atualizada_em, JSON.stringify(mensagens));
+  }
+
+  apagarConversa(id: string): boolean {
+    return Number(this.db.prepare("DELETE FROM conversas WHERE id = ?").run(id).changes) > 0;
   }
 
   // ─── consumo (etapa 4) ───

@@ -132,6 +132,7 @@ import type { ClaudeCodeDoHub, ContaClaudeCode } from "./claude-code";
 import type { ClisDoHub, EstadoDoCli } from "./clis";
 import type { DecisaoDoHub, Gateway, PedidoDoMotor } from "./gateway";
 import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
+import { type Conversas, criarConversas, type RespostaIa } from "./conversa";
 import type { AntigravityDoHub, DeteccaoAntigravity } from "./antigravity";
 import { lerLimites, limiteAtingido } from "./limites";
 import type { CodigoDasExtensoes } from "@hubagentes/sdk";
@@ -259,6 +260,8 @@ export interface EstadoIa {
   falhas: Record<string, FalhaIa>;
   /** A ferramenta esperando permissão, por etapa. */
   pedidos: Record<string, PedidoIa>;
+  /** Etapa 46: as respostas da conversa chegando, pela tarefa (ou "conversa:<id>", no início). */
+  respostas: Record<string, RespostaIa>;
 }
 
 export interface ResultadoConexao {
@@ -366,6 +369,8 @@ export interface IaDoHub {
   ollama: ReturnType<typeof criarBaixador>;
   /** Etapa 25: a mesma tarefa do Patch em cada IA escolhida, com o relatório. */
   comparacoes: Comparacoes;
+  /** Etapa 46 (D106): a conversa, pela mesma IA das etapas, sem nada que mude algo. */
+  conversas: Conversas;
   parar(): void;
 }
 
@@ -2236,6 +2241,67 @@ export function criarIa(op: OpcoesIa): IaDoHub {
   });
 
   /**
+   * Etapa 46 (D106): a conversa. Responde a IA da etapa que roda na tarefa, a da tarefa, a
+   * principal ou a primeira conectada, nessa ordem.
+   */
+  const conversas = criarConversas({
+    armazem: op.armazem,
+    catalogo: op.catalogo,
+    agora,
+    novoId,
+    avisar,
+    modelosDe,
+    buscar,
+    iaDaConversa: (tarefa) => {
+      const caderno = op.armazem.retrato().espaco.caderno;
+      const candidatos: Motor[] = [];
+      if (tarefa) {
+        for (const t of trabalhos.values()) if (t.tarefaId === tarefa.id && !t.controle.signal.aborted) candidatos.push({ provedor: t.provedor, modelo: t.modelo });
+        for (const n of tarefa.fluxo.nos) {
+          const m = n.tipo === "parte" ? motorEfetivo(n, caderno) : undefined;
+          if (m) candidatos.push(m);
+        }
+      }
+      const principal = motorEfetivo(undefined, caderno);
+      if (principal) candidatos.push(principal);
+      for (const p of ORDEM_PROVEDORES) candidatos.push(motorDaIa(p, undefined));
+      const escolhida = candidatos.find((c) => chaveDe(c.provedor) !== undefined);
+      if (!escolhida) return undefined;
+      return { provedor: escolhida.provedor, modelo: escolhida.modelo, chave: chaveDoMotor(escolhida.provedor, chaveDe(escolhida.provedor)!), motor: adaptadorDe(escolhida.provedor) };
+    },
+    agoraNaTarefa: (tarefaId) => {
+      const ativos = [...trabalhos.values()].filter((t) => t.tarefaId === tarefaId && !t.controle.signal.aborted);
+      if (!ativos.length) return undefined;
+      const vida = op.armazem.retrato().vidas[tarefaId];
+      const nos = vida?.execucao?.planta.fluxo.nos ?? [];
+      const etapas = ativos.map((t) => {
+        const no = nos.find((n) => n.id === t.noId);
+        const fazendo =
+          t.fase === "permissao" ? "esperando a permissão da pessoa" : t.fase === "ferramenta" ? `usando ${t.ferramenta ?? "uma ferramenta"}${t.alvo ? ` em ${t.alvo}` : ""}` : t.fase === "conferindo" ? "o hub confere a entrega" : "pensando";
+        return `a etapa "${no ? nomeDoNo(no, op.catalogo) : t.noId}" está rodando em ${viaDoMotor(t.provedor, t.modelo)} (${fazendo})`;
+      });
+      const acoes = (vida?.eventos ?? [])
+        .filter((e) => e.tipo === "ferramenta" && e.execucao_id === vida?.execucao?.id)
+        .slice(-6)
+        .map((e) => e.texto.split("\n")[0]);
+      return `${etapas.join("; ")}.${acoes.length ? ` Últimas ações: ${acoes.join("; ")}.` : ""}`;
+    },
+    registrarUso: (u) =>
+      op.armazem.registrarUso({
+        em: agora().toISOString(),
+        tarefa_id: u.chave,
+        no_id: "conversa",
+        provedor: u.provedor,
+        modelo: u.modelo,
+        tokens_entrada: u.entrada,
+        tokens_saida: u.saida,
+        ms: u.ms,
+        ferramentas: 0,
+        ok: u.ok,
+      }),
+  });
+
+  /**
    * Etapa 26: o histórico de cada IA para a escolha automática. As etapas e falhas dos últimos 30
    * dias (o Desempenho) e a última comparação terminada. Guardado por um minuto: a fila roda a
    * cada mudança.
@@ -2268,6 +2334,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
 
   return {
     comparacoes,
+    conversas,
     estado() {
       const sem = <T extends { controle?: unknown }>({ controle: _c, ...resto }: T) => resto;
       return {
@@ -2276,6 +2343,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         trabalhos: Object.fromEntries([...trabalhos].map(([id, t]) => [id, sem(t)])),
         falhas: Object.fromEntries(falhas),
         pedidos: Object.fromEntries([...pedidos].map(([id, { resolver: _r, aoLembrar: _l, ...p }]) => [id, p])),
+        respostas: conversas.estado(),
       };
     },
 
@@ -2546,6 +2614,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       parado = true;
       for (const t of trabalhos.values()) t.controle.abort();
       comparacoes.fechar();
+      conversas.fechar();
       op.codex?.fechar();
     },
   };

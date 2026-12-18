@@ -5187,3 +5187,65 @@ aba Fluxo. O recado para a IA durante a execução fica na Etapa 46 (D106).
   etapa trabalhando com a permissão, o diff aberto, a execução entregue, e a troca para Etapas
   continuando depois de recarregar a página.
 
+
+## D109. A conversa no início e na tarefa (2026-12-18)
+
+Segunda parte da Etapa 46 (D106): a conversa funcionando, com o hub.
+
+**No início:**
+- **A caixa também conversa.** Enquanto a pessoa escreve, o hub mostra "Responder" ou "Fazer como
+  tarefa" ao lado do botão, e um clique troca.
+  - Na conversa, o tipo de trabalho e o e-mail somem (são do trabalho).
+  - Embaixo aparece "Só a resposta, sem plano nem trabalho", com a IA que responde.
+- **A conversa aparece acima da caixa, como num chat.**
+  - A resposta chega ao vivo, já formatada, com os segundos e "parar".
+  - Em cima ficam "Nova conversa" e "Apagar".
+  - Com a caixa vazia, as últimas conversas aparecem embaixo para retomar.
+  - Ao trocar de página e voltar, a conversa aberta continua.
+- **"Fazer como tarefa" em cada resposta.**
+  - Fica em destaque quando a IA sugeriu o pedido, com o texto dela ao lado.
+  - Um clique põe o pedido na caixa e abre o "Entendi assim".
+  - O plano sai só do pedido. O que foi conversado vai junto para a tarefa, embaixo do pedido
+    ("O que conversamos antes").
+- **"Só responder" no "Entendi assim":** para quando era só uma pergunta.
+
+**Na tarefa:**
+- **A pergunta e a resposta ficam entre as execuções.**
+- **Sem execução rodando, o campo lê a intenção.**
+  - Depois de uma entrega, o campo diz "Pergunte, discuta a entrega ou peça o próximo passo".
+  - O rótulo vira "Conversa · a IA responde aqui, sem fazer trabalho" ou "Próximo passo", e o
+    botão, "Enviar" ou "Fazer".
+  - "mude o plano:" continua refazendo o plano.
+- **A próxima execução recebe o que foi conversado** depois da última entrega ("O que vocês
+  conversaram depois").
+
+**Onde não há conversa, por enquanto:**
+- **No modo navegador** (sem o hub), a caixa continua só de pedidos.
+- **Na página de um projeto,** também, porque a conversa ainda não recebe o contexto do projeto.
+
+**Por dentro:**
+- **O caminho:** `POST /api/ia/conversar` grava a pergunta e começa a resposta.
+  - O texto chegando fica no estado da IA (`respostas`), como o trabalho de uma etapa.
+  - `conversar/parar` para a resposta.
+- **Onde fica guardada:**
+  - na tarefa, como eventos "pergunta" e "resposta", sem execução;
+  - no início, na tabela `conversas`, com até 200 mensagens por conversa.
+- **Quem responde:** a IA da etapa que está rodando na tarefa. Senão, a da tarefa; senão, a
+  principal; senão, a primeira conectada.
+- **Como a IA roda:** sem ferramentas, numa pasta vazia do hub, com uma volta só.
+  - O Codex roda em leitura e com tudo negado.
+  - O Claude Code roda com `--tools ""`.
+  - O consumo entra na tabela de uso.
+- **Na leitura das palavras,** "para" deixou de contar como o verbo parar. "E para as contas da
+  casa, como…?" é pergunta.
+
+**Testado:**
+- **Testes novos:**
+  - no núcleo, a leitura e o contexto;
+  - no servidor, a resposta sem ferramentas, em leitura e na pasta vazia, o parar, o erro e a falta
+    de IA; uma IA de chat no hub; e o Codex de mentira com o comando negado;
+  - no HUD, o pedido com a conversa, as mensagens, a troca no campo e o texto chegando.
+- **No Chrome,** num hub de teste com um Ollama de mentira que responde em streaming:
+  - no início, a pergunta, a resposta chegando e terminada, a sugestão de tarefa e o "Fazer como
+    tarefa" abrindo um plano de uma etapa;
+  - na tarefa entregue, a pergunta respondida entre as execuções e o "Refaça…" lido como "Fazer".

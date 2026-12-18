@@ -14,6 +14,7 @@ import {
   type Afazer,
   type Ajuda,
   type ContextoOcupado,
+  type ConversaSolta,
   desafioS256,
   enderecoDeConexao,
   ErroMotor,
@@ -51,6 +52,26 @@ export interface Conexao {
   /** Só no modo navegador. */
   chave?: string;
   lembrar?: boolean;
+}
+
+/** Etapa 46: a resposta da conversa chegando (por tarefa, ou "conversa:<id>" no início). */
+export interface RespostaAoVivo {
+  chave: string;
+  pergunta: string;
+  provedor: Provedor;
+  modelo: string;
+  via: string;
+  inicio: string;
+  parcial?: string | undefined;
+}
+
+/** Uma conversa do início na lista (sem as mensagens). */
+export interface ResumoDaConversa {
+  id: string;
+  titulo: string;
+  criada_em: string;
+  atualizada_em: string;
+  mensagens: number;
 }
 
 /** Uma etapa que uma IA está fazendo agora. */
@@ -157,6 +178,8 @@ interface EstadoMotores {
   pedidos: Record<string, PedidoPermissao>;
   /** Etapa 26: o histórico de cada IA que o hub usa na escolha automática (só com o hub). */
   historico: HistoricoDasIas;
+  /** Etapa 46: as respostas da conversa chegando (só com o hub). */
+  respostas: Record<string, RespostaAoVivo>;
   responderPermissao(tarefaId: string, id: string, permitir: boolean, lembrar?: boolean): Promise<void>;
   /**
    * O roteiro do pedido (D37), já com quem faz cada etapa (D38). `cargo`: quem a pessoa escolheu;
@@ -231,6 +254,43 @@ async function hub<T>(caminho: string, corpo?: unknown): Promise<T> {
   return dados as T;
 }
 
+// ───────────── Etapa 46 (D106): a conversa (só com o hub) ─────────────
+
+/** O que vai para a IA numa pergunta: na tarefa (`tarefa_id`) ou numa conversa do início. */
+export interface PerguntaParaIa {
+  tarefa_id?: string | undefined;
+  conversa_id?: string | undefined;
+  /** O que a pessoa escreveu (fica guardado). */
+  mensagem: string;
+  /** Com arquivos: a mensagem com o texto deles (vai para a IA). */
+  material?: string | undefined;
+  anexos?: readonly string[] | undefined;
+}
+
+/** Manda a pergunta; a resposta chega em `respostas` e fica gravada onde a pergunta está. Lança ErroMotor. */
+export async function conversar(p: PerguntaParaIa): Promise<{ chave: string; conversaId?: string; perguntaId: string }> {
+  const r = await hub<{ chave: string; conversaId?: string; perguntaId: string }>("/conversar", p);
+  await atualizarIaDoHub();
+  return r;
+}
+
+export async function pararConversa(chave: string): Promise<void> {
+  await hub("/conversar/parar", { chave });
+  await atualizarIaDoHub();
+}
+
+export async function listarConversas(): Promise<ResumoDaConversa[]> {
+  return (await hub<{ conversas: ResumoDaConversa[] }>("/conversas")).conversas;
+}
+
+export async function lerConversa(id: string): Promise<ConversaSolta> {
+  return (await hub<{ conversa: ConversaSolta }>(`/conversas/${encodeURIComponent(id)}`)).conversa;
+}
+
+export async function apagarConversa(id: string): Promise<void> {
+  await fetch(`/api/ia/conversas/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 /** Sem IA da equipe (ou a dela saiu): esta passa a ser. No modo hub, quem faz isso é o hub. */
 function virarDaEquipe(provedor: Provedor, modelo: string): boolean {
   const { caderno } = useLoja.getState();
@@ -248,6 +308,7 @@ export const useMotores = create<EstadoMotores>()((set, get) => ({
   falhas: {},
   pedidos: {},
   historico: {},
+  respostas: {},
 
   async roteiro(pedido, anexos, receita, sugerido) {
     // D38/D82: `receita` é a que a pessoa escolheu; sem ela, o automático (a IA divide as partes).
@@ -354,6 +415,7 @@ interface EstadoDoHub {
   falhas: Record<string, Falha>;
   pedidos?: Record<string, PedidoPermissao>;
   historico?: HistoricoDasIas;
+  respostas?: Record<string, RespostaAoVivo>;
 }
 
 /** Traz do hub quais IAs estão conectadas e o que estão fazendo. */
@@ -368,6 +430,7 @@ export async function atualizarIaDoHub(): Promise<void> {
       falhas: e.falhas,
       pedidos: e.pedidos ?? {},
       historico: e.historico ?? {},
+      respostas: e.respostas ?? {},
     });
   } catch {
     // sem hub agora: a sincronia mostra "reconectando"
@@ -381,7 +444,7 @@ export async function atualizarIaDoHub(): Promise<void> {
 export async function ativarModoHub(): Promise<void> {
   const locais = Object.entries(useMotores.getState().conexoes).filter(([, c]) => c?.chave) as [Provedor, Conexao][];
   for (const t of Object.values(useMotores.getState().trabalhos)) t.controle?.abort();
-  useMotores.setState({ modo: "hub", conexoes: {}, trabalhos: {}, falhas: {}, pedidos: {} });
+  useMotores.setState({ modo: "hub", conexoes: {}, trabalhos: {}, falhas: {}, pedidos: {}, respostas: {} });
   modoDeExecucao.hub = true;
   armazenamento.apagar(LEMBRADAS);
   await atualizarIaDoHub();

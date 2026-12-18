@@ -561,9 +561,31 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (req.method === "GET" && acao === "ollama/baixar") return enviarJson(res, 200, { progresso: ia.ollama.progresso() });
       // Etapa 25: comparar as IAs. GET: a mais recente; POST: começa; POST parar.
       if (req.method === "GET" && acao === "comparacao") return enviarJson(res, 200, { comparacao: ia.comparacoes.atual() ?? null });
+      // Etapa 46 (D106): as conversas do início. GET: a lista ou uma; DELETE: apaga uma.
+      if (req.method === "GET" && acao === "conversas") return enviarJson(res, 200, { conversas: op.armazem.conversas() });
+      if (acao.startsWith("conversas/") && (req.method === "GET" || req.method === "DELETE")) {
+        const id = decodeURIComponent(acao.slice("conversas/".length));
+        if (req.method === "DELETE") {
+          ia.conversas.parar(`conversa:${id}`);
+          return enviarJson(res, 200, { apagada: op.armazem.apagarConversa(id) });
+        }
+        const conversa = op.armazem.lerConversa(id);
+        if (!conversa) throw new ErroHttp(404, "Essa conversa não existe mais.");
+        return enviarJson(res, 200, { conversa });
+      }
       if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
       const corpo = ((await lerCorpo(req)) ?? {}) as Record<string, unknown>;
       if (acao === "comparacao/parar") return enviarJson(res, 200, { parou: ia.comparacoes.parar() });
+      // Etapa 46: uma pergunta para a IA (na tarefa, ou numa conversa do início). A resposta chega
+      // em ia.estado().respostas e fica gravada onde a pergunta está.
+      if (acao === "conversar") {
+        const texto = (k: string) => (typeof corpo[k] === "string" && (corpo[k] as string).trim() ? (corpo[k] as string) : undefined);
+        const anexos = Array.isArray(corpo.anexos) ? corpo.anexos.filter((a): a is string => typeof a === "string").slice(0, 20) : undefined;
+        const r = ia.conversas.perguntar({ tarefaId: texto("tarefa_id"), conversaId: texto("conversa_id"), mensagem: texto("mensagem") ?? "", material: texto("material"), anexos });
+        avisarEmBreve();
+        return enviarJson(res, 200, r);
+      }
+      if (acao === "conversar/parar") return enviarJson(res, 200, { parou: typeof corpo.chave === "string" && ia.conversas.parar(corpo.chave) });
       if (acao === "comparacao") {
         const pedidas = Array.isArray(corpo.provedores) ? corpo.provedores.map(provedorDe) : [];
         const conectadas = new Set(ia.estado().conexoes.map((c) => c.provedor));

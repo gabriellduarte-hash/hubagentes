@@ -10358,3 +10358,119 @@ ul.pacote-problemas {
   color: var(--texto-3);
   font-size: 11.5px;
 }
+
+/* ───────────── Etapa 46 (D106): a conversa ───────────── */
+
+/* "Responder" | "Fazer como tarefa": o que o campo vai fazer com a mensagem. */
+.intencao {
+  flex: none;
+}
+
+.intencao button {
+  white-space: nowrap;
+}
+
+.modo-conversa .compositor-rotulo {
+  color: var(--texto);
+}
+
+.conversa-texto {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.conversa-resposta .balao {
+  border-top-left-radius: 4px;
+}
+
+.conversa-erro {
+  margin: 0;
+  color: var(--erro);
+}
+
+.conversa-falhou .balao {
+  border-color: color-mix(in oklab, var(--erro) 45%, var(--borda-forte));
+}
+
+.conversa-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--borda);
+}
+
+.conversa-sugestao {
+  min-width: 0;
+  max-width: 46ch;
+  overflow: hidden;
+  color: var(--texto-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversa-chegando .balao-topo .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+}
+
+.conversa-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* No início: a conversa fica acima da caixa, como num chat. */
+.conversa-inicio {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: var(--traco) solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--fundo);
+}
+
+.conversa-inicio-topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--texto-3);
+  font-size: 12px;
+}
+
+.conversa-inicio-topo strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--texto-2);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversa-inicio-lista {
+  max-height: min(52vh, 560px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.conversas-recentes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-left: 4px;
+  font-size: 12.5px;
+}
+
+.conversas-recentes .link {
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

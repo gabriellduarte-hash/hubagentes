@@ -402,10 +402,10 @@ aprovado (telas Conectar, Plano e Execução):
   Etapa 46 (D108)
 
 **Etapa 46. Conversar, perguntar e pedir (D106)**
-- [ ] O hub lê a intenção de cada mensagem (conversa, tarefa, recado, mudar o plano), pelas
-  palavras, com a troca a um clique
-- [ ] A conversa responde pela mesma IA das etapas, sem nada que mude algo, com o contexto da
-  tarefa; fica na conversa da tarefa ou, no início, guardada no hub
+- [x] O hub lê a intenção de cada mensagem (conversa, tarefa, recado, mudar o plano), pelas
+  palavras, com a troca a um clique (D106)
+- [x] A conversa responde pela mesma IA das etapas, sem nada que mude algo, com o contexto da
+  tarefa; fica na conversa da tarefa ou, no início, guardada no hub (D109)
 - [ ] Durante a execução, o recado vai para a IA (a etapa recomeça na mesma sessão) e a pergunta
   é respondida sem parar; depois da entrega, discutir, continuar ou mudar a rota
 

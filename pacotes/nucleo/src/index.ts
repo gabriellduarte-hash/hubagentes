@@ -277,6 +277,7 @@ export {
   ajustarFerramentasDaEtapa,
   registrarFerramenta,
   registrarNaTarefa,
+  registrarNaConversa,
   rodadaAberta,
   vidaNova,
 } from "./vida";

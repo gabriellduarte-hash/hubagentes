@@ -100,6 +100,14 @@ export function registrarNaTarefa(vida: Vida, ctx: ContextoVida, tipo: TipoEvent
 }
 
 /**
+ * Etapa 46 (D106): uma pergunta da pessoa ou a resposta da IA na conversa da tarefa. Ficam fora
+ * das execuções (sem execucao_id): aparecem entre elas, na ordem em que vieram.
+ */
+export function registrarNaConversa(vida: Vida, ctx: ContextoVida, tipo: "pergunta" | "resposta", texto: string, dados?: Record<string, unknown>): Vida {
+  return registrar(vida, evento(ctx, tipo, tipo === "pergunta" ? "voce" : "ia", texto, dados ? { dados } : {}));
+}
+
+/**
  * Registra o uso de uma ferramenta na execução aberta, na parte que a usou.
  * Não muda o estado da execução: é só o rastro do que a IA fez (leu, salvou, pediu).
  * `autor`: a receita da parte (como nos outros eventos dela).

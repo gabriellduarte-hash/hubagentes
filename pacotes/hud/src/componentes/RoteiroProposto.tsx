@@ -294,6 +294,8 @@ export function RoteiroProposto(props: {
   aoVerNoCanvas?: ((roteiro: Roteiro) => void) | undefined;
   /** Etapa 37: sem risco, começar sozinho em poucos segundos (um pedido feito agora). */
   comecarSozinho?: boolean | undefined;
+  /** Etapa 46 (D106): era só uma pergunta: a IA responde, sem plano nem trabalho. */
+  aoSoResponder?: (() => void) | undefined;
 }) {
   const { roteiro, revisando, aviso } = props.estado;
   const [corrigindo, setCorrigindo] = useState(false);
@@ -604,6 +606,11 @@ export function RoteiroProposto(props: {
           {dividido && props.aoVerNoCanvas && !agendado && (
             <button type="button" className="botao botao-fantasma botao-p" onClick={() => props.aoVerNoCanvas?.(efetivo)}>
               Ver no canvas
+            </button>
+          )}
+          {props.aoSoResponder && (
+            <button type="button" className="link" onClick={props.aoSoResponder} title="A IA responde a mensagem, sem plano e sem fazer trabalho">
+              Só responder
             </button>
           )}
           <button type="button" className="link" onClick={props.aoCancelar}>

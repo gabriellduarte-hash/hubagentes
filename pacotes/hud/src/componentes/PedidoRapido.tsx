@@ -5,17 +5,23 @@
  * Orquestrador unificado (D38; D82): Enter abre o roteiro ("Entendi assim") já dividido em partes,
  * quando ajuda. Uma parte só vira uma execução na tarefa de pedidos daquele trabalho; várias viram
  * uma tarefa com o fluxo (cada parte um bloco, as independentes ao mesmo tempo).
+ *
+ * Etapa 46 (D106): com o hub, a caixa também conversa. Uma pergunta, uma ideia para pensar junto
+ * ou uma dúvida a IA responde aqui mesmo, sem plano e sem trabalho; o pedido de trabalho segue para
+ * o roteiro. O hub lê pelas palavras e mostra a escolha ("Responder" / "Fazer como tarefa"), que um
+ * clique troca. A conversa fica guardada no hub e o "Fazer como tarefa" leva junto o que foi dito.
  */
-import { emailsDoPedido, motorEfetivo, nivelDoRoteiro, receitaDoRoteiro, type Roteiro } from "@hubagentes/nucleo";
-import { ArrowRight, ArrowUp, Check, ChevronDown, Mail, Sparkles, TriangleAlert } from "lucide-react";
+import { emailsDoPedido, type Intencao, intencaoDaMensagem, type MensagemGuardada, motorEfetivo, nivelDoRoteiro, receitaDoRoteiro, type Roteiro } from "@hubagentes/nucleo";
+import { ArrowRight, ArrowUp, Check, ChevronDown, Mail, MessageSquare, Sparkles, TriangleAlert } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { materialCom, referenciasDosAnexos } from "../arquivos/ler";
 import { nomeDoTrabalho, receitas } from "../dados/catalogo";
 import { armazenamento } from "../estado/armazenamento";
 import { useLoja } from "../estado/loja";
-import { useMotores } from "../motores/conexoes";
+import { apagarConversa, conversar, lerConversa, listarConversas, pararConversa, type ResumoDaConversa, useMotores } from "../motores/conexoes";
 import { conversaPorChat, rotuloDoMotor } from "../motores/provedores";
 import { BotaoAnexar, ListaAnexos, useAnexos } from "./Anexos";
+import { IntencaoDoCampo, MensagensDaConversa, pedidoDaConversa } from "./Conversa";
 import { IconeDaReceita } from "./IconeDaReceita";
 import { RoteiroProposto, useRoteiro } from "./RoteiroProposto";
 import { corDaReceita, cx } from "./util";
@@ -59,6 +65,41 @@ export const SUGESTOES: { texto: string; receita: string; pedido: string }[] = [
   { texto: "Planilha das contas", receita: "analista-dados", pedido: "Monte a planilha das contas do mês a partir do extrato anexo, com o total por categoria." },
   { texto: "Revisar um texto", receita: "revisor-qualidade", pedido: "Revise o texto abaixo: ortografia, clareza e tom.\n\n" },
 ];
+
+/** Etapa 46: a conversa aberta no início (continua ao trocar de página, até "Nova conversa"). */
+let conversaAberta: string | undefined;
+
+/** A conversa do início: as mensagens guardadas no hub e a resposta chegando. */
+function useConversaDoInicio(ligada: boolean) {
+  const [id, setId] = useState<string | undefined>(ligada ? conversaAberta : undefined);
+  const [mensagens, setMensagens] = useState<MensagemGuardada[]>([]);
+  const [titulo, setTitulo] = useState("");
+  const [versao, setVersao] = useState(0);
+  const chegando = useMotores((s) => (id ? s.respostas[`conversa:${id}`] : undefined));
+  // Relê ao abrir, ao mandar e quando a resposta termina (a chegando some).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `chegando` só conta ao aparecer e sumir
+  useEffect(() => {
+    // A caixa sem conversa (a de um projeto) não mexe na conversa aberta do início.
+    if (ligada) conversaAberta = id;
+    if (!id) {
+      setMensagens([]);
+      setTitulo("");
+      return;
+    }
+    let vivo = true;
+    lerConversa(id)
+      .then((c) => {
+        if (!vivo) return;
+        setMensagens(c.mensagens);
+        setTitulo(c.titulo);
+      })
+      .catch(() => vivo && setId(undefined));
+    return () => {
+      vivo = false;
+    };
+  }, [id, !!chegando, versao, ligada]);
+  return { id, abrir: setId, mensagens, titulo, chegando, recarregar: () => setVersao((v) => v + 1) };
+}
 
 /** O tipo de trabalho: automático (o roteiro divide em partes) ou um só, escolhido. */
 function TipoDeTrabalho(props: {
@@ -149,12 +190,15 @@ export function PedidoRapido({
   inicialReceita,
   sugestoes = false,
   projeto,
+  conversa: comConversa = false,
 }: {
   inicial?: string;
   inicialReceita?: string | undefined;
   sugestoes?: boolean;
   /** Etapa 15: o pedido vira tarefa deste projeto (as IAs recebem a pasta de conhecimento). */
   projeto?: string | undefined;
+  /** Etapa 46: a caixa também conversa (no início, com o hub). */
+  conversa?: boolean;
 }) {
   const [texto, setTexto] = useState(inicial);
   const anexos = useAnexos();
@@ -170,12 +214,21 @@ export function PedidoRapido({
   const sugerido = sugerirReceita(pista);
   const receitaId = escolhido ?? sugerido;
   const receita = receitas.find((c) => c.id === receitaId);
-  const material = materialCom(texto, anexos.anexos);
+  // Etapa 46: a conversa só existe com o hub (é ele que guarda e chama a IA).
+  const conversaLigada = useMotores((s) => s.modo === "hub") && comConversa;
+  const conversa = useConversaDoInicio(conversaLigada);
+  const [intencao, setIntencao] = useState<Intencao | undefined>();
+  const soTexto = materialCom(texto, anexos.anexos);
+  const leitura = conversaLigada && soTexto.trim() ? intencaoDaMensagem(texto, { lugar: "inicio", anexos: anexos.anexos.length }) : undefined;
+  const respondendo = !!leitura && (intencao ?? leitura.intencao) === "conversa";
+  /** O pedido de trabalho leva junto o que foi conversado antes (a IA da tarefa começa sabendo). */
+  const comAConversa = (pedido: string) => (conversa.mensagens.length ? pedidoDaConversa(conversa.mensagens, pedido) : pedido);
+  const material = materialCom(comAConversa(texto), anexos.anexos);
   const emailValido = !porEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   // D36: o pedido já diz para quem mandar? Se o campo disser outro endereço, avisa.
   const doPedido = emailsDoPedido(texto);
   const emailDivergente = porEmail && emailValido && !!email.trim() && doPedido.length > 0 && !doPedido.includes(email.trim().toLowerCase());
-  const pronto = !!material.trim() && !!receita && emailValido && !anexos.lendo;
+  const pronto = !!soTexto.trim() && !!receita && emailValido && !anexos.lendo;
   // Com qual IA o trabalho começa (a principal), e se ela está conectada. Quem monta o roteiro
   // (e divide em partes) também é ela; o hub ainda pode escolher outra IA para cada parte.
   const motor = motorEfetivo(undefined, caderno);
@@ -191,11 +244,95 @@ export function PedidoRapido({
 
   const quem = () => ({ escolhido, sugerido });
 
+  function limparCampo() {
+    setTexto("");
+    anexos.limpar();
+    setIntencao(undefined);
+  }
+
+  /** Etapa 46: a IA responde aqui, sem plano e sem trabalho. */
+  async function perguntar() {
+    if (!soTexto.trim() || anexos.lendo) return;
+    try {
+      const r = await conversar({
+        conversa_id: conversa.id,
+        mensagem: texto.trim() || "Sobre os arquivos anexados.",
+        material: anexos.anexos.length ? soTexto : undefined,
+        anexos: nomesDosAnexos,
+      });
+      if (r.conversaId && r.conversaId !== conversa.id) conversa.abrir(r.conversaId);
+      else conversa.recarregar();
+      limparCampo();
+    } catch (erro) {
+      useLoja.getState().avisar(erro instanceof Error ? erro.message : String(erro), "erro");
+    }
+  }
+
+  function soResponder() {
+    roteiro.fechar();
+    setIntencao("conversa");
+    void perguntar();
+  }
+
+  // "Fazer como tarefa" numa resposta: o pedido entra na caixa e abre o roteiro no render seguinte.
+  const [conferirJa, setConferirJa] = useState(false);
+  useEffect(() => {
+    if (!conferirJa) return;
+    setConferirJa(false);
+    if (pronto && !roteiro.estado) roteiro.abrir(soTexto, nomesDosAnexos, quem(), iaDoRoteiro);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conferirJa]);
+
+  function fazerComoTarefa(pedido: string | undefined, resposta: MensagemGuardada) {
+    const antes = conversa.mensagens.slice(0, conversa.mensagens.indexOf(resposta));
+    const pergunta = antes.findLast((m) => m.autor === "voce")?.texto;
+    setTexto(pedido ?? pergunta ?? resposta.texto);
+    setIntencao("tarefa");
+    roteiro.fechar();
+    setConferirJa(true);
+  }
+
+  function novaConversa() {
+    conversa.abrir(undefined);
+    setIntencao(undefined);
+    campo.current?.focus();
+  }
+
+  async function apagar() {
+    if (!conversa.id) return;
+    await apagarConversa(conversa.id).catch(() => undefined);
+    novaConversa();
+  }
+
+  // As conversas guardadas, para retomar (só com a caixa vazia e nenhuma aberta).
+  const [recentes, setRecentes] = useState<ResumoDaConversa[]>([]);
+  useEffect(() => {
+    if (!conversaLigada || conversa.id) return;
+    let vivo = true;
+    listarConversas()
+      .then((l) => vivo && setRecentes(l.slice(0, 4)))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [conversaLigada, conversa.id]);
+
+  // A conversa desce até a última mensagem.
+  const fimDaConversa = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    fimDaConversa.current?.scrollIntoView({ block: "nearest" });
+  }, [conversa.mensagens.length, !!conversa.chegando]);
+
   function comecar(e: FormEvent) {
     e.preventDefault();
+    if (respondendo) {
+      void perguntar();
+      return;
+    }
     if (!pronto || roteiro.estado) return;
     if (porEmail) armazenamento.gravar(EMAIL_LEMBRADO, email.trim());
-    roteiro.abrir(material, nomesDosAnexos, quem(), iaDoRoteiro);
+    // O plano sai do pedido; a conversa de antes vai junto só para o trabalho (`material`).
+    roteiro.abrir(soTexto, nomesDosAnexos, quem(), iaDoRoteiro);
   }
 
   /** Uma parte só: a tarefa de pedidos daquele trabalho. Várias: uma tarefa com o fluxo das partes. */
@@ -225,7 +362,7 @@ export function PedidoRapido({
   function agendar(confirmado: Roteiro) {
     if (!receita) return;
     roteiro.fechar();
-    useLoja.getState().agendarDoRoteiro({ receita: receitaDoRoteiro(confirmado) ?? receita.id, roteiro: confirmado, material: texto, projeto });
+    useLoja.getState().agendarDoRoteiro({ receita: receitaDoRoteiro(confirmado) ?? receita.id, roteiro: confirmado, material: comAConversa(texto), projeto });
   }
 
   /** A correção (ou a resposta, Etapa 37) entra no próprio pedido (a IA lê o mesmo texto) e o roteiro é refeito. */
@@ -241,15 +378,48 @@ export function PedidoRapido({
   return (
     // Etapa 36: o plano fica fora do <form> do pedido, porque pode trazer o formulário de uma conexão.
     <div className="pedido">
+    {conversaLigada && conversa.id && (
+      <section className="conversa-inicio" aria-label="Conversa">
+        <header className="conversa-inicio-topo">
+          <MessageSquare size={13} />
+          <strong title={conversa.titulo}>{conversa.titulo || "Conversa"}</strong>
+          <span className="pedido-espaco" />
+          <button type="button" className="link" onClick={novaConversa}>
+            Nova conversa
+          </button>
+          <button type="button" className="link" onClick={() => void apagar()}>
+            Apagar
+          </button>
+        </header>
+        <div className="conversa-inicio-lista">
+          <MensagensDaConversa
+            mensagens={conversa.mensagens}
+            respondendo={conversa.chegando}
+            aoFazerComoTarefa={fazerComoTarefa}
+            aoParar={() => conversa.id && void pararConversa(`conversa:${conversa.id}`)}
+          />
+          <div ref={fimDaConversa} />
+        </div>
+      </section>
+    )}
     <form className="pedido-form" onSubmit={comecar} aria-label="Pedido">
       <div className={cx("pedido-caixa", anexos.arrastando && "arrastando")} {...anexos.soltar}>
         <textarea
           ref={campo}
           value={texto}
           rows={3}
-          placeholder={projeto ? "Peça algo deste projeto, ou solte um arquivo aqui" : "Peça o que precisa, ou solte um arquivo aqui"}
+          placeholder={
+            projeto
+              ? "Peça algo deste projeto, ou solte um arquivo aqui"
+              : conversa.id
+                ? "Continue a conversa, ou peça para fazer"
+                : conversaLigada
+                  ? "Peça o que precisa ou pergunte algo, ou solte um arquivo aqui"
+                  : "Peça o que precisa, ou solte um arquivo aqui"
+          }
           onChange={(e) => {
             setTexto(e.target.value);
+            if (!e.target.value.trim()) setIntencao(undefined);
             if (roteiro.estado) roteiro.fechar(); // o pedido mudou: o roteiro precisa ser refeito
           }}
           onKeyDown={(e) => {
@@ -281,7 +451,7 @@ export function PedidoRapido({
         )}
         <div className="pedido-pe">
           <BotaoAnexar rotulo="" aoEscolher={(arquivos) => void anexos.adicionar(arquivos)} />
-          <button
+          {!respondendo && <button
             type="button"
             className={cx("botao botao-icone botao-fantasma botao-p", porEmail && "ligado")}
             aria-pressed={porEmail}
@@ -290,22 +460,23 @@ export function PedidoRapido({
             onClick={() => setPorEmail(!porEmail)}
           >
             <Mail size={14} />
-          </button>
+          </button>}
           <span className="pedido-espaco" />
-          <TipoDeTrabalho escolhido={escolhido} sugerido={sugerido} aoEscolher={setEscolhido} />
+          {leitura && <IntencaoDoCampo lida={leitura.intencao} escolhida={intencao} aoEscolher={setIntencao} />}
+          {!respondendo && <TipoDeTrabalho escolhido={escolhido} sugerido={sugerido} aoEscolher={setEscolhido} />}
           <button
             type="submit"
             className="pedido-enviar"
-            disabled={!pronto || !!roteiro.estado}
-            aria-label="Conferir o pedido"
-            title="Conferir o pedido antes de começar (Enter)"
+            disabled={respondendo ? !soTexto.trim() || anexos.lendo : !pronto || !!roteiro.estado}
+            aria-label={respondendo ? "Enviar a pergunta" : "Conferir o pedido"}
+            title={respondendo ? "A IA responde aqui, sem fazer trabalho (Enter)" : "Conferir o pedido antes de começar (Enter)"}
           >
             <ArrowUp size={16} />
           </button>
         </div>
       </div>
 
-      {sugestoes && !texto.trim() && !anexos.anexos.length && (
+      {sugestoes && !conversa.id && !texto.trim() && !anexos.anexos.length && (
         <div className="sugestoes" aria-label="Sugestões">
           {SUGESTOES.map((s) => (
             <button
@@ -325,7 +496,23 @@ export function PedidoRapido({
         </div>
       )}
 
-      {receita && texto.trim() && (
+      {conversaLigada && !conversa.id && !texto.trim() && recentes.length > 0 && (
+        <nav className="conversas-recentes" aria-label="Conversas recentes">
+          <span className="rotulo-mono">Conversas</span>
+          {recentes.map((c) => (
+            <button key={c.id} type="button" className="link" onClick={() => conversa.abrir(c.id)} title={c.titulo}>
+              {c.titulo}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {respondendo && (
+        <p className="pedido-ia">
+          Só a resposta, sem plano nem trabalho{iaPronta ? ` · ${rotuloDoMotor(motor!.provedor, motor!.modelo)}` : ""}
+        </p>
+      )}
+      {!respondendo && receita && texto.trim() && (
         iaPronta ? (
           <p className="pedido-ia">
             {nomeDoTrabalho(receita.id)} · {rotuloDoMotor(motor!.provedor, motor!.modelo)}
@@ -352,6 +539,7 @@ export function PedidoRapido({
           aoCancelar={roteiro.fechar}
           aoVerNoCanvas={verNoCanvas}
           comecarSozinho
+          aoSoResponder={conversaLigada ? soResponder : undefined}
         />
       )}
     </div>
