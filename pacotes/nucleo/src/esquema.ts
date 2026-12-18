@@ -558,6 +558,23 @@ export const AnexoDoPedido = z.strictObject({
 });
 export type AnexoDoPedido = z.infer<typeof AnexoDoPedido>;
 
+/**
+ * Etapa 48: um arquivo de uma pergunta da conversa, guardado com ela: o texto que o painel leu e,
+ * com o hub, a referência ao original (D35). O "Fazer como tarefa" devolve o arquivo ao pedido.
+ */
+export const AnexoDaConversa = z.strictObject({
+  nome: texto,
+  texto: z.string(),
+  aviso: z.string().optional(),
+  original: z
+    .strictObject({
+      id: z.string().regex(/^[0-9a-f]{64}$/),
+      tamanho: z.number().int().nonnegative(),
+    })
+    .optional(),
+});
+export type AnexoDaConversa = z.infer<typeof AnexoDaConversa>;
+
 export const Evento = z.strictObject({
   id: texto,
   em: texto,

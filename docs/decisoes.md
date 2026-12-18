@@ -5282,7 +5282,7 @@ Terceira parte da Etapa 46 (D106).
   de a etapa ter parado no meio.
 - **Sem execução aberta,** o hub recusa o recado: a mensagem vira um pedido novo.
 - **Só com o hub.** Numa execução feita pela IA conectada por MCP, o recado fica registrado, mas
-  não há etapa do hub para recomeçar.
+  não há etapa do hub para recomeçar. (A D112 leva o recado até essa IA.)
 
 **Testado:**
 - **Com uma IA de chat:** a etapa para sem falha, recomeça com o recado no fim do pedido, e as
@@ -5311,3 +5311,61 @@ O Gabriel decidiu os próximos passos depois da Etapa 46
   - **O n8n e as ferramentas novas de agente (Duet, Muse e Dots)** são o diferencial: o hub
     coordena e acompanha, e cada plataforma faz o que sabe fazer. É complexo, então entra aos
     poucos, uma integração de cada vez.
+
+## D112. A conversa completa: no projeto, na IA conectada e com os arquivos (2026-12-18)
+
+A Etapa 48 fecha o que faltava na conversa da Etapa 46 (D106, D109, D110).
+
+**Na página de um projeto, a conversa sabe do projeto.**
+- A caixa "Pedir neste projeto" também conversa, como a do início.
+- A IA recebe, antes da pergunta:
+  - a visão geral, o estado atual e as convenções da pasta de conhecimento;
+  - os títulos das decisões;
+  - as tarefas do projeto, com a situação de cada uma e o quanto está feito;
+  - as pendências e as três últimas entregas.
+- Sem ferramentas, como toda conversa: ela responde com o que recebeu.
+- A conversa fica guardada como conversa daquele projeto:
+  - aparece só na página dele, e o início continua com as suas;
+  - cada projeto lembra a conversa aberta, como o início;
+  - se o projeto sai do hub, as conversas dele saem junto.
+- O banco passa para o formato 11 (a coluna `projeto` nas conversas). Os dados de antes continuam
+  como conversas do início.
+
+**O recado chega à IA conectada por MCP.**
+- Quem faz a etapa por MCP recebe o texto dela de uma vez, sem um processo do hub para recomeçar.
+  - O texto da etapa (`proxima_etapa` e as respostas das outras ferramentas) leva os recados da
+    execução, no mesmo bloco das IAs que o hub chama.
+  - Se chegou um recado depois que a etapa começou, o `entregar_etapa` não registra a entrega uma
+    vez: mostra o recado e pede para a IA entregar de novo seguindo ele. Se a entrega já seguia o
+    recado, a IA manda a mesma.
+  - A conversa da tarefa anota "A IA recebeu o seu recado e refaz a entrega com ele".
+- Sem estado guardado na memória do hub: a conta sai dos eventos (o começo da etapa e a última vez
+  que a IA recebeu os recados). Um hub reiniciado não perde nem repete recado.
+- No painel, sem uma etapa do hub para recomeçar, o recado mostra "Recado anotado: a IA recebe ao
+  pegar ou entregar a etapa".
+
+**Os arquivos da pergunta ficam com ela.**
+- Uma pergunta com arquivos guarda o texto que o painel leu e a referência ao original que o hub
+  já guarda desde a D35.
+- O "Fazer como tarefa" devolve os arquivos ao pedido, como se a pessoa tivesse anexado de novo:
+  - o plano e a IA da tarefa recebem o texto;
+  - a tarefa leva o original (para anexar num e-mail ou consultar a planilha).
+- Uma pergunta guarda até 60 mil caracteres do texto dos arquivos. O que passa é cortado, com um
+  aviso no arquivo.
+
+**Testado:**
+- **No servidor:**
+  - o contexto do projeto (com a tarefa de fora ficando de fora);
+  - a conversa guardada no projeto, a recusa de projeto inexistente e a remoção junto com o projeto;
+  - a migração do formato 10;
+  - o recado por um cliente MCP de verdade, em memória;
+  - os arquivos guardados no início e na tarefa.
+- **No Chrome,** num hub de teste com um Ollama de mentira:
+  - a pergunta na página do projeto respondida com o estado dele;
+  - a conversa do projeto separada da do início, e ainda aberta ao voltar;
+  - uma pergunta com um CSV e o "Fazer como tarefa" trazendo o arquivo de volta, com o roteiro
+    aberto.
+
+**Também:** o teste da Etapa 45 com o Codex falhava às vezes no CI do Linux, porque a etapa
+seguinte já tinha começado quando ele lia os eventos. Ele agora olha só a primeira etapa (c9a3f95,
+antes da tag do beta.10).

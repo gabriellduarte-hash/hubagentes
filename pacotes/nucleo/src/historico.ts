@@ -194,6 +194,30 @@ export function andamentoDoProjeto(
   return { tarefas: lista, feitas, total, percentual: total ? Math.round((100 * feitas) / total) : null, por_situacao, pendencias };
 }
 
+/**
+ * Etapa 48: as últimas entregas das tarefas de um projeto (a mais nova primeiro), para a conversa
+ * da página do projeto: o texto que a última execução concluída de cada tarefa deixou.
+ */
+export function entregasDoProjeto(
+  tarefas: readonly Pick<Tarefa, "id" | "nome" | "projeto">[],
+  vidas: Readonly<Record<string, Vida>>,
+  projeto: string,
+  limite = 3,
+): { tarefa: string; texto: string; em: string }[] {
+  const achadas: { tarefa: string; texto: string; em: string }[] = [];
+  for (const t of tarefas) {
+    if (t.projeto !== projeto) continue;
+    const fim = vidas[t.id]?.eventos.findLast((e) => e.tipo === "concluida" && Array.isArray(e.dados?.saidas));
+    const saidas = (fim?.dados?.saidas ?? []) as { conteudo?: unknown }[];
+    const texto = saidas
+      .map((x) => (typeof x.conteudo === "string" ? x.conteudo.trim() : ""))
+      .filter(Boolean)
+      .join("\n\n");
+    if (fim && texto) achadas.push({ tarefa: t.nome, texto, em: fim.em });
+  }
+  return achadas.sort((a, b) => (a.em < b.em ? 1 : -1)).slice(0, limite);
+}
+
 // ───────────────────────────── o que saiu (Etapa 38) ─────────────────────────────
 
 /** Uma execução terminada, numa linha: quando, o que saiu e os arquivos. */

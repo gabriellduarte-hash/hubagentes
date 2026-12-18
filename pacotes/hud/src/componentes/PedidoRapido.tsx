@@ -66,12 +66,16 @@ export const SUGESTOES: { texto: string; receita: string; pedido: string }[] = [
   { texto: "Revisar um texto", receita: "revisor-qualidade", pedido: "Revise o texto abaixo: ortografia, clareza e tom.\n\n" },
 ];
 
-/** Etapa 46: a conversa aberta no início (continua ao trocar de página, até "Nova conversa"). */
-let conversaAberta: string | undefined;
+/**
+ * Etapa 46: a conversa aberta no início (continua ao trocar de página, até "Nova conversa"). Etapa
+ * 48: cada projeto tem a sua (a chave é o id dele; o início é "").
+ */
+const conversasAbertas = new Map<string, string>();
 
-/** A conversa do início: as mensagens guardadas no hub e a resposta chegando. */
-function useConversaDoInicio(ligada: boolean) {
-  const [id, setId] = useState<string | undefined>(ligada ? conversaAberta : undefined);
+/** A conversa do início (ou da página de um projeto): as mensagens guardadas no hub e a resposta chegando. */
+function useConversaDoInicio(ligada: boolean, projeto?: string) {
+  const lugar = projeto ?? "";
+  const [id, setId] = useState<string | undefined>(ligada ? conversasAbertas.get(lugar) : undefined);
   const [mensagens, setMensagens] = useState<MensagemGuardada[]>([]);
   const [titulo, setTitulo] = useState("");
   const [versao, setVersao] = useState(0);
@@ -79,8 +83,11 @@ function useConversaDoInicio(ligada: boolean) {
   // Relê ao abrir, ao mandar e quando a resposta termina (a chegando some).
   // biome-ignore lint/correctness/useExhaustiveDependencies: `chegando` só conta ao aparecer e sumir
   useEffect(() => {
-    // A caixa sem conversa (a de um projeto) não mexe na conversa aberta do início.
-    if (ligada) conversaAberta = id;
+    // A caixa sem conversa não mexe na conversa aberta do lugar.
+    if (ligada) {
+      if (id) conversasAbertas.set(lugar, id);
+      else conversasAbertas.delete(lugar);
+    }
     if (!id) {
       setMensagens([]);
       setTitulo("");
@@ -197,7 +204,7 @@ export function PedidoRapido({
   sugestoes?: boolean;
   /** Etapa 15: o pedido vira tarefa deste projeto (as IAs recebem a pasta de conhecimento). */
   projeto?: string | undefined;
-  /** Etapa 46: a caixa também conversa (no início, com o hub). */
+  /** Etapa 46: a caixa também conversa (no início e, Etapa 48, na página do projeto; com o hub). */
   conversa?: boolean;
 }) {
   const [texto, setTexto] = useState(inicial);
@@ -216,7 +223,7 @@ export function PedidoRapido({
   const receita = receitas.find((c) => c.id === receitaId);
   // Etapa 46: a conversa só existe com o hub (é ele que guarda e chama a IA).
   const conversaLigada = useMotores((s) => s.modo === "hub") && comConversa;
-  const conversa = useConversaDoInicio(conversaLigada);
+  const conversa = useConversaDoInicio(conversaLigada, projeto);
   const [intencao, setIntencao] = useState<Intencao | undefined>();
   const soTexto = materialCom(texto, anexos.anexos);
   const leitura = conversaLigada && soTexto.trim() ? intencaoDaMensagem(texto, { lugar: "inicio", anexos: anexos.anexos.length }) : undefined;
@@ -256,9 +263,11 @@ export function PedidoRapido({
     try {
       const r = await conversar({
         conversa_id: conversa.id,
+        projeto_id: projeto,
         mensagem: texto.trim() || "Sobre os arquivos anexados.",
         material: anexos.anexos.length ? soTexto : undefined,
         anexos: nomesDosAnexos,
+        arquivos: anexos.anexos,
       });
       if (r.conversaId && r.conversaId !== conversa.id) conversa.abrir(r.conversaId);
       else conversa.recarregar();
@@ -285,8 +294,10 @@ export function PedidoRapido({
 
   function fazerComoTarefa(pedido: string | undefined, resposta: MensagemGuardada) {
     const antes = conversa.mensagens.slice(0, conversa.mensagens.indexOf(resposta));
-    const pergunta = antes.findLast((m) => m.autor === "voce")?.texto;
-    setTexto(pedido ?? pergunta ?? resposta.texto);
+    const pergunta = antes.findLast((m) => m.autor === "voce");
+    setTexto(pedido ?? pergunta?.texto ?? resposta.texto);
+    // Etapa 48: os arquivos da pergunta voltam ao pedido (o texto e o original guardado no hub).
+    if (pergunta?.arquivos?.length) anexos.trocar(pergunta.arquivos);
     setIntencao("tarefa");
     roteiro.fechar();
     setConferirJa(true);
@@ -309,13 +320,13 @@ export function PedidoRapido({
   useEffect(() => {
     if (!conversaLigada || conversa.id) return;
     let vivo = true;
-    listarConversas()
+    listarConversas(projeto)
       .then((l) => vivo && setRecentes(l.slice(0, 4)))
       .catch(() => undefined);
     return () => {
       vivo = false;
     };
-  }, [conversaLigada, conversa.id]);
+  }, [conversaLigada, conversa.id, projeto]);
 
   // A conversa desce até a última mensagem.
   const fimDaConversa = useRef<HTMLDivElement>(null);
@@ -409,10 +420,12 @@ export function PedidoRapido({
           value={texto}
           rows={3}
           placeholder={
-            projeto
-              ? "Peça algo deste projeto, ou solte um arquivo aqui"
-              : conversa.id
-                ? "Continue a conversa, ou peça para fazer"
+            conversa.id
+              ? "Continue a conversa, ou peça para fazer"
+              : projeto
+                ? conversaLigada
+                  ? "Pergunte sobre o projeto ou peça algo dele, ou solte um arquivo aqui"
+                  : "Peça algo deste projeto, ou solte um arquivo aqui"
                 : conversaLigada
                   ? "Peça o que precisa ou pergunte algo, ou solte um arquivo aqui"
                   : "Peça o que precisa, ou solte um arquivo aqui"
@@ -509,7 +522,8 @@ export function PedidoRapido({
 
       {respondendo && (
         <p className="pedido-ia">
-          Só a resposta, sem plano nem trabalho{iaPronta ? ` · ${rotuloDoMotor(motor!.provedor, motor!.modelo)}` : ""}
+          {projeto ? "Só a resposta, com o que o hub sabe do projeto, sem plano nem trabalho" : "Só a resposta, sem plano nem trabalho"}
+          {iaPronta ? ` · ${rotuloDoMotor(motor!.provedor, motor!.modelo)}` : ""}
         </p>
       )}
       {!respondendo && receita && texto.trim() && (

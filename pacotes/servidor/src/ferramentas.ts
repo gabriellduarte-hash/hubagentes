@@ -27,9 +27,13 @@ import {
   instrucoesDaParte,
   type NoEntrada,
   nomeDoAutor,
+  notaDosRecados,
   prepararPlanta,
   proximosDisparos,
   receberEntrada,
+  recadosDaExecucao,
+  recadosNovosNaEtapa,
+  registrarRecadoEntregue,
   rodadaAberta,
   type Rodada,
   type Tarefa,
@@ -107,7 +111,7 @@ export function acharTarefa(tarefas: readonly Tarefa[], ref: string): Tarefa {
   throw new ErroHub(`Não achei a tarefa "${ref}". ${tarefas.length ? `Tarefas: ${lista}.` : "Nenhuma tarefa foi criada ainda."}`);
 }
 
-function textoDaEtapa(tarefa: Tarefa, etapa: Etapa, numero: number, notaDoProjeto?: string): string {
+function textoDaEtapa(tarefa: Tarefa, etapa: Etapa, numero: number, notaDoProjeto?: string, recados?: string): string {
   return [
     `# Tarefa "${tarefa.nome}" · execução #${numero}`,
     `## Etapa: ${etapa.parte.titulo}${etapa.tentativa > 1 ? ` · tentativa ${etapa.tentativa}` : ""}`,
@@ -120,6 +124,20 @@ function textoDaEtapa(tarefa: Tarefa, etapa: Etapa, numero: number, notaDoProjet
     ...(notaDoProjeto ? [notaDoProjeto, ""] : []),
     "### Pedido desta etapa",
     etapa.pedido.texto,
+    // Etapa 48: os recados da pessoa nesta execução, como nas IAs que o hub chama.
+    ...(recados ? ["", recados] : []),
+  ].join("\n");
+}
+
+/** Etapa 48: a entrega espera, porque a pessoa mandou recado enquanto a IA fazia a etapa. */
+function textoDosRecadosNaEntrega(tarefa: Tarefa, recados: readonly string[]): string {
+  return [
+    `A entrega ainda não foi registrada: a pessoa mandou ${recados.length === 1 ? "um recado" : `${recados.length} recados`} enquanto você fazia esta etapa.`,
+    "",
+    ...recados.map((r, i) => `${i + 1}. ${r.trim().slice(0, 2000)}`),
+    "",
+    "Refaça a entrega seguindo o recado (quando ele muda algo do pedido, vale o recado; o mais recente vale mais) e chame entregar_etapa de novo com a entrega completa.",
+    `Se a sua entrega já segue o recado, chame entregar_etapa com tarefa="${tarefa.id}" e a mesma entrega.`,
   ].join("\n");
 }
 
@@ -180,7 +198,7 @@ export function relatorio(tarefa: Tarefa, vida: Vida, catalogo: Catalogo, urlHud
   };
 
   if (etapa) {
-    const texto = textoDaEtapa(tarefa, etapa, aberta.numero, notaDoProjeto);
+    const texto = textoDaEtapa(tarefa, etapa, aberta.numero, notaDoProjeto, notaDosRecados(recadosDaExecucao(vida, aberta.id)));
     return pendentes.length
       ? `${texto}\n\nObservação: há também uma aprovação esperando o usuário (${pendentes.map(nomeAprovacao).join(", ")}). Depois desta etapa, a resposta de entregar_etapa mostra o que fazer.`
       : texto;
@@ -456,13 +474,20 @@ export function criarServidorMcp(op: OpcoesMcp): McpServer {
       },
     },
     ({ tarefa: ref, resultado }) =>
-      tentar(() =>
-        mudar(ref, (vida, ctx) => {
+      tentar(() => {
+        // Etapa 48: chegou recado depois que a etapa começou? A entrega espera uma vez: a IA lê o
+        // recado e entrega de novo (as IAs que o hub chama recomeçam a etapa com ele).
+        let novos: string[] = [];
+        const texto = mudar(ref, (vida, ctx) => {
+          const etapa = etapaAtual(vida, op.catalogo);
+          novos = etapa ? recadosNovosNaEtapa(vida, etapa.no_id) : [];
+          if (etapa && novos.length) return registrarRecadoEntregue(vida, ctx, etapa.no_id, novos.length);
           // Etapa 16: o "Registro da etapa" sai do resultado e fica no evento, para o histórico.
           const { entrega, registro } = separarRegistro(resultado);
           return entregarEtapa(vida, ctx, entrega, registro ? { registro } : {});
-        }),
-      ),
+        });
+        return novos.length ? textoDosRecadosNaEntrega(ler(ref).tarefa, novos) : texto;
+      }),
   );
 
   servidor.registerTool(

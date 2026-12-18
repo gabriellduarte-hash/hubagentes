@@ -561,8 +561,12 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (req.method === "GET" && acao === "ollama/baixar") return enviarJson(res, 200, { progresso: ia.ollama.progresso() });
       // Etapa 25: comparar as IAs. GET: a mais recente; POST: começa; POST parar.
       if (req.method === "GET" && acao === "comparacao") return enviarJson(res, 200, { comparacao: ia.comparacoes.atual() ?? null });
-      // Etapa 46 (D106): as conversas do início. GET: a lista ou uma; DELETE: apaga uma.
-      if (req.method === "GET" && acao === "conversas") return enviarJson(res, 200, { conversas: op.armazem.conversas() });
+      // Etapa 46 (D106): as conversas do início. GET: a lista ou uma; DELETE: apaga uma. Com
+      // ?projeto=<id>, as da página daquele projeto (Etapa 48).
+      if (req.method === "GET" && acao === "conversas") {
+        const projeto = new URL(req.url ?? "/", "http://localhost").searchParams.get("projeto")?.trim();
+        return enviarJson(res, 200, { conversas: op.armazem.conversas(30, projeto || undefined) });
+      }
       if (acao.startsWith("conversas/") && (req.method === "GET" || req.method === "DELETE")) {
         const id = decodeURIComponent(acao.slice("conversas/".length));
         if (req.method === "DELETE") {
@@ -581,7 +585,15 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (acao === "conversar") {
         const texto = (k: string) => (typeof corpo[k] === "string" && (corpo[k] as string).trim() ? (corpo[k] as string) : undefined);
         const anexos = Array.isArray(corpo.anexos) ? corpo.anexos.filter((a): a is string => typeof a === "string").slice(0, 20) : undefined;
-        const r = ia.conversas.perguntar({ tarefaId: texto("tarefa_id"), conversaId: texto("conversa_id"), mensagem: texto("mensagem") ?? "", material: texto("material"), anexos });
+        const r = ia.conversas.perguntar({
+          tarefaId: texto("tarefa_id"),
+          conversaId: texto("conversa_id"),
+          projetoId: texto("projeto_id"),
+          mensagem: texto("mensagem") ?? "",
+          material: texto("material"),
+          anexos,
+          arquivos: corpo.arquivos,
+        });
         avisarEmBreve();
         return enviarJson(res, 200, r);
       }

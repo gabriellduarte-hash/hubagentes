@@ -14,10 +14,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { type Dirent, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
 import {
+  andamentoDoProjeto,
   arquivoDaDecisao,
+  contextoDoProjeto,
   DOCUMENTOS_DO_PROJETO,
   documentoOficial,
   type DocumentoLido,
+  entregasDoProjeto,
   ErroHub,
   lerPropriedades,
   modelosDoProjeto,
@@ -239,6 +242,8 @@ export function renomearProjeto(armazem: Armazem, id: string, nome: string): Pro
 /** Tira o projeto do hub. A pasta e os documentos ficam no computador; as tarefas ficam sem projeto. */
 export function removerProjeto(armazem: Armazem, id: string): void {
   armazem.alterarProjetos((r) => (acharProjeto(r, id) ? { projetos: r.espaco.projetos.filter((p) => p.id !== id), resultado: undefined } : { resultado: undefined }));
+  // As conversas da página dele não aparecem em lugar nenhum sem ele (Etapa 48).
+  armazem.apagarConversasDoProjeto(id);
 }
 
 // ─── propostas ───
@@ -286,9 +291,8 @@ export interface ProjetoDaEtapa {
 }
 
 /** O projeto da tarefa, lido do disco agora. Sem projeto (ou com a pasta sumida), undefined. */
-export function projetoDaEtapa(r: Pick<Retrato, "espaco">, tarefa: Pick<Tarefa, "projeto">, comFerramenta: boolean, casa?: string): ProjetoDaEtapa | undefined {
-  const projeto = acharProjeto(r, tarefa.projeto);
-  if (!projeto || !existsSync(projeto.pasta)) return undefined;
+/** Os documentos da pasta de conhecimento, lidos do disco, e o SHA-256 de cada um (a foto). */
+function lerDocumentos(projeto: Projeto): { documentos: DocumentoLido[]; foto: Record<string, string> } {
   const documentos: DocumentoLido[] = [];
   const foto: Record<string, string> = {};
   for (const d of listarDocumentos(projeto)) {
@@ -301,7 +305,32 @@ export function projetoDaEtapa(r: Pick<Retrato, "espaco">, tarefa: Pick<Tarefa, 
       // sumiu no meio: fica de fora
     }
   }
+  return { documentos, foto };
+}
+
+export function projetoDaEtapa(r: Pick<Retrato, "espaco">, tarefa: Pick<Tarefa, "projeto">, comFerramenta: boolean, casa?: string): ProjetoDaEtapa | undefined {
+  const projeto = acharProjeto(r, tarefa.projeto);
+  if (!projeto || !existsSync(projeto.pasta)) return undefined;
+  const { documentos, foto } = lerDocumentos(projeto);
   return { projeto, foto, nota: notaDoProjeto({ nome: projeto.nome, pasta: curto(projeto.pasta, casa), documentos, comFerramenta }) };
+}
+
+/**
+ * Etapa 48: o contexto da conversa na página do projeto: a pasta de conhecimento (se a pasta ainda
+ * existe), as tarefas e as últimas entregas. Sem o projeto, undefined.
+ */
+export function contextoDaConversaNoProjeto(r: Pick<Retrato, "espaco" | "vidas">, projetoId: string, casa?: string): { projeto: Projeto; contexto: string } | undefined {
+  const projeto = acharProjeto(r, projetoId);
+  if (!projeto) return undefined;
+  const { documentos } = existsSync(projeto.pasta) ? lerDocumentos(projeto) : { documentos: [] };
+  const contexto = contextoDoProjeto({
+    nome: projeto.nome,
+    pasta: curto(projeto.pasta, casa),
+    documentos,
+    andamento: andamentoDoProjeto(r.espaco.tarefas, r.vidas, projeto.id),
+    entregas: entregasDoProjeto(r.espaco.tarefas, r.vidas, projeto.id),
+  });
+  return { projeto, contexto };
 }
 
 export interface ResultadoNoProjeto {

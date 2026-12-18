@@ -118,6 +118,28 @@ export function registrarRecado(vida: Vida, ctx: ContextoVida, texto: string, no
 }
 
 /**
+ * Etapa 48: os recados que chegaram depois que a etapa começou e a IA conectada por MCP ainda não
+ * recebeu. Quem faz a etapa por MCP recebe o texto dela de uma vez (com os recados que já havia);
+ * os que chegam depois só aparecem para ela na entrega (veja `registrarRecadoEntregue`).
+ */
+export function recadosNovosNaEtapa(vida: Pick<Vida, "eventos" | "execucao">, noId: string): string[] {
+  const execucao_id = vida.execucao?.id;
+  if (!execucao_id) return [];
+  const desde = vida.eventos.findLastIndex(
+    (e) => e.execucao_id === execucao_id && ((e.tipo === "etapa" && e.no_id === noId) || (e.tipo === "nota" && e.dados?.recado_entregue === noId)),
+  );
+  return vida.eventos.slice(desde + 1).flatMap((e) => (e.tipo === "nota" && e.execucao_id === execucao_id && typeof e.dados?.recado === "string" ? [e.dados.recado] : []));
+}
+
+/** Etapa 48: a IA conectada recebeu os recados novos da etapa (na entrega) e vai refazer com eles. */
+export function registrarRecadoEntregue(vida: Vida, ctx: ContextoVida, noId: string, quantos: number): Vida {
+  const execucao_id = vida.execucao?.id;
+  if (!execucao_id) return vida;
+  const texto = quantos === 1 ? "A IA recebeu o seu recado e refaz a entrega com ele." : `A IA recebeu os seus ${quantos} recados e refaz a entrega com eles.`;
+  return registrar(vida, evento(ctx, "nota", "sistema", texto, { execucao_id, no_id: noId, dados: { recado_entregue: noId } }));
+}
+
+/**
  * Registra o uso de uma ferramenta na execução aberta, na parte que a usou.
  * Não muda o estado da execução: é só o rastro do que a IA fez (leu, salvou, pediu).
  * `autor`: a receita da parte (como nos outros eventos dela).

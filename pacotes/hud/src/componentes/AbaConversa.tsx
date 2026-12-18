@@ -38,7 +38,7 @@ import type { TarefaHud, VidaTarefa } from "../estado/tipos";
 import { usePainel } from "../estado/painel";
 import { conversar, iaFazSozinha, mandarRecado, pararConversa, useMotores } from "../motores/conexoes";
 import { conversaPorChat } from "../motores/provedores";
-import { materialCom, referenciasDosAnexos } from "../arquivos/ler";
+import { type Anexo, materialCom, referenciasDosAnexos } from "../arquivos/ler";
 import { BotaoAnexar, ListaAnexos, useAnexos } from "./Anexos";
 import { BlocoExecucao } from "./BlocoExecucao";
 import { IntencaoDoCampo, PerguntaNaConversa, RespostaChegando, RespostaNaConversa } from "./Conversa";
@@ -324,6 +324,7 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
         mensagem: texto.trim() || "Sobre os arquivos anexados.",
         material: anexos.anexos.length ? material : undefined,
         anexos: nomesDosAnexos,
+        arquivos: anexos.anexos,
       });
       limparCampo();
     } catch (erro) {
@@ -348,18 +349,24 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enviarJa]);
 
-  function fazerComoTarefa(pedido: string) {
+  /** Etapa 48: com os arquivos da pergunta (o texto e o original guardado no hub). */
+  function fazerComoTarefa(pedido: string, arquivos?: readonly Anexo[]) {
     setTexto(pedido);
-    anexos.limpar();
+    anexos.trocar(arquivos ?? []);
     setEscolha("tarefa");
     setEnviarJa(true);
   }
 
-  /** Etapa 46: o recado vai para a IA da etapa que roda (ela recomeça com ele) e para as próximas. */
+  /**
+   * Etapa 46: o recado vai para a IA da etapa que roda (ela recomeça com ele) e para as próximas.
+   * Etapa 48: sem etapa rodando no hub (a IA conectada por MCP, ou a etapa esperando), ele fica
+   * anotado e a IA recebe ao pegar ou entregar a etapa.
+   */
   async function recado() {
     if (!material.trim() || anexos.lendo) return;
     try {
-      await mandarRecado(tarefa.id, material);
+      const r = await mandarRecado(tarefa.id, material);
+      if (!r.recomecadas) acoes().avisar("Recado anotado: a IA recebe ao pegar ou entregar a etapa.");
       limparCampo();
     } catch (erro) {
       acoes().avisar(erro instanceof Error ? erro.message : String(erro), "erro");
@@ -516,8 +523,14 @@ export function AbaConversa({ tarefa }: { tarefa: TarefaHud }) {
         const m = mensagemDoEvento(ev);
         if (!m) return null;
         if (m.autor === "voce") return <PerguntaNaConversa m={m} />;
-        const pergunta = vida.eventos.find((e) => e.id === ev.dados?.pergunta)?.texto;
-        return <RespostaNaConversa m={m} aoFazerComoTarefa={pedindo && !roteiro.estado ? (sugerido) => fazerComoTarefa(sugerido ?? pergunta ?? m.texto) : undefined} />;
+        const doEvento = vida.eventos.find((e) => e.id === ev.dados?.pergunta);
+        const pergunta = doEvento ? mensagemDoEvento(doEvento) : undefined;
+        return (
+          <RespostaNaConversa
+            m={m}
+            aoFazerComoTarefa={pedindo && !roteiro.estado ? (sugerido) => fazerComoTarefa(sugerido ?? pergunta?.texto ?? m.texto, pergunta?.arquivos) : undefined}
+          />
+        );
       }
       case "perdida":
       case "pulada": {

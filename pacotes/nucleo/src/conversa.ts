@@ -10,7 +10,7 @@
  * - **A sugestão de tarefa:** quando a pessoa pede um trabalho na conversa, a IA termina com
  *   "TAREFA: …" e a tela mostra "Fazer como tarefa" com o pedido já escrito.
  */
-import type { Evento, Tarefa, Vida } from "./esquema";
+import { AnexoDaConversa, type Evento, type Tarefa, type Vida } from "./esquema";
 import { tituloDaParte } from "./receitas";
 import { conversaAnterior } from "./vida";
 
@@ -304,6 +304,8 @@ export interface ConversaSolta {
   titulo: string;
   criada_em: string;
   atualizada_em: string;
+  /** Etapa 48: a conversa da página de um projeto (o id dele). Sem: a do início. */
+  projeto?: string | undefined;
   mensagens: MensagemGuardada[];
 }
 
@@ -321,6 +323,32 @@ export interface MensagemGuardada {
   erro?: string | undefined;
   /** Na pergunta: os nomes dos arquivos que foram junto. */
   anexos?: string[] | undefined;
+  /** Etapa 48: na pergunta, os arquivos (o texto lido e o original no hub), para o "Fazer como tarefa". */
+  arquivos?: AnexoDaConversa[] | undefined;
+}
+
+/** Até quanto texto dos arquivos uma pergunta guarda (o resto sai, com um aviso no arquivo). */
+export const TEXTO_DOS_ARQUIVOS_DA_PERGUNTA = 60_000;
+
+/**
+ * Etapa 48: os arquivos de uma pergunta, validados e com o texto dentro do limite (os primeiros
+ * ficam inteiros; o que passa é cortado, com aviso). O que não é um arquivo válido sai.
+ */
+export function arquivosDaPergunta(bruto: unknown): AnexoDaConversa[] {
+  if (!Array.isArray(bruto)) return [];
+  let resta = TEXTO_DOS_ARQUIVOS_DA_PERGUNTA;
+  return bruto.slice(0, 20).flatMap((a) => {
+    const r = AnexoDaConversa.safeParse(a);
+    if (!r.success) return [];
+    const arquivo = r.data;
+    if (arquivo.texto.length <= resta) {
+      resta -= arquivo.texto.length;
+      return [arquivo];
+    }
+    const cortado = arquivo.texto.slice(0, resta);
+    resta = 0;
+    return [{ ...arquivo, texto: cortado, aviso: `"${arquivo.nome}" é grande: a conversa guardou os primeiros ${cortado.length.toLocaleString("pt-BR")} caracteres.` }];
+  });
 }
 
 /** As mensagens de uma pergunta/resposta guardadas na tarefa, no formato das conversas soltas. */
@@ -352,5 +380,6 @@ export function mensagemDoEvento(e: Evento): MensagemGuardada | undefined {
     tarefa: texto("tarefa"),
     erro: texto("erro"),
     ...(anexos.length ? { anexos } : {}),
+    ...(Array.isArray(e.dados?.arquivos) ? { arquivos: arquivosDaPergunta(e.dados.arquivos) } : {}),
   };
 }

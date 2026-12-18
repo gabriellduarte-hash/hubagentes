@@ -12,7 +12,7 @@
  * Cada arquivo começa com propriedades (frontmatter YAML: `tipo`, `projeto`, `situacao`...).
  * Aqui só o que é puro (textos e caminhos); ler e gravar o disco fica no servidor.
  */
-import { PEDIDO_DE_REGISTRO } from "./historico";
+import { type AndamentoDoProjeto, PEDIDO_DE_REGISTRO, type SituacaoNoProjeto } from "./historico";
 
 export const PASTA_DE_CONHECIMENTO = ".hubagentes";
 export const PASTA_DE_DECISOES = "decisoes";
@@ -246,6 +246,78 @@ export function notaDoProjeto(p: {
   );
   return partes.join("\n\n");
 }
+
+const SITUACAO_NA_CONVERSA: Record<SituacaoNoProjeto, string> = {
+  feita: "feita",
+  em_andamento: "rodando agora",
+  esperando: "esperando a pessoa",
+  na_fila: "ainda não rodou",
+  rotina: "rotina",
+};
+
+/** Uma entrega recente de uma tarefa do projeto, para a conversa (de `entregasDoProjeto`). */
+export interface EntregaNoProjeto {
+  tarefa: string;
+  /** O que a última execução concluída deixou (o texto da saída). */
+  texto: string;
+  em: string;
+}
+
+/**
+ * Etapa 48: o que a IA da conversa recebe de um projeto, quando a pessoa conversa na página dele.
+ * Como a nota do projeto, mas para responder (sem ferramentas): a visão geral, o estado, as
+ * convenções, as decisões (só os títulos), as tarefas com a situação de cada uma, as pendências e
+ * as últimas entregas.
+ */
+export function contextoDoProjeto(p: {
+  nome: string;
+  pasta: string;
+  documentos: readonly DocumentoLido[];
+  andamento?: Pick<AndamentoDoProjeto, "tarefas" | "pendencias" | "percentual"> | undefined;
+  entregas?: readonly EntregaNoProjeto[] | undefined;
+}): string {
+  // Sem o título do próprio arquivo ("# Estado atual"): a seção já diz qual é.
+  const corpo = (arquivo: string) => {
+    const d = p.documentos.find((x) => x.caminho === arquivo);
+    return d ? semModelo(lerPropriedades(d.conteudo).corpo.replace(/^\s*#\s+[^\n]*\n+/, "")) : "";
+  };
+  const partes = [`Projeto: ${p.nome} (pasta ${p.pasta})`];
+  const secoes: [string, string, number][] = [
+    [DOCUMENTOS_DO_PROJETO.projeto.titulo, DOCUMENTOS_DO_PROJETO.projeto.arquivo, 2000],
+    [DOCUMENTOS_DO_PROJETO.estado.titulo, DOCUMENTOS_DO_PROJETO.estado.arquivo, 1500],
+    [DOCUMENTOS_DO_PROJETO.convencoes.titulo, DOCUMENTOS_DO_PROJETO.convencoes.arquivo, 800],
+  ];
+  for (const [titulo, arquivo, limite] of secoes) {
+    const texto = corpo(arquivo);
+    if (texto) partes.push(`### ${titulo}`, cortarSemAviso(texto, limite));
+  }
+  const decisoes = p.documentos.filter((d) => d.caminho.startsWith(`${PASTA_DE_DECISOES}/`)).sort((a, b) => (a.caminho < b.caminho ? 1 : -1));
+  if (decisoes.length) {
+    const titulos = decisoes.slice(0, 10).map((d) => {
+      const { propriedades, corpo: c } = lerPropriedades(d.conteudo);
+      const titulo = /^#\s+(.+)$/m.exec(c)?.[1]?.trim() ?? d.caminho;
+      return `- ${titulo}${propriedades.situacao && propriedades.situacao !== "aceita" ? ` (${propriedades.situacao})` : ""}`;
+    });
+    if (decisoes.length > 10) titulos.push(`- …e mais ${decisoes.length - 10}`);
+    partes.push("### Decisões já tomadas", titulos.join("\n"));
+  }
+  const tarefas = p.andamento?.tarefas ?? [];
+  if (tarefas.length) {
+    const linhas = tarefas.slice(0, 20).map((t) => `- ${t.nome}: ${SITUACAO_NA_CONVERSA[t.situacao]}${t.feita_em ? ` (${t.feita_em.slice(0, 10)})` : ""}`);
+    if (tarefas.length > 20) linhas.push(`- …e mais ${tarefas.length - 20}`);
+    const feito = p.andamento?.percentual != null ? ` (${p.andamento.percentual}% feito)` : "";
+    partes.push(`### As tarefas do projeto${feito}`, linhas.join("\n"));
+  } else {
+    partes.push("### As tarefas do projeto", "(nenhuma ainda)");
+  }
+  const pendencias = p.andamento?.pendencias ?? [];
+  if (pendencias.length) partes.push("### Pendências", pendencias.slice(0, 5).map((x) => `- ${x.tarefa}: ${umaLinha(x.texto, 300)}`).join("\n"));
+  const entregas = (p.entregas ?? []).slice(0, 3);
+  if (entregas.length) partes.push("### As últimas entregas", entregas.map((e) => `**${e.tarefa}** (${e.em.slice(0, 10)}):\n${cortarSemAviso(e.texto.trim(), 1500)}`).join("\n\n"));
+  return partes.join("\n\n");
+}
+
+const cortarSemAviso = (texto: string, limite: number) => (texto.length <= limite ? texto : `${texto.slice(0, limite).replace(/\s+\S*$/, "")} […]`);
 
 /** Uma entrega de outra parte, na nota da tarefa: o título da parte e o texto. */
 export interface EntregaDaParte {

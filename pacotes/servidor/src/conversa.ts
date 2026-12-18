@@ -10,7 +10,8 @@
  *   - o agy já roda com os comandos negados, e sem as ferramentas do hub.
  *   Os três trabalham numa pasta vazia do hub, não nas pastas da pessoa.
  * - **Onde fica:** na tarefa, como eventos "pergunta" e "resposta" na conversa dela; no início,
- *   numa conversa guardada no hub (tabela `conversas`).
+ *   numa conversa guardada no hub (tabela `conversas`); na página de um projeto, também numa
+ *   conversa guardada, com o contexto do projeto (Etapa 48).
  * - **Ao vivo:** o texto chegando fica em `estado()` (como o trabalho de uma etapa), por chave: o
  *   id da tarefa, ou "conversa:<id>".
  */
@@ -30,6 +31,7 @@ import {
   type MensagemGuardada,
   mensagensDaTarefa,
   type ModeloIa,
+  arquivosDaPergunta,
   pedidoDaConversa,
   type Provedor,
   registrarNaConversa,
@@ -77,6 +79,8 @@ export interface OpcoesConversas {
   buscar?: Buscar | undefined;
   /** O que está acontecendo na tarefa agora ("Rodando a etapa Escrever o post no Codex"). */
   agoraNaTarefa(tarefaId: string): string | undefined;
+  /** Etapa 48: o contexto de um projeto (a pasta de conhecimento e as tarefas). Sem ele, undefined. */
+  contextoDoProjeto?(projetoId: string): string | undefined;
   /** Vai para a tabela de uso, como o consumo de uma etapa. */
   registrarUso?(uso: { chave: string; provedor: Provedor; modelo: string; entrada: number; saida: number; ms: number; ok: boolean }): void;
 }
@@ -86,12 +90,22 @@ export interface PerguntaNaConversa {
   tarefaId?: string | undefined;
   /** No início: continua esta conversa (sem ela, começa uma). */
   conversaId?: string | undefined;
+  /**
+   * Etapa 48: a conversa começa na página deste projeto e recebe o contexto dele. Numa conversa
+   * que já existe, vale o projeto dela.
+   */
+  projetoId?: string | undefined;
   /** O que a pessoa escreveu (o que fica guardado). */
   mensagem: string;
   /** O que vai para a IA, quando há arquivos: a mensagem com o texto deles. */
   material?: string | undefined;
   /** Os nomes dos arquivos anexados (ficam junto da pergunta). */
   anexos?: readonly string[] | undefined;
+  /**
+   * Etapa 48: os arquivos (o texto lido e o original guardado no hub), que ficam com a pergunta
+   * para o "Fazer como tarefa" levar. Com eles, os nomes saem daqui.
+   */
+  arquivos?: unknown;
 }
 
 export interface Conversas {
@@ -123,7 +137,9 @@ export function criarConversas(op: OpcoesConversas): Conversas {
 
   /** Grava a pergunta (na tarefa ou na conversa do início) e devolve o que a IA precisa ler. */
   function gravarPergunta(p: PerguntaNaConversa): { chave: string; conversaId?: string; perguntaId: string; tarefa?: Tarefa; contexto?: string; antes: MensagemDaConversa[] } {
-    const dados = p.anexos?.length ? { anexos: [...p.anexos] } : undefined;
+    const arquivos = arquivosDaPergunta(p.arquivos);
+    const nomes = arquivos.length ? arquivos.map((a) => a.nome) : [...(p.anexos ?? [])];
+    const dados = nomes.length ? { anexos: nomes, ...(arquivos.length ? { arquivos } : {}) } : undefined;
     if (p.tarefaId) {
       const id = p.tarefaId;
       return op.armazem.transacao((atual) => {
@@ -139,11 +155,21 @@ export function criarConversas(op: OpcoesConversas): Conversas {
     const agora = op.agora().toISOString();
     const existente = p.conversaId ? op.armazem.lerConversa(p.conversaId) : undefined;
     if (p.conversaId && !existente) throw new ErroHub("Essa conversa não existe mais.");
-    const conversa: ConversaSolta = existente ?? { id: op.novoId(), titulo: tituloDaConversa(p.mensagem), criada_em: agora, atualizada_em: agora, mensagens: [] };
+    const projeto = existente ? existente.projeto : p.projetoId;
+    const contexto = projeto ? op.contextoDoProjeto?.(projeto) : undefined;
+    if (projeto && contexto === undefined) throw new ErroHub("Esse projeto não existe mais.");
+    const conversa: ConversaSolta = existente ?? {
+      id: op.novoId(),
+      titulo: tituloDaConversa(p.mensagem),
+      criada_em: agora,
+      atualizada_em: agora,
+      ...(projeto ? { projeto } : {}),
+      mensagens: [],
+    };
     const antes = conversa.mensagens.filter((m) => !m.erro).map((m) => ({ autor: m.autor, texto: m.texto }));
-    const pergunta: MensagemGuardada = { id: op.novoId(), em: agora, autor: "voce", texto: p.mensagem, ...(dados ? { anexos: dados.anexos } : {}) };
+    const pergunta: MensagemGuardada = { id: op.novoId(), em: agora, autor: "voce", texto: p.mensagem, ...(dados ?? {}) };
     op.armazem.gravarConversa({ ...conversa, atualizada_em: agora, mensagens: [...conversa.mensagens, pergunta] });
-    return { chave: `conversa:${conversa.id}`, conversaId: conversa.id, perguntaId: pergunta.id, antes };
+    return { chave: `conversa:${conversa.id}`, conversaId: conversa.id, perguntaId: pergunta.id, ...(contexto ? { contexto } : {}), antes };
   }
 
   /** Grava a resposta (ou o porquê de não ter vindo) onde a pergunta está. */

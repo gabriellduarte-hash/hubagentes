@@ -537,7 +537,7 @@ export function PaginaProjeto({ id }: { id: string }) {
       <div className="pilha">
         <section className="secao-projeto" aria-label="Pedir neste projeto">
           <h2 className="secao-titulo">Pedir neste projeto</h2>
-          <PedidoRapido projeto={projeto.id} />
+          <PedidoRapido key={projeto.id} projeto={projeto.id} conversa />
         </section>
 
         <Andamento andamento={andamento} />

@@ -78,6 +78,8 @@ export function useAnexos(inicial: Anexo[] = []) {
     definir: setAnexos,
     remover: (i: number) => setAnexos((atuais) => atuais.filter((_, j) => j !== i)),
     limpar: () => setAnexos([]),
+    /** Etapa 48: os arquivos de uma pergunta voltam para o campo ("Fazer como tarefa"). */
+    trocar: (lista: readonly Anexo[]) => setAnexos([...lista]),
   };
 }
 

@@ -39,6 +39,7 @@ import {
   type HistoricoDasIas,
 } from "@hubagentes/nucleo";
 import { create } from "zustand";
+import type { Anexo } from "../arquivos/ler";
 import { type BlocoExecucao, fraseDoMomento } from "../estado/atividade";
 import { catalogo } from "../dados/catalogo";
 import { armazenamento } from "../estado/armazenamento";
@@ -71,6 +72,8 @@ export interface ResumoDaConversa {
   titulo: string;
   criada_em: string;
   atualizada_em: string;
+  /** Etapa 48: a conversa da página deste projeto. */
+  projeto?: string | undefined;
   mensagens: number;
 }
 
@@ -260,11 +263,15 @@ async function hub<T>(caminho: string, corpo?: unknown): Promise<T> {
 export interface PerguntaParaIa {
   tarefa_id?: string | undefined;
   conversa_id?: string | undefined;
+  /** Etapa 48: a conversa nova começa na página deste projeto (a IA recebe o contexto dele). */
+  projeto_id?: string | undefined;
   /** O que a pessoa escreveu (fica guardado). */
   mensagem: string;
   /** Com arquivos: a mensagem com o texto deles (vai para a IA). */
   material?: string | undefined;
   anexos?: readonly string[] | undefined;
+  /** Etapa 48: os arquivos (o texto e o original no hub), guardados com a pergunta. */
+  arquivos?: readonly Anexo[] | undefined;
 }
 
 /** Manda a pergunta; a resposta chega em `respostas` e fica gravada onde a pergunta está. Lança ErroMotor. */
@@ -286,8 +293,9 @@ export async function pararConversa(chave: string): Promise<void> {
   await atualizarIaDoHub();
 }
 
-export async function listarConversas(): Promise<ResumoDaConversa[]> {
-  return (await hub<{ conversas: ResumoDaConversa[] }>("/conversas")).conversas;
+/** As conversas do início, ou (Etapa 48) as da página de um projeto. */
+export async function listarConversas(projeto?: string): Promise<ResumoDaConversa[]> {
+  return (await hub<{ conversas: ResumoDaConversa[] }>(projeto ? `/conversas?projeto=${encodeURIComponent(projeto)}` : "/conversas")).conversas;
 }
 
 export async function lerConversa(id: string): Promise<ConversaSolta> {

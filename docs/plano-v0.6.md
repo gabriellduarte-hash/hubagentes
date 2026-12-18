@@ -32,15 +32,16 @@ sabe fazer.
 
 - [x] A versão 0.2.0-beta.10, com o CHANGELOG das Etapas 42 a 46
 - [x] O guia do teste: [teste-beta10.md](teste-beta10.md)
-- [ ] O instalador publicado pela tag v0.2.0-beta.10
+- [x] O instalador publicado pela tag v0.2.0-beta.10 (o Windows e o Linux, pré-lançamento)
 - [ ] O teste do Gabriel e as correções
 
 ### Etapa 48. A conversa completa
 
-- [ ] Na página de um projeto, a conversa com o contexto do projeto: a pasta de conhecimento e as
-  tarefas dele
-- [ ] O recado chegando à IA conectada por MCP, pelo `proxima_etapa`
-- [ ] Os arquivos de uma pergunta guardados no hub, para o "Fazer como tarefa" levar o original
+- [x] Na página de um projeto, a conversa com o contexto do projeto: a pasta de conhecimento e as
+  tarefas dele (D112)
+- [x] O recado chegando à IA conectada por MCP, pelo `proxima_etapa` (D112)
+- [x] Os arquivos de uma pergunta guardados no hub, para o "Fazer como tarefa" levar o original
+  (D112)
 
 ### Etapa 49. O ACP: um conector genérico para IAs novas (D102)
 

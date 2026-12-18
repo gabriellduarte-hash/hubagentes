@@ -223,6 +223,16 @@ export const MIGRACOES: readonly { para: number; o_que: string; fazer: (db: Data
       );
       CREATE INDEX IF NOT EXISTS conversas_atualizada ON conversas (atualizada_em);`),
   },
+  {
+    para: 11,
+    o_que: "Etapa 48: a conversa na página de um projeto",
+    fazer: (db) => {
+      // Como as outras, pode rodar de novo sem estragar (a coluna só entra se faltar).
+      const colunas = db.prepare("PRAGMA table_info(conversas)").all() as { name: string }[];
+      if (!colunas.some((c) => c.name === "projeto")) db.exec("ALTER TABLE conversas ADD COLUMN projeto TEXT");
+      db.exec("CREATE INDEX IF NOT EXISTS conversas_projeto ON conversas (projeto, atualizada_em)");
+    },
+  },
 ];
 export const FORMATO_DO_BANCO = MIGRACOES.at(-1)!.para;
 /** Etapa 46: quantas mensagens uma conversa do início guarda (as mais antigas saem). */
@@ -234,6 +244,8 @@ export interface ResumoDaConversa {
   titulo: string;
   criada_em: string;
   atualizada_em: string;
+  /** Etapa 48: a do projeto (o id). */
+  projeto?: string | undefined;
   mensagens: number;
 }
 const BACKUPS_GUARDADOS = 5;
@@ -718,22 +730,36 @@ export class Armazem {
 
   // ─── conversas do início (Etapa 46, D106) ───
 
-  /** As conversas mais recentes, sem as mensagens (a lista do início). */
-  conversas(limite = 30): ResumoDaConversa[] {
-    const linhas = this.db.prepare("SELECT id, titulo, criada_em, atualizada_em, json_array_length(mensagens) AS n FROM conversas ORDER BY atualizada_em DESC LIMIT ?").all(limite) as {
+  /**
+   * As conversas mais recentes, sem as mensagens. Sem projeto, as do início; com, as da página
+   * daquele projeto (Etapa 48).
+   */
+  conversas(limite = 30, projeto?: string): ResumoDaConversa[] {
+    const onde = projeto ? "WHERE projeto = ?" : "WHERE projeto IS NULL";
+    const linhas = this.db
+      .prepare(`SELECT id, titulo, criada_em, atualizada_em, projeto, json_array_length(mensagens) AS n FROM conversas ${onde} ORDER BY atualizada_em DESC LIMIT ?`)
+      .all(...(projeto ? [projeto, limite] : [limite])) as {
       id: string;
       titulo: string;
       criada_em: string;
       atualizada_em: string;
+      projeto: string | null;
       n: number;
     }[];
-    return linhas.map((l) => ({ id: l.id, titulo: l.titulo, criada_em: l.criada_em, atualizada_em: l.atualizada_em, mensagens: l.n }));
+    return linhas.map((l) => ({ id: l.id, titulo: l.titulo, criada_em: l.criada_em, atualizada_em: l.atualizada_em, ...(l.projeto ? { projeto: l.projeto } : {}), mensagens: l.n }));
   }
 
   lerConversa(id: string): ConversaSolta | undefined {
-    const linha = this.db.prepare("SELECT * FROM conversas WHERE id = ?").get(id) as Record<string, string> | undefined;
+    const linha = this.db.prepare("SELECT * FROM conversas WHERE id = ?").get(id) as Record<string, string | null> | undefined;
     if (!linha) return undefined;
-    return { id: linha.id!, titulo: linha.titulo!, criada_em: linha.criada_em!, atualizada_em: linha.atualizada_em!, mensagens: JSON.parse(linha.mensagens!) as MensagemGuardada[] };
+    return {
+      id: linha.id!,
+      titulo: linha.titulo!,
+      criada_em: linha.criada_em!,
+      atualizada_em: linha.atualizada_em!,
+      ...(linha.projeto ? { projeto: linha.projeto } : {}),
+      mensagens: JSON.parse(linha.mensagens!) as MensagemGuardada[],
+    };
   }
 
   /** Grava a conversa inteira (as mensagens mais antigas saem depois de MENSAGENS_POR_CONVERSA). */
@@ -741,14 +767,19 @@ export class Armazem {
     const mensagens = c.mensagens.slice(-MENSAGENS_POR_CONVERSA);
     this.db
       .prepare(
-        `INSERT INTO conversas (id, titulo, criada_em, atualizada_em, mensagens) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO conversas (id, titulo, criada_em, atualizada_em, projeto, mensagens) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET titulo = excluded.titulo, atualizada_em = excluded.atualizada_em, mensagens = excluded.mensagens`,
       )
-      .run(c.id, c.titulo, c.criada_em, c.atualizada_em, JSON.stringify(mensagens));
+      .run(c.id, c.titulo, c.criada_em, c.atualizada_em, c.projeto ?? null, JSON.stringify(mensagens));
   }
 
   apagarConversa(id: string): boolean {
     return Number(this.db.prepare("DELETE FROM conversas WHERE id = ?").run(id).changes) > 0;
+  }
+
+  /** Etapa 48: o projeto saiu do hub; as conversas da página dele saem junto. */
+  apagarConversasDoProjeto(projeto: string): number {
+    return Number(this.db.prepare("DELETE FROM conversas WHERE projeto = ?").run(projeto).changes);
   }
 
   // ─── consumo (etapa 4) ───

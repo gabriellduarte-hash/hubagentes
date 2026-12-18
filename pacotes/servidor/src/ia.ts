@@ -143,7 +143,7 @@ import type { CodigoDasExtensoes } from "@hubagentes/sdk";
 import type { ClientesMcp } from "./mcp-cliente";
 import { type GoogleMcp, type ResponderAoGoogle, SERVICOS_GOOGLE, servicosDoCargo } from "./google-mcp";
 import type { Acao, Permissoes } from "./permissoes";
-import { atualizarProjeto, type ProjetoDaEtapa, projetoDaEtapa } from "./projetos";
+import { atualizarProjeto, contextoDaConversaNoProjeto, type ProjetoDaEtapa, projetoDaEtapa } from "./projetos";
 import { achadosParaOModelo, buscarNoHistorico } from "./historico";
 import { mkdirSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
@@ -2284,6 +2284,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       if (!escolhida) return undefined;
       return { provedor: escolhida.provedor, modelo: escolhida.modelo, chave: chaveDoMotor(escolhida.provedor, chaveDe(escolhida.provedor)!), motor: adaptadorDe(escolhida.provedor) };
     },
+    contextoDoProjeto: (projetoId) => contextoDaConversaNoProjeto(op.armazem.retrato(), projetoId, op.permissoes.casa)?.contexto,
     agoraNaTarefa: (tarefaId) => {
       const ativos = [...trabalhos.values()].filter((t) => t.tarefaId === tarefaId && !t.controle.signal.aborted);
       if (!ativos.length) return undefined;
