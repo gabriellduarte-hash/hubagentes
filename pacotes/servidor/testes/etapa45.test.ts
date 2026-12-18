@@ -209,7 +209,9 @@ describe("Etapa 45: no hub, com o Codex", () => {
         for (const p of Object.values(ia.estado().pedidos)) ia.responder(p.tarefaId, p.id, true);
         await new Promise((ok) => setTimeout(ok, 20));
       }
-      const eventos = armazem.retrato().vidas[TAREFA.id]!.eventos;
+      // Só a primeira etapa: assim que ela entrega, a segunda já pode ter começado (e o Codex de
+      // mentira faz as mesmas ações nela).
+      const eventos = armazem.retrato().vidas[TAREFA.id]!.eventos.filter((e) => e.no_id === "triagem");
       const usos = eventos.filter((e) => e.tipo === "ferramenta");
       expect(usos.map((e) => e.texto.split("\n")[0])).toEqual(["Leu vendas.csv", "Editou totais.py", "Criou README.md", "Rodou `npm test`"]);
       expect(usos[1]!.dados).toMatchObject({ ferramenta: "editar_codigo", propria: "codex.arquivo", mais: 2, menos: 1, ok: true });
