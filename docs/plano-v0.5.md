@@ -394,9 +394,19 @@ aprovado (telas Conectar, Plano e Execução):
   todas começam em "Automático"; os modelos vêm de cada CLI (D105)
 
 **Etapa 45. A execução e a conversa como no terminal**
+- [x] O que as IAs de terminal fazem chega ao hub: os comandos e os arquivos do Codex, a lista de
+  afazeres (Codex e Claude Code) e o uso do contexto; as cópias contam as linhas (+N −N) (D107)
 - [ ] A visão de terminal durante a execução: os arquivos lidos e editados (+N −N), a lista de
   afazeres, a animação de "pensando", o recado para a IA e o rodapé (IA · modelo · contexto ·
   arquivos mudados); a pessoa alterna para as etapas no canvas
+
+**Etapa 46. Conversar, perguntar e pedir (D106)**
+- [ ] O hub lê a intenção de cada mensagem (conversa, tarefa, recado, mudar o plano), pelas
+  palavras, com a troca a um clique
+- [ ] A conversa responde pela mesma IA das etapas, sem nada que mude algo, com o contexto da
+  tarefa; fica na conversa da tarefa ou, no início, guardada no hub
+- [ ] Durante a execução, o recado vai para a IA (a etapa recomeça na mesma sessão) e a pergunta
+  é respondida sem parar; depois da entrega, discutir, continuar ou mudar a rota
 
 ### Mais tarde
 

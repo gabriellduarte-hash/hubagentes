@@ -38,7 +38,7 @@ import {
 } from "@hubagentes/nucleo";
 import type { AntigravityDoHub } from "./antigravity";
 import type { ClaudeCodeDoHub } from "./claude-code";
-import type { CodexDoHub, PedidoDoCodex } from "./codex";
+import type { CodexDoHub, ItemDoCodex, PedidoDoCodex } from "./codex";
 import type { DecisaoDoHub, Gateway, PedidoDoMotor } from "./gateway";
 
 export interface EntradaDoMotor {
@@ -361,10 +361,52 @@ export function motorCodex(codex: CodexDoHub | undefined): MotorDeExecucao {
         e.aoEvento?.({ tipo: "aprovacao", acao: p.tipo, motivo: p.motivo });
         return e.perguntar ? e.perguntar(p, desistiu) : false;
       },
+      // Etapa 45: os comandos e os arquivos do próprio Codex viram cartões (como as próprias do
+      // Claude Code), e o plano e o contexto dele vão para a visão de terminal.
+      aoItem: (item) => {
+        for (const ev of eventosDoItem(item)) e.aoEvento?.(ev);
+        if (item.fim) {
+          if (item.tipo === "comando") usos.push({ ferramenta: "codex.comando", argumentos: { command: item.comando }, resultado: (item.saida ?? "").slice(0, 500), ok: item.ok });
+          else for (const m of item.mudancas) usos.push({ ferramenta: "codex.arquivo", argumentos: { caminho: m.caminho, tipo: m.tipo }, resultado: "", ok: item.ok });
+        }
+      },
+      aoAfazeres: (itens) => e.aoEvento?.({ tipo: "afazeres", itens }),
+      aoContexto: (c) => e.aoEvento?.({ tipo: "contexto", ...c }),
     });
     if (!r.texto) throw new ErroMotor("resposta", "O Codex terminou sem resposta.");
     return { texto: r.texto, modelo: e.modelo && e.modelo !== "padrão" ? e.modelo : "Codex", ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 }, sessao };
   });
+}
+
+/**
+ * Etapa 45: um item do Codex nos eventos do hub. Começou: a ferramenta pedida (a frase "Rodando…",
+ * "Editando…"). Terminou: a feita e o uso próprio, que vira cartão na conversa (um por arquivo).
+ */
+export function eventosDoItem(item: ItemDoCodex): EventoDoMotor[] {
+  if (item.tipo === "comando") {
+    const argumentos = { command: item.comando, ...(item.cwd ? { cwd: item.cwd } : {}), acoes: item.acoes };
+    const equivalente = pedidoDaPropria("codex.comando", argumentos)?.equivalente ?? "terminal";
+    if (!item.fim) {
+      const alvo = item.acoes[0]?.caminho;
+      return [{ tipo: "ferramenta_pedida", ferramenta: equivalente, argumentos: alvo ? { caminho: alvo } : {} }];
+    }
+    return [
+      { tipo: "ferramenta_feita", ferramenta: equivalente, ok: item.ok },
+      { tipo: "ferramenta_propria", ferramenta: "codex.comando", argumentos, ok: item.ok, resultado: item.saida ?? (item.codigo !== undefined ? `saiu com o código ${item.codigo}` : "") },
+    ];
+  }
+  if (!item.fim) return [{ tipo: "ferramenta_pedida", ferramenta: "editar_codigo", argumentos: { caminho: item.mudancas[0]!.caminho } }];
+  return [
+    { tipo: "ferramenta_feita", ferramenta: "editar_codigo", ok: item.ok },
+    ...item.mudancas.map(
+      (m): EventoDoMotor => ({
+        tipo: "ferramenta_propria",
+        ferramenta: "codex.arquivo",
+        argumentos: { caminho: m.caminho, tipo: m.tipo, mais: m.mais, menos: m.menos, ...(m.diff ? { diff: m.diff } : {}) },
+        ok: item.ok,
+      }),
+    ),
+  ];
 }
 
 /**
@@ -414,6 +456,10 @@ export function motorClaudeCode(claudeCode: ClaudeCodeDoHub | undefined, gateway
           sessao = { id, retomada };
           e.aoEvento?.({ tipo: "sessao", id, retomada });
         },
+        // Etapa 45: numa etapa de trabalho, a lista de afazeres; sempre, o contexto ocupado.
+        lista: e.ferramentas.length > 0 || comProprias,
+        aoAfazeres: (itens) => e.aoEvento?.({ tipo: "afazeres", itens }),
+        aoContexto: (c) => e.aoEvento?.({ tipo: "contexto", ...c }),
       });
       return { texto: r.texto, modelo: r.modelo ?? "Claude Code", ms: r.ms, usos, tokens: { entrada: r.tokens.entrada, saida: r.tokens.saida, chamadas: 1 }, sessao };
     } finally {

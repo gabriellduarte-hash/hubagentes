@@ -385,6 +385,9 @@ export {
 export {
   type AdaptadorDeIa,
   adaptadorDaIa,
+  type Afazer,
+  estadoDoAfazer,
+  type ContextoOcupado,
   CAPACIDADES_DOS_ADAPTADORES,
   FERRAMENTAS_PROPRIAS,
   NOMES_DAS_PROPRIAS,
@@ -482,6 +485,7 @@ export {
   tarefaDaEscolha,
 } from "./variasIas";
 export {
+  type AcaoDoComando,
   comandoArriscado,
   DO_HUB_POR_PROPRIA,
   FERRAMENTAS_DO_CLAUDE_CODE,
@@ -507,3 +511,4 @@ export {
   riscosDoPlano,
   roteiroDeRelatorio,
 } from "./planejador";
+export { contarLinhas, type LinhasMudadas, linhasDe, linhasDoDiff, textoDasLinhas } from "./linhas";

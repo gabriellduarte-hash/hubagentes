@@ -194,5 +194,5 @@ describe("Etapa 43: no hub, com o Tool Gateway", () => {
     } finally {
       ia.parar();
     }
-  });
+  }, 20_000); // detecta, conecta e roda o agy de mentira: com a suíte inteira rodando, passa dos 5 s
 });

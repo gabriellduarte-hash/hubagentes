@@ -29,6 +29,7 @@ import { lstat, mkdir, readdir, readFile, realpath, rename, rmdir, unlink, utime
 import { basename, dirname, join, sep } from "node:path";
 import { promisify } from "node:util";
 import { deflate, inflate } from "node:zlib";
+import { contarLinhas, type LinhasMudadas } from "@hubagentes/nucleo";
 import ignore, { type Ignore } from "ignore";
 
 const comprimir = promisify(deflate);
@@ -39,7 +40,13 @@ export type TipoDeMudanca = "criado" | "mudou" | "apagado";
 export interface Mudanca {
   arquivo: string;
   tipo: TipoDeMudanca;
+  /** Etapa 45: as linhas que entraram e saíram (só arquivos de texto até 512 KB). */
+  mais?: number;
+  menos?: number;
 }
+
+/** Etapa 45: acima disto (ou com bytes de binário), o arquivo fica sem a conta das linhas. */
+const LIMITE_DAS_LINHAS = 512 * 1024;
 
 /** A foto de uma pasta. */
 export interface FotoDaPasta {
@@ -442,6 +449,21 @@ export function criarCopias(op: OpcoesCopias): Copias {
     return lista;
   }
 
+  /** Etapa 45: as linhas que entraram e saíram de um arquivo (undefined: binário, grande ou ilegível). */
+  async function linhasDa(m: MudancaCompleta): Promise<LinhasMudadas | undefined> {
+    const texto = async (hash: string | undefined) => {
+      if (!hash) return "";
+      const bytes = await ler(hash);
+      if (bytes.length > LIMITE_DAS_LINHAS || bytes.subarray(0, 8000).includes(0)) throw new Error("não é texto");
+      return bytes.toString("utf8");
+    };
+    try {
+      return contarLinhas(await texto(m.antes?.hash), await texto(m.depois));
+    } catch {
+      return undefined;
+    }
+  }
+
   async function comparar(antes: FotoDaPasta, rotulo: string): Promise<CopiaDaPasta> {
     const depois = await fotografar(antes.pasta, rotulo);
     const lista = await diferencas(raizDe(antes.id), raizDe(depois.id));
@@ -449,7 +471,12 @@ export function criarCopias(op: OpcoesCopias): Copias {
       pasta: depois.pasta,
       antes: antes.id,
       depois: depois.id,
-      mudancas: lista.slice(0, MUDANCAS_NA_TELA).map(({ arquivo, tipo }) => ({ arquivo, tipo })),
+      mudancas: await Promise.all(
+        lista.slice(0, MUDANCAS_NA_TELA).map(async (m) => {
+          const linhas = await linhasDa(m);
+          return { arquivo: m.arquivo, tipo: m.tipo, ...(linhas ?? {}) };
+        }),
+      ),
       total: lista.length,
       fora: depois.fora,
     };

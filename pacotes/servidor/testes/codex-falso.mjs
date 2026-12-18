@@ -78,6 +78,38 @@ createInterface({ input: process.stdin }).on("line", (linha) => {
         enviar({ id: chamada, method: "item/tool/call", params: { ...base, callId: "c1", tool: "ler_arquivo", arguments: { caminho: process.env.CODEX_FALSO_LER } } });
         return;
       }
+      // Etapa 45: com CODEX_FALSO_TERMINAL=1, o "Codex" mostra o que faz: o plano, uma leitura, uma
+      // edição, um arquivo novo, um comando e o uso do contexto (como o Codex de verdade manda).
+      if (process.env.CODEX_FALSO_TERMINAL === "1") {
+        const plano = (feitos) => ({
+          method: "turn/plan/updated",
+          params: { ...base, explanation: null, plan: ["Ler a planilha", "Calcular os totais", "Rodar os testes"].map((step, i) => ({ step, status: i < feitos ? "completed" : i === feitos ? "inProgress" : "pending" })) },
+        });
+        enviar(plano(0));
+        const ler = { type: "commandExecution", id: "c1", command: "cat vendas.csv", cwd: "/tmp/x", processId: null, source: "agent", status: "inProgress", commandActions: [{ type: "read", command: "cat vendas.csv", name: "vendas.csv", path: "/tmp/x/vendas.csv" }], aggregatedOutput: null, exitCode: null, durationMs: null };
+        enviar({ method: "item/started", params: { ...base, item: ler, startedAtMs: 1 } });
+        enviar({ method: "item/completed", params: { ...base, item: { ...ler, status: "completed", aggregatedOutput: "mes,total\njan,10\n", exitCode: 0, durationMs: 12 }, completedAtMs: 2 } });
+        enviar(plano(1));
+        const mudar = {
+          type: "fileChange",
+          id: "f1",
+          status: "completed",
+          changes: [
+            { path: "/tmp/x/totais.py", kind: { type: "update", move_path: null }, diff: "@@ -1,3 +1,4 @@\n import csv\n-total = 0\n+total = sum(linhas)\n+print(total)\n" },
+            { path: "/tmp/x/README.md", kind: { type: "add" }, diff: "# Totais\n\nComo rodar.\n" },
+          ],
+        };
+        enviar({ method: "item/started", params: { ...base, item: { ...mudar, status: "inProgress" }, startedAtMs: 3 } });
+        enviar({ method: "item/completed", params: { ...base, item: mudar, completedAtMs: 4 } });
+        enviar(plano(2));
+        const teste = { type: "commandExecution", id: "c2", command: "npm test", cwd: "/tmp/x", processId: null, source: "agent", status: "failed", commandActions: [{ type: "unknown", command: "npm test" }], aggregatedOutput: "1 falhou", exitCode: 1, durationMs: 900 };
+        enviar({ method: "item/completed", params: { ...base, item: teste, completedAtMs: 5 } });
+        enviar({
+          method: "thread/tokenUsage/updated",
+          params: { ...base, tokenUsage: { total: { totalTokens: 9000, inputTokens: 8000, cachedInputTokens: 0, outputTokens: 1000, reasoningOutputTokens: 0 }, last: { totalTokens: 6000, inputTokens: 5500, cachedInputTokens: 0, outputTokens: 500, reasoningOutputTokens: 0 }, modelContextWindow: 200000 } },
+        });
+        enviar(plano(3));
+      }
       enviar({ method: "item/agentMessage/delta", params: { ...base, itemId: "a1", delta: "Olá" } });
       enviar({ method: "item/agentMessage/delta", params: { ...base, itemId: "a1", delta: " mundo" } });
       const pedido = `srv_${m.params.threadId}`;

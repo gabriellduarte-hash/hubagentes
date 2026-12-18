@@ -110,6 +110,8 @@ import {
   type EventoDoMotor,
   mudancaNoTrabalho,
   type SessaoDoMotor,
+  type Afazer,
+  type ContextoOcupado,
   textoDaRetomada,
   DO_HUB_POR_PROPRIA,
   FERRAMENTAS_DO_CLAUDE_CODE,
@@ -203,6 +205,10 @@ export interface TrabalhoIa {
   escolha?: string | undefined;
   /** Etapa 23: a sessão do motor (Codex, Claude Code) e se ela continuou a de uma tentativa anterior. */
   sessao?: SessaoDoMotor | undefined;
+  /** Etapa 45: a lista de afazeres que a IA mantém (Codex, Claude Code). */
+  afazeres?: readonly Afazer[] | undefined;
+  /** Etapa 45: o contexto ocupado pela etapa (a IA diz, ou o hub conta o que mandou). */
+  contexto?: ContextoOcupado | undefined;
 }
 
 /** Uma ferramenta esperando a pessoa permitir (a etapa está parada nisso). */
@@ -876,6 +882,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         parcial: undefined as string | undefined,
         escolha,
         sessao: undefined as SessaoDoMotor | undefined,
+        // Etapa 45: a lista de afazeres da IA e o contexto ocupado (a visão de terminal).
+        afazeres: undefined as readonly Afazer[] | undefined,
+        contexto: undefined as ContextoOcupado | undefined,
         controle,
       };
       trabalhos.set(chaveEtapa, trabalho);
@@ -981,6 +990,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         orcamentoDe(janela, estimarTokens(JSON.stringify(ferramentas.map(paraOModelo)))),
       );
       const instrucoes = proprias ? `${pacote.sistema}\n\n${notaDasProprias(proprias)}` : pacote.sistema;
+      // Etapa 45: o contexto que o hub montou (os motores de laço próprio mandam o deles depois).
+      if (pacote.uso.tokens > 0) trabalho.contexto = { usados: pacote.uso.tokens, janela: pacote.uso.janela };
       const pedidoDaEtapa = pacote.pedido;
       // Etapa 21: a passagem entre IAs, sempre pelo hub. Quando a etapa anterior foi feita por outra
       // IA, a conversa registra o que passou (o pedido, as entregas e o contexto).
@@ -1593,6 +1604,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
               via: viaDoMotor(motor.provedor, motor.modelo),
               ...(u.alvo ? { caminho: curto(u.alvo, op.permissoes.casa) } : {}),
               ...(u.saida ? { saida: u.saida } : {}),
+              // Etapa 45: as linhas que a edição mudou (o "+12 −3" do terminal).
+              ...(u.mais !== undefined ? { mais: u.mais, menos: u.menos ?? 0 } : {}),
               ...(permissao ? { permissao } : {}),
               // Etapa 39: o que a IA leu com as ferramentas dela também é dado para a conferência.
               ...(ev.ok && typeof ev.resultado === "string" ? numerosDoUso(u.equivalente, ev.resultado) : {}),
@@ -1886,6 +1899,9 @@ export function criarIa(op: OpcoesIa): IaDoHub {
                   ...(escolha ? { escolha } : {}),
                   // Etapa 23: a IA continuou a conversa de uma tentativa anterior desta etapa.
                   ...(trabalho.sessao?.retomada ? { retomada: textoDaRetomada(motor.provedor) } : {}),
+                  // Etapa 45: os afazeres e o contexto, para a visão de terminal da etapa feita.
+                  ...(trabalho.afazeres?.length ? { afazeres: trabalho.afazeres } : {}),
+                  ...(trabalho.contexto ? { contexto: trabalho.contexto } : {}),
                   // Etapa 39: os critérios de pronto que o hub mediu (o núcleo junta com os números).
                   ...(criterios
                     ? { criterios: { problemas: criterios.problemas, conferidos: criterios.conferidos, testes_falhando: criterios.testesFalhando } }

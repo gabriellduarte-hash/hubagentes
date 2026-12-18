@@ -11,7 +11,9 @@
  * Em qualquer modo, quem conecta a primeira IA já a vê virar a IA da equipe.
  */
 import {
+  type Afazer,
   type Ajuda,
+  type ContextoOcupado,
   desafioS256,
   enderecoDeConexao,
   ErroMotor,
@@ -75,6 +77,10 @@ export interface Trabalho {
   escolha?: string;
   /** Etapa 23: a sessão do motor (Codex, Claude Code) e se ela continuou a de uma tentativa anterior. */
   sessao?: { id: string; retomada: boolean };
+  /** Etapa 45: a lista de afazeres da IA (Codex, Claude Code). */
+  afazeres?: readonly Afazer[];
+  /** Etapa 45: o contexto ocupado (o rodapé do terminal). */
+  contexto?: ContextoOcupado;
 }
 
 /** Uma ferramenta esperando você permitir (a etapa está parada nisso). */

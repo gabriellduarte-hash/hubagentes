@@ -5074,3 +5074,80 @@ atual como texto, com um fundo leve que mostra onde clicar (Etapa 44).
 com o Codex de mentira. As escolhas aplicadas ao plano têm testes no HUD. As telas foram vistas num
 hub de teste com o Claude Code e o agy de mentira. A tela mostrou um defeito, já corrigido: o
 cartão seguinte cobria o menu aberto.
+
+## D106. Conversar, perguntar e pedir: o que vira tarefa e o que é só conversa (2026-12-17)
+
+O Gabriel lembrou do que faltava definir. Algumas pessoas só querem perguntar algo. Durante ou
+depois de uma entrega, a pessoa discute o resultado, muda a rota ou segue com o projeto. O hub
+precisa separar, de um jeito natural, a conversa (uma dúvida, ideias, uma opinião) do trabalho a
+entregar.
+
+**Como era:** tudo virava trabalho. No início, toda mensagem virava um plano. Numa tarefa, a
+mensagem depois da entrega começava outra execução. Durante a execução, o campo era uma nota que
+nenhuma IA lia.
+
+**Como fica (Etapa 46):**
+- **O hub lê a intenção de cada mensagem, pelas palavras e sem chamar uma IA.** Assim a leitura é
+  na hora e funciona sem internet.
+  - **Conversa:** uma pergunta ("o que", "como", "por que", "?"), uma ideia ("e se", "ideias de",
+    "o que acha") ou uma conversa ("oi", "obrigado").
+  - **Tarefa:** um trabalho para entregar. Pode vir pelo verbo de fazer no começo ("faça", "crie",
+    "pode montar…?"), pela entrega ("um relatório", "a planilha", "o código") ou pela agenda
+    ("toda segunda").
+  - **Numa tarefa, mais dois:** o recado (durante a execução) e mudar o plano ("mude o plano",
+    "em vez de…", "tire a etapa").
+- **Na dúvida, vai pelo caminho mais leve, com a troca a um clique.** A resposta tem "Fazer como
+  tarefa"; o plano tem "Só responder".
+- **Quem responde é a mesma IA das etapas,** inclusive o Codex, o Claude Code e o Antigravity,
+  só que sem nada que mude algo:
+  - o Codex roda em leitura e o hub nega os comandos;
+  - o Claude Code roda sem as ferramentas dele;
+  - o agy roda sem comandos.
+  A conversa não tem plano, execução nem cópia das pastas.
+- **O que a IA recebe:** na tarefa, o pedido, o plano, as últimas entregas, o que está
+  acontecendo agora e as últimas mensagens. No início, as mensagens daquela conversa.
+- **A IA percebe um pedido de trabalho:** ela responde e termina com a sugestão. A resposta ganha
+  "Fazer como tarefa" em destaque, com o pedido já escrito.
+- **Onde fica a conversa:**
+  - **Na tarefa:** a pergunta e a resposta entram na conversa dela, entre as execuções (eventos
+    novos, "pergunta" e "resposta").
+  - **No início:** a conversa fica guardada no hub, aparece no resumo e vira tarefa com um
+    clique, levando o que foi conversado.
+- **Durante a execução, o campo vira "Recado para a IA".**
+  - **Uma pergunta** é respondida sem parar a execução.
+  - **Um recado (uma instrução)** vai para a IA na hora: a etapa para e recomeça na mesma sessão,
+    no Codex e no Claude Code, já com o recado. As próximas etapas também recebem.
+  - **"ou anotar no registro"** continua para a nota que não vai para nenhuma IA.
+- **Depois da entrega:**
+  - **Discutir** é conversa, com o resultado como contexto.
+  - **"Agora faça X"** continua o trabalho numa execução nova (como já era, D68).
+  - **Mudar a rota** refaz o plano, com os cartões (Etapa 44).
+
+## D107. O que as IAs de terminal fazem chega ao hub (2026-12-18)
+
+A visão de terminal (Etapa 45) mostra o que a IA leu, rodou e mudou, a lista de afazeres dela e
+quanto do contexto já ocupou. Antes, do Codex só chegava o texto.
+
+**O que chega agora:**
+- **Os comandos e os arquivos do Codex.** O hub lê os itens do app-server (`commandExecution` e
+  `fileChange`, no protocolo v2), e cada um vira um cartão na conversa, como as ferramentas próprias
+  do Claude Code. As ações que o Codex informa decidem a frase:
+  - "Leu vendas.csv" no lugar de "Rodou cat vendas.csv";
+  - "Listou", "Buscou" e "Rodou `npm test`", com a saída;
+  - "Criou", "Editou" e "Apagou", um cartão por arquivo.
+- **As linhas (+N −N):** pelo diff do Codex, pela edição do Claude Code (Edit, MultiEdit, Write) e
+  pela cópia das pastas da Etapa 33. A cópia só conta arquivos de texto de até 512 KB; o binário
+  fica sem a conta. Arquivos muito diferentes ficam com a conta aproximada, para não travar.
+- **A lista de afazeres:** o plano do Codex (`turn/plan/updated`) e o TodoWrite do Claude Code.
+  O TodoWrite só liga numa etapa de trabalho e não vira cartão. A conversa (D106) continua sem
+  ferramenta nenhuma.
+- **O contexto ocupado:** o Codex manda o uso e a janela (`thread/tokenUsage/updated`). O Claude
+  Code manda o uso a cada resposta e a janela no fim. Nas IAs pela API, vale o que o hub mandou. A
+  entrega guarda os afazeres e o contexto, para a etapa feita mostrar os dois.
+
+**Testado:** com o Codex de mentira mostrando plano, leitura, edição, arquivo novo, comando e uso
+(um modo novo, `CODEX_FALSO_TERMINAL=1`). O Claude Code de mentira manda a lista e o contexto
+(`CLAUDE_FALSO_LISTA=1`). Uma etapa inteira no hub registra os quatro cartões com as linhas.
+
+**Testes que sobem processos:** os testes do Claude Code e do agy dentro do hub ganharam 20 s de
+limite. Com a suíte inteira rodando, eles passavam dos 5 s, até no código de antes desta etapa.

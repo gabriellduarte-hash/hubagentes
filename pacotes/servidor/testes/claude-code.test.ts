@@ -145,7 +145,7 @@ describe("Tool Gateway: as ferramentas do hub para o Claude Code (D39)", () => {
     } finally {
       ia.parar();
     }
-  });
+  }, 20_000); // sobe o Claude Code de mentira e o MCP: com a suíte inteira rodando, passa dos 5 s
 
   it("Etapa 34: o Claude Code edita e roda comandos na pasta da parte, e cada pedido aparece no cartão", async () => {
     const gateway = criarGateway(() => `http://127.0.0.1:${(http!.address() as AddressInfo).port}`);
@@ -255,7 +255,7 @@ describe("Tool Gateway: as ferramentas do hub para o Claude Code (D39)", () => {
     } finally {
       ia.parar();
     }
-  });
+  }, 20_000);
 });
 
 /** Etapa 34: uma tarefa de código com uma parte só (a do desenvolvedor). */

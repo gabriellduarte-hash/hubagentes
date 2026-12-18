@@ -7,7 +7,30 @@
  * - **a conversa:** cada uso vira um cartão igual ao da ferramenta equivalente do hub (o Edit
  *   aparece como "Editar código", o Bash como "Terminal").
  */
+import { contarLinhas, linhasDe } from "./linhas";
 import type { FerramentaPropria } from "./motor";
+
+/**
+ * Etapa 45: o que um comando do Codex fez, como o Codex conta (`commandActions`): leu um arquivo,
+ * listou uma pasta, buscou um texto, ou outra coisa. O hub mostra "Leu x" no lugar de "Rodou cat x".
+ */
+export interface AcaoDoComando {
+  tipo: "ler" | "listar" | "buscar" | "outro";
+  caminho?: string | undefined;
+  nome?: string | undefined;
+  busca?: string | undefined;
+}
+
+/** As ações gravadas nos argumentos (o que não for uma ação conhecida vira "outro"). */
+function acoesDe(bruto: unknown): AcaoDoComando[] {
+  if (!Array.isArray(bruto)) return [];
+  return bruto.flatMap((a) => {
+    if (!a || typeof a !== "object") return [];
+    const x = a as Record<string, unknown>;
+    const tipo = x.tipo === "ler" || x.tipo === "listar" || x.tipo === "buscar" ? x.tipo : "outro";
+    return [{ tipo, caminho: textoDe(x.caminho), nome: textoDe(x.nome), busca: textoDe(x.busca) }];
+  });
+}
 
 /** As ferramentas do Claude Code que o hub liga, por serviço. */
 export const FERRAMENTAS_DO_CLAUDE_CODE: Readonly<Record<FerramentaPropria, readonly string[]>> = {
@@ -76,22 +99,73 @@ export function pedidoDaPropria(nome: string, entrada: Record<string, unknown>):
       return { servico: "arquivos", acao: "editar", alvo: arquivo, detalhe: trechoDaEdicao(entrada), verbo: "editar", equivalente: "editar_codigo" };
     case "Write":
       return { servico: "arquivos", acao: "escrever", alvo: arquivo, detalhe: textoDe(entrada.content) && curtoDe(String(entrada.content), 1500), verbo: "salvar", equivalente: "salvar_arquivo" };
-    case "Bash": {
-      const comando = textoDe(entrada.command) ?? "";
-      const git = /^\s*git\s/.test(comando) || /[;&|]\s*git\s/.test(comando);
+    case "Bash":
+      return pedidoDoComando(textoDe(entrada.command) ?? "");
+    // Etapa 45: o que o Codex fez com os comandos e os arquivos dele. O Codex pede a aprovação pelo
+    // caminho dele; aqui é só o vocabulário do cartão e da visão de terminal.
+    case "codex.comando": {
+      const acoes = acoesDe(entrada.acoes);
+      const todas = (tipo: AcaoDoComando["tipo"]) => acoes.length > 0 && acoes.every((a) => a.tipo === tipo);
+      if (todas("ler")) return { servico: "arquivos", acao: "ler", alvo: acoes[0]!.caminho ?? acoes[0]!.nome, verbo: "ler", equivalente: "ler_arquivo" };
+      if (todas("listar")) return { servico: "arquivos", acao: "listar", alvo: acoes[0]!.caminho, verbo: "listar", equivalente: "listar_pasta" };
+      if (todas("buscar")) return { servico: "arquivos", acao: "listar", alvo: acoes[0]!.caminho, detalhe: acoes[0]!.busca, verbo: "buscar em", equivalente: "buscar_codigo" };
+      return pedidoDoComando(textoDe(entrada.command) ?? "");
+    }
+    case "codex.arquivo": {
+      const tipo = entrada.tipo === "criado" || entrada.tipo === "apagado" ? entrada.tipo : "mudou";
       return {
-        servico: git ? "git" : "terminal",
-        acao: "executar",
-        detalhe: `$ ${comando}`,
-        verbo: "rodar um comando em",
-        equivalente: git ? "git" : "terminal",
-        semprePergunta: comandoArriscado(comando),
+        servico: "arquivos",
+        acao: tipo === "criado" ? "escrever" : "editar",
+        alvo: textoDe(entrada.caminho),
+        detalhe: textoDe(entrada.diff) && curtoDe(String(entrada.diff), 2000),
+        verbo: tipo === "criado" ? "salvar" : tipo === "apagado" ? "apagar" : "editar",
+        equivalente: tipo === "criado" ? "salvar_arquivo" : "editar_codigo",
       };
     }
     case "WebFetch":
       return { servico: "web", acao: "ler", alvo: textoDe(entrada.url), verbo: "abrir a página", equivalente: "ler_pagina" };
     case "WebSearch":
       return { servico: "web", acao: "ler", alvo: textoDe(entrada.query), verbo: "pesquisar na web:", equivalente: "buscar_web" };
+    default:
+      return undefined;
+  }
+}
+
+/** Um comando no vocabulário do hub: terminal, ou Git quando mexe no repositório. */
+function pedidoDoComando(comando: string): PedidoProprio {
+  const git = /^\s*git\s/.test(comando) || /[;&|]\s*git\s/.test(comando);
+  return {
+    servico: git ? "git" : "terminal",
+    acao: "executar",
+    detalhe: `$ ${comando}`,
+    verbo: "rodar um comando em",
+    equivalente: git ? "git" : "terminal",
+    semprePergunta: comandoArriscado(comando),
+  };
+}
+
+/** Etapa 45: as linhas que uma edição ou um arquivo novo mudam (o "+12 −3"). */
+function linhasDaPropria(nome: string, entrada: Record<string, unknown>): { mais: number; menos: number } | undefined {
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined);
+  switch (nome) {
+    case "Write":
+      return { mais: linhasDe(String(entrada.content ?? "")).length, menos: 0 };
+    case "Edit":
+      return contarLinhas(String(entrada.old_string ?? ""), String(entrada.new_string ?? ""));
+    case "MultiEdit":
+      if (!Array.isArray(entrada.edits)) return undefined;
+      return (entrada.edits as Record<string, unknown>[]).reduce<{ mais: number; menos: number }>(
+        (t, e) => {
+          const l = contarLinhas(String(e.old_string ?? ""), String(e.new_string ?? ""));
+          return { mais: t.mais + l.mais, menos: t.menos + l.menos };
+        },
+        { mais: 0, menos: 0 },
+      );
+    case "codex.arquivo": {
+      const mais = num(entrada.mais);
+      const menos = num(entrada.menos);
+      return mais === undefined && menos === undefined ? undefined : { mais: mais ?? 0, menos: menos ?? 0 };
+    }
     default:
       return undefined;
   }
@@ -124,13 +198,20 @@ export function usoDaPropria(
   nome: string,
   entrada: Record<string, unknown>,
   fim: { ok: boolean; resultado?: string | undefined },
-): { equivalente: string; resumo: string; alvo?: string | undefined; saida?: string | undefined } | undefined {
+): { equivalente: string; resumo: string; alvo?: string | undefined; saida?: string | undefined; mais?: number; menos?: number } | undefined {
   const p = pedidoDaPropria(nome, entrada);
   if (!p) return undefined;
   const alvo = p.alvo;
   const nomeDoArquivo = alvo ? (alvo.split(/[\\/]/).at(-1) ?? alvo) : "o arquivo";
   const resumo = (() => {
     switch (nome) {
+      case "codex.comando":
+        if (p.equivalente === "ler_arquivo") return `Leu ${nomeDoArquivo}`;
+        if (p.equivalente === "listar_pasta") return `Listou ${alvo ?? "a pasta"}`;
+        if (p.equivalente === "buscar_codigo") return `Buscou "${p.detalhe ?? ""}"`;
+        return `Rodou \`${(textoDe(entrada.command) ?? "").split("\n")[0]!.slice(0, 200)}\``;
+      case "codex.arquivo":
+        return entrada.tipo === "criado" ? `Criou ${nomeDoArquivo}` : entrada.tipo === "apagado" ? `Apagou ${nomeDoArquivo}` : `Editou ${nomeDoArquivo}`;
       case "Read":
         return `Leu ${nomeDoArquivo}`;
       case "Glob":
@@ -155,7 +236,9 @@ export function usoDaPropria(
     }
   })();
   // Na edição, o diff vai nos detalhes (a segunda linha em diante vira "Diff" no cartão).
-  const diff = (nome === "Edit" || nome === "MultiEdit") && p.detalhe ? `\n${p.detalhe}` : "";
-  const saida = fim.resultado && (nome === "Bash" || !fim.ok) ? curtoDe(fim.resultado, 3000) : undefined;
-  return { equivalente: p.equivalente, resumo: `${resumo}${diff}`, alvo, ...(saida ? { saida } : {}) };
+  const diff = (nome === "Edit" || nome === "MultiEdit" || nome === "codex.arquivo") && p.detalhe ? `\n${p.detalhe}` : "";
+  const comando = nome === "Bash" || (nome === "codex.comando" && (p.equivalente === "terminal" || p.equivalente === "git"));
+  const saida = fim.resultado && (comando || !fim.ok) ? curtoDe(fim.resultado, 3000) : undefined;
+  const linhas = linhasDaPropria(nome, entrada);
+  return { equivalente: p.equivalente, resumo: `${resumo}${diff}`, alvo, ...(saida ? { saida } : {}), ...(linhas ? linhas : {}) };
 }

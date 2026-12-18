@@ -235,5 +235,5 @@ describe("Etapa 23: a sessão do Claude Code", () => {
     } finally {
       ia.parar();
     }
-  });
+  }, 20_000); // sobe o Claude Code de mentira duas vezes: com a suíte inteira rodando, passa dos 5 s
 });

@@ -216,5 +216,5 @@ describe("Etapa 25: no hub, com o Claude Code pelo Tool Gateway", () => {
     } finally {
       ia.parar();
     }
-  });
+  }, 20_000); // sobe o Claude Code de mentira e o MCP: com a suíte inteira rodando, passa dos 5 s
 });

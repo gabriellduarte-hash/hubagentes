@@ -31,6 +31,30 @@ export function adaptadorDaIa(provedor: Provedor): AdaptadorDeIa {
 
 // ─────────────────────────────── Os eventos ───────────────────────────────
 
+/**
+ * Etapa 45: um item da lista de afazeres que a própria IA monta enquanto trabalha (o plano do
+ * Codex, o TodoWrite do Claude Code). A visão de terminal mostra como ☒ feito, ▣ fazendo, ☐ falta.
+ */
+export interface Afazer {
+  texto: string;
+  estado: "falta" | "fazendo" | "feito";
+}
+
+/** Etapa 45: quanto da janela de contexto a conversa da etapa já ocupa (o rodapé do terminal). */
+export interface ContextoOcupado {
+  usados: number;
+  /** A janela do modelo, quando a IA diz (o Codex e o Claude Code dizem). */
+  janela?: number | undefined;
+}
+
+/** O estado de um afazer em qualquer formato que as IAs usam ("in_progress", "inProgress", "completed"...). */
+export function estadoDoAfazer(bruto: unknown): Afazer["estado"] {
+  const s = String(bruto ?? "").toLowerCase().replace(/[_\s-]/g, "");
+  if (s === "completed" || s === "done" || s === "complete") return "feito";
+  if (s === "inprogress" || s === "active" || s === "doing") return "fazendo";
+  return "falta";
+}
+
 /** Um evento de qualquer motor, já no formato do hub (arquitetura v0.4, §7.1). */
 export type EventoDoMotor =
   /** A conversa do motor começou (ou continuou, quando `retomada`). `id`: o id que o motor deu a ela. */
@@ -46,6 +70,10 @@ export type EventoDoMotor =
   | { tipo: "ferramenta_propria"; ferramenta: string; argumentos: Record<string, unknown>; ok: boolean; resultado?: string | undefined }
   /** O próprio motor pede aprovação para um comando ou para mudar arquivos (o Codex): vai para a caixa do hub. */
   | { tipo: "aprovacao"; acao: "comando" | "arquivos"; motivo: string }
+  /** Etapa 45: a IA atualizou a lista de afazeres dela (a lista inteira, a cada vez). */
+  | { tipo: "afazeres"; itens: readonly Afazer[] }
+  /** Etapa 45: quanto do contexto a etapa já ocupa. */
+  | { tipo: "contexto"; usados: number; janela?: number | undefined }
   | { tipo: "uso"; modelo: string; entrada: number; saida: number }
   | { tipo: "erro"; mensagem: string }
   | { tipo: "fim"; texto: string };
@@ -57,6 +85,10 @@ export interface FaseDoTrabalho {
   fase: "pensando" | "ferramenta" | "permissao" | "delegando";
   ferramenta?: string | undefined;
   parcial?: string | undefined;
+  /** Etapa 45: a lista de afazeres da IA (a última que ela mandou). */
+  afazeres?: readonly Afazer[] | undefined;
+  /** Etapa 45: o contexto ocupado. */
+  contexto?: ContextoOcupado | undefined;
 }
 
 /** O fim do texto parcial que a tela guarda. */
@@ -66,7 +98,7 @@ const PARCIAL_MAXIMO = 4000;
  * O que um evento muda na etapa rodando. `undefined`: nada para a tela (a sessão, o uso e o fim
  * ficam com quem roda a etapa). O resto é igual para as quatro IAs.
  */
-export function mudancaNoTrabalho(evento: EventoDoMotor, atual: Pick<FaseDoTrabalho, "parcial">): Partial<FaseDoTrabalho> | undefined {
+export function mudancaNoTrabalho(evento: EventoDoMotor, atual: Pick<FaseDoTrabalho, "parcial" | "contexto">): Partial<FaseDoTrabalho> | undefined {
   switch (evento.tipo) {
     case "pensando":
       return { fase: "pensando", ferramenta: undefined, parcial: undefined };
@@ -76,6 +108,13 @@ export function mudancaNoTrabalho(evento: EventoDoMotor, atual: Pick<FaseDoTraba
       return { fase: "ferramenta", ferramenta: evento.ferramenta };
     case "ferramenta_feita":
       return { fase: "pensando", ferramenta: undefined };
+    case "afazeres":
+      return { afazeres: evento.itens.filter((a) => a.texto.trim()).slice(0, 30) };
+    case "contexto": {
+      // A janela fica a que já se sabia quando o motor não diz (o Claude Code só diz no fim).
+      const janela = evento.janela ?? atual.contexto?.janela;
+      return evento.usados > 0 ? { contexto: { usados: evento.usados, ...(janela ? { janela } : {}) } } : undefined;
+    }
     default:
       return undefined;
   }

@@ -84,13 +84,28 @@ if (mcp) {
   }
   await cliente.close();
 }
-texto += `\nsem ferramentas próprias: ${valor("--tools") === ""}; instruções: ${instrucoes.split("\n")[0]}`;
+// O TodoWrite (Etapa 45) só cuida da lista de afazeres: não conta como ferramenta que faz algo.
+const ligadasDeFato = (valor("--tools") ?? "").split(",").filter((t) => t && t !== "TodoWrite");
+texto += `\nsem ferramentas próprias: ${ligadasDeFato.length === 0}; instruções: ${instrucoes.split("\n")[0]}`;
+// Etapa 45: com o TodoWrite ligado e CLAUDE_FALSO_LISTA=1, a lista de afazeres e o contexto de cada resposta.
+if (process.env.CLAUDE_FALSO_LISTA === "1" && (valor("--tools") ?? "").split(",").includes("TodoWrite")) {
+  const lista = (feitos) => ({
+    type: "assistant",
+    message: {
+      content: [{ type: "tool_use", id: `toolu_lista_${feitos}`, name: "TodoWrite", input: { todos: ["Ler o pedido", "Escrever a triagem"].map((content, i) => ({ content, activeForm: content, status: i < feitos ? "completed" : i === feitos ? "in_progress" : "pending" })) } }],
+      usage: { input_tokens: 1200, cache_creation_input_tokens: 300, cache_read_input_tokens: 500, output_tokens: 40 + feitos },
+    },
+  });
+  sai(lista(0));
+  sai({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_lista_0", content: "ok" }] } });
+  sai(lista(2));
+}
 if (instrucoes.includes("## Ferramentas nesta etapa")) texto += "\ncom a nota das ferramentas próprias";
 
 for (const pedaco of texto.match(/[\s\S]{1,12}/g) ?? []) {
   sai({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: pedaco } } });
 }
-sai({ type: "result", subtype: "success", is_error: false, result: texto, usage: { input_tokens: 40, output_tokens: 9 }, modelUsage: { "claude-opus-5-5": {} }, total_cost_usd: 0 });
+sai({ type: "result", subtype: "success", is_error: false, result: texto, usage: { input_tokens: 40, output_tokens: 9 }, modelUsage: { "claude-opus-5-5": process.env.CLAUDE_FALSO_LISTA === "1" ? { contextWindow: 200000 } : {} }, total_cost_usd: 0 });
 
 /** Etapa 34: as ferramentas próprias, com os pedidos de permissão ao hub. */
 async function usarAsProprias(cliente) {

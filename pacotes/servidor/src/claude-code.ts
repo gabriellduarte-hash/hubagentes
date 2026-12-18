@@ -41,7 +41,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { ErroMotor, PROVEDORES, pedidoAoRetomar } from "@hubagentes/nucleo";
+import { type Afazer, type ContextoOcupado, ErroMotor, estadoDoAfazer, PROVEDORES, pedidoAoRetomar } from "@hubagentes/nucleo";
 import { NOME_NO_MOTOR, PERMISSAO_NO_GATEWAY } from "./gateway";
 import { comandoParaRodar, encerrarProcesso } from "./programas";
 
@@ -71,6 +71,27 @@ export interface RodadaClaudeCode {
   semSessao?: boolean | undefined;
   /** Etapa 23: a sessão da etapa, assim que começa (`retomada`: é a de antes). */
   aoSessao?: ((id: string, retomada: boolean) => void) | undefined;
+  /** Etapa 45: liga o TodoWrite (a lista de afazeres que o Claude Code mantém), numa etapa de trabalho. */
+  lista?: boolean | undefined;
+  /** Etapa 45: a lista de afazeres, inteira, a cada TodoWrite. */
+  aoAfazeres?: ((itens: Afazer[]) => void) | undefined;
+  /** Etapa 45: o contexto ocupado (a cada resposta do modelo; a janela, quando ele diz). */
+  aoContexto?: ((contexto: ContextoOcupado) => void) | undefined;
+}
+
+/** Etapa 45: a lista do TodoWrite ({todos: [{content, status, activeForm}]}) como afazeres. */
+export function afazeresDoClaudeCode(entrada: Record<string, unknown> | undefined): Afazer[] {
+  const todos = Array.isArray(entrada?.todos) ? entrada.todos : [];
+  return todos.flatMap((t): Afazer[] => {
+    const x = (t ?? {}) as { content?: unknown; status?: unknown };
+    return typeof x.content === "string" && x.content.trim() ? [{ texto: x.content.trim(), estado: estadoDoAfazer(x.status) }] : [];
+  });
+}
+
+/** Etapa 45: o contexto de uma resposta do modelo (a entrada, com o cache, mais a saída). */
+export function contextoDaMensagem(uso: Record<string, unknown> | undefined): number {
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return uso ? num(uso.input_tokens) + num(uso.cache_creation_input_tokens) + num(uso.cache_read_input_tokens) + num(uso.output_tokens) : 0;
 }
 
 /** Etapa 34: uma ferramenta própria do Claude Code, quando ele pede e quando volta o resultado. */
@@ -169,7 +190,7 @@ export function argumentosDaEtapa(op: RodadaClaudeCode, arquivoDasInstrucoes: st
     "--append-system-prompt-file",
     arquivoDasInstrucoes,
     "--tools",
-    proprias ? proprias.ferramentas.join(",") : "",
+    [...(proprias?.ferramentas ?? []), ...(op.lista ? ["TodoWrite"] : [])].join(","),
     "--strict-mcp-config",
     ...(sessao ? [sessao.retomar ? "--resume" : "--session-id", sessao.id] : ["--no-session-persistence"]),
     "--max-turns",
@@ -198,7 +219,7 @@ type Bloco = { type?: string; id?: string; name?: string; input?: Record<string,
 type Evento = {
   type?: string;
   subtype?: string;
-  message?: { content?: Bloco[] | string };
+  message?: { content?: Bloco[] | string; usage?: Record<string, unknown> };
   event?: { delta?: { type?: string; text?: string } };
   result?: string;
   is_error?: boolean;
@@ -287,10 +308,24 @@ export function criarClaudeCode(qual: string[] | (() => string[]) = comandoPadra
         }
         if (ev.type === "stream_event" && ev.event?.delta?.type === "text_delta" && ev.event.delta.text) op.aoTexto?.(ev.event.delta.text);
         if (ev.type === "result") final = ev;
+        // Etapa 45: o contexto a cada resposta do modelo, e a lista de afazeres a cada TodoWrite.
+        if (ev.type === "assistant") {
+          const usados = contextoDaMensagem(ev.message?.usage);
+          if (usados) op.aoContexto?.({ usados });
+          if (Array.isArray(ev.message?.content)) {
+            for (const b of ev.message.content) if (b.type === "tool_use" && b.name === "TodoWrite") op.aoAfazeres?.(afazeresDoClaudeCode(b.input));
+          }
+        }
+        if (ev.type === "result" && ev.modelUsage) {
+          // A janela do modelo vem no fim ({modelo: {contextWindow}}).
+          const janela = Object.values(ev.modelUsage).map((m) => (m as { contextWindow?: unknown } | null)?.contextWindow).find((j) => typeof j === "number");
+          const usados = contextoDaMensagem(ev.usage as Record<string, unknown> | undefined);
+          if (typeof janela === "number" && usados) op.aoContexto?.({ usados, janela });
+        }
         // Etapa 34: as ferramentas próprias (as do hub, mcp__..., o hub já registra).
         if (op.aoFerramenta && Array.isArray(ev.message?.content)) {
           for (const b of ev.message.content) {
-            if (ev.type === "assistant" && b.type === "tool_use" && b.id && b.name && !b.name.startsWith("mcp__")) {
+            if (ev.type === "assistant" && b.type === "tool_use" && b.id && b.name && !b.name.startsWith("mcp__") && b.name !== "TodoWrite") {
               op.aoFerramenta({ fase: "pedida", id: b.id, nome: b.name, entrada: b.input ?? {} });
             } else if (ev.type === "user" && b.type === "tool_result" && b.tool_use_id) {
               op.aoFerramenta({ fase: "feita", id: b.tool_use_id, ok: b.is_error !== true, resultado: textoDoResultado(b.content) });

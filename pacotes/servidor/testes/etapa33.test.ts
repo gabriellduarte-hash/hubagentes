@@ -30,6 +30,9 @@ import { armazemDeTeste, catalogo, pastaTemporaria, planta, TAREFA } from "./apo
 
 const git = (pasta: string, ...args: string[]) => execFileSync("git", args, { cwd: pasta, encoding: "utf8", env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" } });
 
+/** O arquivo e o tipo de cada mudança (sem as linhas da Etapa 45). */
+const soArquivos = (lista: readonly { arquivo: string; tipo: string }[]) => lista.map(({ arquivo, tipo }) => ({ arquivo, tipo }));
+
 describe("a cópia das pastas (sem Git, D101)", () => {
   /** Quantos objetos a pasta de dados guarda. */
   const objetos = (dados: string) => {
@@ -56,10 +59,11 @@ describe("a cópia das pastas (sem Git, D101)", () => {
     expect(copia.total).toBe(4);
     expect(copia.mudancas).toEqual(
       expect.arrayContaining([
-        { arquivo: "relatorio.md", tipo: "mudou" },
+        // Etapa 45: as linhas que entraram e saíram (o binário fica sem a conta).
+        { arquivo: "relatorio.md", tipo: "mudou", mais: 1, menos: 2 },
         { arquivo: "imagem.bin", tipo: "mudou" },
-        { arquivo: "velho.txt", tipo: "apagado" },
-        { arquivo: "saida/fundo/novo.csv", tipo: "criado" },
+        { arquivo: "velho.txt", tipo: "apagado", mais: 0, menos: 1 },
+        { arquivo: "saida/fundo/novo.csv", tipo: "criado", mais: 1, menos: 0 },
       ]),
     );
 
@@ -112,7 +116,7 @@ describe("a cópia das pastas (sem Git, D101)", () => {
     writeFileSync(join(pasta, "texto.md"), "tchau");
     writeFileSync(join(pasta, "outro", "x.txt"), "mudou");
     const copia = await copias.comparar(antes, "depois");
-    expect(copia.mudancas).toEqual([
+    expect(soArquivos(copia.mudancas)).toEqual([
       { arquivo: "outro/x.txt", tipo: "mudou" },
       { arquivo: "texto.md", tipo: "mudou" },
     ]);
@@ -135,7 +139,7 @@ describe("a cópia das pastas (sem Git, D101)", () => {
     const antes = await copias.fotografar(pasta, "antes");
     for (const f of ["a.log", "sub/fica.log", "sub/sai.log", "sub/build/x.js"]) writeFileSync(join(pasta, f), "2");
     const copia = await copias.comparar(antes, "depois");
-    expect(copia.mudancas).toEqual([{ arquivo: "sub/fica.log", tipo: "mudou" }]);
+    expect(soArquivos(copia.mudancas)).toEqual([{ arquivo: "sub/fica.log", tipo: "mudou" }]);
   });
 
   it("não precisa do Git: funciona sem nenhum programa no PATH", async () => {
@@ -175,7 +179,7 @@ describe("a cópia das pastas (sem Git, D101)", () => {
 
     writeFileSync(join(pasta, "p3", "fundo", "2.txt"), "mudou");
     const mudou = await copias.comparar(primeira, "3");
-    expect(mudou.mudancas).toEqual([{ arquivo: "p3/fundo/2.txt", tipo: "mudou" }]);
+    expect(soArquivos(mudou.mudancas)).toEqual([{ arquivo: "p3/fundo/2.txt", tipo: "mudou" }]);
     expect(objetos(dados)).toBe(32 + 4); // o arquivo, fundo, p3 e a de cima
   });
 

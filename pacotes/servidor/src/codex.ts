@@ -21,12 +21,17 @@
  *   Etapa 23: numa nova tentativa da mesma etapa, outro turn/start no mesmo thread (a conversa
  *   continua), se o Codex do hub ainda está aberto e nada mudou (instruções, ferramentas, pasta e
  *   cautela). O thread é efêmero (não fica gravado): se ele sumiu, começa outro.
+ *   Etapa 45: o que o Codex faz chega ao hub (conferido no protocolo v2 do app-server):
+ *   item/started e item/completed {commandExecution: command, status, commandActions,
+ *   aggregatedOutput, exitCode} e {fileChange: changes [{path, kind {type}, diff}], status};
+ *   turn/plan/updated {plan [{step, status}]} (a lista de afazeres); thread/tokenUsage/updated
+ *   {tokenUsage {last, modelContextWindow}} (o contexto ocupado).
  *
  * O login é do próprio Codex (fica em ~/.codex); o hub nunca vê a senha nem o token.
  */
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { pedidoAoRetomar, VERSAO } from "@hubagentes/nucleo";
+import { type AcaoDoComando, type Afazer, type ContextoOcupado, estadoDoAfazer, linhasDe, linhasDoDiff, pedidoAoRetomar, VERSAO } from "@hubagentes/nucleo";
 import { comandoParaRodar, encerrarProcesso } from "./programas";
 
 export interface PedidoDoCodex {
@@ -74,6 +79,12 @@ export interface CodexDoHub {
     modelo?: string;
     /** Etapa 23: o thread da etapa, assim que existe (`retomada`: é o de antes). */
     aoSessao?: (id: string, retomada: boolean) => void;
+    /** Etapa 45: um comando ou uma mudança de arquivos do Codex (começou ou terminou). */
+    aoItem?: (item: ItemDoCodex) => void;
+    /** Etapa 45: a lista de afazeres do Codex (o plano dele), inteira a cada mudança. */
+    aoAfazeres?: (itens: Afazer[]) => void;
+    /** Etapa 45: o contexto ocupado pela conversa desta etapa. */
+    aoContexto?: (contexto: ContextoOcupado) => void;
   }): Promise<{ texto: string; ms: number; sessao: string; retomada: boolean }>;
   fechar(): void;
 }
@@ -103,6 +114,105 @@ export function modelosDoCodex(resposta: unknown): { modelos: ModeloDoCodex[]; p
     });
   }
   return { modelos, ...(typeof r.nextCursor === "string" && r.nextCursor ? { proximo: r.nextCursor } : {}) };
+}
+
+/** Etapa 45: uma mudança de arquivo do Codex, com as linhas contadas. */
+export interface ArquivoDoCodex {
+  caminho: string;
+  tipo: "criado" | "mudou" | "apagado";
+  mais: number;
+  menos: number;
+  diff?: string;
+}
+
+/** Etapa 45: um comando ou uma mudança de arquivos do Codex, no formato do hub. `fim`: terminou. */
+export type ItemDoCodex =
+  | { tipo: "comando"; id: string; fim: boolean; comando: string; cwd?: string; ok: boolean; saida?: string; codigo?: number; acoes: AcaoDoComando[] }
+  | { tipo: "arquivos"; id: string; fim: boolean; ok: boolean; mudancas: ArquivoDoCodex[] };
+
+const textoOu = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
+
+/** O que o comando fez, pelo `commandActions` (read, listFiles, search; o resto é "outro"). */
+function acoesDoCodex(bruto: unknown): AcaoDoComando[] {
+  if (!Array.isArray(bruto)) return [];
+  return bruto.flatMap((a): AcaoDoComando[] => {
+    if (!a || typeof a !== "object") return [];
+    const x = a as Record<string, unknown>;
+    const tipo = x.type === "read" ? "ler" : x.type === "listFiles" || x.type === "list_files" ? "listar" : x.type === "search" ? "buscar" : "outro";
+    return [{ tipo, ...(textoOu(x.path) ? { caminho: String(x.path) } : {}), ...(textoOu(x.name) ? { nome: String(x.name) } : {}), ...(textoOu(x.query) ? { busca: String(x.query) } : {}) }];
+  });
+}
+
+/** O tipo da mudança: o `kind` vem como {type: "add"} (v2) ou, em versões antigas, como texto. */
+function tipoDaMudanca(kind: unknown): ArquivoDoCodex["tipo"] {
+  const t = typeof kind === "string" ? kind : kind && typeof kind === "object" ? (kind as { type?: unknown }).type : undefined;
+  return t === "add" ? "criado" : t === "delete" ? "apagado" : "mudou";
+}
+
+/** As linhas de uma mudança: pelo diff, ou (arquivo novo ou apagado sem "@@") pelo conteúdo inteiro. */
+function linhasDaMudanca(tipo: ArquivoDoCodex["tipo"], diff: string): { mais: number; menos: number } {
+  if (/^@@ /m.test(diff) || tipo === "mudou") return linhasDoDiff(diff);
+  return tipo === "criado" ? { mais: linhasDe(diff).length, menos: 0 } : { mais: 0, menos: linhasDe(diff).length };
+}
+
+/**
+ * Etapa 45: um item do Codex que interessa à visão de terminal (os comandos e os arquivos). O
+ * resto (o texto, o raciocínio, as ferramentas do hub) segue pelos caminhos de antes.
+ */
+export function itemDoCodex(bruto: unknown, fim: boolean): ItemDoCodex | undefined {
+  if (!bruto || typeof bruto !== "object") return undefined;
+  const i = bruto as Record<string, unknown>;
+  const id = typeof i.id === "string" ? i.id : "";
+  const status = String(i.status ?? "").replace(/_/g, "").toLowerCase();
+  if (i.type === "commandExecution") {
+    const comando = Array.isArray(i.command) ? i.command.map(String).join(" ") : String(i.command ?? "");
+    const codigo = typeof i.exitCode === "number" ? i.exitCode : undefined;
+    return {
+      tipo: "comando",
+      id,
+      fim,
+      comando,
+      ...(textoOu(i.cwd) ? { cwd: String(i.cwd) } : {}),
+      ok: fim ? status === "completed" && (codigo ?? 0) === 0 : true,
+      ...(textoOu(i.aggregatedOutput) ? { saida: String(i.aggregatedOutput) } : {}),
+      ...(codigo !== undefined ? { codigo } : {}),
+      acoes: acoesDoCodex(i.commandActions),
+    };
+  }
+  if (i.type === "fileChange") {
+    const mudancas = (Array.isArray(i.changes) ? i.changes : []).flatMap((c): ArquivoDoCodex[] => {
+      if (!c || typeof c !== "object") return [];
+      const x = c as Record<string, unknown>;
+      const caminho = textoOu(x.path);
+      if (!caminho) return [];
+      const tipo = tipoDaMudanca(x.kind);
+      const diff = typeof x.diff === "string" ? x.diff : "";
+      return [{ caminho, tipo, ...linhasDaMudanca(tipo, diff), ...(diff ? { diff: diff.slice(0, 4000) } : {}) }];
+    });
+    if (!mudancas.length) return undefined;
+    return { tipo: "arquivos", id, fim, ok: fim ? status === "completed" : true, mudancas };
+  }
+  return undefined;
+}
+
+/** Etapa 45: o plano do Codex (turn/plan/updated) como a lista de afazeres. */
+export function afazeresDoCodex(params: Record<string, unknown>): Afazer[] {
+  const plano = Array.isArray(params.plan) ? params.plan : [];
+  return plano.flatMap((p): Afazer[] => {
+    const x = (p ?? {}) as { step?: unknown; status?: unknown };
+    return typeof x.step === "string" && x.step.trim() ? [{ texto: x.step.trim(), estado: estadoDoAfazer(x.status) }] : [];
+  });
+}
+
+/** Etapa 45: o contexto ocupado (o último pedido ao modelo) e a janela, do thread/tokenUsage/updated. */
+export function contextoDoCodex(params: Record<string, unknown>): ContextoOcupado | undefined {
+  const uso = (params.tokenUsage ?? {}) as { last?: Record<string, unknown>; total?: Record<string, unknown>; modelContextWindow?: unknown };
+  const ultimo = uso.last ?? uso.total ?? {};
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const usados = num(ultimo.totalTokens) || num(ultimo.inputTokens) + num(ultimo.outputTokens);
+  if (!usados) return undefined;
+  const janela = num(uso.modelContextWindow);
+  return { usados, ...(janela ? { janela } : {}) };
 }
 
 /** Uma ferramenta do hub, no formato do dynamicTools do Codex. */
@@ -377,9 +487,17 @@ export function criarCodex(qual: string[] | (() => string[]) = comandoPadrao()):
             if (m.method === "item/agentMessage/delta" && typeof p.delta === "string") {
               parcial += p.delta;
               op.aoTexto?.(p.delta);
-            } else if (m.method === "item/completed") {
+            } else if (m.method === "item/started" || m.method === "item/completed") {
+              // Etapa 45: os comandos e os arquivos do próprio Codex chegam ao hub (a conversa e o terminal).
+              const doCodex = itemDoCodex(p.item, m.method === "item/completed");
+              if (doCodex) op.aoItem?.(doCodex);
               const item = p.item as { type?: string; text?: string; phase?: string } | undefined;
-              if (item?.type === "agentMessage" && item.text && (item.phase !== "commentary" || !final)) final = item.text;
+              if (m.method === "item/completed" && item?.type === "agentMessage" && item.text && (item.phase !== "commentary" || !final)) final = item.text;
+            } else if (m.method === "turn/plan/updated") {
+              op.aoAfazeres?.(afazeresDoCodex(p));
+            } else if (m.method === "thread/tokenUsage/updated") {
+              const c = contextoDoCodex(p);
+              if (c) op.aoContexto?.(c);
             } else if (m.method === "turn/completed") {
               ouvintes.delete(ouvir);
               const turno = p.turn as { status?: string; error?: { message?: string } | null } | undefined;
