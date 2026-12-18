@@ -4,7 +4,11 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
-## Próxima versão (ainda sem número)
+## 0.2.0-beta.10 (2026-12-18)
+
+A versão de teste das IAs da sua conta: o hub instala e faz o login delas, mostra o trabalho como
+no terminal e separa a conversa do trabalho. O teste dela está em `docs/teste-beta10.md`, no
+repositório.
 
 - **O hub instala e faz o login das IAs da sua conta (D103, D104):**
   - **Codex, Claude Code e Antigravity são as três primeiras opções,** no primeiro uso e na
@@ -25,6 +29,26 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   - **O modelo escolhido para o Codex agora vale:** antes, o Codex sempre usava o padrão da conta.
 - **O Antigravity agora é o `agy`, o CLI do Google (D104):** entra com a sua conta Google, sem
   chave do Gemini. Os modelos vêm do próprio `agy`. Continua experimental.
+- **O instalador ficou sem o Python:** nada mais usava o Python embutido depois do `agy`.
+- **A execução como no terminal (D107, D108):**
+  - **O que a IA faz aparece linha a linha:** os arquivos lidos, editados (com +N −N) e criados,
+    e os comandos, com "falhou" em vermelho. Clicar na linha abre o diff ou a saída do comando.
+  - **A lista de afazeres da IA,** o texto dela chegando, o "pensando" animado com os segundos e
+    "parar (Esc)", e as permissões dentro da etapa.
+  - **No fim, o rodapé:** IA · modelo · contexto ocupado · arquivos mudados.
+  - **"Terminal | Etapas"** troca para a visão de antes, e a escolha fica guardada.
+- **Conversar, perguntar e pedir (D106, D109, D110):**
+  - **O hub lê cada mensagem e separa a conversa do trabalho,** pelas palavras e sem chamar uma
+    IA. Ao lado do botão aparece "Responder" ou "Fazer como tarefa", e um clique troca.
+  - **Uma pergunta, uma ideia ou uma dúvida é respondida na hora,** pela mesma IA das etapas, sem
+    nada que mude algo: sem plano, sem arquivos e sem comandos.
+  - **No início, a conversa fica acima da caixa,** guardada no hub, com as últimas para retomar.
+    Cada resposta tem "Fazer como tarefa", que leva junto o que foi conversado.
+  - **Numa tarefa,** perguntas e respostas ficam entre as execuções, e a próxima execução recebe o
+    que foi conversado.
+  - **Durante a execução, o campo vira "Recado para a IA":** a pergunta é respondida sem parar, e
+    o recado faz a etapa recomeçar na hora, já com ele (na mesma sessão no Codex e no Claude Code).
+    As próximas etapas também recebem.
 
 ## 0.2.0-beta.9 (2026-12-14)
 

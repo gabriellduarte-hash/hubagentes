@@ -5292,3 +5292,22 @@ Terceira parte da Etapa 46 (D106).
 - **No Chrome,** num hub de teste com um Ollama de mentira: o campo como "Recado", a etapa
   recomeçando com "Refiz seguindo o seu recado", a linha do recado no terminal e a pergunta
   respondida durante a execução.
+
+## D111. O plano da v0.6: validar, completar e abrir o hub para fora (2026-12-18)
+
+O Gabriel decidiu os próximos passos depois da Etapa 46
+([plano-v0.6.md](plano-v0.6.md)):
+
+- **Etapa 47:** o beta.10 vai para o teste dele com o Codex, o Claude Code e o Antigravity de
+  verdade, numa máquina Windows limpa. O guia é o [teste-beta10.md](teste-beta10.md).
+- **Etapas 48 e 49:** feitas enquanto ele testa.
+  - A 48 completa a conversa: no projeto, na IA conectada por MCP e com os arquivos.
+  - A 49 é o ACP, um conector genérico para IAs novas.
+  - Os commits delas ficam locais e sobem depois que o beta.10 passar no teste e não houver mais
+    mudanças estruturais, junto com os da Etapa 50.
+- **Etapa 51:** entregar o resultado onde a pessoa está vira parte de uma galeria de conectores.
+  - Começa com o que o hub já tem e organiza tudo numa estrutura só.
+  - Depois vêm outras plataformas relevantes.
+  - **O n8n e as ferramentas novas de agente (Duet, Muse e Dots)** são o diferencial: o hub
+    coordena e acompanha, e cada plataforma faz o que sabe fazer. É complexo, então entra aos
+    poucos, uma integração de cada vez.

@@ -411,6 +411,8 @@ aprovado (telas Conectar, Plano e Execução):
 
 ### Mais tarde
 
+O que vem depois da Etapa 46 está no [plano da v0.6](plano-v0.6.md) (D111).
+
 - Mapear o ACP: um conector genérico para IAs novas, sem escrever cada adaptador à mão (D102).
 - Ferramentas para quem programa começando: ver o que a IA mudou no código, linha a linha (D102).
 - Gatilhos novos: um e-mail novo e um webhook. Arquivo numa pasta, commit e outra tarefa já existem (D60).
