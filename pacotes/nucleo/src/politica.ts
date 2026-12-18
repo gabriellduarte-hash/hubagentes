@@ -32,7 +32,8 @@ export type TipoDeIa = keyof Politica["simultaneas"];
 export function tipoDeIa(provedor: ProvedorMotor): TipoDeIa {
   if (provedor === "ollama") return "local";
   // Etapa 43: o Antigravity (agy) também usa a conta da pessoa (a Google).
-  if (provedor === "codex" || provedor === "claude_code" || provedor === "antigravity") return "assinatura";
+  // Etapa 49: um agente ACP também usa a conta dele.
+  if (provedor === "codex" || provedor === "claude_code" || provedor === "antigravity" || provedor === "acp") return "assinatura";
   return "nuvem";
 }
 

@@ -39,6 +39,17 @@ export const FERRAMENTAS_DO_CLAUDE_CODE: Readonly<Record<FerramentaPropria, read
   web: ["WebFetch", "WebSearch"],
 };
 
+/**
+ * Etapa 49: as ações de um agente ACP, pelo tipo que ele dá a cada uma (`kind`: read, edit,
+ * delete, move, search, execute, fetch). O hub não tira ferramentas de um agente ACP: decide cada
+ * pedido de permissão dele (e registra o que ele fez sem pedir).
+ */
+export const FERRAMENTAS_DO_ACP: Readonly<Record<FerramentaPropria, readonly string[]>> = {
+  arquivos: ["acp.read", "acp.search", "acp.edit", "acp.delete", "acp.move"],
+  terminal: ["acp.execute"],
+  web: ["acp.fetch"],
+};
+
 /** As do hub que fazem o mesmo: quando a IA traz as dela, o hub não entrega estas (§5.2). */
 export const DO_HUB_POR_PROPRIA: Readonly<Record<FerramentaPropria, readonly string[]>> = {
   arquivos: ["ler_arquivo", "listar_pasta", "salvar_arquivo", "ler_codigo", "buscar_codigo", "editar_codigo"],
@@ -122,6 +133,28 @@ export function pedidoDaPropria(nome: string, entrada: Record<string, unknown>):
         equivalente: tipo === "criado" ? "salvar_arquivo" : "editar_codigo",
       };
     }
+    // Etapa 49: um agente ACP. A entrada é a que o hub monta da chamada dele (acp.ts).
+    case "acp.read":
+      return { servico: "arquivos", acao: "ler", alvo: textoDe(entrada.caminho), verbo: "ler", equivalente: "ler_arquivo" };
+    case "acp.search":
+      return { servico: "arquivos", acao: "listar", alvo: textoDe(entrada.caminho), detalhe: textoDe(entrada.titulo), verbo: "buscar em", equivalente: "buscar_codigo" };
+    case "acp.edit":
+    case "acp.delete":
+    case "acp.move": {
+      const novo = nome === "acp.edit" && !textoDe(entrada.antes) && textoDe(entrada.depois) !== undefined;
+      return {
+        servico: "arquivos",
+        acao: novo ? "escrever" : "editar",
+        alvo: textoDe(entrada.caminho),
+        detalhe: nome === "acp.edit" ? trechoDaEdicao({ old_string: entrada.antes, new_string: entrada.depois }) : textoDe(entrada.titulo),
+        verbo: nome === "acp.delete" ? "apagar" : nome === "acp.move" ? "mover" : novo ? "salvar" : "editar",
+        equivalente: novo ? "salvar_arquivo" : "editar_codigo",
+      };
+    }
+    case "acp.execute":
+      return pedidoDoComando(textoDe(entrada.comando) ?? textoDe(entrada.titulo) ?? "");
+    case "acp.fetch":
+      return { servico: "web", acao: "ler", alvo: textoDe(entrada.url) ?? textoDe(entrada.titulo), verbo: "abrir a página", equivalente: "ler_pagina" };
     case "WebFetch":
       return { servico: "web", acao: "ler", alvo: textoDe(entrada.url), verbo: "abrir a página", equivalente: "ler_pagina" };
     case "WebSearch":
@@ -161,6 +194,8 @@ function linhasDaPropria(nome: string, entrada: Record<string, unknown>): { mais
         },
         { mais: 0, menos: 0 },
       );
+    case "acp.edit":
+      return entrada.depois === undefined ? undefined : contarLinhas(String(entrada.antes ?? ""), String(entrada.depois ?? ""));
     case "codex.arquivo": {
       const mais = num(entrada.mais);
       const menos = num(entrada.menos);
@@ -231,14 +266,30 @@ export function usoDaPropria(
         return `Leu a página ${(alvo ?? "").replace(/^https?:\/\//, "").slice(0, 80)}`;
       case "WebSearch":
         return `Buscou na web: "${alvo ?? ""}"`;
+      case "acp.read":
+        return `Leu ${nomeDoArquivo}`;
+      case "acp.search":
+        return `Buscou: ${textoDe(entrada.titulo) ?? "no projeto"}`;
+      case "acp.edit":
+        return p.equivalente === "salvar_arquivo" ? `Criou ${nomeDoArquivo}` : `Editou ${nomeDoArquivo}`;
+      case "acp.delete":
+        return `Apagou ${nomeDoArquivo}`;
+      case "acp.move":
+        return `Moveu ${nomeDoArquivo}`;
+      case "acp.execute":
+        return `Rodou \`${(textoDe(entrada.comando) ?? textoDe(entrada.titulo) ?? "").split("\n")[0]!.slice(0, 200)}\``;
+      case "acp.fetch":
+        return `Leu a página ${(alvo ?? "").replace(/^https?:\/\//, "").slice(0, 80)}`;
       default:
         return nome;
     }
   })();
+  // Etapa 49: o agente ACP fez sem pedir ao hub (ele não perguntou): fica dito no cartão.
+  const semPedir = nome.startsWith("acp.") && entrada.sem_pedir === true ? " (sem pedir ao hub)" : "";
   // Na edição, o diff vai nos detalhes (a segunda linha em diante vira "Diff" no cartão).
-  const diff = (nome === "Edit" || nome === "MultiEdit" || nome === "codex.arquivo") && p.detalhe ? `\n${p.detalhe}` : "";
-  const comando = nome === "Bash" || (nome === "codex.comando" && (p.equivalente === "terminal" || p.equivalente === "git"));
+  const diff = (nome === "Edit" || nome === "MultiEdit" || nome === "codex.arquivo" || nome === "acp.edit") && p.detalhe ? `\n${p.detalhe}` : "";
+  const comando = nome === "Bash" || nome === "acp.execute" || (nome === "codex.comando" && (p.equivalente === "terminal" || p.equivalente === "git"));
   const saida = fim.resultado && (comando || !fim.ok) ? curtoDe(fim.resultado, 3000) : undefined;
   const linhas = linhasDaPropria(nome, entrada);
-  return { equivalente: p.equivalente, resumo: `${resumo}${diff}`, alvo, ...(saida ? { saida } : {}), ...(linhas ? linhas : {}) };
+  return { equivalente: p.equivalente, resumo: `${resumo}${semPedir}${diff}`, alvo, ...(saida ? { saida } : {}), ...(linhas ? linhas : {}) };
 }

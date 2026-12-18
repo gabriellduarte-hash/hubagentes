@@ -180,7 +180,7 @@ function ListaDeConexoes() {
               <span className="lista-linhas-nome">
                 <strong>{PROVEDORES[p].nome}</strong>
                 <small>
-                  {p === "codex" ? "login do ChatGPT" : p === "claude_code" ? "login do próprio Claude Code" : p === "antigravity" ? "login do próprio Antigravity" : c.onde === "sistema" ? "cofre do sistema" : c.onde === "arquivo" ? "arquivo protegido" : "neste navegador"}
+                  {p === "codex" ? "login do ChatGPT" : p === "claude_code" ? "login do próprio Claude Code" : p === "antigravity" ? "login do próprio Antigravity" : p === "acp" ? "login do próprio agente" : c.onde === "sistema" ? "cofre do sistema" : c.onde === "arquivo" ? "arquivo protegido" : "neste navegador"}
                 </small>
               </span>
               {daEquipe ? (
@@ -589,7 +589,7 @@ function Orquestracao() {
   );
 }
 
-function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: boolean; alternar: () => void }) {
+export function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: boolean; alternar: () => void }) {
   const info = PROVEDORES[provedor];
   const modo = useMotores((s) => s.modo);
   const conexao = useMotores((s) => s.conexoes[provedor]);
@@ -667,6 +667,8 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
   const onde =
     cli
       ? `o login fica no próprio ${info.nome}`
+      : info.conecta === "acp"
+      ? `o comando ${conexao?.onde === "arquivo" ? "num arquivo protegido do hub" : "no cofre do sistema"} e o login no próprio agente`
       : conexao?.onde === "sistema"
       ? "chave no cofre do sistema"
       : conexao?.onde === "arquivo"
@@ -765,15 +767,22 @@ function CartaoIa({ provedor, aberto, alternar }: { provedor: Provedor; aberto: 
                     </button>
                   ) : (
                     <div className="linha-editavel ia-colar">
+                      {/* Etapa 49 (D113): o agente ACP se conecta pelo comando que o abre, não por chave. */}
                       <input
-                        type="password"
+                        type={info.conecta === "acp" ? "text" : "password"}
                         autoComplete="off"
                         spellCheck={false}
-                        placeholder={info.prefixo ? `Cole a chave (${info.prefixo}…)` : "Cole a chave"}
+                        placeholder={
+                          info.conecta === "acp"
+                            ? "O comando do agente no modo ACP (o site dele diz qual é)"
+                            : info.prefixo
+                              ? `Cole a chave (${info.prefixo}…)`
+                              : "Cole a chave"
+                        }
                         value={chave}
                         onChange={(e) => setChave(e.target.value)}
                         onKeyDown={(e) => e.key === "Enter" && chave.trim() && !ocupado && void conectar()}
-                        aria-label={`Chave do ${info.nome}`}
+                        aria-label={info.conecta === "acp" ? "Comando do agente ACP" : `Chave do ${info.nome}`}
                       />
                       <button type="button" className="botao botao-primario" disabled={!chave.trim() || ocupado} onClick={() => void conectar()}>
                         <KeyRound size={14} /> {ocupado ? "Testando…" : "Conectar e testar"}

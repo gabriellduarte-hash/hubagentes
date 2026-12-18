@@ -5369,3 +5369,64 @@ A Etapa 48 fecha o que faltava na conversa da Etapa 46 (D106, D109, D110).
 **Também:** o teste da Etapa 45 com o Codex falhava às vezes no CI do Linux, porque a etapa
 seguinte já tinha começado quando ele lia os eventos. Ele agora olha só a primeira etapa (c9a3f95,
 antes da tag do beta.10).
+
+## D113. O ACP: um agente novo entra no hub pelo comando dele (2026-12-18)
+
+A Etapa 49 faz o que a D102 deixou para mapear: um conector genérico para as IAs novas, pelo ACP
+(Agent Client Protocol). O estudo e o uso estão em [acp.md](acp.md).
+
+**Uma IA a mais, "Outro agente (ACP)", experimental.**
+- Na página IAs, a pessoa escreve o comando que abre o agente no modo ACP e clica em "Conectar e
+  testar".
+  - O teste só abre a sessão, sem pedido: não gasta a conta do agente.
+  - O comando fica no cofre do sistema, como as chaves.
+- O login é do próprio agente, pelo terminal dele. O hub nunca vê a conta.
+- Ela entra nos seletores de cada etapa, com o laço do próprio agente, como o Codex e o Claude Code.
+  O roteiro e o plano continuam com uma IA de chat.
+
+**O hub fala a versão 1.**
+- O protocolo: JSON-RPC por linha na entrada e na saída do processo.
+- Um agente que responda outra versão é recusado com um aviso claro.
+- A versão 2 já aparece no site, sem dizer se é estável: fica para quando for a recomendada.
+
+**As mesmas regras das outras IAs.**
+- **Os pedidos de permissão** do agente passam pelas regras das ferramentas próprias do Claude
+  Code (D86, Etapa 34):
+  - o modo do serviço na tarefa;
+  - as pastas liberadas;
+  - os comandos que sempre perguntam.
+- **A resposta ao agente** é sempre "uma vez" (permitir ou negar), para a decisão seguinte também
+  passar pelo hub. Numa conversa, sem etapa, o hub nega.
+- **Os arquivos e o terminal do hub não vão para o agente:** ele usa os próprios e pede permissão.
+- **As ferramentas do hub** da etapa vão pelo Tool Gateway (D39), se o agente aceitar servidores
+  MCP por HTTP. Se não aceitar, o pedido avisa que elas não chegaram.
+- **O que ele fez** vira os mesmos cartões, na conversa e na visão de terminal (Etapa 45):
+  - o texto ao vivo;
+  - a lista de afazeres;
+  - o contexto ocupado;
+  - continuar a conversa ao refazer a etapa, quando o agente sabe.
+
+**O limite, dito na tela.**
+- O hub não tira ferramentas de um agente ACP.
+- O que ele fizer sem pedir, fora ler e buscar, fica no cartão como "(sem pedir ao hub)".
+- A pasta de trabalho dele sempre entra na cópia de antes da etapa (D85, D101), como a do Codex. O
+  que ele mudar sem pedir dá para desfazer, mesmo numa etapa só de leitura.
+- A janela de contexto mostrada é "a do próprio agente": ele diz a dele no meio do trabalho, e o
+  hub não inventa um número.
+
+**Testado:**
+- **Com um agente de mentira** que fala a versão 1:
+  - a permissão concedida e a negada;
+  - a negação sem etapa;
+  - a conversa retomada por `session/load`;
+  - o agente sem MCP;
+  - o "Parar" por `session/cancel`;
+  - os erros de versão, de login e de comando errado;
+  - o teste de conexão sem pedido;
+  - uma tarefa de código feita pelo agente dentro do hub, com os cartões, a pasta certa e o
+    "Desfazer";
+  - uma etapa só de leitura: o hub nega a edição, e o arquivo que o agente gravou sem pedir dá para
+    desfazer.
+- **No painel:** o cartão com o campo do comando.
+- **Ainda não testado com nenhum agente de verdade.** Os comandos de cada agente mudam entre
+  versões, e o hub não instala nenhum.

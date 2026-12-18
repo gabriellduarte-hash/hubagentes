@@ -20,8 +20,9 @@ export interface InfoProvedor {
    * codex = pelo Codex instalado (o hub abre o login do ChatGPT); app = um programa que a pessoa
    * instalou e em que ELA entrou (Claude Code, D39): o hub só confere; antigravity = o CLI do
    * Google (`agy`), com a conta Google da pessoa (Etapa 43, D104). Etapa 42: o hub instala os três.
+   * acp = um agente que fala o ACP, pelo comando que a pessoa deu (Etapa 49, D113).
    */
-  conecta: "oauth" | "chave" | "local" | "codex" | "app" | "antigravity";
+  conecta: "oauth" | "chave" | "local" | "codex" | "app" | "antigravity" | "acp";
   /** assinatura = usa o plano da pessoa (ChatGPT, pelo Codex). */
   plano: "gratis" | "pago" | "local" | "assinatura";
   /** Aceita chamada direta do navegador (sem o hub). */
@@ -88,6 +89,25 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     privacidade: "A conversa de cada etapa fica no próprio Antigravity, para continuar quando você refaz a etapa.",
     recomendados: ["padrão"],
     modeloExtra: { id: "padrão", nome: "Modelo padrão do Antigravity" },
+    experimental: true,
+  },
+  acp: {
+    nome: "Outro agente (ACP)",
+    base: "",
+    conecta: "acp",
+    plano: "assinatura",
+    navegador: false,
+    criarChave: "https://agentclientprotocol.com",
+    rotuloCriar: "Sobre o ACP e os agentes",
+    resumo: "Qualquer agente que fale o ACP (Agent Client Protocol), pelo comando dele. O login é do próprio agente. Experimental.",
+    passos: [
+      "Instale o agente e entre na conta dele pelo terminal, como ele ensina.",
+      "Escreva o comando que abre o agente no modo ACP (o site dele diz qual é) e clique em Conectar.",
+    ],
+    limites: "Vale o limite da conta do próprio agente.",
+    privacidade: "O agente trabalha na pasta de trabalho do hub e pede permissão ao hub para mexer em arquivos, rodar comandos e abrir páginas. O que ele fizer sem pedir fica registrado na conversa.",
+    recomendados: ["padrão"],
+    modeloExtra: { id: "padrão", nome: "Modelo do próprio agente" },
     experimental: true,
   },
   claude_code: {
@@ -286,7 +306,7 @@ const enderecoOllama = (globalThis as { process?: { env?: Record<string, string 
 if (enderecoOllama) PROVEDORES.ollama.base = `${enderecoOllama.replace(/\/+$/, "")}/v1`;
 
 /** A ordem em que as IAs aparecem: as grátis mais fáceis primeiro. */
-export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "claude", "antigravity"];
+export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "claude", "antigravity", "acp"];
 
 /**
  * De qual IA é a chave, pelo jeito que ela começa (para a pessoa só colar). Sem certeza,
@@ -733,6 +753,8 @@ export async function listarModelos(provedor: Provedor, chave: string | undefine
   // D39: o Claude só pelo SDK oficial, no servidor; aqui a lista conhecida.
   if (provedor === "claude") return [...MODELOS_CLAUDE];
   if (provedor === "claude_code") return [...MODELOS_CLAUDE_CODE];
+  // Etapa 49: o agente ACP usa o modelo dele.
+  if (provedor === "acp") return [{ id: "padrão", nome: "Modelo do próprio agente", recomendado: true }];
   let modelos: ModeloIa[];
   if (provedor === "openrouter") {
     // A lista do OpenRouter é pública. Grátis: id com ":free" ou preço "0".

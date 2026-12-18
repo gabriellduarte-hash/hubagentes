@@ -27,6 +27,7 @@ function notaDaIa(p: Provedor): string {
   if (p === "codex") return "conta ChatGPT";
   if (p === "claude_code") return "conta Claude";
   if (p === "antigravity") return "conta Google";
+  if (p === "acp") return "conta do agente";
   return plano === "gratis" ? "grátis" : plano === "local" ? "no computador" : plano === "assinatura" ? "seu plano" : "pago por uso";
 }
 

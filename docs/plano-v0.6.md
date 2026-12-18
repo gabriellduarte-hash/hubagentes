@@ -45,11 +45,12 @@ sabe fazer.
 
 ### Etapa 49. O ACP: um conector genérico para IAs novas (D102)
 
-- [ ] O estudo do protocolo: o que ele resolve, quais IAs já usam e o que muda no hub
+- [x] O estudo do protocolo: o que ele resolve, quais IAs já usam e o que muda no hub
   ([acp.md](acp.md))
-- [ ] O conector: uma IA que fala ACP entra no hub sem um adaptador escrito à mão, com as mesmas
-  regras de permissão, cópia das pastas e registro das outras
-- [ ] O teste com um agente ACP de mentira
+- [x] O conector: uma IA que fala ACP entra no hub sem um adaptador escrito à mão, com as mesmas
+  regras de permissão, cópia das pastas e registro das outras (D113)
+- [x] O teste com um agente ACP de mentira
+- [ ] O teste com um agente ACP de verdade (depois do beta.10)
 
 ### Etapa 50. Novos jeitos de uma tarefa começar sozinha
 

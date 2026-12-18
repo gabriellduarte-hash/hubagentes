@@ -496,6 +496,7 @@ export {
   comandoArriscado,
   DO_HUB_POR_PROPRIA,
   FERRAMENTAS_DO_CLAUDE_CODE,
+  FERRAMENTAS_DO_ACP,
   type PedidoProprio,
   pedidoDaPropria,
   usoDaPropria,

@@ -15,7 +15,7 @@ import { janelaDoModelo } from "./contexto";
 import { nomeCurto, type Provedor } from "./ia";
 
 /** Os quatro jeitos de falar com uma IA (o contrato dos adaptadores, D61). */
-export type AdaptadorDeIa = "chat" | "claude" | "codex" | "claude_code" | "antigravity";
+export type AdaptadorDeIa = "chat" | "claude" | "codex" | "claude_code" | "antigravity" | "acp";
 
 export const NOMES_DOS_ADAPTADORES: Record<AdaptadorDeIa, string> = {
   chat: "IAs pela API (compatíveis com a OpenAI)",
@@ -23,10 +23,11 @@ export const NOMES_DOS_ADAPTADORES: Record<AdaptadorDeIa, string> = {
   codex: "Codex (plano do ChatGPT)",
   claude_code: "Claude Code (plano do Claude)",
   antigravity: "Antigravity (agy, do Google, experimental)",
+  acp: "Um agente pelo ACP (experimental)",
 };
 
 export function adaptadorDaIa(provedor: Provedor): AdaptadorDeIa {
-  return provedor === "claude" || provedor === "codex" || provedor === "claude_code" || provedor === "antigravity" ? provedor : "chat";
+  return provedor === "claude" || provedor === "codex" || provedor === "claude_code" || provedor === "antigravity" || provedor === "acp" ? provedor : "chat";
 }
 
 // ─────────────────────────────── Os eventos ───────────────────────────────
@@ -144,6 +145,8 @@ export interface CapacidadesDoMotor {
   imagem: boolean;
   /** A janela de contexto do modelo, em tokens. */
   contexto: number;
+  /** Etapa 49: a janela é a do agente (o ACP diz no meio do trabalho); `contexto` fica uma estimativa baixa. */
+  janelaDoAgente?: true;
   /** Etapa 34 (§5.2): as ferramentas que a IA traz (arquivos, comandos, web). As do hub cobrem o resto. */
   proprias: readonly FerramentaPropria[];
 }
@@ -151,7 +154,7 @@ export interface CapacidadesDoMotor {
 /** Etapa 34: o que uma IA faz com as ferramentas dela mesma, sem as do hub. */
 export type FerramentaPropria = "arquivos" | "terminal" | "web";
 
-type DoAdaptador = Omit<CapacidadesDoMotor, "imagem" | "contexto" | "proprias">;
+type DoAdaptador = Omit<CapacidadesDoMotor, "imagem" | "contexto" | "proprias" | "janelaDoAgente">;
 
 /** As capacidades de cada adaptador (as que não dependem do modelo). */
 export const CAPACIDADES_DOS_ADAPTADORES: Readonly<Record<AdaptadorDeIa, DoAdaptador>> = {
@@ -165,6 +168,9 @@ export const CAPACIDADES_DOS_ADAPTADORES: Readonly<Record<AdaptadorDeIa, DoAdapt
   // Antigravity (Etapa 43): o agy, com a conta Google; a conversa fica no próprio agy (`--conversation`).
   // Os pedidos de permissão dele não chegam ao hub: as próprias ficam na pasta do hub e sem comandos.
   antigravity: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: false },
+  // Etapa 49: um agente ACP (o comando que a pessoa deu). Os pedidos de permissão dele vão para a
+  // caixa do hub; a conversa continua com `session/load`, quando o agente sabe carregar.
+  acp: { streaming: true, ferramentas: true, interromper: true, retomar: true, lacoProprio: true, ajudaColegas: false, mcpDeFora: false, aprovacoesProprias: true },
 };
 
 /**
@@ -180,6 +186,7 @@ export const FERRAMENTAS_PROPRIAS: Readonly<Record<AdaptadorDeIa, readonly Ferra
   codex: ["arquivos", "terminal"],
   claude_code: ["arquivos", "terminal", "web"],
   antigravity: [],
+  acp: ["arquivos", "terminal", "web"],
 };
 
 /** "arquivos, comandos e web". */
@@ -191,7 +198,13 @@ const COM_IMAGEM: ReadonlySet<Provedor> = new Set<Provedor>(["claude", "claude_c
 /** As capacidades de uma IA no hub: as do adaptador, mais o que vem do modelo. */
 export function capacidadesDaIa(provedor: Provedor): CapacidadesDoMotor {
   const adaptador = adaptadorDaIa(provedor);
-  return { ...CAPACIDADES_DOS_ADAPTADORES[adaptador], imagem: COM_IMAGEM.has(provedor), contexto: janelaDoModelo(provedor), proprias: FERRAMENTAS_PROPRIAS[adaptador] };
+  return {
+    ...CAPACIDADES_DOS_ADAPTADORES[adaptador],
+    imagem: COM_IMAGEM.has(provedor),
+    contexto: janelaDoModelo(provedor),
+    proprias: FERRAMENTAS_PROPRIAS[adaptador],
+    ...(adaptador === "acp" ? { janelaDoAgente: true as const } : {}),
+  };
 }
 
 /** Os nomes das capacidades, como a tela e as recusas dizem. */
@@ -220,7 +233,8 @@ export function textoDaJanela(tokens: number): string {
 export function descreverCapacidades(c: CapacidadesDoMotor): string[] {
   const ordem: (keyof typeof NOMES_DAS_CAPACIDADES)[] = ["streaming", "ferramentas", "interromper", "retomar", "lacoProprio", "aprovacoesProprias", "ajudaColegas", "mcpDeFora", "imagem"];
   const proprias = c.proprias.length ? [`ferramentas próprias: ${listaEmPalavras(c.proprias.map((p) => NOMES_DAS_PROPRIAS[p]))}`] : [];
-  return [...ordem.filter((k) => c[k]).map((k) => NOMES_DAS_CAPACIDADES[k]), ...proprias, `janela de ${textoDaJanela(c.contexto)}`];
+  const janela = c.janelaDoAgente ? "a janela do próprio agente" : `janela de ${textoDaJanela(c.contexto)}`;
+  return [...ordem.filter((k) => c[k]).map((k) => NOMES_DAS_CAPACIDADES[k]), ...proprias, janela];
 }
 
 /** "a", "a e b", "a, b e c". */

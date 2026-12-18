@@ -56,6 +56,7 @@ const PESOS: Readonly<Record<Provedor, Partial<Record<keyof NecessidadesDaEtapa,
   ollama: { ferramentas: 1, codigo: 1, imagem: 1, economico: 3 },
   // Experimental: nunca sai na sugestão nem na escolha automática (só quando a pessoa escolhe).
   antigravity: { ferramentas: 2, codigo: 2, imagem: 2, contextoLongo: 3, raciocinio: 2, economico: 2 },
+  acp: { ferramentas: 2, codigo: 2, contextoLongo: 2, raciocinio: 2, economico: 2 },
 };
 
 const MOTIVOS: Record<keyof NecessidadesDaEtapa, string> = {

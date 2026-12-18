@@ -36,6 +36,7 @@ import {
   type SessaoDoMotor,
   type UsoDeFerramenta,
 } from "@hubagentes/nucleo";
+import { comandoDoAcp, rodarNoAcp } from "./acp";
 import type { AntigravityDoHub } from "./antigravity";
 import type { ClaudeCodeDoHub } from "./claude-code";
 import type { CodexDoHub, ItemDoCodex, PedidoDoCodex } from "./codex";
@@ -499,6 +500,52 @@ export function motorAntigravity(antigravity: AntigravityDoHub | undefined, gate
         },
       });
       return { texto: r.texto, modelo: r.modelo, ms: r.ms, usos, tokens: { entrada: r.tokens.entrada, saida: r.tokens.saida, chamadas: 1 }, sessao };
+    } finally {
+      aberto?.fechar();
+    }
+  });
+}
+
+/**
+ * Etapa 49 (D113): um agente que fala o ACP. A "chave" dele é o comando que a pessoa deu (fica no
+ * cofre, como as outras conexões). O agente trabalha na pasta de trabalho do hub; as ferramentas do
+ * hub vão pelo Tool Gateway; cada pedido de permissão dele passa pela decisão do hub.
+ */
+export function motorAcp(gateway: Gateway | undefined, pastaPadrao: () => string): MotorDeExecucao {
+  return comFim("acp", "gateway", async (e) => {
+    const comando = comandoDoAcp(e.chave);
+    if (!comando.length) throw new ErroMotor("config", "Falta o comando do agente ACP. Conecte de novo na página IAs.");
+    const usos: UsoDeFerramenta[] = [];
+    let sessao: SessaoDoMotor | undefined;
+    e.aoEvento?.({ tipo: "pensando" });
+    const aberto = e.ferramentas.length ? gateway?.abrir(e.ferramentas, comEventosDeFerramenta(e, usos)) : undefined;
+    try {
+      const r = await rodarNoAcp({
+        comando,
+        cwd: e.cwd ?? pastaPadrao(),
+        instrucoes: e.instrucoes,
+        pedido: e.pedido,
+        sinal: e.sinal,
+        retomar: e.retomar,
+        gateway: aberto ? { url: aberto.url } : undefined,
+        ferramentasDoHub: e.ferramentas.map((f) => f.id),
+        // Sem as próprias liberadas nesta etapa (ou na conversa), o hub nega todo pedido do agente.
+        decidir: e.decidirPropria
+          ? (p) => (e.proprias?.ferramentas.includes(p.ferramenta) ? e.decidirPropria!(p) : Promise.resolve({ ok: false, motivo: "O HUD de Criação não liberou isso nesta etapa." }))
+          : undefined,
+        aoTexto: (pedaco) => e.aoEvento?.({ tipo: "texto", pedaco }),
+        aoAcao: (p, fim) => {
+          e.aoEvento?.({ tipo: "ferramenta_propria", ferramenta: p.ferramenta, argumentos: p.entrada, ok: fim.ok, resultado: fim.resultado });
+          usos.push({ ferramenta: p.ferramenta, argumentos: p.entrada, resultado: fim.resultado.slice(0, 500), ok: fim.ok });
+        },
+        aoAfazeres: (itens) => e.aoEvento?.({ tipo: "afazeres", itens }),
+        aoContexto: (usados, janela) => e.aoEvento?.({ tipo: "contexto", usados, ...(janela ? { janela } : {}) }),
+        aoSessao: (id, retomada) => {
+          sessao = { id, retomada };
+          e.aoEvento?.({ tipo: "sessao", id, retomada });
+        },
+      });
+      return { texto: r.texto, modelo: r.agente, ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 }, sessao };
     } finally {
       aberto?.fechar();
     }

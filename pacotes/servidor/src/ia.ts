@@ -118,6 +118,7 @@ import {
   type ContextoOcupado,
   textoDaRetomada,
   DO_HUB_POR_PROPRIA,
+  FERRAMENTAS_DO_ACP,
   FERRAMENTAS_DO_CLAUDE_CODE,
   pedidoDaPropria,
   usoDaPropria,
@@ -125,6 +126,7 @@ import {
   type UsoDeFerramenta,
 } from "@hubagentes/nucleo";
 import { z } from "zod";
+import { comandoDoAcp, testarAcp } from "./acp";
 import { caminhoDoAnexo } from "./anexos";
 import { criarBaixador, detectarOllama, type EstadoOllama } from "./ollama";
 import type { Armazem } from "./armazem";
@@ -135,7 +137,7 @@ import type { CodexDoHub, ContaCodex } from "./codex";
 import type { ClaudeCodeDoHub, ContaClaudeCode } from "./claude-code";
 import type { ClisDoHub, EstadoDoCli } from "./clis";
 import type { DecisaoDoHub, Gateway, PedidoDoMotor } from "./gateway";
-import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
+import { conversarComClaude, type CriarClaude, type MotorDeExecucao, motorAcp, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
 import { type Conversas, criarConversas, type RespostaIa } from "./conversa";
 import type { AntigravityDoHub, DeteccaoAntigravity } from "./antigravity";
 import { lerLimites, limiteAtingido } from "./limites";
@@ -635,6 +637,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
         return motorClaudeCode(op.claudeCode, op.gateway);
       case "antigravity":
         return motorAntigravity(op.antigravity, op.gateway);
+      case "acp":
+        return motorAcp(op.gateway, pastaDoCodex);
       default:
         return motorDeChat;
     }
@@ -709,6 +713,18 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       aoTexto: () => pedacos++,
     });
     return { modelo: modelo ?? "padrão", respondeu: r.modelo, ms: r.ms, totalModelos: 1, ferramentas: !!op.gateway, streaming: pedacos > 0 };
+  }
+
+  /**
+   * Etapa 49: o teste de um agente ACP: abre o agente pelo comando, confere a versão do protocolo e
+   * abre uma sessão (sem mandar pedido, para não gastar a conta da pessoa).
+   */
+  async function testarAgenteAcp(chave: string): Promise<ResultadoTeste> {
+    const comando = comandoDoAcp(chave);
+    if (!comando.length) throw new ErroMotor("chave", "Escreva o comando que abre o agente no modo ACP.");
+    const inicio = Date.now();
+    const t = await testarAcp(comando, pastaDoCodex());
+    return { modelo: "padrão", respondeu: t.agente, ms: Date.now() - inicio, totalModelos: 1, ferramentas: t.ferramentasDoHub && !!op.gateway, streaming: true };
   }
 
   /** O roteiro e o plano esperam uma conversa sem ferramentas: o Claude pela API também serve. */
@@ -2013,7 +2029,8 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     const todas = [
       ...new Set([
         ...(escreve ? autorizadas.filter((p) => p.escrita || p.codigo).map((p) => p.caminho) : []),
-        ...(adaptadorDaIa(provedor) === "codex" && autorizadas.length ? [pastaDoCodex()] : []),
+        // O Codex e um agente ACP (D113) podem mexer na pasta de trabalho sem pedir: ela sempre entra.
+        ...(["codex", "acp"].includes(adaptadorDaIa(provedor)) && autorizadas.length ? [pastaDoCodex()] : []),
       ]),
     ];
     const igual = (a: string, b: string) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -2101,7 +2118,10 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     ids: readonly string[],
     modos: ModosEfetivos,
   ): { ferramentas: string[]; pastas: string[]; cwd: string; doHub: Set<string> } | undefined {
-    if (adaptadorDaIa(provedor) !== "claude_code") return undefined;
+    // Etapa 49: um agente ACP pede permissão do mesmo jeito (com os nomes dele: acp.read, acp.edit...).
+    const adaptador = adaptadorDaIa(provedor);
+    if (adaptador !== "claude_code" && adaptador !== "acp") return undefined;
+    const nomes = adaptador === "acp" ? FERRAMENTAS_DO_ACP : FERRAMENTAS_DO_CLAUDE_CODE;
     const tem = new Set(ids);
     const pastas = op.permissoes.pastas();
     const ferramentas: string[] = [];
@@ -2111,15 +2131,15 @@ export function criarIa(op: OpcoesIa): IaDoHub {
     const manual = (s: Servico) => modos[s].modo === "manual";
     if (pastas.length && !manual("arquivos") && DO_HUB_POR_PROPRIA.arquivos.some((id) => tem.has(id))) {
       const escreve = tem.has("salvar_arquivo") || tem.has("editar_codigo");
-      ferramentas.push(...(escreve ? FERRAMENTAS_DO_CLAUDE_CODE.arquivos : ["Read", "Glob", "Grep"]));
+      ferramentas.push(...(escreve ? nomes.arquivos : adaptador === "acp" ? ["acp.read", "acp.search"] : ["Read", "Glob", "Grep"]));
       for (const id of DO_HUB_POR_PROPRIA.arquivos) doHub.add(id);
     }
     if (pastas.length && !manual("terminal") && !manual("git") && tem.has("terminal")) {
-      ferramentas.push(...FERRAMENTAS_DO_CLAUDE_CODE.terminal);
+      ferramentas.push(...nomes.terminal);
       for (const id of DO_HUB_POR_PROPRIA.terminal) doHub.add(id);
     }
     if (!manual("web") && DO_HUB_POR_PROPRIA.web.some((id) => tem.has(id))) {
-      ferramentas.push(...FERRAMENTAS_DO_CLAUDE_CODE.web);
+      ferramentas.push(...nomes.web);
       for (const id of DO_HUB_POR_PROPRIA.web) doHub.add(id);
     }
     if (!ferramentas.length) return undefined;
@@ -2376,8 +2396,11 @@ export function criarIa(op: OpcoesIa): IaDoHub {
             ? await testarClaudeCode(modelo)
             : provedor === "antigravity"
               ? await testarAntigravity(modelo)
-              : await testarIa(provedor, limpa, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
-      const conexao = op.cofre.guardar(provedor, limpa);
+              : provedor === "acp"
+                ? await testarAgenteAcp(limpa)
+                : await testarIa(provedor, limpa, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
+      // Etapa 49: do agente ACP, o comando em partes (lido do mesmo jeito em cada etapa).
+      const conexao = op.cofre.guardar(provedor, provedor === "acp" ? JSON.stringify(comandoDoAcp(limpa)) : limpa);
       // Conectou de novo: as etapas que pararam por essa IA podem tentar outra vez.
       for (const [id, f] of falhas) if (f.provedor === provedor) falhas.delete(id);
       const daEquipe = virarDaEquipe(provedor, teste.modelo);
@@ -2404,6 +2427,7 @@ export function criarIa(op: OpcoesIa): IaDoHub {
       if (provedor === "claude") return testarClaude(chave, modelo);
       if (provedor === "claude_code") return testarClaudeCode(modelo);
       if (provedor === "antigravity") return testarAntigravity(modelo);
+      if (provedor === "acp") return testarAgenteAcp(chave);
       return testarIa(provedor, chave, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
     },
 
