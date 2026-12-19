@@ -4,10 +4,11 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
-## Próxima versão (ainda sem número, não publicada)
+## 0.2.0-beta.11 (2026-12-19)
 
 O hub vira a camada que une as suas IAs (D114). Você conversa, a IA responde ou planeja, e o
-trabalho vai para um ou mais modelos, como num CLI. O roteiro de teste está em `docs/teste-v1.md`.
+trabalho vai para um ou mais modelos, como num CLI. O roteiro de teste está em `docs/teste-v1.md`,
+no repositório.
 
 - **Um painel novo, do zero, com o visual aprovado no protótipo:**
   - **Nova conversa:** o campo escuro, com a IA, o modelo, a pasta e os anexos.
