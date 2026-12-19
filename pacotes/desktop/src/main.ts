@@ -2,8 +2,8 @@
  * App desktop do HUD de Criação (etapa 9, D23; nome visível desde a D82): o hub roda aqui dentro e o
  * painel abre numa janela. O nome técnico (appId, pasta de dados, instaladores) continua "hubagentes".
  *
- * - Fechar a janela não desliga: o app fica na bandeja, e o agendador e as IAs seguem
- *   trabalhando sozinhos (D15, revista em D20). "Sair" na bandeja desliga tudo.
+ * - Fechar a janela não desliga: o app fica na bandeja, e as conversas agendadas e as IAs seguem
+ *   trabalhando sozinhas (D15, revista em D20). "Sair" na bandeja desliga tudo.
  * - Se um hub já estiver rodando na porta 4321 (npm run hub), a janela abre o painel dele.
  * - Links de fora abrem no navegador do sistema; o login do OpenRouter acontece na janela.
  * - `--verificar`: sobe o hub sem janela, confere que o painel responde e sai (para testes e CI).
@@ -17,9 +17,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, Menu, nativeImage, shell, Tray } from "electron";
 import electronUpdater from "electron-updater";
-import { lerNativos } from "../../nucleo/src/node";
-import { montarEquipe } from "../../nucleo/src/pacotes";
-import { Armazem } from "../../servidor/src/armazem";
 import { capturarRegistros } from "../../servidor/src/diagnostico";
 import { type Atualizador, type EstadoAtualizacao, iniciarServidor, type ServidorHub } from "../../servidor/src/http";
 
@@ -27,7 +24,7 @@ import { type Atualizador, type EstadoAtualizacao, iniciarServidor, type Servido
 const PORTA = Number(process.env.HUBAGENTES_PORTA ?? 4321);
 const verificar = process.argv.includes("--verificar");
 const aqui = dirname(fileURLToPath(import.meta.url));
-/** Onde ficam o painel e os agentes nativos: dentro do app empacotado, ou ao lado do main.mjs em desenvolvimento. */
+/** Onde fica o painel: dentro do app empacotado, ou ao lado do main.mjs em desenvolvimento. */
 const recursos = app.isPackaged ? process.resourcesPath : aqui;
 
 let janela: BrowserWindow | null = null;
@@ -120,15 +117,9 @@ async function gerarPdf(html: string): Promise<Uint8Array> {
 
 async function subirHub(): Promise<string> {
   capturarRegistros(); // D49: as últimas linhas de erro e aviso, para o diagnóstico
-  // Etapa 12: os nativos lidos uma vez servem ao catálogo e ao gerenciador de pacotes.
-  const nativos = await lerNativos(join(recursos, "agentes-nativos"), join(recursos, "skills-nativas"));
-  const catalogo = montarEquipe(nativos.agentes, nativos.skills);
   const pastaHud = join(recursos, "hud");
   try {
     hub = await iniciarServidor({
-      armazem: new Armazem(),
-      catalogo,
-      nativos: () => nativos,
       porta: PORTA,
       pastaHud: existsSync(pastaHud) ? pastaHud : undefined,
       // Os resultados vão para os Documentos de verdade da pessoa: no Windows, a pasta pode estar
@@ -174,7 +165,7 @@ function abrirJanela(url: string) {
     if (/^https?:/.test(alvo)) void shell.openExternal(alvo);
   });
   janela.on("close", (evento) => {
-    // Fechar esconde: o hub segue na bandeja, com o agendador e a IA da equipe.
+    // Fechar esconde: o hub segue na bandeja, com as conversas agendadas e as execuções.
     if (!saindo && bandeja) {
       evento.preventDefault();
       janela?.hide();
@@ -207,14 +198,14 @@ function montarBandeja(url: string) {
       },
       { type: "separator" },
       {
-        label: "Sair (para as tarefas agendadas)",
+        label: "Sair (para as conversas agendadas)",
         click: () => {
           saindo = true;
           app.quit();
         },
       },
     ]);
-  bandeja.setToolTip("HUD de Criação: as tarefas seguem rodando aqui");
+  bandeja.setToolTip("HUD de Criação: as execuções e os horários seguem aqui");
   bandeja.setContextMenu(menu());
   bandeja.on("click", () => abrirJanela(url));
 }

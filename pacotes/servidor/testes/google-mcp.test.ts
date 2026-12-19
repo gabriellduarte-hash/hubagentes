@@ -1,13 +1,11 @@
 import { createServer, type Server } from "node:http";
-import { comecarRodada, type ContextoVida, receberEntrada, vidaNova } from "@hubagentes/nucleo";
 import { afterEach, describe, expect, it } from "vitest";
 import { criarCofre } from "../src/cofre";
 import { esquecerAcessosGoogle } from "../src/google";
 import { criarGoogleMcp, textoDoResultado } from "../src/google-mcp";
 import { iniciarServidor, type ServidorHub } from "../src/http";
-import { criarIa } from "../src/ia";
 import { criarPermissoes } from "../src/permissoes";
-import { armazemDeTeste, catalogo, pastaTemporaria, TAREFA } from "./apoio";
+import { pastaTemporaria } from "./apoio";
 
 type Chamada = { servico: string; nome: string; params: Record<string, unknown>; autorizacao: string | undefined };
 
@@ -181,70 +179,12 @@ describe("o Google pelos servidores MCP (D64)", () => {
   });
 });
 
-/** Um modelo de mentira que chama as ferramentas do roteiro e entrega. */
-function modelo(roteiro: { nome: string; argumentos: Record<string, unknown> }[]) {
-  const oferecidas: string[][] = [];
-  const buscar = (async (url: string | URL | Request, init?: RequestInit) => {
-    if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "m" }] });
-    const corpo = JSON.parse(String(init?.body)) as { messages: { role: string }[]; tools?: { function: { name: string } }[] };
-    if (!corpo.tools || corpo.tools.some((t) => t.function.name === "verificar")) return Response.json({ model: "m", choices: [{ message: { content: "pronto" } }] });
-    oferecidas.push(corpo.tools.map((t) => t.function.name));
-    const feitos = corpo.messages.filter((m) => m.role === "tool").length;
-    const passo = roteiro[feitos];
-    return Response.json({
-      model: "m",
-      choices: [{ message: passo ? { content: null, tool_calls: [{ id: `c${feitos}`, type: "function", function: { name: passo.nome, arguments: JSON.stringify(passo.argumentos) } }] } : { content: "Feito." } }],
-    });
-  }) as typeof fetch;
-  return { buscar, oferecidas };
-}
-
-describe("o agente com o Google", () => {
-  it("o Dot lê no Gmail sem perguntar e envia com a sua aprovação; o Google recebe 'permitir uma vez' pelo hub", async () => {
-    const { google, falso } = await conectado();
-    const armazem = armazemDeTeste();
-    const m = modelo([
-      { nome: "google__gmail__search_threads", argumentos: { query: "newer_than:7d" } },
-      { nome: "google__gmail__send_message", argumentos: { to: ["destino@empresa.com.br"], subject: "Resumo", body: "Tudo certo." } },
-    ]);
-    const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes: criarPermissoes(pastaTemporaria(), pastaTemporaria()), pastaSaidas: pastaTemporaria(), buscar: m.buscar, esperas: [0, 0], google });
-    await ia.conectar("groq", "gsk_x");
-    let n = 0;
-    armazem.transacao((r) => {
-      const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: r.espaco.caderno };
-      return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Resuma os e-mails e mande para destino@empresa.com.br") }, resultado: undefined };
-    });
-    const [promessa] = ia.rodar();
-    let pedido: { id: string; verbo?: string; caminho: string; sempre?: string | null } | undefined;
-    for (let i = 0; i < 200 && !pedido; i++) {
-      pedido = Object.values(ia.estado().pedidos)[0] as typeof pedido;
-      if (!pedido) await new Promise((r) => setTimeout(r, 10));
-    }
-    // O Dot cuida de e-mail (Gmail e Agenda) e lê arquivos (Drive).
-    expect(m.oferecidas[0]).toEqual(expect.arrayContaining(["google__gmail__search_threads", "google__gmail__send_message", "google__agenda__list_events", "google__drive__list_recent_files"]));
-    // Sem a conta de e-mail de antes, o envio é só pelo Gmail.
-    expect(m.oferecidas[0]).not.toContain("enviar_email");
-    expect(pedido).toMatchObject({ verbo: "enviar pelo Gmail para", caminho: "destino@empresa.com.br", sempre: null });
-    ia.responder(TAREFA.id, pedido!.id, true);
-    await promessa;
-    const usos = armazem.retrato().vidas[TAREFA.id]!.eventos.filter((e) => e.tipo === "ferramenta");
-    expect(usos.map((e) => [e.texto, e.dados?.ok])).toEqual([
-      ["Usou o Gmail: search_threads", true],
-      ["Enviou pelo Gmail para destino@empresa.com.br", true],
-    ]);
-    expect(usos[1]!.dados?.permissao).toMatchObject({ resposta: true });
-    const envio = falso.chamadas.filter((c) => c.nome === "send_message").at(-1)!;
-    expect(envio.params.inputResponses).toEqual({ approval_choice: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } });
-  });
-});
-
 describe("as rotas do Google", () => {
   it("salva o cliente, entra, volta do login, mostra em Conexões e desconecta", async () => {
     const falso = await googleFalso();
     abertos.push(falso);
     const oauth = oauthFalso();
-    const armazem = armazemDeTeste();
-    const hub: ServidorHub = await iniciarServidor({ armazem, catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo"), buscar: oauth.buscar, enderecosGoogle: falso.enderecos });
+    const hub: ServidorHub = await iniciarServidor({ dados: pastaTemporaria(), porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo"), buscar: oauth.buscar, enderecosGoogle: falso.enderecos });
     abertos.push(hub);
     const post = (c: string, corpo: unknown = {}) => fetch(`${hub.url}${c}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
     let estado = (await (await fetch(`${hub.url}/api/google`)).json()) as { conectado: boolean; cliente_configurado: boolean; configuracao_rapida: string };
@@ -259,8 +199,8 @@ describe("as rotas do Google", () => {
     expect(await volta.text()).toContain("ana@gmail.com estão ligados ao HUD de Criação");
     estado = (await (await fetch(`${hub.url}/api/google`)).json()) as typeof estado;
     expect(estado.conectado).toBe(true);
-    const conexoes = (await (await fetch(`${hub.url}/api/conexoes`)).json()) as { conexoes: { id: string; conectada: boolean; conta?: string }[] };
-    expect(conexoes.conexoes.find((c) => c.id === "google")).toMatchObject({ conectada: true, conta: "ana@gmail.com" });
+    const conexoes = (await (await fetch(`${hub.url}/api/conexoes`)).json()) as { google: { conectado: boolean; conta?: { email: string } } };
+    expect(conexoes.google).toMatchObject({ conectado: true, conta: { email: "ana@gmail.com" } });
     const teste = (await (await post("/api/conexoes/google/testar")).json()) as { ok: boolean; detalhe: string };
     expect(teste).toEqual({ ok: true, detalhe: "O Google respondeu: Gmail (3), Agenda (1), Drive (1)." });
     expect((await post("/api/google/desconectar")).status).toBe(200);

@@ -1,5 +1,7 @@
 # Teste: o beta.10 com as IAs da sua conta
 
+> **Histórico.** Este teste é do beta.10, antes da D114. O roteiro de teste atual é o [teste-v1.md](teste-v1.md).
+
 O teste da Etapa 47 ([plano-v0.6.md](plano-v0.6.md)). Tudo das Etapas 42 a 46 foi testado com IAs
 de mentira; aqui entram o Codex, o Claude Code e o Antigravity de verdade.
 

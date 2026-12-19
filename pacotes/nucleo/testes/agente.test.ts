@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FERRAMENTAS, ferramentasDoCargo, paraOModelo, rodarAgente } from "../src";
+import { FERRAMENTAS, paraOModelo, rodarAgente } from "../src";
 
 const resposta = (message: unknown) => Response.json({ model: "m", choices: [{ message }] });
 const chamada = (name: string, args: string) => ({ content: null, tool_calls: [{ id: "c1", type: "function", function: { name, arguments: args } }] });
@@ -10,10 +10,6 @@ describe("agente com ferramentas", () => {
     expect(f.function.name).toBe("salvar_arquivo");
     expect(JSON.stringify(f.function.parameters)).not.toMatch(/\$schema|additionalProperties/);
     expect(f.function.parameters).toMatchObject({ type: "object", required: ["caminho", "conteudo"] });
-  });
-
-  it("só oferece as ferramentas do cargo que já existem", () => {
-    expect(ferramentasDoCargo(["ler_arquivo", "python", "salvar_arquivo"]).map((f) => f.id)).toEqual(["ler_arquivo", "salvar_arquivo"]);
   });
 
   it("argumento inválido volta como erro para o modelo, que corrige", async () => {

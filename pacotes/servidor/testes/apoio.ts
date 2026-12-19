@@ -1,33 +1,113 @@
+/**
+ * Apoio dos testes do servidor (D114): pastas temporárias, IAs de mentira e um hub de conversas
+ * montado sem rede, sem cofre do sistema e sem as IAs de verdade.
+ */
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Tarefa } from "@hubagentes/nucleo";
-import { carregarCatalogo, carregarPlanta, PASTA_EXEMPLOS } from "@hubagentes/nucleo/node";
-import { Armazem } from "../src/armazem";
+import { CAPACIDADES_DOS_ADAPTADORES, adaptadorDaIa, type Provedor } from "@hubagentes/nucleo";
+import { Banco } from "../src/banco";
+import { criarCopias } from "../src/copias";
+import type { IasDoHub } from "../src/ias";
+import type { EntradaDoMotor, MotorDeExecucao, SaidaDoMotor } from "../src/motores";
+import { criarPermissoes } from "../src/permissoes";
+import { criarSessoes, type OpcoesSessoes, type Sessoes } from "../src/sessoes";
 
 // Os testes nunca encostam no cofre do sistema: as chaves vão para um arquivo na pasta temporária.
 process.env.HUBAGENTES_COFRE = "arquivo";
 
-export const catalogo = await carregarCatalogo();
-export const planta = await carregarPlanta(join(PASTA_EXEMPLOS, "papelaria.json"));
-
-export const TAREFA: Tarefa = {
-  id: "emails",
-  nome: "E-mails do dia",
-  descricao: "Triagem e respostas",
-  agendamento: { tipo: "manual" },
-  fuso: "America/Sao_Paulo",
-  ativa: true,
-  criada_em: new Date(2026, 10, 20, 9, 0).toISOString(),
-  fluxo: planta.fluxo,
-};
-
 /** Pasta temporária com o caminho real (no Windows, sem o nome curto RUNNER~1; no macOS, com /private). */
 export const pastaTemporaria = () => realpathSync.native(mkdtempSync(join(tmpdir(), "hubagentes-teste-")));
 
-/** Armazém numa pasta temporária, já com o espaço da papelaria e uma tarefa. */
-export function armazemDeTeste(): Armazem {
-  const armazem = new Armazem(pastaTemporaria());
-  armazem.substituir({ versao: 2, caderno: planta.caderno, tarefas: [TAREFA] });
-  return armazem;
+/** Espera uma condição (o hub trabalha em segundo plano). */
+export async function ate<T>(ler: () => T, pronto: (v: T) => boolean, ms = 8000): Promise<T> {
+  const fim = Date.now() + ms;
+  for (;;) {
+    const v = ler();
+    if (pronto(v)) return v;
+    if (Date.now() > fim) throw new Error(`não chegou: ${JSON.stringify(v, null, 1)?.slice(0, 2000)}`);
+    await new Promise((r) => setTimeout(r, 15));
+  }
+}
+
+/** O que a IA de mentira faz com cada pedido (o roteiro do teste). */
+export type RoteiroFalso = (e: EntradaDoMotor, vez: number) => Promise<string | Partial<SaidaDoMotor>> | string | Partial<SaidaDoMotor>;
+
+/** Uma IA de mentira: chama o roteiro do teste e devolve o texto, com os eventos de fim. */
+export function motorFalso(provedor: Provedor, roteiro: RoteiroFalso): MotorDeExecucao & { pedidos: EntradaDoMotor[] } {
+  const pedidos: EntradaDoMotor[] = [];
+  const adaptador = adaptadorDaIa(provedor);
+  return {
+    pedidos,
+    adaptador,
+    capacidades: CAPACIDADES_DOS_ADAPTADORES[adaptador],
+    ferramentas: adaptador === "chat" || adaptador === "claude" ? "nativas" : "gateway",
+    async rodar(e) {
+      pedidos.push(e);
+      const r = await roteiro(e, pedidos.length);
+      const saida: SaidaDoMotor = { texto: "", modelo: e.modelo || "falso", ms: 5, usos: [], tokens: { entrada: 10, saida: 5, chamadas: 1 }, ...(typeof r === "string" ? { texto: r } : r) };
+      e.aoEvento?.({ tipo: "fim", texto: saida.texto });
+      return saida;
+    },
+  };
+}
+
+/** Espera o sinal de parar (a IA "trabalhando" até alguém parar ou mandar recado). */
+export const ateParar = (sinal: AbortSignal) =>
+  new Promise<never>((_, falha) => {
+    if (sinal.aborted) return falha(sinal.reason);
+    sinal.addEventListener("abort", () => falha(new Error("parou")), { once: true });
+  });
+
+/** As IAs do hub, de mentira: só as que o teste conectou, cada uma com o seu motor. */
+export function iasFalsas(motores: Partial<Record<Provedor, MotorDeExecucao>>, pastaVazia: string, principal?: Provedor): IasDoHub {
+  const conectadas = Object.keys(motores) as Provedor[];
+  const falta = () => {
+    throw new Error("não usado nos testes");
+  };
+  return {
+    estado: () => ({ conexoes: [], principal: undefined }) as unknown as ReturnType<IasDoHub["estado"]>,
+    conectadas: () => conectadas,
+    chaveDe: () => "chave-falsa",
+    motorDe: (p: Provedor) => motores[p] ?? falta(),
+    modeloPadrao: async (p: Provedor) => (CAPACIDADES_DOS_ADAPTADORES[adaptadorDaIa(p)].lacoProprio ? "padrão" : "modelo-falso"),
+    principal: () => {
+      const p = principal ?? conectadas[0];
+      return p ? { provedor: p, modelo: "" } : undefined;
+    },
+    definirPrincipal: falta,
+    conectar: falta,
+    desconectar: falta,
+    testar: falta,
+    modelos: async () => [],
+    detectar: falta,
+    pastaVazia: () => pastaVazia,
+  } as unknown as IasDoHub;
+}
+
+export interface AmbienteDeTeste {
+  dados: string;
+  casa: string;
+  saidas: string;
+  banco: Banco;
+  sessoes: Sessoes;
+}
+
+/** Um hub de conversas numa pasta temporária, com as IAs que o teste passar. */
+export function ambienteDeTeste(motores: Partial<Record<Provedor, MotorDeExecucao>>, extra: Partial<OpcoesSessoes> & { principal?: Provedor } = {}): AmbienteDeTeste {
+  const casa = pastaTemporaria();
+  const dados = join(casa, ".hubagentes");
+  const saidas = join(casa, "Documentos", "hubagentes");
+  const banco = new Banco(dados);
+  const { principal, ...resto } = extra;
+  const sessoes = criarSessoes({
+    banco,
+    ias: iasFalsas(motores, join(dados, "vazia"), principal),
+    permissoes: criarPermissoes(dados, casa),
+    copias: criarCopias({ dados }),
+    pastaSaidas: saidas,
+    esperas: [0, 0],
+    ...resto,
+  });
+  return { dados, casa, saidas, banco, sessoes };
 }

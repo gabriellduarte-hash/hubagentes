@@ -1,0 +1,1122 @@
+/**
+ * D114: as conversas do hub, como num CLI.
+ *
+ * - **Falar:** a pessoa escreve; a IA da conversa (a do seletor, ou a principal) responde ou
+ *   propõe um plano (`<plano>…</plano>`). Na conversa a IA só lê a pasta: nada muda sem plano.
+ * - **Plano:** cartões com a IA e o modelo de cada etapa ("Automático" deixa o hub escolher).
+ *   "Começar" vira uma execução; "Agendar" guarda o plano para rodar no horário.
+ * - **Execução:** cada etapa roda numa IA, com as ferramentas dela, na pasta da conversa. As que
+ *   não dependem umas das outras rodam juntas, e o "Automático" divide essas entre as IAs de
+ *   assinatura e as do computador (nunca uma que cobra por uso sem a pessoa escolher).
+ * - **Limites essenciais:** dentro da pasta, a IA faz o que precisa sem perguntar (o hub guarda
+ *   uma cópia antes, para o "Desfazer"); enviar algo para fora (e-mail, mensagem, push) e mexer
+ *   fora da pasta pedem a confirmação da pessoa; as pastas protegidas nunca.
+ * - **Recado:** uma mensagem durante a execução vai para as etapas rodando (as IAs que continuam
+ *   a conversa recomeçam com ele na hora; as outras recebem na próxima etapa).
+ * - Tudo vira evento da conversa (banco.ts), que o painel desenha.
+ */
+import { existsSync, mkdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import {
+  type AnexoDaConversa,
+  type Agendamento,
+  type Buscar,
+  capacidadesDaIa,
+  type DadosDoEventoDaSessao,
+  disparosEntre,
+  emailsDoPedido,
+  ErroMotor,
+  type EtapaDoPlano,
+  type EventoDaSessao,
+  type EventoDoMotor,
+  etapasEmParalelo,
+  etapasProntas,
+  execucaoAberta,
+  execucoesDaSessao,
+  FERRAMENTAS,
+  FERRAMENTAS_DO_ACP,
+  FERRAMENTAS_DO_CLAUDE_CODE,
+  type Ferramenta,
+  type FaseDoTrabalho,
+  historicoEmTexto,
+  instrucoesDaEtapa,
+  instrucoesDaSessao,
+  LIMITES_DA_SESSAO,
+  lerResposta,
+  type MotivoDaExecucao,
+  type MudancasDaEtapa,
+  mudancaNoTrabalho,
+  nomeCurto,
+  nomeDeArquivo,
+  PROVEDORES,
+  type PedidoProprio,
+  pedidoAoRetomar,
+  pedidoDaEtapa,
+  pedidoDaPropria,
+  pedidoDaSessao,
+  type PlanoDaSessao,
+  type Provedor,
+  type Sessao,
+  tipoDeIa,
+  tituloDaSessao,
+  usoDaPropria,
+  viaDoMotor,
+  adaptadorDaIa,
+} from "@hubagentes/nucleo";
+
+/** As ferramentas que escrevem na pasta (as do hub e as equivalentes das IAs de terminal). */
+const ESCREVEM = new Set(["salvar_arquivo", "editar_codigo", "fazer_grafico"]);
+
+interface Escritas {
+  execucao: string;
+  /** Os arquivos (relativos à pasta, com "/") que esta etapa disse que escreveu. */
+  proprias: Set<string>;
+  /** Os que outras etapas da mesma execução escreveram enquanto esta rodava. */
+  deOutras: Set<string>;
+}
+import type { Banco } from "./banco";
+import { type ContextoCaixa, curto, executarFerramenta, type PedidoDePermissao } from "./caixa";
+import type { Copias, FotoDaPasta } from "./copias";
+import { caminhoDoAnexo } from "./anexos";
+import type { DecisaoDoHub, PedidoDoMotor } from "./gateway";
+import type { GoogleMcp, ResponderAoGoogle } from "./google-mcp";
+import type { IasDoHub } from "./ias";
+import type { ClientesMcp } from "./mcp-cliente";
+import type { MotorDeExecucao } from "./motores";
+import { type Acao, type Decisao, dentroDe, type Permissoes, real } from "./permissoes";
+
+// ───────────────────────────── o que o painel vê ao vivo ─────────────────────────────
+
+export interface TrabalhoAoVivo extends FaseDoTrabalho {
+  execucao: string;
+  etapa: string;
+  provedor: Provedor;
+  modelo: string;
+  via: string;
+  inicio: string;
+  /** O arquivo ou o endereço da ferramenta em uso. */
+  alvo?: string | undefined;
+  /** A tentativa (a primeira é 1). */
+  vez: number;
+}
+
+export interface RespostaAoVivo {
+  provedor: Provedor;
+  modelo: string;
+  via: string;
+  inicio: string;
+  parcial?: string | undefined;
+  fase: FaseDoTrabalho["fase"];
+  ferramenta?: string | undefined;
+}
+
+export interface AoVivo {
+  resposta?: RespostaAoVivo | undefined;
+  trabalhos: Record<string, TrabalhoAoVivo>;
+  /** Os pedidos de confirmação esperando a pessoa (os ids dos eventos "pedido"). */
+  pedidos: string[];
+}
+
+export interface OpcoesSessoes {
+  banco: Banco;
+  ias: IasDoHub;
+  /** As regras do computador (as pastas protegidas valem sempre). */
+  permissoes: Permissoes;
+  copias: Copias;
+  /** Onde ficam as pastas das conversas sem pasta escolhida. */
+  pastaSaidas: string;
+  /** E-mail, GitHub, a busca na web e o PDF (o resto do contexto das ferramentas do hub). */
+  caixa?: Pick<ContextoCaixa, "integracoes" | "web" | "gerarPdf" | "drive"> | undefined;
+  mcp?: ClientesMcp | undefined;
+  google?: GoogleMcp | undefined;
+  buscar?: Buscar | undefined;
+  agora?: (() => Date) | undefined;
+  novoId?: (() => string) | undefined;
+  /** Esperas entre as tentativas automáticas, em ms (os testes usam zero). */
+  esperas?: readonly number[] | undefined;
+  /** Avisa o painel (a conversa que mudou ao vivo). */
+  aoMudar?: ((sessao?: string) => void) | undefined;
+}
+
+export interface NovaMensagem {
+  texto: string;
+  arquivos?: AnexoDaConversa[] | undefined;
+}
+
+export interface Sessoes {
+  estado(): Record<string, AoVivo>;
+  lista(): Sessao[];
+  abrir(id: string): { sessao: Sessao; eventos: EventoDaSessao[] } | undefined;
+  criar(p?: { pasta?: string | undefined; ia?: Sessao["ia"] }): Sessao;
+  /** Uma mensagem: resposta ou plano; com uma execução aberta, vira recado. */
+  falar(id: string, m: NovaMensagem): { recado: boolean };
+  mudar(id: string, p: { titulo?: string | undefined; pasta?: string | null | undefined; ia?: Sessao["ia"] | null | undefined; ativa?: boolean | undefined }): Sessao;
+  /** A IA e o modelo de uma etapa do plano proposto (ou de todas, sem `etapa`). */
+  ajustar(id: string, plano: string, etapa: string | undefined, ia: Provedor | "auto", modelo: string): PlanoDaSessao;
+  comecar(id: string, plano: string, motivo?: MotivoDaExecucao, detalhe?: string): string;
+  agendar(id: string, plano: string, agendamento?: Agendamento | undefined, fuso?: string | undefined): Sessao;
+  desagendar(id: string): Sessao;
+  parar(id: string): void;
+  responder(pedido: string, permitir: boolean): void;
+  /** Roda de novo uma etapa que falhou (na mesma IA, ou noutra). */
+  tentarDeNovo(id: string, etapa: string, ia?: { provedor: Provedor; modelo: string } | undefined): void;
+  desfazer(id: string, copia: string): Promise<{ desfeitos: number; mantidos: number }>;
+  apagar(id: string): void;
+  /** A pasta de trabalho da conversa (a escolhida, ou a da conversa na pasta do hub). */
+  pastaDaConversa(id: string): string;
+  /** Roda o plano guardado da conversa (o agendamento, um gatilho, o MCP). */
+  rodarPlanoGuardado(id: string, motivo: MotivoDaExecucao, detalhe?: string): string | undefined;
+  /** Confere os horários e começa as execuções que venceram. */
+  conferirAgendas(agora?: Date): string[];
+  /** Fecha o que ficou aberto quando o hub parou (as execuções pela metade). */
+  retomarAoIniciar(): void;
+  fechar(): void;
+}
+
+/** Erros que costumam passar sozinhos: vale tentar de novo antes de chamar a pessoa. */
+function passageiro(erro: unknown): boolean {
+  if (!(erro instanceof ErroMotor)) return false;
+  if (erro.tipo === "resposta" || erro.tipo === "modelo") return true;
+  return erro.tipo === "cota" && erro.status === 429;
+}
+
+const dormir = (ms: number, sinal: AbortSignal) =>
+  new Promise<void>((pronto, falha) => {
+    if (sinal.aborted) return falha(sinal.reason);
+    const t = setTimeout(pronto, ms);
+    sinal.addEventListener("abort", () => (clearTimeout(t), falha(sinal.reason)), { once: true });
+  });
+
+const mensagemDe = (erro: unknown) => (erro instanceof Error ? erro.message : String(erro));
+const expandir = (caminho: string, casa: string) => (caminho === "~" ? casa : caminho.startsWith("~/") || caminho.startsWith("~\\") ? join(casa, caminho.slice(2)) : caminho);
+
+/** As IAs de terminal: trazem as ferramentas delas e trabalham sozinhas na pasta. */
+const comLacoProprio = (p: Provedor) => capacidadesDaIa(p).lacoProprio;
+
+/**
+ * As regras da conversa por cima das do computador: a pasta da conversa é livre (salvar,
+ * sobrescrever, rodar comandos), fora dela pergunta, enviar pergunta, as protegidas nunca.
+ * `soLer`: a resposta da conversa (lê a pasta, não muda nada, não pergunta).
+ */
+export function permissoesDaSessao(base: Permissoes, pasta: string, soLer = false): Permissoes {
+  const raiz = real(resolve(pasta));
+  return {
+    casa: base.casa,
+    pastas: () => [{ caminho: raiz, escrita: !soLer, codigo: !soLer, desde: "" }],
+    autorizar: () => {
+      throw new Error("As pastas da conversa mudam pela própria conversa.");
+    },
+    remover: () => undefined,
+    resolver(caminho) {
+      const bruto = expandir((caminho ?? "").trim(), base.casa);
+      if (!bruto) return raiz;
+      return real(isAbsolute(bruto) ? resolve(bruto) : resolve(raiz, bruto));
+    },
+    decidir(acao: Acao, caminho: string): Decisao {
+      const alvo = real(resolve(caminho));
+      const geral = base.decidir(acao, alvo);
+      if (geral.tipo === "negar") return geral;
+      const dentro = dentroDe(raiz, alvo);
+      if (soLer) {
+        if (!dentro) return { tipo: "negar", motivo: "na conversa a IA só olha a pasta dela" };
+        return acao === "ler" || acao === "listar" ? { tipo: "permitir" } : { tipo: "negar", motivo: "na conversa a IA não muda nada; para fazer, ela propõe um plano" };
+      }
+      if (acao === "enviar") return { tipo: "pedir", motivo: "algo sai do computador em seu nome" };
+      if (!dentro) return { tipo: "pedir", motivo: "fica fora da pasta desta conversa" };
+      if (/(^|[/\\])\.env(\.[\w.-]+)?$/.test(alvo)) return { tipo: "pedir", motivo: "arquivos .env costumam ter senhas" };
+      return { tipo: "permitir" };
+    },
+  };
+}
+
+/** As ferramentas do hub que uma IA recebe (as de terminal já têm arquivos, comandos e, algumas, web). */
+function ferramentasDoHub(provedor: Provedor, extras: { email: boolean; github: boolean }): Ferramenta[] {
+  const F = FERRAMENTAS;
+  const envio = [...(extras.email ? [F.enviar_email] : []), ...(extras.github ? [F.github] : [])];
+  if (!comLacoProprio(provedor)) {
+    return [F.ler_arquivo, F.listar_pasta, F.salvar_arquivo, F.consultar_dados, F.fazer_grafico, F.buscar_web, F.ler_pagina, F.ler_codigo, F.buscar_codigo, F.editar_codigo, F.terminal, F.git, ...envio];
+  }
+  // O Claude Code tem a web dele; o Codex, o agy e os agentes ACP recebem a busca do hub.
+  const web = adaptadorDaIa(provedor) === "claude_code" ? [] : [F.buscar_web, F.ler_pagina];
+  return [...web, ...envio];
+}
+
+/** O verbo do cartão de confirmação, pela ação. */
+const VERBOS: Record<Acao, string> = { ler: "ler", listar: "ver", escrever: "salvar em", editar: "mudar", executar: "rodar em", enviar: "enviar para" };
+
+export function criarSessoes(op: OpcoesSessoes): Sessoes {
+  const agora = op.agora ?? (() => new Date());
+  const novoId = op.novoId ?? (() => crypto.randomUUID());
+  const esperas = op.esperas ?? [5_000, 20_000];
+  const banco = op.banco;
+
+  const aoVivo = new Map<string, AoVivo>();
+  const vivoDe = (id: string) => {
+    let v = aoVivo.get(id);
+    if (!v) {
+      v = { trabalhos: {}, pedidos: [] };
+      aoVivo.set(id, v);
+    }
+    return v;
+  };
+  const avisar = (id?: string) => op.aoMudar?.(id);
+
+  /** Os pedidos de confirmação esperando a pessoa (a etapa fica parada até a resposta). */
+  const pedidos = new Map<string, { sessao: string; execucao?: string | undefined; etapa?: string | undefined; resolver: (ok: boolean) => void }>();
+  /** O controle de cada etapa rodando (por execução e etapa) e o porquê de ter parado. */
+  const controles = new Map<string, { controle: AbortController; motivo?: "parar" | "recado" | undefined; sessaoDoMotor?: { provedor: Provedor; id: string } | undefined }>();
+  /** A resposta da conversa sendo escrita (uma por conversa). */
+  const respostas = new Map<string, AbortController>();
+  /** A sessão de cada IA de terminal por etapa (um recado ou "Tentar de novo" continua a conversa dela). */
+  const sessoesDoMotor = new Map<string, { provedor: Provedor; id: string }>();
+  /**
+   * O que cada etapa rodando escreveu, e o que as outras etapas da mesma execução escreveram
+   * enquanto ela rodava. Etapas ao mesmo tempo dividem a pasta: sem isto, a foto de uma pegaria
+   * os arquivos da outra (e o "Desfazer" de uma desfaria a outra).
+   */
+  const escritasEmCurso = new Map<string, Escritas>();
+  let fechado = false;
+
+  const chaveDaEtapa = (execucao: string, etapa: string) => `${execucao}:${etapa}`;
+
+  function acrescentar(sessao: string, dados: DadosDoEventoDaSessao): EventoDaSessao {
+    return banco.acrescentar(sessao, dados, novoId(), agora().toISOString());
+  }
+
+  function sessaoOuErro(id: string): Sessao {
+    const s = banco.sessao(id);
+    if (!s) throw new Error("Essa conversa não existe mais.");
+    return s;
+  }
+
+  // ───────────── a pasta da conversa ─────────────
+
+  /** A pasta de trabalho: a escolhida, ou uma pasta da conversa nos resultados do hub. */
+  function pastaDe(s: Sessao): { caminho: string; escolhida: boolean } {
+    if (s.pasta) return { caminho: s.pasta, escolhida: true };
+    return { caminho: join(op.pastaSaidas, `${nomeDeArquivo(s.titulo)} (${s.id.slice(0, 6)})`), escolhida: false };
+  }
+
+  function criarPasta(s: Sessao): string {
+    const { caminho } = pastaDe(s);
+    mkdirSync(caminho, { recursive: true });
+    return caminho;
+  }
+
+  // ───────────── a IA ─────────────
+
+  /** A IA da conversa: a do seletor, ou a principal. */
+  function iaDaConversa(s: Sessao): { provedor: Provedor; modelo: string } | undefined {
+    const conectadas = op.ias.conectadas();
+    if (s.ia && conectadas.includes(s.ia.provedor)) return s.ia;
+    return op.ias.principal();
+  }
+
+  /** A IA de uma etapa: a escolhida no cartão, ou a do "Automático". */
+  function iaDaEtapa(s: Sessao, plano: PlanoDaSessao, etapa: EtapaDoPlano): { provedor: Provedor; modelo: string; escolha?: string } {
+    const conectadas = op.ias.conectadas();
+    if (!conectadas.length) throw new ErroMotor("config", "Nenhuma IA conectada.", undefined, { texto: "Conecte uma IA em Conectar e clique em Tentar de novo." });
+    if (etapa.ia !== "auto") {
+      if (!conectadas.includes(etapa.ia)) throw new ErroMotor("config", `${PROVEDORES[etapa.ia].nome} não está conectada.`, undefined, { texto: "Conecte em Conectar, ou troque a IA da etapa." });
+      return { provedor: etapa.ia, modelo: etapa.modelo };
+    }
+    const base = iaDaConversa(s) ?? { provedor: conectadas[0]!, modelo: "" };
+    const juntas = etapasEmParalelo(plano);
+    if (!juntas.has(etapa.id)) return { provedor: base.provedor, modelo: base.modelo };
+    // As que rodam juntas: divide entre a da conversa e as de assinatura ou do computador.
+    const nivel = new Map<string, number>();
+    for (const e of plano.etapas) nivel.set(e.id, e.depois_de.length ? Math.max(...e.depois_de.map((d) => nivel.get(d) ?? 0)) + 1 : 0);
+    const grupo = plano.etapas.filter((e) => juntas.has(e.id) && nivel.get(e.id) === nivel.get(etapa.id) && e.ia === "auto");
+    const livres = conectadas.filter((p) => p !== base.provedor && tipoDeIa(p) !== "nuvem");
+    const pool = [base.provedor, ...livres];
+    const i = Math.max(0, grupo.findIndex((e) => e.id === etapa.id));
+    const provedor = pool[i % pool.length]!;
+    return {
+      provedor,
+      modelo: provedor === base.provedor ? base.modelo : "",
+      ...(pool.length > 1 ? { escolha: `Automático: as etapas que rodam juntas foram divididas entre ${pool.map(nomeCurto).join(", ")}` } : {}),
+    };
+  }
+
+  const modeloOuPadrao = async (provedor: Provedor, modelo: string) => (modelo && modelo !== "auto" ? modelo : await op.ias.modeloPadrao(provedor));
+
+  // ───────────── os pedidos de confirmação ─────────────
+
+  function perguntar(sessao: string, onde: { execucao?: string | undefined; etapa?: string | undefined }, p: PedidoDePermissao, desistiu?: AbortSignal): Promise<boolean> {
+    if (desistiu?.aborted) return Promise.resolve(false);
+    const id = novoId();
+    acrescentar(sessao, {
+      tipo: "pedido",
+      pedido: id,
+      ...(onde.execucao ? { execucao: onde.execucao } : {}),
+      ...(onde.etapa ? { etapa: onde.etapa } : {}),
+      verbo: p.verbo ?? VERBOS[p.acao],
+      caminho: p.ferramenta === "enviar_email" || p.acao === "enviar" ? p.caminho : curto(p.caminho, op.permissoes.casa),
+      motivo: p.motivo,
+      ...(p.detalhe ? { detalhe: p.detalhe.slice(0, 8_000) } : {}),
+      ...(p.alerta ? { alerta: p.alerta } : {}),
+    });
+    const vivo = vivoDe(sessao);
+    vivo.pedidos.push(id);
+    const trabalho = onde.execucao && onde.etapa ? vivo.trabalhos[onde.etapa] : undefined;
+    if (trabalho) trabalho.fase = "permissao";
+    avisar(sessao);
+    return new Promise<boolean>((pronto) => {
+      const fim = (ok: boolean) => {
+        if (!pedidos.has(id)) return;
+        pedidos.delete(id);
+        vivo.pedidos = vivo.pedidos.filter((x) => x !== id);
+        acrescentar(sessao, { tipo: "decisao", pedido: id, permitiu: ok });
+        if (trabalho) trabalho.fase = "pensando";
+        avisar(sessao);
+        pronto(ok);
+      };
+      pedidos.set(id, { sessao, execucao: onde.execucao, etapa: onde.etapa, resolver: fim });
+      desistiu?.addEventListener("abort", () => fim(false), { once: true });
+    });
+  }
+
+  // ───────────── a resposta da conversa ─────────────
+
+  async function responder(sessaoId: string, mensagem: NovaMensagem) {
+    const s = sessaoOuErro(sessaoId);
+    const ia = iaDaConversa(s);
+    if (!ia) {
+      acrescentar(sessaoId, {
+        tipo: "ia",
+        texto: "",
+        via: "",
+        provedor: "ollama",
+        modelo: "",
+        erro: "Nenhuma IA conectada. Conecte uma em Conectar e mande de novo.",
+      });
+      return;
+    }
+    const controle = new AbortController();
+    respostas.get(sessaoId)?.abort();
+    respostas.set(sessaoId, controle);
+    const modelo = await modeloOuPadrao(ia.provedor, ia.modelo).catch(() => ia.modelo);
+    const via = viaDoMotor(ia.provedor, modelo);
+    const vivo = vivoDe(sessaoId);
+    vivo.resposta = { provedor: ia.provedor, modelo, via, inicio: agora().toISOString(), fase: "pensando" };
+    avisar(sessaoId);
+
+    const pasta = pastaDe(s);
+    const existe = existsSync(pasta.caminho) && statSync(pasta.caminho).isDirectory();
+    const cwd = existe ? pasta.caminho : op.ias.pastaVazia();
+    const leitura = permissoesDaSessao(op.permissoes, cwd, true);
+    const eventos = banco.eventos(sessaoId);
+    // A última mensagem já está nos eventos: o histórico vai sem ela.
+    const historico = historicoEmTexto(eventos.slice(0, -1));
+    const instrucoes = instrucoesDaSessao({ pasta: pasta.caminho, pastaEscolhida: pasta.escolhida, ias: op.ias.conectadas(), agora: agora(), podeLer: existe });
+    const pedido = pedidoDaSessao({ historico, mensagem: mensagem.texto, arquivos: mensagem.arquivos });
+    let ultimoAviso = 0;
+    const aoEvento = (ev: EventoDoMotor) => {
+      const r = vivo.resposta;
+      if (!r) return;
+      const m = mudancaNoTrabalho(ev, r);
+      if (!m) return;
+      if (m.parcial !== undefined) r.parcial = m.parcial;
+      if (m.fase) r.fase = m.fase;
+      if ("ferramenta" in m) r.ferramenta = m.ferramenta;
+      if (ev.tipo === "texto" && Date.now() - ultimoAviso < 120) return;
+      ultimoAviso = Date.now();
+      avisar(sessaoId);
+    };
+    const motor = op.ias.motorDe(ia.provedor);
+    const ferramentas = existe && !comLacoProprio(ia.provedor) ? [FERRAMENTAS.ler_arquivo, FERRAMENTAS.listar_pasta] : [];
+    const ctx: ContextoCaixa = { permissoes: leitura, perguntar: async () => false };
+    const nomes = adaptadorDaIa(ia.provedor) === "acp" ? ["acp.read", "acp.search"] : ["Read", "Glob", "Grep"];
+    const decidirLeitura = async ({ ferramenta, entrada }: PedidoDoMotor): Promise<DecisaoDoHub> => {
+      const p = pedidoDaPropria(ferramenta, entrada);
+      if (!p || (p.acao !== "ler" && p.acao !== "listar")) return { ok: false, motivo: "Na conversa você só lê. Para mudar algo, proponha um plano." };
+      const alvo = leitura.resolver(p.alvo);
+      const d = leitura.decidir(p.acao, alvo);
+      return d.tipo === "permitir" ? { ok: true } : { ok: false, motivo: `Não dá: ${d.tipo === "negar" ? d.motivo : "fora da pasta"}.` };
+    };
+    try {
+      const chave = op.ias.chaveDe(ia.provedor) ?? "";
+      const r = await rodarComTentativas(motor, controle.signal, {
+        provedor: ia.provedor,
+        chave,
+        modelo,
+        instrucoes,
+        pedido,
+        ferramentas,
+        executar: async (id, args) => (await executarFerramenta(id, args, ctx)).paraModelo,
+        sinal: controle.signal,
+        aoEvento,
+        // O agy só tem ferramentas que escrevem: na conversa, ele fica na pasta vazia do hub.
+        cwd: adaptadorDaIa(ia.provedor) === "antigravity" ? undefined : cwd,
+        // Codex: só lê. Claude Code e agentes ACP: só as ferramentas de leitura, decididas pelo hub.
+        cautela: { aprovacao: "untrusted", sandbox: "read-only" },
+        perguntar: async () => false,
+        ...(existe && (adaptadorDaIa(ia.provedor) === "claude_code" || adaptadorDaIa(ia.provedor) === "acp")
+          ? { proprias: { ferramentas: nomes, pastas: [] }, decidirPropria: decidirLeitura }
+          : {}),
+        ...(op.buscar ? { buscar: op.buscar } : {}),
+      });
+      banco.registrarUso({ sessao: sessaoId, provedor: ia.provedor, modelo: r.modelo, entrada: r.tokens.entrada, saida: r.tokens.saida, ms: r.ms, ok: true });
+      const lida = lerResposta(r.texto, agora());
+      const via = viaDoMotor(ia.provedor, r.modelo);
+      if (lida.tipo === "texto") {
+        acrescentar(sessaoId, { tipo: "ia", texto: lida.texto, via, provedor: ia.provedor, modelo: r.modelo });
+      } else {
+        // Um plano novo troca o que estava esperando.
+        for (const ev of banco.eventos(sessaoId)) {
+          if (ev.tipo === "plano" && ev.plano.estado === "proposto") banco.trocarEvento(ev.id, { tipo: "plano", via: ev.via, plano: { ...ev.plano, estado: "trocado" } });
+        }
+        if (lida.antes) acrescentar(sessaoId, { tipo: "ia", texto: lida.antes, via, provedor: ia.provedor, modelo: r.modelo });
+        acrescentar(sessaoId, { tipo: "plano", via, plano: { ...lida.plano, id: novoId(), estado: "proposto" } });
+      }
+    } catch (erro) {
+      if (!controle.signal.aborted) {
+        banco.registrarUso({ sessao: sessaoId, provedor: ia.provedor, modelo, entrada: 0, saida: 0, ms: 0, ok: false });
+        acrescentar(sessaoId, { tipo: "ia", texto: "", via, provedor: ia.provedor, modelo, erro: textoDoErro(erro) });
+      }
+    } finally {
+      if (respostas.get(sessaoId) === controle) respostas.delete(sessaoId);
+      vivo.resposta = undefined;
+      avisar(sessaoId);
+    }
+  }
+
+  /** Roda o motor; erros passageiros tentam de novo sozinhos (só antes de usar ferramenta). */
+  async function rodarComTentativas(motor: MotorDeExecucao, sinal: AbortSignal, entrada: Parameters<MotorDeExecucao["rodar"]>[0], aoTentar?: (vez: number) => void) {
+    let usou = false;
+    const aoEvento = (ev: EventoDoMotor) => {
+      if (ev.tipo === "ferramenta_pedida" || ev.tipo === "ferramenta_propria") usou = true;
+      entrada.aoEvento?.(ev);
+    };
+    for (let vez = 1; ; vez++) {
+      try {
+        return await motor.rodar({ ...entrada, aoEvento });
+      } catch (erro) {
+        if (sinal.aborted || usou || vez > esperas.length || !passageiro(erro)) throw erro;
+        aoTentar?.(vez + 1);
+        await dormir(esperas[vez - 1]!, sinal);
+      }
+    }
+  }
+
+  const textoDoErro = (erro: unknown) => {
+    const texto = mensagemDe(erro);
+    const ajuda = erro instanceof ErroMotor ? erro.ajuda?.texto : undefined;
+    return ajuda ? `${texto} ${ajuda}` : texto;
+  };
+
+  // ───────────── a execução ─────────────
+
+  /** O que a execução ainda pede: começar as etapas prontas, ou fechar. */
+  function seguir(sessaoId: string, execucaoId: string) {
+    if (fechado) return;
+    const eventos = banco.eventos(sessaoId);
+    const x = execucoesDaSessao(eventos).find((e) => e.id === execucaoId);
+    if (!x || x.fim || !x.plano) return;
+    const estados = Object.fromEntries(x.etapas.map((e) => [e.id, e.estado]));
+    if (x.etapas.every((e) => e.estado === "feita")) {
+      acrescentar(sessaoId, { tipo: "fim", execucao: execucaoId, estado: "feita", ms: agora().getTime() - Date.parse(x.inicio) });
+      avisar(sessaoId);
+      return;
+    }
+    for (const etapa of etapasProntas(x.plano, estados)) {
+      if (controles.has(chaveDaEtapa(execucaoId, etapa.id))) continue;
+      void rodarEtapa(sessaoId, execucaoId, x.plano, etapa);
+    }
+  }
+
+  /** Os recados desta execução (vão para cada etapa nova, e para as que recomeçam). */
+  const recadosDa = (eventos: readonly EventoDaSessao[], execucao: string) => eventos.flatMap((e) => (e.tipo === "recado" && e.execucao === execucao ? [e.texto] : []));
+
+  /** O pedido que originou a execução: a última mensagem da pessoa antes do plano. */
+  function pedidoDoPlano(eventos: readonly EventoDaSessao[], planoId: string): { texto: string; arquivos?: AnexoDaConversa[] | undefined; antes: readonly EventoDaSessao[] } {
+    const i = eventos.findIndex((e) => e.tipo === "plano" && e.plano.id === planoId);
+    const antes = i >= 0 ? eventos.slice(0, i) : eventos;
+    const voce = [...antes].reverse().find((e) => e.tipo === "voce");
+    return voce?.tipo === "voce" ? { texto: voce.texto, arquivos: voce.arquivos, antes: antes.slice(0, antes.lastIndexOf(voce)) } : { texto: "", antes };
+  }
+
+  async function rodarEtapa(sessaoId: string, execucaoId: string, plano: PlanoDaSessao, etapa: EtapaDoPlano, troca?: { provedor: Provedor; modelo: string }, vez = 1): Promise<void> {
+    const chave = chaveDaEtapa(execucaoId, etapa.id);
+    const controle = new AbortController();
+    const reg: { controle: AbortController; motivo?: "parar" | "recado"; sessaoDoMotor?: { provedor: Provedor; id: string } } = { controle };
+    controles.set(chave, reg);
+    const escritas: Escritas = { execucao: execucaoId, proprias: new Set(), deOutras: new Set() };
+    escritasEmCurso.set(chave, escritas);
+    const vivo = vivoDe(sessaoId);
+    const s = sessaoOuErro(sessaoId);
+    let provedor: Provedor | undefined;
+    let modelo = "";
+    let foto: FotoDaPasta | undefined;
+    let pasta = "";
+    const inicio = Date.now();
+    try {
+      const escolhida: { provedor: Provedor; modelo: string; escolha?: string | undefined } = troca ?? iaDaEtapa(s, plano, etapa);
+      provedor = escolhida.provedor;
+      modelo = await modeloOuPadrao(provedor, escolhida.modelo);
+      const via = viaDoMotor(provedor, modelo);
+      pasta = criarPasta(s);
+      // A cópia antes da etapa (o "Desfazer"). Sem cópia, a etapa roda mesmo assim, com uma nota.
+      foto = await op.copias.fotografar(pasta, `${s.titulo} · ${etapa.titulo}`).catch((erro: unknown) => {
+        acrescentar(sessaoId, { tipo: "nota", execucao: execucaoId, etapa: etapa.id, texto: `Sem cópia da pasta antes desta etapa (${mensagemDe(erro)}): o "Desfazer" não vai estar disponível.` });
+        return undefined;
+      });
+      const anterior = sessoesDoMotor.get(chave);
+      const retomar = anterior?.provedor === provedor && capacidadesDaIa(provedor).retomar ? anterior.id : undefined;
+      acrescentar(sessaoId, {
+        tipo: "etapa",
+        execucao: execucaoId,
+        etapa: etapa.id,
+        provedor,
+        modelo,
+        via,
+        ...(escolhida.escolha ? { escolha: escolhida.escolha } : {}),
+        ...(retomar ? { retomada: true } : {}),
+      });
+      const trabalho: TrabalhoAoVivo = { execucao: execucaoId, etapa: etapa.id, provedor, modelo, via, inicio: agora().toISOString(), fase: "pensando", vez };
+      vivo.trabalhos[etapa.id] = trabalho;
+      avisar(sessaoId);
+
+      // O que a etapa recebe: o pedido, o plano, o que as anteriores entregaram e os recados.
+      const eventos = banco.eventos(sessaoId);
+      const origem = pedidoDoPlano(eventos, plano.id);
+      const x = execucoesDaSessao(eventos).find((e) => e.id === execucaoId);
+      const anteriores = new Set<string>();
+      const fila = [...etapa.depois_de];
+      while (fila.length) {
+        const d = fila.shift()!;
+        if (anteriores.has(d)) continue;
+        anteriores.add(d);
+        fila.push(...(plano.etapas.find((e) => e.id === d)?.depois_de ?? []));
+      }
+      const entregas = (x?.etapas ?? []).filter((e) => anteriores.has(e.id) && e.entrega).map((e) => ({ titulo: e.titulo, via: e.via, texto: e.entrega! }));
+      const recados = recadosDa(eventos, execucaoId);
+      const extras = { email: !!op.caixa?.integracoes?.contaEmail(), github: !!op.caixa?.integracoes?.tokenGithub() };
+      const doHub = [...ferramentasDoHub(provedor, extras), ...(op.google?.ferramentas() ?? []), ...(await op.mcp?.ferramentas().catch(() => []) ?? []).map((f) => f.ferramenta)];
+      // O agy trabalha na pasta da pessoa sem as ferramentas do hub (elas iriam num arquivo dentro dela).
+      const oferecidas = adaptadorDaIa(provedor) === "antigravity" ? [] : doHub;
+      const instrucoes = instrucoesDaEtapa({ pasta, ferramentasDoHub: oferecidas.map((f) => f.id), propriasFerramentas: comLacoProprio(provedor), agora: agora() });
+      // Começou sozinha (um gatilho): o que aconteceu vai junto com o pedido.
+      const inicioDaExecucao = eventos.find((e) => e.tipo === "execucao" && e.execucao === execucaoId);
+      const disparo = inicioDaExecucao?.tipo === "execucao" && inicioDaExecucao.motivo !== "voce" && inicioDaExecucao.detalhe ? inicioDaExecucao : undefined;
+      const base = origem.texto || plano.resumo || plano.titulo;
+      let pedido = pedidoDaEtapa({
+        pedido: disparo ? `${base}\n\n(Esta execução começou sozinha, ${disparo.motivo === "agenda" ? "pelo horário" : "por um gatilho"}: ${disparo.detalhe})` : base,
+        arquivos: origem.arquivos,
+        historico: historicoEmTexto(origem.antes, 8),
+        plano,
+        etapa,
+        entregas,
+        recados,
+      });
+      if (retomar) pedido = pedidoAoRetomar(pedido);
+
+      const permissoes = permissoesDaSessao(op.permissoes, pasta);
+      const onde = { execucao: execucaoId, etapa: etapa.id };
+      const perguntarAqui = (p: PedidoDePermissao, desistiu?: AbortSignal) => perguntar(sessaoId, onde, p, desistiu ?? controle.signal);
+      /** Na tela, o caminho a partir da pasta da conversa ("graficos/total.svg"); fora dela, com ~. */
+      const mostrar = (caminho: string) => {
+        const r = isAbsolute(caminho) ? relative(pasta, caminho) : caminho;
+        return r && !r.startsWith("..") && !isAbsolute(r) ? r : curto(caminho, op.permissoes.casa);
+      };
+      const acao = (dados: Omit<Extract<DadosDoEventoDaSessao, { tipo: "acao" }>, "tipo" | "execucao" | "etapa">) => {
+        if (dados.ok && dados.alvo && ESCREVEM.has(dados.equivalente)) {
+          const arquivo = dados.alvo.replace(/\\/g, "/");
+          escritas.proprias.add(arquivo);
+          for (const [k, outra] of escritasEmCurso) if (k !== chave && outra.execucao === execucaoId) outra.deOutras.add(arquivo);
+        }
+        acrescentar(sessaoId, { tipo: "acao", execucao: execucaoId, etapa: etapa.id, ...dados });
+        avisar(sessaoId);
+      };
+      const anexos = (origem.arquivos ?? []).flatMap((a) => {
+        const caminho = a.original ? caminhoDoAnexo(banco.pasta, a.original.id, a.nome) : undefined;
+        return caminho ? [{ nome: a.nome, caminho }] : [];
+      });
+      const ctx: ContextoCaixa = {
+        ...(op.caixa ?? {}),
+        permissoes,
+        pastaDeTrabalho: pasta,
+        perguntar: (p) => perguntarAqui(p),
+        emailsDoPedido: emailsDoPedido(origem.texto),
+        ...(anexos.length ? { anexos } : {}),
+      };
+
+      /** Uma ferramenta do hub: a caixa (com as regras da conversa), o Google ou um servidor MCP. */
+      const executar = async (id: string, args: Record<string, unknown>): Promise<string> => {
+        try {
+          const feito = id.startsWith("google__") ? await usarGoogle(id, args, perguntarAqui) : id.startsWith("mcp__") ? await usarMcp(id, args, perguntarAqui) : await executarFerramenta(id, args, ctx);
+          acao({ resumo: feito.resumo, equivalente: id, ...(feito.caminho ? { alvo: mostrar(feito.caminho) } : {}), ok: true });
+          return feito.paraModelo;
+        } catch (erro) {
+          if (!controle.signal.aborted) acao({ resumo: `${id}: ${mensagemDe(erro)}`.slice(0, 400), equivalente: id, ok: false });
+          throw erro;
+        }
+      };
+
+      /** As ferramentas próprias das IAs de terminal (Claude Code, ACP): livres na pasta, o resto pergunta. */
+      const decidirPropria = async ({ ferramenta, entrada }: PedidoDoMotor): Promise<DecisaoDoHub> => {
+        const p = pedidoDaPropria(ferramenta, entrada);
+        // O que o hub não conhece (a lista de afazeres, um subagente...) é do próprio agente.
+        if (!p) return { ok: true };
+        return decidirPedido(p);
+      };
+      const decidirPedido = async (p: PedidoProprio): Promise<DecisaoDoHub> => {
+        if (p.servico === "web") return { ok: true };
+        const alvo = permissoes.resolver(p.alvo);
+        if (p.semprePergunta) {
+          const ok = await perguntarAqui({ ferramenta: p.equivalente, acao: p.acao, caminho: alvo, motivo: `o comando ${p.semprePergunta}`, verbo: p.verbo, ...(p.detalhe ? { detalhe: p.detalhe } : {}) });
+          return ok ? { ok: true } : { ok: false, motivo: "A pessoa não permitiu. Siga sem isso e diga o que faltou." };
+        }
+        const d = permissoes.decidir(p.acao, alvo);
+        if (d.tipo === "negar") return { ok: false, motivo: `Não é permitido usar ${curto(alvo, op.permissoes.casa)}: ${d.motivo}.` };
+        if (d.tipo === "permitir") return { ok: true };
+        const ok = await perguntarAqui({ ferramenta: p.equivalente, acao: p.acao, caminho: alvo, motivo: d.motivo, verbo: p.verbo, ...(p.detalhe ? { detalhe: p.detalhe } : {}) });
+        return ok ? { ok: true } : { ok: false, motivo: "A pessoa não permitiu. Siga sem isso e diga o que faltou." };
+      };
+
+      let ultimoAviso = 0;
+      let ultimosAfazeres = "";
+      const aoEvento = (ev: EventoDoMotor) => {
+        if (ev.tipo === "ferramenta_propria") {
+          const u = usoDaPropria(ev.ferramenta, ev.argumentos, { ok: ev.ok, resultado: ev.resultado });
+          if (u) {
+            acao({
+              resumo: u.resumo,
+              equivalente: u.equivalente,
+              ...(u.alvo ? { alvo: mostrar(u.alvo) } : {}),
+              ...(u.saida ? { saida: u.saida.slice(0, 2_000) } : {}),
+              ...(u.mais !== undefined ? { mais: u.mais, menos: u.menos ?? 0 } : {}),
+              ok: ev.ok,
+            });
+          }
+          return;
+        }
+        if (ev.tipo === "sessao") {
+          reg.sessaoDoMotor = { provedor: provedor!, id: ev.id };
+          sessoesDoMotor.set(chave, { provedor: provedor!, id: ev.id });
+          return;
+        }
+        if (ev.tipo === "afazeres") {
+          const itens = ev.itens.filter((a) => a.texto.trim()).slice(0, 30);
+          const texto = JSON.stringify(itens);
+          if (texto !== ultimosAfazeres) {
+            ultimosAfazeres = texto;
+            acrescentar(sessaoId, { tipo: "afazeres", execucao: execucaoId, etapa: etapa.id, itens });
+          }
+        }
+        const m = mudancaNoTrabalho(ev, trabalho);
+        if (!m) return;
+        Object.assign(trabalho, m);
+        if (ev.tipo === "ferramenta_pedida") trabalho.alvo = typeof ev.argumentos.caminho === "string" ? curto(ev.argumentos.caminho, op.permissoes.casa) : undefined;
+        else if (ev.tipo === "ferramenta_feita" || ev.tipo === "pensando") trabalho.alvo = undefined;
+        if (ev.tipo === "texto" && Date.now() - ultimoAviso < 150) return;
+        ultimoAviso = Date.now();
+        avisar(sessaoId);
+      };
+
+      const adaptador = adaptadorDaIa(provedor);
+      const proprias = adaptador === "claude_code" ? FERRAMENTAS_DO_CLAUDE_CODE : adaptador === "acp" ? FERRAMENTAS_DO_ACP : undefined;
+      const motor = op.ias.motorDe(provedor);
+      const r = await rodarComTentativas(
+        motor,
+        controle.signal,
+        {
+          provedor,
+          chave: op.ias.chaveDe(provedor) ?? "",
+          modelo,
+          instrucoes,
+          pedido,
+          ferramentas: oferecidas,
+          executar,
+          sinal: controle.signal,
+          aoEvento,
+          cwd: pasta,
+          ...(retomar ? { retomar } : {}),
+          ...(op.buscar ? { buscar: op.buscar } : {}),
+          voltas: 40,
+          // Codex: trabalha livre na pasta (o sandbox dele) e pede o que sai dela.
+          cautela: { aprovacao: "on-request", sandbox: "workspace-write" },
+          perguntar: (p, desistiu) => perguntarAqui({ ferramenta: "codex", acao: p.tipo === "comando" ? "executar" : "editar", caminho: p.cwd || pasta, motivo: p.motivo, detalhe: p.detalhe }, desistiu),
+          ...(proprias ? { proprias: { ferramentas: [...proprias.arquivos, ...proprias.terminal, ...proprias.web], pastas: [] }, decidirPropria } : {}),
+        },
+        (n) => {
+          trabalho.vez = n;
+          avisar(sessaoId);
+        },
+      );
+      const mudancas = foto ? await mudancasDe(foto, escritas) : undefined;
+      banco.registrarUso({ sessao: sessaoId, execucao: execucaoId, etapa: etapa.id, provedor, modelo: r.modelo, entrada: r.tokens.entrada, saida: r.tokens.saida, ms: r.ms, ok: true });
+      acrescentar(sessaoId, { tipo: "entrega", execucao: execucaoId, etapa: etapa.id, texto: r.texto, ms: Date.now() - inicio, ...(mudancas ? { mudancas } : {}) });
+    } catch (erro) {
+      if (reg.motivo === "recado" && !fechado) {
+        // O recado chegou: a mesma IA recomeça já com ele (continuando a conversa dela).
+        controles.delete(chave);
+        delete vivo.trabalhos[etapa.id];
+        const mudancas = foto ? await mudancasDe(foto, escritas).catch(() => undefined) : undefined;
+        if (mudancas?.total) acrescentar(sessaoId, { tipo: "nota", execucao: execucaoId, etapa: etapa.id, texto: `Antes do recado, a etapa já tinha mudado ${mudancas.total} arquivo(s).` });
+        return rodarEtapa(sessaoId, execucaoId, plano, etapa, provedor ? { provedor, modelo } : troca, vez + 1);
+      }
+      if (reg.motivo !== "parar" && !fechado) {
+        if (provedor) banco.registrarUso({ sessao: sessaoId, execucao: execucaoId, etapa: etapa.id, provedor, modelo, entrada: 0, saida: 0, ms: Date.now() - inicio, ok: false });
+        const mudancas = foto ? await mudancasDe(foto, escritas).catch(() => undefined) : undefined;
+        if (mudancas?.total) {
+          acrescentar(sessaoId, { tipo: "nota", execucao: execucaoId, etapa: etapa.id, texto: `A etapa mudou ${mudancas.total} arquivo(s) antes de falhar.` });
+        }
+        acrescentar(sessaoId, { tipo: "falha", execucao: execucaoId, etapa: etapa.id, mensagem: textoDoErro(erro), ...(erro instanceof ErroMotor ? { erro: erro.tipo } : {}) });
+      }
+    } finally {
+      if (controles.get(chave) === reg) controles.delete(chave);
+      if (escritasEmCurso.get(chave) === escritas) escritasEmCurso.delete(chave);
+      if (vivo.trabalhos[etapa.id]?.execucao === execucaoId && !controles.has(chave)) delete vivo.trabalhos[etapa.id];
+      avisar(sessaoId);
+    }
+    if (reg.motivo !== "parar" && reg.motivo !== "recado") seguir(sessaoId, execucaoId);
+  }
+
+  /**
+   * O que a etapa mudou na pasta (para a linha "Criou/Editou" e o "Desfazer"), sem o que outra
+   * etapa da mesma execução, rodando ao mesmo tempo, disse que escreveu (e esta não).
+   */
+  async function mudancasDe(foto: FotoDaPasta, escritas: Escritas): Promise<MudancasDaEtapa | undefined> {
+    const c = await op.copias.comparar(foto, "depois");
+    const sem = [...escritas.deOutras].filter((a) => !escritas.proprias.has(a));
+    const fora = new Set(sem);
+    const minhas = c.mudancas.filter((m) => !fora.has(m.arquivo));
+    const tiradas = c.mudancas.length - minhas.length;
+    // Além das primeiras (as que a foto lista), a conta só dá para estimar.
+    const total = c.total <= c.mudancas.length ? minhas.length : Math.max(minhas.length, c.total - Math.max(tiradas, sem.length));
+    if (!total) return undefined;
+    return {
+      copia: novoId(),
+      pasta: c.pasta,
+      antes: c.antes,
+      depois: c.depois,
+      total,
+      arquivos: minhas.slice(0, 30).map((m) => ({ caminho: m.arquivo, tipo: m.tipo, ...(m.mais !== undefined ? { mais: m.mais, menos: m.menos ?? 0 } : {}) })),
+      ...(sem.length ? { sem: sem.slice(0, 500) } : {}),
+    };
+  }
+
+  // ───────────── o Google e os servidores MCP ─────────────
+
+  type Perguntar = (p: PedidoDePermissao, desistiu?: AbortSignal) => Promise<boolean>;
+
+  async function usarMcp(id: string, argumentos: Record<string, unknown>, perguntarAqui: Perguntar) {
+    const alvo = (await op.mcp?.ferramentas())?.find((f) => f.ferramenta.id === id);
+    if (!alvo || !op.mcp) throw new Error(`A ferramenta ${id} não está disponível agora.`);
+    if (!alvo.servidor.confiavel) {
+      const ok = await perguntarAqui({
+        ferramenta: id,
+        acao: "executar",
+        caminho: `servidor MCP ${alvo.servidor.nome}`,
+        motivo: `usar "${alvo.nomeOriginal}" de um servidor MCP (marque o servidor como confiável em Conectar para não perguntar)`,
+        verbo: `usar "${alvo.nomeOriginal}" em`,
+        detalhe: JSON.stringify(argumentos, null, 2).slice(0, 4_000),
+      });
+      if (!ok) throw new Error("A pessoa não permitiu usar essa ferramenta. Siga sem ela.");
+    }
+    const texto = await op.mcp.chamar(id, argumentos);
+    return { paraModelo: texto, resumo: `Usou ${alvo.nomeOriginal} (${alvo.servidor.nome})`, caminho: "" };
+  }
+
+  /** O Google: ler é livre; mudar e enviar perguntam antes (é fora da pasta e em nome da pessoa). */
+  async function usarGoogle(id: string, argumentos: Record<string, unknown>, perguntarAqui: Perguntar) {
+    const f = op.google?.ferramenta(id);
+    if (!f || !op.google) throw new Error(`A ferramenta ${id} do Google não está disponível agora: confira em Conectar.`);
+    const lista = (x: unknown) => (Array.isArray(x) ? x : typeof x === "string" ? [x] : []).filter((v): v is string => typeof v === "string");
+    const para = [...lista(argumentos.to), ...lista(argumentos.cc), ...lista(argumentos.bcc)].join(", ");
+    let aprovado = false;
+    if (f.categoria !== "leitura") {
+      const detalhe = [typeof argumentos.subject === "string" ? `Assunto: ${argumentos.subject}` : "", typeof argumentos.body === "string" ? argumentos.body : JSON.stringify(argumentos, null, 2)]
+        .filter(Boolean)
+        .join("\n\n")
+        .slice(0, 4_000);
+      aprovado = await perguntarAqui({
+        ferramenta: id,
+        acao: f.categoria === "envio" ? "enviar" : "editar",
+        caminho: para || f.servico,
+        motivo: f.categoria === "envio" ? "uma mensagem sai em seu nome" : f.categoria === "destrutiva" ? "apaga ou desfaz algo na sua conta Google" : "muda algo na sua conta Google",
+        verbo: f.categoria === "envio" ? "enviar para" : `usar "${f.nomeOriginal}" em`,
+        detalhe,
+      });
+      if (!aprovado) throw new Error("A pessoa não aprovou. Entregue o texto no resultado (ou como rascunho).");
+    }
+    const responder: ResponderAoGoogle = async (pedido) => {
+      const umaVez = pedido.opcoes.find((o) => o.valor === "ALLOW_ONCE") ?? pedido.opcoes.find((o) => o.valor.startsWith("ALLOW_"));
+      if (aprovado) return umaVez?.valor;
+      const ok = await perguntarAqui({ ferramenta: id, acao: "ler", caminho: f.servico, motivo: `o Google pede a sua aprovação: ${pedido.mensagem}`, verbo: "usar" });
+      return ok ? umaVez?.valor : pedido.opcoes.find((o) => o.valor === "DENY_ONCE")?.valor;
+    };
+    const r = await op.google.chamar(id, argumentos, responder);
+    if (r.erro) throw new Error(r.texto.slice(0, 600) || "O Google recusou.");
+    return { paraModelo: r.texto, resumo: `${f.categoria === "envio" ? "Enviou" : "Usou"} ${f.nomeOriginal}${para ? ` para ${para}` : ""}`, caminho: "" };
+  }
+
+  // ───────────── começar e parar ─────────────
+
+  function comecarExecucao(sessaoId: string, plano: PlanoDaSessao, motivo: MotivoDaExecucao, detalhe?: string): string {
+    const s = sessaoOuErro(sessaoId);
+    const aberta = execucaoAberta(banco.eventos(sessaoId));
+    if (aberta) {
+      const rodando = aberta.etapas.some((e) => e.estado === "trabalhando") || [...controles.keys()].some((k) => k.startsWith(`${aberta.id}:`));
+      if (rodando) throw new Error("Já tem uma execução rodando nesta conversa. Pare a de agora ou mande um recado.");
+      // A anterior parou numa falha esperando a pessoa: fecha como falhou.
+      acrescentar(sessaoId, { tipo: "fim", execucao: aberta.id, estado: "falhou", ms: agora().getTime() - Date.parse(aberta.inicio) });
+    }
+    const n = s.execucoes + 1;
+    banco.gravarSessao({ ...s, execucoes: n, atualizada_em: agora().toISOString() });
+    const execucao = novoId();
+    acrescentar(sessaoId, { tipo: "execucao", execucao, n, plano: plano.id, motivo, ...(detalhe ? { detalhe } : {}) });
+    avisar(sessaoId);
+    seguir(sessaoId, execucao);
+    return execucao;
+  }
+
+  function planoDe(sessaoId: string, planoId: string): { plano: PlanoDaSessao; evento: EventoDaSessao } {
+    const ev = [...banco.eventos(sessaoId)].reverse().find((e) => e.tipo === "plano" && e.plano.id === planoId);
+    if (!ev || ev.tipo !== "plano") throw new Error("Esse plano não existe mais.");
+    return { plano: ev.plano, evento: ev };
+  }
+
+  function marcarAprovado(sessaoId: string, planoId: string) {
+    const { plano, evento } = planoDe(sessaoId, planoId);
+    if (plano.estado !== "aprovado" && evento.tipo === "plano") banco.trocarEvento(evento.id, { tipo: "plano", via: evento.via, plano: { ...plano, estado: "aprovado" } });
+    return { ...plano, estado: "aprovado" as const };
+  }
+
+  function pararTudo(sessaoId: string, motivo: "parar" = "parar") {
+    for (const [chave, reg] of controles) {
+      const execucao = chave.split(":")[0]!;
+      const ev = banco.eventos(sessaoId).find((e) => e.tipo === "execucao" && e.execucao === execucao);
+      if (!ev) continue;
+      reg.motivo = motivo;
+      reg.controle.abort();
+    }
+    for (const [id, p] of pedidos) if (p.sessao === sessaoId) p.resolver(false);
+  }
+
+  function rodarPlanoGuardado(id: string, motivo: MotivoDaExecucao, detalhe?: string): string | undefined {
+    const s = banco.sessao(id);
+    if (!s?.plano) return undefined;
+    const { plano } = planoDe(id, s.plano);
+    return comecarExecucao(id, plano, motivo, detalhe);
+  }
+
+  return {
+    estado: () => Object.fromEntries([...aoVivo].filter(([, v]) => v.resposta || Object.keys(v.trabalhos).length || v.pedidos.length)),
+
+    lista: () => banco.sessoes(),
+
+    abrir(id) {
+      const sessao = banco.sessao(id);
+      return sessao ? { sessao, eventos: banco.eventos(id) } : undefined;
+    },
+
+    pastaDaConversa(id) {
+      return pastaDe(sessaoOuErro(id)).caminho;
+    },
+
+    criar(p = {}) {
+      const em = agora().toISOString();
+      let pasta: string | undefined;
+      if (p.pasta?.trim()) pasta = pastaValida(p.pasta);
+      const s: Sessao = { id: novoId(), titulo: "Nova conversa", criada_em: em, atualizada_em: em, ativa: true, execucoes: 0, ...(pasta ? { pasta } : {}), ...(p.ia ? { ia: p.ia } : {}) };
+      banco.gravarSessao(s);
+      return s;
+    },
+
+    falar(id, m) {
+      const texto = m.texto.trim();
+      if (!texto) throw new Error("Escreva a mensagem.");
+      if (texto.length > LIMITES_DA_SESSAO.mensagem) throw new Error(`A mensagem passa de ${LIMITES_DA_SESSAO.mensagem.toLocaleString("pt-BR")} caracteres: mande como arquivo.`);
+      const s = sessaoOuErro(id);
+      const eventos = banco.eventos(id);
+      const aberta = execucaoAberta(eventos);
+      if (aberta) {
+        // Durante a execução, a mensagem é um recado para as IAs que estão trabalhando.
+        acrescentar(id, { tipo: "recado", execucao: aberta.id, texto });
+        for (const [chave, reg] of controles) {
+          if (!chave.startsWith(`${aberta.id}:`)) continue;
+          const etapa = chave.slice(aberta.id.length + 1);
+          const trabalho = vivoDe(id).trabalhos[etapa];
+          if (trabalho && capacidadesDaIa(trabalho.provedor).retomar && reg.sessaoDoMotor) {
+            reg.motivo = "recado";
+            reg.controle.abort();
+          }
+        }
+        // As que falharam esperando a pessoa: o recado é o "tente de novo" com o ajuste.
+        const falhas = aberta.etapas.filter((e) => e.estado === "falhou");
+        if (falhas.length && !aberta.etapas.some((e) => e.estado === "trabalhando") && aberta.plano) {
+          for (const e of falhas) {
+            const etapa = aberta.plano.etapas.find((t) => t.id === e.id);
+            if (etapa && !controles.has(chaveDaEtapa(aberta.id, e.id))) void rodarEtapa(id, aberta.id, aberta.plano, etapa, e.provedor ? { provedor: e.provedor, modelo: e.modelo ?? "" } : undefined);
+          }
+        }
+        avisar(id);
+        return { recado: true };
+      }
+      if (!eventos.some((e) => e.tipo === "voce")) banco.gravarSessao({ ...s, titulo: tituloDaSessao(texto) });
+      acrescentar(id, { tipo: "voce", texto, ...(m.arquivos?.length ? { arquivos: m.arquivos } : {}) });
+      void responder(id, { texto, arquivos: m.arquivos });
+      return { recado: false };
+    },
+
+    mudar(id, p) {
+      return banco.mudarSessao(id, (s) => {
+        const nova: Sessao = { ...s };
+        if (p.titulo !== undefined) nova.titulo = p.titulo.trim().slice(0, 120) || s.titulo;
+        if (p.pasta === null) delete nova.pasta;
+        else if (p.pasta !== undefined) nova.pasta = pastaValida(p.pasta);
+        if (p.ia === null) delete nova.ia;
+        else if (p.ia !== undefined) nova.ia = p.ia;
+        if (p.ativa !== undefined) nova.ativa = p.ativa;
+        return nova;
+      });
+    },
+
+    ajustar(id, planoId, etapaId, ia, modelo) {
+      const { plano, evento } = planoDe(id, planoId);
+      if (plano.estado === "trocado") throw new Error("Esse plano foi trocado por outro.");
+      if (ia !== "auto" && !PROVEDORES[ia]) throw new Error("IA desconhecida.");
+      const novo: PlanoDaSessao = { ...plano, etapas: plano.etapas.map((e) => (!etapaId || e.id === etapaId ? { ...e, ia, modelo: ia === "auto" ? "" : modelo } : e)) };
+      if (evento.tipo === "plano") banco.trocarEvento(evento.id, { tipo: "plano", via: evento.via, plano: novo });
+      // O agendamento roda o plano guardado: ajustar o plano agendado vale para as próximas.
+      avisar(id);
+      return novo;
+    },
+
+    comecar(id, planoId, motivo = "voce", detalhe) {
+      const plano = marcarAprovado(id, planoId);
+      return comecarExecucao(id, plano, motivo, detalhe);
+    },
+
+    agendar(id, planoId, agendamento, fuso) {
+      const { plano } = planoDe(id, planoId);
+      const quando = agendamento ?? plano.agendamento;
+      if (!quando || quando.tipo === "manual") throw new Error('Diga quando: "toda segunda às 8h", "amanhã às 14h"...');
+      marcarAprovado(id, planoId);
+      const s = banco.mudarSessao(id, (s) => ({ ...s, agendamento: quando, plano: planoId, ativa: true, ultima_agenda: agora().toISOString(), ...(fuso ? { fuso } : {}) }));
+      avisar(id);
+      return s;
+    },
+
+    desagendar(id) {
+      const s = banco.mudarSessao(id, (s) => {
+        const { agendamento: _a, ...resto } = s;
+        return resto;
+      });
+      avisar(id);
+      return s;
+    },
+
+    parar(id) {
+      pararTudo(id);
+      respostas.get(id)?.abort();
+      const aberta = execucaoAberta(banco.eventos(id));
+      if (aberta) acrescentar(id, { tipo: "fim", execucao: aberta.id, estado: "parada", ms: agora().getTime() - Date.parse(aberta.inicio) });
+      const vivo = vivoDe(id);
+      vivo.trabalhos = {};
+      vivo.resposta = undefined;
+      avisar(id);
+    },
+
+    responder(pedido, permitir) {
+      const p = pedidos.get(pedido);
+      if (!p) throw new Error("Esse pedido já foi respondido.");
+      p.resolver(permitir);
+    },
+
+    tentarDeNovo(id, etapaId, ia) {
+      const aberta = execucaoAberta(banco.eventos(id));
+      if (!aberta?.plano) throw new Error("Não há execução esperando nesta conversa.");
+      const estado = aberta.etapas.find((e) => e.id === etapaId);
+      const etapa = aberta.plano.etapas.find((e) => e.id === etapaId);
+      if (!estado || !etapa) throw new Error("Essa etapa não existe.");
+      if (estado.estado !== "falhou") throw new Error("Essa etapa não falhou.");
+      if (ia && !op.ias.conectadas().includes(ia.provedor)) throw new Error(`${PROVEDORES[ia.provedor].nome} não está conectada.`);
+      void rodarEtapa(id, aberta.id, aberta.plano, etapa, ia ?? (estado.provedor ? { provedor: estado.provedor, modelo: estado.modelo ?? "" } : undefined));
+    },
+
+    async desfazer(id, copia) {
+      const ev = banco.eventos(id).find((e) => e.tipo === "entrega" && e.mudancas?.copia === copia);
+      if (!ev || ev.tipo !== "entrega" || !ev.mudancas) throw new Error("Essa cópia não existe mais.");
+      if (banco.eventos(id).some((e) => e.tipo === "desfeito" && e.copia === copia)) throw new Error("Isso já foi desfeito.");
+      const r = await op.copias.desfazer({ pasta: ev.mudancas.pasta, antes: ev.mudancas.antes, depois: ev.mudancas.depois, ...(ev.mudancas.sem ? { sem: ev.mudancas.sem } : {}) });
+      const texto = r.mantidos.length
+        ? `Desfez ${r.desfeitos.length} mudança(s). ${r.mantidos.length} arquivo(s) ficaram como estão, porque mudaram de novo depois.`
+        : `Desfez ${r.desfeitos.length} mudança(s).`;
+      acrescentar(id, { tipo: "desfeito", copia, texto });
+      avisar(id);
+      return { desfeitos: r.desfeitos.length, mantidos: r.mantidos.length };
+    },
+
+    apagar(id) {
+      pararTudo(id);
+      respostas.get(id)?.abort();
+      aoVivo.delete(id);
+      banco.apagarSessao(id);
+      avisar(id);
+    },
+
+    rodarPlanoGuardado,
+
+    conferirAgendas(quando = agora()) {
+      const comecadas: string[] = [];
+      for (const s of banco.sessoes(1_000)) {
+        if (!s.agendamento || !s.ativa || !s.plano || s.agendamento.tipo === "manual") continue;
+        const desde = new Date(s.ultima_agenda ?? s.atualizada_em);
+        const vencidos = disparosEntre(s.agendamento, desde, quando, 366, s.fuso);
+        if (!vencidos.length) continue;
+        // Só o último horário vencido roda (o hub fechado não acumula execuções).
+        banco.mudarSessao(s.id, (x) => ({ ...x, ultima_agenda: quando.toISOString(), ...(x.agendamento?.tipo === "uma_vez" ? { ativa: false } : {}) }));
+        try {
+          const perdidos = vencidos.length > 1 ? ` (${vencidos.length - 1} horário(s) antes deste passaram com o hub fechado)` : "";
+          comecadas.push(rodarPlanoGuardado(s.id, "agenda", `${vencidos.at(-1)!.toLocaleString("pt-BR")}${perdidos}`) ?? "");
+        } catch (erro) {
+          acrescentar(s.id, { tipo: "nota", texto: `O horário chegou, mas a execução não começou: ${mensagemDe(erro)}` });
+        }
+      }
+      return comecadas.filter(Boolean);
+    },
+
+    retomarAoIniciar() {
+      for (const s of banco.sessoes(1_000)) {
+        const eventos = banco.eventos(s.id);
+        const aberta = execucaoAberta(eventos);
+        if (!aberta) continue;
+        if (aberta.etapas.some((e) => e.estado === "trabalhando")) {
+          acrescentar(s.id, { tipo: "nota", execucao: aberta.id, texto: "O hub fechou no meio desta execução. As etapas que estavam rodando pararam." });
+          acrescentar(s.id, { tipo: "fim", execucao: aberta.id, estado: "parada", ms: agora().getTime() - Date.parse(aberta.inicio) });
+        }
+      }
+      // Os pedidos que esperavam a pessoa ficaram sem quem responda: fecha como negados.
+      for (const s of banco.sessoes(1_000)) {
+        const eventos = banco.eventos(s.id);
+        const respondidos = new Set(eventos.flatMap((e) => (e.tipo === "decisao" ? [e.pedido] : [])));
+        for (const e of eventos) if (e.tipo === "pedido" && !respondidos.has(e.pedido)) acrescentar(s.id, { tipo: "decisao", pedido: e.pedido, permitiu: false });
+      }
+    },
+
+    fechar() {
+      fechado = true;
+      for (const reg of controles.values()) {
+        reg.motivo = "parar";
+        reg.controle.abort();
+      }
+      for (const c of respostas.values()) c.abort();
+      for (const p of pedidos.values()) p.resolver(false);
+    },
+  };
+
+  /** Uma pasta de trabalho que existe e não é protegida. */
+  function pastaValida(bruto: string): string {
+    const caminho = real(resolve(expandir(bruto.trim(), op.permissoes.casa)));
+    if (!existsSync(caminho) || !statSync(caminho).isDirectory()) throw new Error(`"${bruto}" não é uma pasta que existe.`);
+    if (caminho === real(homedir()) || caminho === resolve("/")) throw new Error("Escolha uma pasta de trabalho, não a pasta pessoal inteira nem o sistema.");
+    const d = op.permissoes.decidir("listar", caminho);
+    if (d.tipo === "negar") throw new Error(`Essa pasta não pode: ${d.motivo}.`);
+    return caminho;
+  }
+}
+

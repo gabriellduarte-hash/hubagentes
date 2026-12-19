@@ -5,15 +5,15 @@
  * Só o técnico:
  * - a versão, o sistema, o formato dos dados e o estado da atualização;
  * - quais IAs e ferramentas estão conectadas (nunca as chaves);
- * - a política da equipe e os números de uso dos últimos 7 dias;
+ * - quantas conversas e execuções, e as falhas de IA dos últimos 7 dias;
  * - os erros recentes e as últimas linhas do registro do hub.
  *
  * Os textos passam por `limparTexto`: caminhos com o nome do usuário viram "~", e e-mails,
  * chaves, tokens e os parâmetros dos endereços somem. Pedidos, arquivos e resultados não entram.
  */
 import { arch, homedir, release, totalmem } from "node:os";
-import { canalDaVersao, politicaDe, VERSAO } from "@hubagentes/nucleo";
-import { type Armazem, FORMATO_DO_BANCO } from "./armazem";
+import { canalDaVersao, VERSAO } from "@hubagentes/nucleo";
+import { type Banco, FORMATO_DO_HUB } from "./banco";
 
 /** As últimas linhas de erro e aviso do hub (em memória). */
 const registros: string[] = [];
@@ -51,9 +51,9 @@ export function limparTexto(texto: string, casa = homedir()): string {
 }
 
 export interface FontesDoDiagnostico {
-  armazem: Armazem;
-  /** As IAs conectadas (provedor e onde a chave fica) e as falhas recentes, sem as chaves. */
-  ias: () => { conexoes: { provedor: string; onde?: string }[]; falhas: Record<string, { tipo?: string; mensagem?: string }> };
+  banco: Banco;
+  /** As IAs conectadas (provedor e onde a chave fica), sem as chaves. */
+  ias: () => { conexoes: { provedor: string; onde?: string }[]; principal?: { provedor: string; modelo: string } | undefined };
   ferramentas: () => { busca: boolean; email: "google" | "smtp" | "nenhum"; github: boolean; mcp: number };
   atualizacao?: () => unknown;
   desktop: boolean;
@@ -62,19 +62,24 @@ export interface FontesDoDiagnostico {
 /** O pacote de diagnóstico, pronto para mostrar e baixar. */
 export function montarDiagnostico(f: FontesDoDiagnostico, casa = homedir()) {
   const limpar = (t: string) => limparTexto(t, casa);
-  const retrato = f.armazem.retrato();
-  const caderno = retrato.espaco.caderno;
   const desde = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const uso = f.armazem.desempenho(desde);
-  const erros = Object.values(retrato.vidas)
-    .flatMap((v) => v.eventos.filter((e) => e.tipo === "erro"))
-    .sort((a, b) => (a.em < b.em ? 1 : -1))
-    .slice(0, 20)
-    .map((e) => ({ em: e.em, texto: limpar(e.texto).slice(0, 300) }));
+  const uso = f.banco.db
+    .prepare("SELECT provedor, modelo, COUNT(*) AS chamadas, SUM(1 - ok) AS falhas, CAST(AVG(ms) AS INTEGER) AS ms_medio FROM uso WHERE em >= ? GROUP BY provedor, modelo")
+    .all(desde);
+  const erros = f.banco.db
+    .prepare("SELECT em, valor FROM eventos WHERE tipo IN ('falha', 'ia') AND em >= ? ORDER BY seq DESC LIMIT 60")
+    .all(desde)
+    .flatMap((l) => {
+      const v = JSON.parse(String((l as { valor: string }).valor)) as { mensagem?: string; erro?: string };
+      const texto = v.mensagem ?? v.erro;
+      return texto ? [{ em: String((l as { em: string }).em), texto: limpar(texto).slice(0, 300) }] : [];
+    })
+    .slice(0, 20);
   const ias = f.ias();
+  const contar = (sql: string) => Number((f.banco.db.prepare(sql).get() as { n: number }).n);
   return {
     gerado_em: new Date().toISOString(),
-    hubagentes: { versao: VERSAO, canal: canalDaVersao(), formato_dos_dados: FORMATO_DO_BANCO, desktop: f.desktop, atualizacao: f.atualizacao?.() ?? null },
+    hubagentes: { versao: VERSAO, canal: canalDaVersao(), formato_dos_dados: FORMATO_DO_HUB, desktop: f.desktop, atualizacao: f.atualizacao?.() ?? null },
     sistema: {
       plataforma: process.platform,
       arquitetura: arch(),
@@ -85,19 +90,14 @@ export function montarDiagnostico(f: FontesDoDiagnostico, casa = homedir()) {
     },
     ias: {
       conectadas: ias.conexoes.map((c) => ({ provedor: c.provedor, chave_em: c.onde ?? null })),
-      da_equipe: caderno.motor_padrao ? { provedor: caderno.motor_padrao.provedor, modelo: caderno.motor_padrao.modelo } : null,
-      falhas_agora: Object.values(ias.falhas).map((x) => ({ tipo: x.tipo ?? null, mensagem: limpar(x.mensagem ?? "").slice(0, 300) })),
+      principal: ias.principal ?? null,
     },
     ferramentas: f.ferramentas(),
-    politica: politicaDe(caderno),
     contagens: {
-      tarefas: retrato.espaco.tarefas.length,
-      execucoes: Object.values(retrato.vidas).reduce((n, v) => n + v.rodadas.length, 0),
+      conversas: contar("SELECT COUNT(*) AS n FROM sessoes"),
+      execucoes: contar("SELECT COUNT(*) AS n FROM eventos WHERE tipo = 'execucao'"),
     },
-    uso_7_dias: {
-      total: uso.total,
-      por_ia: uso.por_ia.map((x) => ({ provedor: x.provedor, modelo: x.modelo, etapas: x.etapas, falhas: x.falhas, ms_medio: x.ms_medio })),
-    },
+    uso_7_dias: uso,
     erros_recentes: erros,
     registro_do_hub: registros.slice(-100).map(limpar),
   };

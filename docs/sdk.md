@@ -1,5 +1,7 @@
 # Criar uma extensão para o HUD de Criação (SDK, Etapa 14)
 
+> **Histórico.** O SDK, os pacotes e a página Extensões saíram do hub na D114 ([plano-v1.md](plano-v1.md)). Este texto fica como registro.
+
 Este guia leva do zero a uma extensão instalada no hub: uma **skill**, uma **ferramenta** (`tool`)
 ou uma **integração** (`integration`, quando fala com um serviço de fora e precisa de credencial).
 O formato dos pacotes está em [hps.md](hps.md); aqui fica o como fazer.

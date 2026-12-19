@@ -49,14 +49,14 @@ export interface Permissoes {
 /** No Windows, C:\Users e c:\users são a mesma pasta (D43). */
 const comparavel = (caminho: string) => (process.platform === "win32" ? caminho.toLowerCase() : caminho);
 
-const dentroDe = (pasta: string, alvo: string) => {
+export const dentroDe = (pasta: string, alvo: string) => {
   const p = comparavel(pasta);
   const a = comparavel(alvo);
   return a === p || a.startsWith(p.endsWith(sep) ? p : p + sep);
 };
 
 /** Caminho real: segue atalhos (symlinks) da parte que existe, para ninguém escapar por um atalho. */
-function real(caminho: string): string {
+export function real(caminho: string): string {
   let atual = caminho;
   const resto: string[] = [];
   while (!existsSync(atual) && dirname(atual) !== atual) {

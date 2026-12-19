@@ -60,7 +60,7 @@ export const FERRAMENTAS = {
     id: "salvar_arquivo",
     nome: "Salvar arquivo",
     descricao:
-      "Salva um arquivo no computador. Pela extensão: .docx vira documento do Word e .pdf vira PDF (escreva em Markdown), .xlsx vira planilha (escreva tabelas em Markdown), .md/.txt/.csv/.json ficam como texto. Para guardar nos Resultados da tarefa (a pasta que a pessoa vê no app), comece o caminho com Resultados/ (ex.: Resultados/Reports/report.pdf); lá nada é sobrescrito. No PDF, os gráficos do fazer_grafico entram pela linha ![título](Resultados/graficos/...svg). Não sobrescreva sem precisar.",
+      "Salva um arquivo no computador. Pela extensão: .docx vira documento do Word e .pdf vira PDF (escreva em Markdown), .xlsx vira planilha (escreva tabelas em Markdown), .md/.txt/.csv/.json ficam como texto. Caminhos relativos ficam na pasta de trabalho da conversa (ex.: relatorio.pdf, dados/vendas.xlsx). No PDF, os gráficos do fazer_grafico entram pela linha ![título](graficos/...svg).",
     acesso: "escrever",
     entrada: z.object({
       caminho,
@@ -86,7 +86,7 @@ export const FERRAMENTAS = {
     id: "fazer_grafico",
     nome: "Fazer gráfico",
     descricao:
-      "Desenha um gráfico (barras, linhas ou pizza) com os números calculados pelo hub, e não à mão: passe a planilha (caminho, como no consultar_dados) e uma consulta sql em que a primeira coluna são os nomes (semana, mês, categoria) e as outras, os números (uma por série). Sem planilha, passe a tabela pronta em Markdown. O gráfico fica nos Resultados da tarefa; a resposta traz a linha para pôr no PDF e a tabela com os números do gráfico.",
+      "Desenha um gráfico (barras, linhas ou pizza) com os números calculados pelo hub, e não à mão: passe a planilha (caminho, como no consultar_dados) e uma consulta sql em que a primeira coluna são os nomes (semana, mês, categoria) e as outras, os números (uma por série). Sem planilha, passe a tabela pronta em Markdown. O gráfico fica em graficos/ na pasta de trabalho; a resposta traz a linha para pôr no PDF e a tabela com os números do gráfico.",
     acesso: "ler",
     entrada: z.object({
       tipo: z.enum(["barras", "linhas", "pizza"]).describe("barras: comparar itens; linhas: ao longo do tempo; pizza: partes de um todo (até 6 fatias)."),
@@ -204,71 +204,6 @@ export const FERRAMENTAS = {
 
 export type IdFerramenta = keyof typeof FERRAMENTAS;
 
-/**
- * Delegação por capacidade (etapa 5, arquitetura §7.2): a parte pede uma capacidade, não uma IA;
- * o hub acha a receita que oferece e roda o pedido. Quem ajuda não pode pedir ajuda de novo.
- */
-export const PEDIR_AJUDA: Ferramenta = {
-  id: "pedir_ajuda",
-  nome: "Pedir ajuda a outra IA",
-  descricao:
-    "Pede a outra IA uma parte do trabalho que não é desta etapa (por exemplo, dados.analise para números, pesquisa.web para buscar informações). Diga a capacidade e exatamente o que precisa; a resposta volta para você continuar.",
-  acesso: "externo",
-  entrada: z.object({
-    capacidade: z.string().trim().min(1, "diga a capacidade").describe("A capacidade de que você precisa, como dados.analise ou pesquisa.web."),
-    pedido: z.string().trim().min(1, "diga o que precisa").describe("O que a outra IA deve fazer, com o contexto necessário."),
-  }),
-};
-
-/**
- * Etapa 15: registrar na pasta de conhecimento do projeto. Só aparece nas tarefas de um projeto.
- * O estado muda na hora; o resto vira proposta que a pessoa aceita (D54, D55).
- */
-export const ATUALIZAR_PROJETO: Ferramenta = {
-  id: "atualizar_projeto",
-  nome: "Atualizar o projeto",
-  descricao:
-    "Registra na pasta de conhecimento do projeto (.hubagentes). documento: estado (o ESTADO_ATUAL.md: em andamento, bloqueios, próximos passos; muda na hora), projeto (o PROJETO.md), convencoes (o CONVENCOES.md) ou decisao (uma decisão nova, com titulo). Projeto, convenções e decisões viram uma proposta que a pessoa aceita ou descarta. Mande o documento inteiro em Markdown, sem as propriedades do topo.",
-  acesso: "escrever",
-  entrada: z.object({
-    documento: z.enum(["estado", "projeto", "convencoes", "decisao"]),
-    conteudo: z.string().trim().min(1, "o conteúdo está vazio").describe("O documento inteiro, em Markdown."),
-    titulo: z.string().trim().optional().describe("O título da decisão (só para decisao)."),
-    motivo: z.string().trim().optional().describe("Por que mudar, em uma frase: a pessoa vê junto da proposta."),
-  }),
-};
-
-/** Etapa 16: procurar no histórico do projeto (entregas, pedidos, notas e documentos). */
-export const BUSCAR_NO_PROJETO: Ferramenta = {
-  id: "buscar_no_projeto",
-  nome: "Buscar no projeto",
-  descricao:
-    "Procura no histórico do projeto: as entregas e os pedidos das tarefas dele, as notas e os documentos da pasta de conhecimento (decisões, convenções). Devolve os trechos que combinam, com de onde vieram. Use para achar o que já foi decidido ou feito antes.",
-  acesso: "ler",
-  entrada: z.object({ consulta: z.string().trim().min(2, "escreva o que procurar").describe("Palavras para procurar, como numa busca.") }),
-};
-
-/**
- * Etapa 11: carregar o passo a passo de uma skill do agente, ou um arquivo de apoio dela. Só
- * aparece para quem tem skills; não toca em nada fora do hub.
- */
-export const USAR_SKILL: Ferramenta = {
-  id: "usar_skill",
-  nome: "Usar uma skill",
-  descricao:
-    "Carrega o passo a passo de uma das suas skills (listadas nas suas instruções), ou um arquivo de apoio dela. Use antes de começar a parte da etapa que combina com a skill, e siga o que ela disser.",
-  acesso: "ler",
-  entrada: z.object({
-    nome: z.string().trim().min(1, "diga o nome da skill").describe("O nome da skill, como pesquisa-com-fontes."),
-    arquivo: z.string().trim().optional().describe("Um arquivo de apoio da skill (opcional), como modelos.md."),
-  }),
-};
-
-/** Ferramentas que os cargos já pedem e que chegam nas próximas etapas do roteiro. */
-export const FERRAMENTAS_PREVISTAS: Readonly<Record<string, { nome: string; quando: string }>> = {
-  python: { nome: "Python", quando: "depois (D29)" },
-};
-
 /** JSON Schema simples (sem $schema e sem extras que alguns provedores recusam). */
 function esquemaParaModelo(entrada: z.ZodType): Record<string, unknown> {
   const { $schema: _s, ...esquema } = z.toJSONSchema(entrada, { target: "draft-7" }) as Record<string, unknown>;
@@ -293,11 +228,6 @@ export function paraOModelo(ferramenta: Ferramenta): FerramentaParaModelo {
       parameters: ferramenta.esquema ?? esquemaParaModelo(ferramenta.entrada),
     },
   };
-}
-
-/** As ferramentas que o agente pode usar agora: as do cargo que já existem. */
-export function ferramentasDoCargo(ids: readonly string[]): Ferramenta[] {
-  return ids.flatMap((id) => (id in FERRAMENTAS ? [FERRAMENTAS[id as IdFerramenta] as Ferramenta] : []));
 }
 
 /** Um uso de ferramenta, para o registro e para a tela. */

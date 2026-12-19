@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Cli, type ClisDoHub, compararVersoes, criarClis, enderecoNoTexto, limparLinha, type OpcoesClis, type Receita, receitaOficial, versaoDe } from "../src/clis";
 import { iniciarServidor, type ServidorHub } from "../src/http";
-import { armazemDeTeste, catalogo, pastaTemporaria } from "./apoio";
+import { pastaTemporaria } from "./apoio";
 // @ts-expect-error: módulo de teste em JavaScript
 import { criarProgramaFalso } from "./cli-falso-criar.mjs";
 
@@ -302,8 +302,7 @@ describe("Etapa 42: pelo painel (/api/ia/clis)", () => {
     const { receita, script } = instaladorFalso("agy", "1.4.0");
     const doNpm = criarProgramaFalso(npm, "codex", { versao: "0.90.0" });
     const hub = await iniciarServidor({
-      armazem: armazemDeTeste(),
-      catalogo,
+      dados: pastaTemporaria(),
       porta: 0,
       agendar: false,
       pastaSaidas: pastaTemporaria(),

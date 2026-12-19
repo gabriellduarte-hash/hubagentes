@@ -7,15 +7,14 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { comecarRodada, type ContextoVida, type EventoDoMotor, receberEntrada, vidaNova } from "@hubagentes/nucleo";
+import { type EventoDoMotor } from "@hubagentes/nucleo";
 import { afterEach, describe, expect, it } from "vitest";
 import { criarAntigravity, erroDoAgy, mensagemDaEtapa, modelosDoAgy } from "../src/antigravity";
 import { criarCofre } from "../src/cofre";
 import { criarGateway } from "../src/gateway";
-import { criarIa } from "../src/ia";
 import { motorAntigravity } from "../src/motores";
 import { criarPermissoes } from "../src/permissoes";
-import { armazemDeTeste, catalogo, pastaTemporaria, TAREFA } from "./apoio";
+import { pastaTemporaria } from "./apoio";
 
 const AGY = [process.execPath, join(import.meta.dirname, "agy-falso.mjs")];
 
@@ -57,11 +56,22 @@ const rodada = (ag: ReturnType<typeof criarAntigravity>, extra: Partial<Paramete
 };
 
 describe("Etapa 43: o Antigravity pelo agy", () => {
-  it("a etapa pela entrada padrão (sem -p), na pasta do hub, sem comandos; o texto ao vivo sem repetir", async () => {
+  it("D114: numa etapa, trabalha na pasta da conversa, sem o MCP do hub e ainda sem comandos", async () => {
+    const arquivo = join(pastaTemporaria(), "registro.jsonl");
+    process.env.AGY_FALSO_REGISTRO = arquivo;
+    const pasta = pastaTemporaria();
+    await rodada(criarAntigravity({ pasta: pastaTemporaria(), comando: AGY }), { cwd: pasta });
+    const [pedido] = registro(arquivo);
+    expect(pedido!.cwd).toBe(pasta);
+    expect(pedido!.mcp).toBeNull();
+    expect(pedido!.regras).toEqual({ permissions: { allow: ["mcp(hubagentes/*)"], deny: ["command(*)"] } });
+  });
+
+  it("na conversa (sem pasta): pela entrada padrão (sem -p), na pasta do hub, sem comandos; o texto ao vivo sem repetir", async () => {
     const arquivo = join(pastaTemporaria(), "registro.jsonl");
     process.env.AGY_FALSO_REGISTRO = arquivo;
     const dados = pastaTemporaria();
-    const r = await rodada(criarAntigravity({ pasta: dados, comando: AGY }));
+    const r = await rodada(criarAntigravity({ pasta: dados, comando: AGY }), { cwd: undefined });
     expect(r.texto).toBe("Feito pelo Antigravity. pedido: Corrija o teste que fa");
     expect(r.aoVivo).toBe(r.texto);
     expect(r).toMatchObject({ modelo: "Antigravity", tokens: { entrada: 21, saida: 8, chamadas: 1 } });
@@ -133,66 +143,3 @@ describe("Etapa 43: o Antigravity pelo agy", () => {
   });
 });
 
-describe("Etapa 43: no hub, com o Tool Gateway", () => {
-  let http: Server | undefined;
-  afterEach(() => http?.close());
-
-  it("conecta pela conta (sem chave), conecta sozinho na detecção e faz a etapa com ler_arquivo do hub", async () => {
-    const gateway = criarGateway(() => `http://127.0.0.1:${(http!.address() as AddressInfo).port}`);
-    http = createServer(async (req, res) => {
-      const partes: Buffer[] = [];
-      for await (const p of req) partes.push(p as Buffer);
-      const texto = Buffer.concat(partes).toString();
-      await gateway.tratar(req, res, texto ? JSON.parse(texto) : undefined);
-    });
-    await new Promise<void>((pronto) => http!.listen(0, "127.0.0.1", pronto));
-
-    const pasta = pastaTemporaria();
-    writeFileSync(join(pasta, "pedido.txt"), "Pedido do cliente: 3 caixas de papel A4.");
-    const permissoes = criarPermissoes(pastaTemporaria(), pastaTemporaria());
-    permissoes.autorizar(pasta, false);
-    process.env.AGY_FALSO_LER = join(pasta, "pedido.txt");
-    const arquivo = join(pastaTemporaria(), "registro.jsonl");
-    process.env.AGY_FALSO_REGISTRO = arquivo;
-
-    const armazem = armazemDeTeste();
-    const cofre = criarCofre(pastaTemporaria(), "arquivo");
-    const ag = criarAntigravity({ pasta: pastaTemporaria(), comando: AGY });
-    const ia = criarIa({ armazem, catalogo, cofre, permissoes, pastaSaidas: pastaTemporaria(), antigravity: ag, gateway, esperas: [0] });
-    try {
-      // Sem login, não conecta.
-      process.env.AGY_FALSO_SEM_LOGIN = "1";
-      await expect(ia.conectar("antigravity", "")).rejects.toMatchObject({ tipo: "chave" });
-      expect(await ia.detectar()).toMatchObject({ antigravity: { instalado: true, logado: false } });
-      expect(ia.estado().conexoes.map((c) => c.provedor)).not.toContain("antigravity");
-      // Entrou (pelo agy): a detecção conecta sozinha, como o Claude Code.
-      delete process.env.AGY_FALSO_SEM_LOGIN;
-      await ia.detectar();
-      expect(ia.estado().conexoes.map((c) => c.provedor)).toContain("antigravity");
-      expect((await ia.modelos("antigravity")).map((m) => m.id)).toEqual(["padrão", "gemini-4-neon-xhigh", "gemini-4-hydrogen-medium"]);
-      const conexao = await ia.conectar("antigravity", "");
-      expect(conexao).toMatchObject({ teste: { respondeu: "Antigravity", streaming: true } });
-
-      // A equipe escolhe a IA (o Antigravity é experimental: o hub nunca o escolhe sozinho).
-      const r = armazem.retrato();
-      armazem.aplicar([{ secao: "caderno", base: r.revisoes.caderno!, valor: { ...r.espaco.caderno, motor_padrao: { provedor: "antigravity", modelo: "padrão" }, politica: { ...r.espaco.caderno.politica, escolha_ia: "equipe" } } }]);
-      let n = 0;
-      armazem.transacao((atual) => {
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: TAREFA, caderno: atual.espaco.caderno };
-        return { vidas: { [TAREFA.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "3 e-mails de clientes") }, resultado: undefined };
-      });
-      await Promise.all(ia.rodar());
-      const eventos = armazem.retrato().vidas[TAREFA.id]!.eventos;
-      const entrega = eventos.find((e) => e.tipo === "entrega");
-      expect(entrega?.texto).toMatch(/ferramentas: .*ler_arquivo/);
-      expect(entrega?.texto).toMatch(/leu: Conteúdo de .*pedido\.txt: Pedido do cliente: 3 caixas/);
-      expect(entrega?.dados?.via).toMatch(/^Antigravity/);
-      expect(eventos.find((e) => e.tipo === "ferramenta")?.texto).toMatch(/pedido\.txt/);
-      expect(gateway.abertos()).toBe(0);
-      // O servidor MCP do hub foi pelo workspace da rodada.
-      expect(registro(arquivo).at(-1)!.mcp?.mcpServers.hubagentes.serverUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\//);
-    } finally {
-      ia.parar();
-    }
-  }, 20_000); // detecta, conecta e roda o agy de mentira: com a suíte inteira rodando, passa dos 5 s
-});

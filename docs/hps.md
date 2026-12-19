@@ -1,5 +1,7 @@
 # Hub Package Specification (HPS) 1.0
 
+> **Histórico.** Os pacotes HPS (agentes, skills e ferramentas) saíram do hub na D114 ([plano-v1.md](plano-v1.md)). Este texto fica como registro.
+
 O formato dos pacotes do HUD de Criação (nome técnico: hubagentes): o mesmo formato e o mesmo
 validador para os pacotes nativos e para os de fora (D34).
 

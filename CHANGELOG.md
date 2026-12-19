@@ -4,6 +4,43 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## Próxima versão (ainda sem número, não publicada)
+
+O hub vira a camada que une as suas IAs (D114). Você conversa, a IA responde ou planeja, e o
+trabalho vai para um ou mais modelos, como num CLI. O roteiro de teste está em `docs/teste-v1.md`.
+
+- **Um painel novo, do zero, com o visual aprovado no protótipo:**
+  - **Nova conversa:** o campo escuro, com a IA, o modelo, a pasta e os anexos.
+  - **A conversa:** o pedido, a resposta, o plano e a execução, tudo na ordem.
+  - **Conectar:** as IAs da sua conta, os outros jeitos de conectar e os serviços.
+- **A IA da conversa decide:**
+  - para uma pergunta, ela responde;
+  - para um trabalho, ela propõe um plano.
+  - Sem perguntas antes de começar. "Crie uma planilha fictícia" agora cria a planilha, em vez
+    de procurar um arquivo que não existe.
+- **O plano em cartões ou em canvas:** a IA e o modelo de cada etapa, "Mudar o plano",
+  "Começar" ou "Agendar".
+- **A execução como no terminal:**
+  - cada etapa com a IA, o modelo, o tempo, o que leu, criou, editou e rodou, e os afazeres;
+  - o recado durante a execução, e esc para parar;
+  - "Tentar de novo" ou outra IA quando uma etapa falha;
+  - o rodapé com o contexto e os arquivos mudados;
+  - a vista Etapas, com as que rodam juntas na mesma coluna.
+- **Só o essencial de limite:**
+  - na pasta da conversa, a IA é livre;
+  - a confirmação vale só para enviar algo para fora e para mexer fora da pasta;
+  - tudo tem "Desfazer". Etapas ao mesmo tempo desfazem só o que cada uma escreveu.
+- **Continuam:** o agendamento e os gatilhos (no menu ⋯ › "Começa sozinha…"), o hub como servidor
+  MCP (ferramentas novas: `nova_conversa`, `mandar_mensagem`, `comecar_plano`...) e todas as
+  conexões.
+- **Saíram:**
+  - o caderno da empresa, as receitas e os agentes;
+  - os pacotes, as extensões e o SDK;
+  - os projetos, Desempenho e Comparar IAs;
+  - o modo sem hub;
+  - a conferência dos números e a revisão obrigatória.
+- **Os dados de antes não passam para o banco novo (`hub.db`).** O arquivo antigo fica onde está.
+
 ## 0.2.0-beta.10 (2026-12-18)
 
 A versão de teste das IAs da sua conta: o hub instala e faz o login delas, mostra o trabalho como

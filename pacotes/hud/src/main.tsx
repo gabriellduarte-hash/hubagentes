@@ -1,6 +1,5 @@
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
-import "@xyflow/react/dist/style.css";
 import "./estilos.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

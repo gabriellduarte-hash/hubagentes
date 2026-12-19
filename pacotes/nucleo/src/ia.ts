@@ -7,7 +7,7 @@
  * modelos (principalmente os grátis) mudam; o recomendado é escolhido por preferência
  * dentro do que existe hoje.
  */
-import type { Caderno, Motor, ProvedorMotor } from "./esquema";
+import type { ProvedorMotor } from "./esquema";
 
 export type Provedor = ProvedorMotor;
 
@@ -984,12 +984,13 @@ export function modeloReserva(provedor: Provedor, modelos: readonly ModeloIa[], 
     .find((m) => !jaTentados.includes(m.id) && (atual?.gratis !== true || m.gratis === true))?.id;
 }
 
-/** A IA de uma parte: a escolhida nela, a principal, ou nenhuma (o hub escolhe, ou a IA conectada por MCP faz). */
-export function motorEfetivo(
-  parte: { motor?: Motor | undefined } | undefined,
-  caderno: Pick<Caderno, "motor_padrao"> | undefined,
-): Motor | undefined {
-  return parte?.motor ?? caderno?.motor_padrao;
+/** Onde a IA roda: no computador, numa assinatura (a conta da pessoa) ou na nuvem com chave (cobra por uso). */
+export type TipoDeIa = "local" | "assinatura" | "nuvem";
+
+export function tipoDeIa(provedor: Provedor): TipoDeIa {
+  if (provedor === "ollama") return "local";
+  if (provedor === "codex" || provedor === "claude_code" || provedor === "antigravity" || provedor === "acp") return "assinatura";
+  return "nuvem";
 }
 
 /** O nome para usar no meio de uma frase: "Gemini", "Ollama" (sem o parêntese). */

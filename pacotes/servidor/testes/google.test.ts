@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
-import { comecarRodada, type ContextoVida, decidirAprovacao, entregarEtapa, receberEntrada, vidaNova } from "@hubagentes/nucleo";
 import { afterEach, describe, expect, it } from "vitest";
 import { criarCofre } from "../src/cofre";
 import { clienteGoogleEmbutido, comecarLogin, enviarPeloGmail, esquecerAcessosGoogle } from "../src/google";
 import { iniciarServidor, type ServidorHub } from "../src/http";
-import { armazemDeTeste, catalogo, pastaTemporaria, planta, TAREFA } from "./apoio";
+import { pastaTemporaria } from "./apoio";
 
 const CLIENTE = "123-abc.apps.googleusercontent.com";
 const idToken = (email: string) => `x.${Buffer.from(JSON.stringify({ email })).toString("base64url")}.y`;
@@ -54,10 +53,9 @@ describe("entrar com o Google (D45)", () => {
     expect(q.get("state")).toBe(pendente.estado);
   });
 
-  it("de ponta a ponta: configura o cliente, entra, volta, envia pela API do Gmail e desconecta revogando", async () => {
+  it("de ponta a ponta: configura o cliente, entra, volta e desconecta revogando", async () => {
     const google = googleFalso();
-    const armazem = armazemDeTeste();
-    const hub = await iniciarServidor({ armazem, catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo"), buscar: google.buscar });
+    const hub = await iniciarServidor({ dados: pastaTemporaria(), porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo"), buscar: google.buscar });
     abertos.push(hub);
     const post = (caminho: string, corpo: unknown) => fetch(`${hub.url}${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
 
@@ -84,28 +82,6 @@ describe("entrar com o Google (D45)", () => {
     // O mesmo state não vale duas vezes.
     expect((await fetch(volta)).status).toBe(400);
 
-    // Um resultado pronto vai pela API do Gmail, com a conta que entrou.
-    let n = 0;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `g-${++n}`, catalogo, tarefa: TAREFA, caderno: planta.caderno };
-    let vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Liste o resumo financeiro e envie para marcia@papelaria.com");
-    vida = entregarEtapa(vida, ctx, "triagem");
-    vida = entregarEtapa(vida, ctx, "Para: a@x.com\nAssunto: Pedido\n\nOlá!");
-    vida = entregarEtapa(vida, ctx, "| Quem | Valor |\n|---|---|\n| Lápis | R$ 1.840,00 |");
-    vida = decidirAprovacao(vida, ctx, "revisar", "aprovar");
-    await fetch(`${hub.url}/api/espaco`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mudancas: [{ secao: "vidas/emails", base: 0, valor: vida }] }) });
-    const concluida = armazem.retrato().vidas.emails!.eventos.find((e) => e.tipo === "concluida")!;
-    const planilha = (concluida.dados!.saidas as { no_id: string; formato: string }[]).find((x) => x.formato === "planilha")!;
-    const r = await post("/api/email/enviar-saida", { tarefa: "emails", execucao_id: concluida.execucao_id, no_id: planilha.no_id, para: "marcia@papelaria.com" });
-    expect(r.status).toBe(200);
-    const envio = google.chamadas.find((c) => c.url.includes("/messages/send"))!;
-    expect(envio.url).toContain("/upload/gmail/v1/users/me/messages/send?uploadType=media");
-    expect(envio.cabecalhos.get("Authorization")).toBe("Bearer ya29.acesso");
-    expect(envio.cabecalhos.get("Content-Type")).toBe("message/rfc822");
-    expect(envio.corpo).toContain("To: marcia@papelaria.com");
-    expect(envio.corpo).toContain("From: gabriel@gmail.com");
-    expect(envio.corpo).toContain("Subject: Liste o resumo financeiro");
-    expect(envio.corpo).toContain('filename="Resumo financeiro.xlsx"');
-
     expect((await post("/api/email/desconectar", {})).status).toBe(200);
     expect(google.chamadas.find((c) => c.url.includes("/revoke"))?.url).toContain("token=1%2F%2Fduradouro");
     expect(await (await fetch(`${hub.url}/api/email`)).json()).toMatchObject({ conectada: false });
@@ -125,7 +101,7 @@ describe("entrar com o Google (D45)", () => {
     expect(clienteGoogleEmbutido()).toBeUndefined();
     process.env.HUBAGENTES_GOOGLE_CLIENTE_ID = "999-embutido.apps.googleusercontent.com";
     try {
-      const hub = await iniciarServidor({ armazem: armazemDeTeste(), catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo") });
+      const hub = await iniciarServidor({ dados: pastaTemporaria(), porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo") });
       abertos.push(hub);
       expect(await (await fetch(`${hub.url}/api/email`)).json()).toMatchObject({ conectada: false, google: { configurado: true, embutido: true } });
       const r = await fetch(`${hub.url}/api/email/google/entrar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });

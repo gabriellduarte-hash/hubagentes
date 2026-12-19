@@ -1,0 +1,524 @@
+/**
+ * D114: a conversa do hub, como num CLI. A pessoa escreve; a IA da conversa responde ou propõe um
+ * plano; o plano vira uma execução com uma ou mais etapas, cada uma numa IA. Tudo o que acontece
+ * fica numa lista só de eventos da conversa (o que o painel desenha).
+ *
+ * Aqui ficam os tipos e as funções puras: o texto que vai para a IA da conversa e para cada etapa,
+ * a leitura do plano que ela devolve, e o estado de uma execução a partir dos eventos.
+ */
+import { z } from "zod";
+import { type Agendamento, AnexoDaConversa } from "./esquema";
+import { PROVEDORES, type Provedor, viaDoMotor } from "./ia";
+import type { Afazer } from "./motor";
+import { lerAgendamento } from "./quando";
+
+// ───────────────────────────── os tipos ─────────────────────────────
+
+/** A IA de uma etapa ou da conversa: "auto" deixa o hub escolher; modelo "" = o padrão dela. */
+export interface IaEscolhida {
+  provedor: Provedor | "auto";
+  modelo: string;
+}
+
+export interface EtapaDoPlano {
+  id: string;
+  titulo: string;
+  descricao: string;
+  /** As etapas que terminam antes desta. Vazio: começa junto com as outras sem dependência. */
+  depois_de: string[];
+  ia: Provedor | "auto";
+  /** "" = o modelo padrão da IA (ou o automático). */
+  modelo: string;
+}
+
+export interface PlanoDaSessao {
+  id: string;
+  titulo: string;
+  /** O que a IA vai entregar, numa ou duas frases, na primeira pessoa. */
+  resumo: string;
+  /** O horário como a pessoa disse ("toda segunda às 8h"). */
+  quando?: string | undefined;
+  agendamento?: Agendamento | undefined;
+  etapas: EtapaDoPlano[];
+  /** proposto: espera a pessoa; aprovado: virou execução ou agendamento; trocado: outro plano veio no lugar. */
+  estado: "proposto" | "aprovado" | "trocado";
+}
+
+export interface Sessao {
+  id: string;
+  titulo: string;
+  /** A pasta de trabalho (absoluta). Sem ela, o hub usa uma pasta da conversa em Resultados. */
+  pasta?: string | undefined;
+  criada_em: string;
+  atualizada_em: string;
+  /** A IA da conversa (o seletor do campo). Sem ela, a principal. */
+  ia?: { provedor: Provedor; modelo: string } | undefined;
+  /** A tarefa que repete: o plano aprovado roda neste horário. */
+  agendamento?: Agendamento | undefined;
+  fuso?: string | undefined;
+  /** O plano que o agendamento e os gatilhos rodam. */
+  plano?: string | undefined;
+  /** Pausada: o agendamento e os gatilhos não disparam. */
+  ativa: boolean;
+  /** Quantas execuções já começaram (o "execução #4"). */
+  execucoes: number;
+  /** Até quando o agendamento já foi conferido (os horários depois disso ainda vão rodar). */
+  ultima_agenda?: string | undefined;
+}
+
+export type MotivoDaExecucao = "voce" | "agenda" | "gatilho" | "mcp";
+export type FimDaExecucao = "feita" | "falhou" | "parada";
+
+export interface MudancasDaEtapa {
+  /** O id para o "Desfazer". */
+  copia: string;
+  /** A pasta e as fotos de antes e de depois (o que o "Desfazer" volta). */
+  pasta: string;
+  antes: string;
+  depois: string;
+  total: number;
+  /** Os arquivos mudados (os primeiros), com +/- quando o hub conta. */
+  arquivos: { caminho: string; tipo: "criado" | "mudou" | "apagado"; mais?: number; menos?: number }[];
+  /** Os que outra etapa, rodando ao mesmo tempo na mesma pasta, escreveu: ficam fora deste "Desfazer". */
+  sem?: string[] | undefined;
+}
+
+export type DadosDoEventoDaSessao =
+  | { tipo: "voce"; texto: string; arquivos?: AnexoDaConversa[] | undefined }
+  | { tipo: "ia"; texto: string; via: string; provedor: Provedor; modelo: string; erro?: string | undefined }
+  | { tipo: "plano"; plano: PlanoDaSessao; via: string }
+  | { tipo: "execucao"; execucao: string; n: number; plano: string; motivo: MotivoDaExecucao; detalhe?: string | undefined }
+  | { tipo: "etapa"; execucao: string; etapa: string; provedor: Provedor; modelo: string; via: string; escolha?: string | undefined; retomada?: boolean | undefined }
+  | {
+      tipo: "acao";
+      execucao: string;
+      etapa: string;
+      resumo: string;
+      equivalente: string;
+      alvo?: string | undefined;
+      saida?: string | undefined;
+      mais?: number | undefined;
+      menos?: number | undefined;
+      ok: boolean;
+      sem_pedir?: boolean | undefined;
+    }
+  | { tipo: "afazeres"; execucao: string; etapa: string; itens: Afazer[] }
+  | {
+      tipo: "pedido";
+      pedido: string;
+      execucao?: string | undefined;
+      etapa?: string | undefined;
+      verbo: string;
+      caminho: string;
+      motivo: string;
+      detalhe?: string | undefined;
+      alerta?: string | undefined;
+    }
+  | { tipo: "decisao"; pedido: string; permitiu: boolean }
+  | { tipo: "recado"; execucao: string; texto: string }
+  | { tipo: "entrega"; execucao: string; etapa: string; texto: string; ms: number; mudancas?: MudancasDaEtapa | undefined }
+  | { tipo: "falha"; execucao: string; etapa: string; mensagem: string; erro?: string | undefined }
+  | { tipo: "fim"; execucao: string; estado: FimDaExecucao; ms: number }
+  | { tipo: "desfeito"; copia: string; texto: string }
+  | { tipo: "nota"; texto: string; execucao?: string | undefined; etapa?: string | undefined };
+
+export type TipoDeEventoDaSessao = DadosDoEventoDaSessao["tipo"];
+export type EventoDaSessao = DadosDoEventoDaSessao & { id: string; seq: number; em: string };
+export type EventoDaSessaoDe<T extends TipoDeEventoDaSessao> = Extract<EventoDaSessao, { tipo: T }>;
+
+// ───────────────────────────── os limites ─────────────────────────────
+
+export const LIMITES_DA_SESSAO = {
+  /** O tamanho máximo do que a pessoa escreve. */
+  mensagem: 20_000,
+  /** O texto dos arquivos de uma mensagem. */
+  arquivos: 60_000,
+  /** Quantos eventos de conversa vão para a IA (os de antes viram resumo). */
+  historico: 24,
+  /** O texto de cada entrega anterior que vai para a próxima etapa. */
+  entrega: 6_000,
+  etapas: 8,
+} as const;
+
+// ───────────────────────────── o plano ─────────────────────────────
+
+const PlanoDaIa = z.object({
+  titulo: z.string().trim().min(1).max(200),
+  resumo: z.string().trim().max(1_000).default(""),
+  quando: z.string().trim().max(200).optional().nullable(),
+  etapas: z
+    .array(
+      z.object({
+        titulo: z.string().trim().min(1).max(200),
+        descricao: z.string().trim().max(2_000).default(""),
+        depois_de: z.array(z.union([z.number().int(), z.string()])).optional().nullable(),
+      }),
+    )
+    .min(1),
+});
+
+/** O texto da IA da conversa: uma resposta, ou um plano dentro de <plano>…</plano>. */
+export type LeituraDaResposta = { tipo: "texto"; texto: string } | { tipo: "plano"; plano: Omit<PlanoDaSessao, "id" | "estado">; antes: string };
+
+/** Acha o JSON do plano: entre <plano> e </plano>, ou num bloco ```json com "etapas". */
+function jsonDoPlano(texto: string): { json: string; antes: string } | undefined {
+  const marcado = /<plano>\s*([\s\S]*?)\s*(?:<\/plano>|$)/i.exec(texto);
+  if (marcado) return { json: marcado[1]!.replace(/^```(?:json)?\s*|\s*```$/g, ""), antes: texto.slice(0, marcado.index).trim() };
+  const bloco = /```(?:json)?\s*(\{[\s\S]*?"etapas"[\s\S]*?\})\s*```/i.exec(texto);
+  if (bloco) return { json: bloco[1]!, antes: texto.slice(0, bloco.index).trim() };
+  return undefined;
+}
+
+/**
+ * Lê a resposta da IA da conversa. Um plano que não dá para ler volta como texto (a pessoa vê o
+ * que a IA escreveu e pode pedir de novo), nunca trava.
+ */
+export function lerResposta(texto: string, agora = new Date()): LeituraDaResposta {
+  const achado = jsonDoPlano(texto);
+  if (!achado) return { tipo: "texto", texto: texto.trim() };
+  let bruto: unknown;
+  try {
+    bruto = JSON.parse(achado.json);
+  } catch {
+    return { tipo: "texto", texto: texto.replace(/<\/?plano>/gi, "").trim() };
+  }
+  const lido = PlanoDaIa.safeParse(bruto);
+  if (!lido.success) return { tipo: "texto", texto: texto.replace(/<\/?plano>/gi, "").trim() };
+  const etapas = lido.data.etapas.slice(0, LIMITES_DA_SESSAO.etapas);
+  const ids = etapas.map((_, i) => `e${i + 1}`);
+  const quando = lido.data.quando?.trim() || undefined;
+  const agendamento = quando ? lerAgendamento(quando, agora) : undefined;
+  return {
+    tipo: "plano",
+    antes: achado.antes,
+    plano: {
+      titulo: lido.data.titulo,
+      resumo: lido.data.resumo,
+      ...(quando ? { quando } : {}),
+      ...(agendamento ? { agendamento } : {}),
+      etapas: etapas.map((e, i) => {
+        // Sem o campo: depois da anterior. Números (1, 2...) ou ids ("e1"); só as que vêm antes.
+        const pedidas = e.depois_de === undefined || e.depois_de === null ? (i > 0 ? [i] : []) : e.depois_de.map((d) => (typeof d === "number" ? d : Number(String(d).replace(/^e/i, ""))));
+        const depois_de = [...new Set(pedidas.filter((n) => Number.isInteger(n) && n >= 1 && n <= i).map((n) => ids[n - 1]!))];
+        return { id: ids[i]!, titulo: e.titulo, descricao: e.descricao, depois_de, ia: "auto" as const, modelo: "" };
+      }),
+    },
+  };
+}
+
+/** As etapas que podem começar: não começaram e tudo de que dependem está feito. */
+export function etapasProntas(plano: Pick<PlanoDaSessao, "etapas">, estados: Readonly<Record<string, EstadoDaEtapa["estado"]>>): EtapaDoPlano[] {
+  return plano.etapas.filter((e) => (estados[e.id] ?? "na_fila") === "na_fila" && e.depois_de.every((d) => estados[d] === "feita"));
+}
+
+/** Etapas que rodam ao mesmo tempo que outra (para o "Automático" espalhar pelas IAs). */
+export function etapasEmParalelo(plano: Pick<PlanoDaSessao, "etapas">): Set<string> {
+  const juntas = new Set<string>();
+  const nivel = new Map<string, number>();
+  for (const e of plano.etapas) nivel.set(e.id, e.depois_de.length ? Math.max(...e.depois_de.map((d) => nivel.get(d) ?? 0)) + 1 : 0);
+  const porNivel = new Map<number, string[]>();
+  for (const [id, n] of nivel) porNivel.set(n, [...(porNivel.get(n) ?? []), id]);
+  for (const ids of porNivel.values()) if (ids.length > 1) for (const id of ids) juntas.add(id);
+  return juntas;
+}
+
+// ───────────────────────────── a execução, pelos eventos ─────────────────────────────
+
+export interface EstadoDaEtapa {
+  id: string;
+  titulo: string;
+  estado: "na_fila" | "trabalhando" | "feita" | "falhou" | "parada";
+  provedor?: Provedor | undefined;
+  modelo?: string | undefined;
+  via?: string | undefined;
+  inicio?: string | undefined;
+  fim?: string | undefined;
+  entrega?: string | undefined;
+  falha?: string | undefined;
+  mudancas?: MudancasDaEtapa | undefined;
+  ms?: number | undefined;
+}
+
+export interface EstadoDaExecucao {
+  id: string;
+  n: number;
+  motivo: MotivoDaExecucao;
+  inicio: string;
+  plano?: PlanoDaSessao | undefined;
+  etapas: EstadoDaEtapa[];
+  fim?: { estado: FimDaExecucao; em: string; ms: number } | undefined;
+}
+
+/** O plano de cada id, pelo último evento dele. */
+export function planosDaSessao(eventos: readonly EventoDaSessao[]): Map<string, PlanoDaSessao> {
+  const planos = new Map<string, PlanoDaSessao>();
+  for (const e of eventos) if (e.tipo === "plano") planos.set(e.plano.id, e.plano);
+  return planos;
+}
+
+/** O plano esperando a pessoa (o último proposto), se houver. */
+export function planoProposto(eventos: readonly EventoDaSessao[]): PlanoDaSessao | undefined {
+  const ultimo = [...planosDaSessao(eventos).values()].at(-1);
+  return ultimo?.estado === "proposto" ? ultimo : undefined;
+}
+
+/** Cada execução da conversa, na ordem, com o estado de cada etapa. */
+export function execucoesDaSessao(eventos: readonly EventoDaSessao[]): EstadoDaExecucao[] {
+  const planos = planosDaSessao(eventos);
+  const lista: EstadoDaExecucao[] = [];
+  const porId = new Map<string, EstadoDaExecucao>();
+  const etapa = (x: EstadoDaExecucao, id: string) => {
+    let e = x.etapas.find((t) => t.id === id);
+    if (!e) {
+      e = { id, titulo: id, estado: "na_fila" };
+      x.etapas.push(e);
+    }
+    return e;
+  };
+  for (const ev of eventos) {
+    if (ev.tipo === "execucao") {
+      const plano = planos.get(ev.plano);
+      const x: EstadoDaExecucao = {
+        id: ev.execucao,
+        n: ev.n,
+        motivo: ev.motivo,
+        inicio: ev.em,
+        plano,
+        etapas: (plano?.etapas ?? []).map((e) => ({ id: e.id, titulo: e.titulo, estado: "na_fila" as const })),
+      };
+      lista.push(x);
+      porId.set(x.id, x);
+      continue;
+    }
+    if (!("execucao" in ev) || !ev.execucao) continue;
+    const x = porId.get(ev.execucao);
+    if (!x) continue;
+    switch (ev.tipo) {
+      case "etapa": {
+        const e = etapa(x, ev.etapa);
+        Object.assign(e, { estado: "trabalhando", provedor: ev.provedor, modelo: ev.modelo, via: ev.via, falha: undefined });
+        e.inicio ??= ev.em;
+        break;
+      }
+      case "entrega":
+        Object.assign(etapa(x, ev.etapa), { estado: "feita", entrega: ev.texto, fim: ev.em, ms: ev.ms, mudancas: ev.mudancas });
+        break;
+      case "falha":
+        Object.assign(etapa(x, ev.etapa), { estado: "falhou", falha: ev.mensagem, fim: ev.em });
+        break;
+      case "fim":
+        x.fim = { estado: ev.estado, em: ev.em, ms: ev.ms };
+        if (ev.estado === "parada") for (const e of x.etapas) if (e.estado === "trabalhando") e.estado = "parada";
+        break;
+    }
+  }
+  return lista;
+}
+
+/** A execução que ainda roda (no máximo uma por conversa). */
+export function execucaoAberta(eventos: readonly EventoDaSessao[]): EstadoDaExecucao | undefined {
+  return execucoesDaSessao(eventos).find((x) => !x.fim);
+}
+
+// ───────────────────────────── o que vai para a IA ─────────────────────────────
+
+/** Um título curto para a conversa, pela primeira mensagem. */
+export function tituloDaSessao(texto: string): string {
+  const linha = texto.trim().split("\n").find((l) => l.trim()) ?? "Nova conversa";
+  const limpa = linha.replace(/\s+/g, " ").replace(/^[#>*\-\s]+/, "").trim();
+  return limpa.length > 64 ? `${limpa.slice(0, 61).trimEnd()}…` : limpa || "Nova conversa";
+}
+
+const cortar = (texto: string, limite: number) => (texto.length > limite ? `${texto.slice(0, limite)}\n[… cortado: mais ${texto.length - limite} caracteres]` : texto);
+
+/** O texto dos arquivos anexados, para a IA ler. */
+export function textoDosArquivos(arquivos: readonly AnexoDaConversa[] | undefined): string {
+  if (!arquivos?.length) return "";
+  let resto: number = LIMITES_DA_SESSAO.arquivos;
+  const partes: string[] = [];
+  for (const a of arquivos) {
+    const texto = cortar(a.texto, Math.max(0, resto));
+    resto -= texto.length;
+    partes.push(`### Arquivo anexado: ${a.nome}${a.aviso ? ` (${a.aviso})` : ""}\n${texto}`);
+  }
+  return partes.join("\n\n");
+}
+
+/** A conversa até aqui, em texto, para a IA (as falas, os planos e o que as execuções entregaram). */
+export function historicoEmTexto(eventos: readonly EventoDaSessao[], limite: number = LIMITES_DA_SESSAO.historico): string {
+  const execucoes = new Map(execucoesDaSessao(eventos).map((x) => [x.id, x]));
+  const linhas: string[] = [];
+  for (const e of eventos) {
+    if (e.tipo === "voce") linhas.push(`**Pessoa:** ${cortar(e.texto, 4_000)}${e.arquivos?.length ? `\n(anexou: ${e.arquivos.map((a) => a.nome).join(", ")})` : ""}`);
+    else if (e.tipo === "ia" && !e.erro) linhas.push(`**IA (${e.via}):** ${cortar(e.texto, 4_000)}`);
+    else if (e.tipo === "plano" && e.plano.estado !== "trocado") linhas.push(`**IA propôs o plano "${e.plano.titulo}":** ${e.plano.etapas.map((t, i) => `${i + 1}. ${t.titulo}`).join("; ")}`);
+    else if (e.tipo === "recado") linhas.push(`**Pessoa (recado durante a execução):** ${e.texto}`);
+    else if (e.tipo === "fim") {
+      const x = execucoes.get(e.execucao);
+      if (!x) continue;
+      const entregue = x.etapas.filter((t) => t.entrega).map((t) => `- ${t.titulo}: ${cortar(t.entrega!, 1_500)}`);
+      linhas.push(`**Execução #${x.n} (${e.estado}):**\n${entregue.join("\n") || "(nada entregue)"}`);
+    }
+  }
+  const ultimas = linhas.slice(-limite);
+  return (linhas.length > ultimas.length ? `(${linhas.length - ultimas.length} mensagens antes desta parte ficaram de fora)\n\n` : "") + ultimas.join("\n\n");
+}
+
+/** As IAs conectadas, numa linha, para a IA da conversa saber com quem o trabalho pode ser dividido. */
+const listaDeIas = (ias: readonly Provedor[]) => ias.map((p) => PROVEDORES[p].nome).join(", ");
+
+export interface EntradaDaConversa {
+  pasta: string;
+  /** A pasta foi escolhida pela pessoa (senão, é a pasta da conversa no hub). */
+  pastaEscolhida: boolean;
+  ias: readonly Provedor[];
+  agora: Date;
+  /** A IA pode olhar a pasta (as de terminal, em leitura; as de chat, com as ferramentas de leitura). */
+  podeLer: boolean;
+}
+
+/** As instruções da IA da conversa: responder, ou propor o plano (D114). */
+export function instrucoesDaSessao(e: EntradaDaConversa): string {
+  return [
+    "Você é a IA da pessoa no HUD de Criação, um app que conecta as IAs dela e trabalha como um CLI: ela conversa com você e, quando pede um trabalho, você propõe um plano que o hub executa com uma ou mais IAs.",
+    "Responda em português do Brasil, direto, como num chat. Use Markdown quando ajudar.",
+    `Hoje é ${e.agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`,
+    `Pasta de trabalho desta conversa: ${e.pasta}${e.pastaEscolhida ? "" : " (uma pasta do hub para esta conversa; a pessoa pode escolher outra)"}.`,
+    e.podeLer ? "Você pode olhar os arquivos dessa pasta para responder. Não mude nada agora." : "",
+    e.ias.length > 1 ? `IAs conectadas (o trabalho pode ser dividido entre elas): ${listaDeIas(e.ias)}.` : "",
+    "",
+    "Decida pela mensagem:",
+    "1. Pergunta, conversa, opinião, explicação, ou algo que você responde sem criar nem mudar nada: responda direto.",
+    "2. Trabalho para fazer (criar ou mudar arquivos, pesquisar e escrever um documento, analisar dados, programar, enviar algo, ou algo que repete num horário): não faça agora. Responda SÓ com o plano, assim:",
+    '<plano>{"titulo": "...", "resumo": "...", "quando": "", "etapas": [{"titulo": "...", "descricao": "...", "depois_de": []}]}</plano>',
+    "",
+    "Como montar o plano:",
+    "- Interprete o pedido como um assistente competente. Se a pessoa pede para criar algo, inclusive dados fictícios ou de exemplo, a etapa cria. Nunca peça um arquivo que ela mandou criar, e nunca trave por falta de um dado que dá para criar, estimar ou supor.",
+    "- Pedido simples: uma etapa só. Divida só o que é longo ou tem partes independentes (no máximo 8 etapas).",
+    '- titulo: curto, com verbo no infinitivo ("Criar a planilha de vendas"). descricao: uma ou duas frases na primeira pessoa ("Crio…, salvo em…").',
+    "- depois_de: os números (1, 2…) das etapas que precisam terminar antes desta. [] para começar junto com outras independentes. Sem o campo: depois da anterior.",
+    '- quando: se o pedido diz que repete ou tem horário ("toda segunda às 8h", "amanhã às 14h"), escreva como a pessoa disse; senão, "".',
+    "- resumo: uma frase com o que você vai entregar, na primeira pessoa.",
+    "- Se a pessoa pede para mudar um plano que você propôs, mande o plano inteiro de novo, já mudado.",
+  ]
+    .filter((l, i, todas) => l !== "" || todas[i - 1] !== "")
+    .join("\n");
+}
+
+/** O pedido da IA da conversa: a conversa até aqui e a mensagem nova (com os arquivos). */
+export function pedidoDaSessao(p: { historico: string; mensagem: string; arquivos?: readonly AnexoDaConversa[] | undefined }): string {
+  const arquivos = textoDosArquivos(p.arquivos);
+  return [p.historico ? `## A conversa até aqui\n\n${p.historico}` : "", `## A mensagem nova da pessoa\n\n${p.mensagem}`, arquivos ? `## Os arquivos da mensagem\n\n${arquivos}` : ""]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+export interface EntradaDaEtapa {
+  pasta: string;
+  /** As ferramentas do hub que esta IA recebe (os nomes, para a nota). */
+  ferramentasDoHub: readonly string[];
+  /** A IA usa as próprias ferramentas (as de terminal) ou as do hub (as de chat). */
+  propriasFerramentas: boolean;
+  agora: Date;
+}
+
+/** As instruções de uma etapa: fazer por inteiro, com liberdade na pasta e cuidado só com o que sai. */
+export function instrucoesDaEtapa(e: EntradaDaEtapa): string {
+  return [
+    "Você é uma IA trabalhando pelo HUD de Criação, numa tarefa que a pessoa pediu e aprovou. Faça a sua etapa por inteiro, sem parar para perguntar.",
+    `Hoje é ${e.agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`,
+    `- Pasta de trabalho: ${e.pasta}. Leia, crie e mude arquivos aqui à vontade${e.propriasFerramentas ? ", com as suas próprias ferramentas" : ""}: o hub guarda uma cópia antes, e a pessoa pode desfazer.`,
+    "- Fora dessa pasta, e para enviar algo para fora (e-mail, mensagem, push, publicar), o hub pede a confirmação da pessoa antes.",
+    e.ferramentasDoHub.length ? `- Ferramentas do hub disponíveis: ${e.ferramentasDoHub.join(", ")}.` : "",
+    "- Se faltar um dado, use o bom senso: crie, estime ou use um exemplo, e diga no fim o que supôs. Se a pessoa pediu dados fictícios, invente dados plausíveis.",
+    "- Responda em português do Brasil.",
+    "- No fim, escreva em poucas linhas o que você fez e onde ficou (os caminhos dos arquivos). Esse texto é a sua entrega.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** O pedido de uma etapa: o que a pessoa pediu, o plano, o que já foi entregue e a etapa dela. */
+export function pedidoDaEtapa(p: {
+  pedido: string;
+  arquivos?: readonly AnexoDaConversa[] | undefined;
+  historico?: string | undefined;
+  plano: PlanoDaSessao;
+  etapa: EtapaDoPlano;
+  entregas: readonly { titulo: string; via?: string | undefined; texto: string }[];
+  recados: readonly string[];
+}): string {
+  const n = p.plano.etapas.findIndex((e) => e.id === p.etapa.id) + 1;
+  const total = p.plano.etapas.length;
+  const feitas = new Set(p.entregas.map((e) => e.titulo));
+  const planoEmTexto = p.plano.etapas
+    .map((e, i) => `${i + 1}. ${e.titulo}${e.id === p.etapa.id ? "  ← a sua etapa" : feitas.has(e.titulo) ? " (feita)" : ""}`)
+    .join("\n");
+  const arquivos = textoDosArquivos(p.arquivos);
+  return [
+    `## O pedido da pessoa\n\n${p.pedido}`,
+    arquivos ? `## Os arquivos do pedido\n\n${arquivos}` : "",
+    p.historico ? `## A conversa antes do pedido\n\n${p.historico}` : "",
+    total > 1 ? `## O plano: ${p.plano.titulo}\n\n${planoEmTexto}` : "",
+    p.entregas.length ? `## O que as etapas anteriores entregaram\n\n${p.entregas.map((e) => `### ${e.titulo}${e.via ? ` (${e.via})` : ""}\n${cortar(e.texto, LIMITES_DA_SESSAO.entrega)}`).join("\n\n")}` : "",
+    p.recados.length ? `## Recados da pessoa durante a execução (valem mais que o pedido)\n\n${p.recados.map((r, i) => `${i + 1}. ${r}`).join("\n")}` : "",
+    `## ${total > 1 ? `A sua etapa (${n} de ${total}): ` : "O que fazer: "}${p.etapa.titulo}\n\n${p.etapa.descricao || p.etapa.titulo}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** O selo de quem fez ("Codex · gpt-5"), para quem só tem os eventos. */
+export const viaDaEscolha = (provedor: Provedor, modelo: string) => viaDoMotor(provedor, modelo);
+
+// ───────────────────────────── os gatilhos ─────────────────────────────
+
+/**
+ * D114: o que faz uma conversa agendada rodar sozinha, além do horário. O hub confere sem IA; quando
+ * acontece, roda o plano guardado da conversa com o que aconteceu.
+ */
+export const GatilhoDaSessao = z.discriminatedUnion("tipo", [
+  z.strictObject({ tipo: z.literal("arquivo"), pasta: z.string().trim().min(1, "diga a pasta"), padrao: z.string().trim().default("") }),
+  z.strictObject({ tipo: z.literal("commit"), repositorio: z.string().trim().min(1, "diga o repositório"), ramo: z.string().trim().default("") }),
+  z.strictObject({ tipo: z.literal("conversa"), sessao: z.string().trim().min(1), quando: z.enum(["feita", "falhou", "qualquer"]).default("feita") }),
+  z.strictObject({ tipo: z.literal("limite"), falhas_acima_de: z.number().int().min(1).max(1000) }),
+]);
+export type GatilhoDaSessao = z.infer<typeof GatilhoDaSessao>;
+
+export interface Gatilho {
+  id: string;
+  /** A conversa cujo plano roda quando o gatilho dispara. */
+  sessao: string;
+  gatilho: GatilhoDaSessao;
+  ativo: boolean;
+  criado_em: string;
+  /** O que o hub já viu (os arquivos, o último commit, a hora conferida). */
+  marcador?: string | undefined;
+  /** O último disparo (ou o problema), para a tela. */
+  ultimo?: { em: string; texto: string; erro?: boolean | undefined } | undefined;
+  /** O fim da última execução cujas mudanças na pasta o hub já absorveu (não disparam de novo). */
+  absorvido?: string | undefined;
+}
+
+/** "*.csv", "pedido-*.xlsx; *.pdf": o nome combina com algum dos padrões (vazio: qualquer). */
+export function combinaComPadrao(nome: string, padrao: string): boolean {
+  if (!padrao.trim()) return true;
+  return padrao
+    .split(/[,;]\s*/)
+    .filter(Boolean)
+    .some((p) => new RegExp(`^${p.trim().replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i").test(nome));
+}
+
+/** O gatilho em palavras ("quando chegar um .csv em ~/Vendas"). */
+export function descreverGatilhoDaSessao(g: GatilhoDaSessao, nomeDaSessao: (id: string) => string = (id) => id): string {
+  switch (g.tipo) {
+    case "arquivo":
+      return `quando chegar ou mudar ${g.padrao ? `um arquivo ${g.padrao}` : "um arquivo"} em ${g.pasta}`;
+    case "commit":
+      return `quando houver um commit novo em ${g.repositorio}${g.ramo ? ` (${g.ramo})` : ""}`;
+    case "conversa":
+      return `quando "${nomeDaSessao(g.sessao)}" ${g.quando === "feita" ? "terminar" : g.quando === "falhou" ? "falhar" : "terminar ou falhar"}`;
+    case "limite":
+      return `quando as IAs falharem mais de ${g.falhas_acima_de} vezes em 24 horas`;
+  }
+}

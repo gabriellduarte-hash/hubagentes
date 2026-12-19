@@ -22,19 +22,23 @@ import {
   markdownParaHtml,
   markdownParaTexto,
   nomeDeArquivo,
-  PASTA_DE_CONHECIMENTO,
   slidesDoMarkdown,
   tabelaDoGrafico,
-  type TipoDeDocumento,
   type TipoDeGrafico,
 } from "@hubagentes/nucleo";
 import { executarCodigo } from "./codigo";
-import type { InfoDoPdf } from "./criterios";
 import { chamarGithub, type ContaEmail, enviarEmail, previaDoEmail } from "./integracoes";
 import { type BancoDeDados, consultarDados, linhasDaConsulta, montarBanco, tabelasDoArquivo } from "./dados";
 import type { Acao, Permissoes } from "./permissoes";
 import { buscarNaWeb, lerPagina } from "./web";
 import { type Envio, enviarComCuidado, frasesDoNaoEnvio, type RegistroDeEnvios } from "./envios";
+
+/** O que o hub mediu num PDF que ele gerou. */
+export interface InfoDoPdf {
+  graficos: number;
+  faltando: string[];
+  slides?: number | undefined;
+}
 
 export interface PedidoDePermissao {
   ferramenta: string;
@@ -84,11 +88,6 @@ export interface ContextoCaixa {
    * O envio para eles sai sem perguntar: ela já confirmou, e no horário ninguém está olhando.
    */
   enviosAprovados?: readonly string[] | undefined;
-  /**
-   * Etapa 15: a tarefa é de um projeto. O atualizar_projeto passa por aqui: o hub grava o estado
-   * ou registra a proposta (ver projetos.ts).
-   */
-  projeto?: { atualizar(args: ArgsDoProjeto): Feito; buscar?(consulta: string): Feito } | undefined;
   /** Pergunta à pessoa e espera a resposta (a etapa fica parada). true = pode. */
   perguntar(pedido: PedidoDePermissao): Promise<boolean>;
   /**
@@ -97,29 +96,12 @@ export interface ContextoCaixa {
    */
   envios?: { registro: RegistroDeEnvios; tarefa_id: string; execucao_id: string; no_id: string } | undefined;
   /**
-   * Etapa 35: a pasta Resultados da tarefa (a que a pessoa vê no app). O hub escreve lá sem
-   * perguntar (é a pasta dele) e nunca por cima: um nome que já existe ganha " (2)".
+   * D114: a pasta de trabalho da conversa. Caminhos relativos (e os que começam com "Resultados/",
+   * do jeito antigo) caem nela; os gráficos ficam em `graficos/` dentro dela.
    */
-  resultados?: { pasta: string } | undefined;
+  pastaDeTrabalho?: string | undefined;
   /** Etapa 35: lê um arquivo do Google Drive como texto (pela conexão do Google, com as regras dela). */
   drive?: { ler(id: string): Promise<string> } | undefined;
-}
-
-export interface ArgsDoProjeto {
-  documento: TipoDeDocumento;
-  conteudo: string;
-  titulo?: string | undefined;
-  motivo?: string | undefined;
-}
-
-/** Um caminho dentro de alguma `.hubagentes/` (Etapa 15): os agentes escrevem lá só pelo atualizar_projeto. */
-export const naPastaDeConhecimento = (caminho: string) => normalize(caminho).split(/[\\/]/).includes(PASTA_DE_CONHECIMENTO);
-
-/** Recusa escrever na pasta de conhecimento por fora do atualizar_projeto. */
-export function protegerConhecimento(caminho: string) {
-  if (naPastaDeConhecimento(caminho)) {
-    throw new Error(`${PASTA_DE_CONHECIMENTO} é a pasta de conhecimento do projeto: para registrar nela, use atualizar_projeto (o estado muda na hora; o resto vira proposta para a pessoa).`);
-  }
 }
 
 /** O anexo do pedido com esse nome ("relatório.docx", "anexo:relatório.docx" ou um caminho que termina nele). */
@@ -179,56 +161,44 @@ export async function liberar(ctx: ContextoCaixa, ferramenta: string, acao: Acao
 
 const RESULTADOS = /^resultados(?:[\\/]|$)/i;
 
-/** A pasta Resultados da tarefa, já criada e com o caminho real (ou undefined, fora de uma tarefa). */
-function pastaDosResultados(ctx: ContextoCaixa): string | undefined {
-  if (!ctx.resultados) return undefined;
-  mkdirSync(ctx.resultados.pasta, { recursive: true });
-  return realpathSync.native(ctx.resultados.pasta);
+/** A pasta de trabalho da conversa, já criada e com o caminho real (ou undefined, fora de uma conversa). */
+function pastaDeTrabalhoDe(ctx: ContextoCaixa): string | undefined {
+  if (!ctx.pastaDeTrabalho) return undefined;
+  mkdirSync(ctx.pastaDeTrabalho, { recursive: true });
+  return realpathSync.native(ctx.pastaDeTrabalho);
 }
 
 /**
- * Etapa 35: o caminho nos Resultados da tarefa ("Resultados/Reports/x.pdf", ou o caminho completo
- * de algo lá dentro), ou undefined se for outro lugar. Sair dos Resultados com ".." é erro.
+ * O caminho dentro da pasta de trabalho ("graficos/x.svg", "Resultados/x.pdf" ou o caminho
+ * completo de algo lá dentro), ou undefined se for outro lugar. Sair dela com ".." é erro.
  */
-export function caminhoNosResultados(ctx: ContextoCaixa, pedido: string): string | undefined {
-  const base = pastaDosResultados(ctx);
-  return base ? dentroDosResultados(base, pedido, (c) => ctx.permissoes.resolver(c)) : undefined;
+export function caminhoNaPasta(ctx: ContextoCaixa, pedido: string): string | undefined {
+  const base = pastaDeTrabalhoDe(ctx);
+  return base ? dentroDaPasta(base, pedido, (c) => ctx.permissoes.resolver(c)) : undefined;
 }
 
-function dentroDosResultados(base: string, pedido: string, resolver: (c: string) => string): string | undefined {
+function dentroDaPasta(base: string, pedido: string, resolver: (c: string) => string): string | undefined {
   const t = pedido.trim();
   const dentro = (c: string) => c === base || c.startsWith(base + sep);
-  if (RESULTADOS.test(t)) {
+  if (!isAbsolute(t) && !t.startsWith("~")) {
     const alvo = resolve(base, t.replace(RESULTADOS, ""));
-    if (!dentro(alvo)) throw new Error("Esse caminho sai da pasta Resultados da tarefa.");
+    if (!dentro(alvo)) return undefined;
     return alvo;
   }
-  if (!isAbsolute(t) && !t.startsWith("~")) return undefined;
   const alvo = resolver(t);
   return dentro(alvo) ? alvo : undefined;
 }
 
-/** "Resultados/graficos/x.svg": como o caminho aparece para a IA e no cartão. */
-const nosResultados = (ctx: ContextoCaixa, caminho: string) => {
-  const base = pastaDosResultados(ctx);
-  return base && caminho.startsWith(base) ? `Resultados${caminho.slice(base.length).replace(/\\/g, "/")}` : caminho;
+/** "graficos/x.svg": como o caminho aparece para a IA e no cartão (relativo à pasta de trabalho). */
+const naPasta = (ctx: ContextoCaixa, caminho: string) => {
+  const base = pastaDeTrabalhoDe(ctx);
+  return base && caminho.startsWith(base + sep) ? caminho.slice(base.length + 1).replace(/\\/g, "/") : curto(caminho, ctx.permissoes.casa);
 };
 
-/** Um nome livre: "x.pdf", ou "x (2).pdf" se já existir (nos Resultados, nada é sobrescrito). */
-function nomeLivre(caminho: string): string {
-  if (!existsSync(caminho)) return caminho;
-  const ext = extname(caminho);
-  const raiz = caminho.slice(0, caminho.length - ext.length);
-  for (let n = 2; ; n++) {
-    const outro = `${raiz} (${n})${ext}`;
-    if (!existsSync(outro)) return outro;
-  }
-}
-
-/** O SVG de um gráfico dos Resultados (só os .svg de lá: o PDF não abre outros arquivos). */
-function svgDosResultados(ctx: ContextoCaixa, caminho: string): string | undefined {
+/** O SVG de um gráfico da pasta de trabalho (só os .svg de lá: o PDF não abre outros arquivos). */
+function svgDaPasta(ctx: ContextoCaixa, caminho: string): string | undefined {
   try {
-    return lerSvg(caminhoNosResultados(ctx, caminho.replace(/^<|>$/g, "")));
+    return lerSvg(caminhoNaPasta(ctx, caminho.replace(/^<|>$/g, "")));
   } catch {
     return undefined;
   }
@@ -242,25 +212,6 @@ function lerSvg(alvo: string | undefined): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/**
- * D87: os gráficos para um PDF feito fora da execução (o botão "PDF" do resultado, o anexo do
- * e-mail): os .svg da pasta Resultados da tarefa, e nada de fora dela nem da pasta dos resultados.
- */
-export function figurasDaTarefa(pastaSaidas: string, tarefa: string): (caminho: string) => string | undefined {
-  const pasta = join(pastaSaidas, nomeDeArquivo(tarefa));
-  return (caminho) => {
-    try {
-      if (!existsSync(pasta)) return undefined;
-      const saidas = realpathSync.native(pastaSaidas);
-      const base = realpathSync.native(pasta);
-      if (!base.startsWith(saidas + sep)) return undefined;
-      return lerSvg(dentroDosResultados(base, caminho.replace(/^<|>$/g, ""), (c) => resolve(c)));
-    } catch {
-      return undefined;
-    }
-  };
 }
 
 /** O id de um arquivo do Google Drive, pelo link ou por "drive:<id>". */
@@ -404,9 +355,8 @@ async function listarPasta(ctx: ContextoCaixa, args: { caminho?: string | undefi
 const TEXTO = new Set([".md", ".txt", ".csv", ".json", ".html", ".htm", ".xml", ".yaml", ".yml", ".eml", ".tsv"]);
 
 async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteudo: string; formato?: "documento" | "apresentacao" | undefined }): Promise<Feito> {
-  // Etapa 35: nos Resultados da tarefa, sem perguntar e sem sobrescrever.
-  const naPastaDoHub = caminhoNosResultados(ctx, args.caminho);
-  const caminho = naPastaDoHub ? nomeLivre(naPastaDoHub) : ctx.permissoes.resolver(args.caminho);
+  // D114: relativo à pasta de trabalho (o hub guarda uma cópia antes, para o "Desfazer").
+  const caminho = caminhoNaPasta(ctx, args.caminho) ?? ctx.permissoes.resolver(args.caminho);
   const ext = extname(caminho).toLowerCase();
   let dados: Uint8Array;
   let pdf: InfoDoPdf | undefined;
@@ -418,12 +368,12 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
   } else if (ext === ".pdf") {
     // D53: PDF pelo Chromium do app desktop. Fora dele, o agente sabe o que fazer.
     if (!ctx.gerarPdf) throw new Error("Gerar PDF só funciona no app do HUD de Criação. Salve em .docx (o Word salva como PDF).");
-    // Etapa 35: os gráficos dos Resultados entram no PDF; "apresentacao" sai em slides deitados.
+    // Os gráficos da pasta de trabalho entram no PDF; "apresentacao" sai em slides deitados.
     // Etapa 39: conta os gráficos que entraram e os que o texto cita mas não existem (a conferência).
     pdf = { graficos: 0, faltando: [], ...(args.formato === "apresentacao" ? { slides: slidesDoMarkdown(args.conteudo).length } : {}) };
     const contar = pdf;
     const figura = (c: string, nome: string) => {
-      const svg = svgDosResultados(ctx, c);
+      const svg = svgDaPasta(ctx, c);
       if (svg) contar.graficos++;
       else contar.faltando.push(nome || basename(c));
       return svg;
@@ -435,15 +385,12 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
     throw new Error(`Ainda não sei salvar ${ext || "arquivo sem extensão"}. Use .docx, .pdf, .xlsx, .md, .txt, .csv ou .json.`);
   }
   if (dados.length > LIMITE_ESCRITA) throw new Error("O arquivo passa de 5 MB.");
-  if (!naPastaDoHub) {
-    protegerConhecimento(caminho);
-    await liberar(ctx, "salvar_arquivo", "escrever", caminho);
-  }
+  await liberar(ctx, "salvar_arquivo", "escrever", caminho);
   mkdirSync(dirname(caminho), { recursive: true });
   const tmp = `${caminho}.${process.pid}.tmp`;
   writeFileSync(tmp, dados);
   renameSync(tmp, caminho);
-  const mostrar = naPastaDoHub ? nosResultados(ctx, caminho) : curto(caminho, ctx.permissoes.casa);
+  const mostrar = naPasta(ctx, caminho);
   return {
     caminho,
     paraModelo: `Salvo: ${mostrar} (${tamanho(dados.length)}).`,
@@ -481,15 +428,15 @@ const lesma = (t: string) =>
 
 /**
  * Etapa 35: o gráfico em SVG, com os números calculados pelo hub (a consulta na planilha) ou de uma
- * tabela pronta. Fica nos Resultados da tarefa; a IA recebe a linha para pôr no relatório e os
+ * tabela pronta. Fica em graficos/ na pasta de trabalho; a IA recebe a linha para pôr no relatório e os
  * números, para escrever sobre eles.
  */
 async function fazerGrafico(
   ctx: ContextoCaixa,
   a: { tipo: TipoDeGrafico; titulo: string; caminho?: string | undefined; sql?: string | undefined; tabela?: string | undefined },
 ): Promise<Feito> {
-  const base = pastaDosResultados(ctx);
-  if (!base) throw new Error("Os gráficos ficam nos Resultados de uma tarefa: rode esta parte dentro de uma tarefa.");
+  const base = pastaDeTrabalhoDe(ctx);
+  if (!base) throw new Error("Os gráficos ficam na pasta de trabalho da conversa: rode isto numa etapa do plano.");
   let dados: DadosDoGrafico;
   let primeira = "Item";
   let deOnde: string;
@@ -518,7 +465,7 @@ async function fazerGrafico(
   let arquivo = join(pasta, `${dia}-${lesma(a.titulo)}.svg`);
   for (let n = 2; existsSync(arquivo); n++) arquivo = join(pasta, `${dia}-${lesma(a.titulo)}-${n}.svg`);
   writeFileSync(arquivo, svg);
-  const rel = nosResultados(ctx, arquivo);
+  const rel = naPasta(ctx, arquivo);
   const tipos = { barras: "barras", linhas: "linhas", pizza: "pizza" } as const;
   return {
     caminho: arquivo,
@@ -732,12 +679,6 @@ export async function executarFerramenta(id: string, args: Record<string, unknow
       return mandarEmail(ctx, args as { para: string; assunto: string; corpo: string; anexos?: string[] });
     case "github":
       return usarGithub(ctx, args as unknown as ArgsGithub);
-    case "atualizar_projeto":
-      if (!ctx.projeto) throw new Error("Esta tarefa não é de um projeto: não há pasta de conhecimento para atualizar.");
-      return ctx.projeto.atualizar(args as unknown as ArgsDoProjeto);
-    case "buscar_no_projeto":
-      if (!ctx.projeto?.buscar) throw new Error("Esta tarefa não é de um projeto: não há histórico de projeto para buscar.");
-      return ctx.projeto.buscar(String(args.consulta ?? ""));
     case "ler_codigo":
     case "buscar_codigo":
     case "editar_codigo":

@@ -11,7 +11,6 @@
  *   Code) dão o id dela, e numa nova tentativa da mesma etapa, na mesma execução, o hub pede para
  *   continuar: o motor lembra o que já leu e fez.
  */
-import { janelaDoModelo } from "./contexto";
 import { nomeCurto, type Provedor } from "./ia";
 
 /** Os quatro jeitos de falar com uma IA (o contrato dos adaptadores, D61). */
@@ -266,4 +265,40 @@ export function pedidoAoRetomar(pedido: string): string {
 /** "continuou a conversa de antes no Codex": a nota na linha da etapa (a conversa é a do Codex, não a do ChatGPT). */
 export function textoDaRetomada(provedor: Provedor): string {
   return `continuou a conversa de antes no ${provedor === "codex" ? "Codex" : nomeCurto(provedor)}`;
+}
+
+/**
+ * A janela de cada IA, em tokens. Números conservadores: na dúvida, menor (cortar de propósito é
+ * melhor que a IA cortar sozinha).
+ * - Ollama: pelo endereço compatível com a OpenAI não dá para pedir uma janela maior; vale a do
+ *   Ollama da pessoa, que costuma ser 4.096. Quem aumentou (no app do Ollama ou com
+ *   OLLAMA_CONTEXT_LENGTH) informa no hub com HUBAGENTES_OLLAMA_CONTEXTO.
+ * - GitHub Models: o plano grátis aceita cerca de 8 mil tokens de entrada por chamada.
+ */
+export function janelaDoModelo(provedor: string, modelo = "", ollama?: number): number {
+  const m = modelo.toLowerCase();
+  switch (provedor) {
+    case "claude":
+    case "claude_code":
+      return 200_000;
+    case "codex":
+      return 200_000;
+    case "gemini":
+    case "antigravity":
+      return 1_000_000;
+    case "openai":
+      return /gpt-4o|gpt-4\.1|o\d/.test(m) || !m ? 128_000 : 128_000;
+    case "groq":
+      return /llama-3\.1-8b|gemma/.test(m) ? 8_000 : 128_000;
+    case "mistral":
+      return /large|medium/.test(m) ? 128_000 : 32_000;
+    case "github":
+      return 8_000;
+    case "openrouter":
+      return 32_000;
+    case "ollama":
+      return ollama && ollama >= 2_048 ? ollama : 4_096;
+    default:
+      return 32_000;
+  }
 }

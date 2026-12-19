@@ -1,233 +1,225 @@
-import { request } from "node:http";
-import { fileURLToPath } from "node:url";
+/**
+ * D114: o hub de ponta a ponta pelo painel (HTTP) e pelo MCP, com uma IA de mentira no formato da
+ * OpenAI (nenhuma rede, nenhuma IA de verdade), e os gatilhos que rodam o plano guardado.
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { EventoDaSessao, Sessao } from "@hubagentes/nucleo";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Retrato } from "../src/armazem";
+import { Banco } from "../src/banco";
+import { criarGatilhos } from "../src/gatilhos";
 import { iniciarServidor, type ServidorHub } from "../src/http";
-import { criarCofre } from "../src/cofre";
-import { readdirSync } from "node:fs";
-import {
-  comecarRodada,
-  type ContextoVida,
-  decidirAprovacao,
-  entregarEtapa,
-  receberEntrada,
-  vidaNova,
-} from "@hubagentes/nucleo";
-import { armazemDeTeste, catalogo, pastaTemporaria, planta, TAREFA } from "./apoio";
+import { criarPermissoes } from "../src/permissoes";
+import { pastaTemporaria } from "./apoio";
 
-const abertos: ServidorHub[] = [];
-afterEach(async () => {
-  await Promise.all(abertos.splice(0).map((s) => s.fechar()));
-});
+type Corpo = { messages: { role: string; content: string | null }[] };
 
-async function subir() {
-  const armazem = armazemDeTeste();
-  const hub = await iniciarServidor({ armazem, catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria() });
-  abertos.push(hub);
-  return { armazem, hub };
-}
-
-/** Requisição crua, para poder mandar Host e Origin falsos (o fetch não deixa). */
-function cru(porta: number, caminho: string, cabecalhos: Record<string, string>) {
-  return new Promise<number>((pronto, falha) => {
-    const req = request({ host: "127.0.0.1", port: porta, path: caminho, headers: cabecalhos }, (res) => {
-      res.resume();
-      pronto(res.statusCode ?? 0);
-    });
-    req.on("error", falha);
-    req.end();
-  });
-}
-
-describe("servidor HTTP", () => {
-  it("entrega o estado e aplica mudanças do HUD", async () => {
-    const { hub } = await subir();
-    const r = (await (await fetch(`${hub.url}/api/espaco`)).json()) as Retrato;
-    expect(r.espaco.tarefas[0]?.id).toBe("emails");
-    const resposta = await fetch(`${hub.url}/api/espaco`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mudancas: [{ secao: "caderno", base: r.revisoes.caderno, valor: { ...r.espaco.caderno, empresa: "Nova" } }],
-      }),
-    });
-    const corpo = (await resposta.json()) as { conflitos: string[]; retrato: Retrato };
-    expect(corpo.conflitos).toEqual([]);
-    expect(corpo.retrato.espaco.caderno.empresa).toBe("Nova");
-  });
-
-  it("recusa Host e Origem de fora (proteção contra páginas maliciosas)", async () => {
-    const { hub } = await subir();
-    expect(await cru(hub.porta, "/api/espaco", { Host: `localhost:${hub.porta}` })).toBe(200);
-    expect(await cru(hub.porta, "/api/espaco", { Host: `ataque.exemplo:${hub.porta}` })).toBe(403);
-    expect(await cru(hub.porta, "/api/espaco", { Host: `localhost:${hub.porta}`, Origin: "https://ataque.exemplo" })).toBe(403);
-    expect(await cru(hub.porta, "/api/espaco", { Host: `localhost:${hub.porta}`, Origin: hub.url })).toBe(200);
-  });
-
-  it("avisa por SSE quando o estado muda", async () => {
-    const { hub } = await subir();
-    const controle = new AbortController();
-    const eventos = await fetch(`${hub.url}/api/eventos`, { signal: controle.signal });
-    const leitor = eventos.body!.getReader();
-    const decodificar = new TextDecoder();
-    const proximo = async () => decodificar.decode((await leitor.read()).value);
-    const primeiro = await proximo();
-    const revisao = Number(/data: (\d+)/.exec(primeiro)?.[1]);
-
-    const r = (await (await fetch(`${hub.url}/api/espaco`)).json()) as Retrato;
-    await fetch(`${hub.url}/api/espaco`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mudancas: [{ secao: "vidas/emails", base: 0, valor: { eventos: [], rodadas: [] } }] }),
-    });
-    expect(await proximo()).toBe(`event: revisao\ndata: ${revisao + 1}\n\n`);
-    expect(r.revisao).toBe(revisao);
-    controle.abort();
-  });
-
-  it("execução concluída no painel (PATCH) também ganha arquivos no computador", async () => {
-    const armazem = armazemDeTeste();
-    const pastaSaidas = pastaTemporaria();
-    const hub = await iniciarServidor({ armazem, catalogo, porta: 0, agendar: false, pastaSaidas });
-    abertos.push(hub);
-    // O painel conduz a execução sozinho (modo manual) e manda a vida pronta.
-    let n = 0;
-    const ctx: ContextoVida = {
-      agora: new Date(),
-      novoId: () => `p-${++n}`,
-      catalogo,
-      tarefa: TAREFA,
-      caderno: planta.caderno,
-    };
-    let vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "e-mails");
-    vida = entregarEtapa(vida, ctx, "triagem");
-    vida = entregarEtapa(vida, ctx, "Para: a@x.com\nAssunto: Pedido\n\nOlá!");
-    vida = entregarEtapa(vida, ctx, "| Quem | Valor |\n|---|---|\n| Lápis | R$ 1.840,00 |");
-    vida = decidirAprovacao(vida, ctx, "revisar", "aprovar");
-    const r = await fetch(`${hub.url}/api/espaco`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mudancas: [{ secao: "vidas/emails", base: 0, valor: vida }] }),
-    });
-    expect(r.status).toBe(200);
-    const [pastaExecucao] = readdirSync(`${pastaSaidas}/E-mails do dia`);
-    expect(readdirSync(`${pastaSaidas}/E-mails do dia/${pastaExecucao}`).sort()).toEqual([
-      "Rascunhos aprovados.eml",
-      "Resumo financeiro.csv",
-      "Resumo financeiro.xlsx",
-    ]);
-    const fim = armazem.retrato().vidas.emails?.eventos.at(-1);
-    expect(fim?.tipo).toBe("concluida");
-    expect((fim?.dados?.arquivos as string[]).length).toBe(3);
-  });
-
-  it("D44: 'Enviar agora' manda o resultado com o assunto do pedido e deixa o envio registrado", async () => {
-    const armazem = armazemDeTeste();
-    const enviados: Record<string, unknown>[] = [];
-    const criarTransporte = () => ({ verify: async () => true, sendMail: async (m: Record<string, unknown>) => (enviados.push(m), { messageId: "x" }) });
-    const hub = await iniciarServidor({ armazem, catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaTemporaria(), "arquivo"), criarTransporte });
-    abertos.push(hub);
-    let n = 0;
-    const ctx: ContextoVida = { agora: new Date(), novoId: () => `s-${++n}`, catalogo, tarefa: TAREFA, caderno: planta.caderno };
-    let vida = receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "Liste o resumo financeiro e envie para marcia@papelaria.com");
-    vida = entregarEtapa(vida, ctx, "triagem");
-    vida = entregarEtapa(vida, ctx, "Para: a@x.com\nAssunto: Pedido\n\nOlá!");
-    vida = entregarEtapa(vida, ctx, "| Quem | Valor |\n|---|---|\n| Lápis | R$ 1.840,00 |");
-    vida = decidirAprovacao(vida, ctx, "revisar", "aprovar");
-    const post = (caminho: string, corpo: unknown) =>
-      fetch(`${hub.url}${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
-    await fetch(`${hub.url}/api/espaco`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mudancas: [{ secao: "vidas/emails", base: 0, valor: vida }] }),
-    });
-    expect((await post("/api/email/conectar", { host: "smtp.gmail.com", porta: 465, seguro: true, usuario: "eu@gmail.com", senha: "abcd" })).status).toBe(200);
-    const concluida = armazem.retrato().vidas.emails!.eventos.find((e) => e.tipo === "concluida")!;
-    const planilha = (concluida.dados!.saidas as { no_id: string; formato: string }[]).find((x) => x.formato === "planilha")!;
-    const r = await post("/api/email/enviar-saida", { tarefa: "emails", execucao_id: concluida.execucao_id, no_id: planilha.no_id, para: "marcia@papelaria.com" });
-    expect(r.status).toBe(200);
-    expect(enviados).toHaveLength(1);
-    expect(enviados[0]).toMatchObject({ to: "marcia@papelaria.com", subject: "Liste o resumo financeiro" });
-    const nota = armazem.retrato().vidas.emails!.eventos.findLast((e) => e.tipo === "nota");
-    expect(nota?.dados?.envio).toEqual({ execucao_id: concluida.execucao_id, no_id: planilha.no_id, para: "marcia@papelaria.com" });
-  });
-
-  it("porta ocupada vira mensagem clara, não um erro técnico", async () => {
-    const { hub } = await subir();
-    await expect(iniciarServidor({ armazem: armazemDeTeste(), catalogo, porta: hub.porta, agendar: false })).rejects.toThrow(
-      `A porta ${hub.porta} já está em uso: talvez o hub já esteja rodando.`,
-    );
-  });
-
-  it("fala MCP por HTTP, com sessão", async () => {
-    const { hub, armazem } = await subir();
-    const cliente = new Client({ name: "cliente-http", version: "1.0.0" });
-    await cliente.connect(new StreamableHTTPClientTransport(new URL(`${hub.url}/mcp`)));
-    const { tools } = await cliente.listTools();
-    expect(tools).toHaveLength(12);
-    const r = await cliente.callTool({ name: "iniciar_execucao", arguments: { tarefa: "emails" } });
-    expect((r.content as { text: string }[])[0]?.text).toContain('esperando o material "E-mails do dia"');
-    expect(armazem.retrato().vidas.emails?.eventos[0]?.texto).toBe("Execução #1, iniciada por cliente-http.");
-    await cliente.close();
-    expect(await cru(hub.porta, "/mcp", { Host: `localhost:${hub.porta}`, "mcp-session-id": "nao-existe" })).toBe(404);
-  });
-});
-
-describe("MCP por stdio (como o Claude Code inicia)", () => {
-  it("o processo responde e não suja a saída padrão", async () => {
-    const armazem = armazemDeTeste();
-    const lancador = fileURLToPath(new URL("../bin/hubagentes.mjs", import.meta.url));
-    const transporte = new StdioClientTransport({
-      command: process.execPath,
-      args: [lancador, "mcp", "--dados", armazem.pasta],
-      stderr: "pipe",
-    });
-    const cliente = new Client({ name: "teste-stdio", version: "1.0.0" });
-    await cliente.connect(transporte);
-    const r = await cliente.callTool({ name: "listar_tarefas", arguments: {} });
-    expect((r.content as { text: string }[])[0]?.text).toContain('"E-mails do dia" (id: emails)');
-    await cliente.close();
-  }, 30_000);
-});
-
-describe("D53: o visualizador abre os arquivos da equipe", () => {
-  it("lê da pasta dos resultados e das pastas liberadas; fora delas, recusa", async () => {
-    const { mkdirSync, writeFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const { criarPermissoes } = await import("../src/permissoes");
-    const saidas = pastaTemporaria();
-    const liberada = pastaTemporaria();
-    const fora = pastaTemporaria();
-    mkdirSync(join(saidas, "Posts"), { recursive: true });
-    writeFileSync(join(saidas, "Posts", "posts.md"), "# Posts\n\n- **Ceia** https://instagram.com/p/1");
-    writeFileSync(join(liberada, "dados.csv"), "Mês;Total\nJan;10");
-    writeFileSync(join(fora, "segredo.txt"), "não");
-    mkdirSync(join(saidas, "Posts", "graficos"), { recursive: true });
-    writeFileSync(join(saidas, "Posts", "graficos", "vendas.svg"), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
-    const permissoes = criarPermissoes(pastaTemporaria(), pastaTemporaria());
-    permissoes.autorizar(liberada, false);
-    const hub = await iniciarServidor({ armazem: armazemDeTeste(), catalogo, porta: 0, agendar: false, pastaSaidas: saidas, permissoes, cofre: criarCofre(pastaTemporaria(), "arquivo") });
-    try {
-      const ver = (caminho: string, bruto = false) => fetch(`${hub.url}/api/arquivo${bruto ? "/bruto" : ""}?caminho=${encodeURIComponent(caminho)}`);
-      const md = await ver(join(saidas, "Posts", "posts.md"));
-      expect(md.status).toBe(200);
-      expect(await md.json()).toMatchObject({ nome: "posts.md", texto: expect.stringContaining("**Ceia**") });
-      expect(await (await ver(join(liberada, "dados.csv"))).json()).toMatchObject({ nome: "dados.csv" });
-      const bruto = await ver(join(saidas, "Posts", "posts.md"), true);
-      expect(bruto.headers.get("content-disposition")).toContain("posts.md");
-      // D87: o gráfico abre como imagem (o visualizador mostra num <img>, pelo bruto).
-      const svg = join(saidas, "Posts", "graficos", "vendas.svg");
-      expect(await (await ver(svg)).json()).toMatchObject({ nome: "vendas.svg", texto: "", imagem: true });
-      expect((await ver(svg, true)).headers.get("content-type")).toBe("image/svg+xml");
-      expect((await ver(join(fora, "segredo.txt"))).status).toBe(403);
-      expect((await ver(join(saidas, "..", "x.txt"))).status).toBe(403);
-      expect((await ver("posts.md")).status).toBe(403);
-      expect((await ver(join(saidas, "nao-existe.md"))).status).toBe(404);
-    } finally {
-      await hub.fechar();
+/** Uma IA no formato da OpenAI (o Groq): o teste de conexão, o plano na conversa e a entrega na etapa. */
+function iaFalsa(pedidos: string[]) {
+  return (async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    const corpo = JSON.parse(String(init?.body)) as Corpo;
+    const pedido = String(corpo.messages.find((m) => m.role === "user")?.content ?? "");
+    pedidos.push(pedido);
+    const responder = (content: string) => Response.json({ model: "openai/gpt-oss-120b", choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
+    if (pedido.includes("Responda apenas com a palavra: pronto") || pedido.includes("Responda: ok")) return responder("pronto");
+    if (pedido.includes("## A mensagem nova")) {
+      return responder('<plano>{"titulo":"Planilha de vendas","resumo":"Crio a planilha com dados fictícios.","quando":"","etapas":[{"titulo":"Criar a planilha","descricao":"Crio vendas.csv com dados fictícios."}]}</plano>');
     }
+    return responder("Criei vendas.csv na pasta da conversa, com 12 meses de dados fictícios.");
+  }) as typeof fetch;
+}
+
+/** Espera uma condição numa leitura assíncrona (o hub trabalha em segundo plano). */
+async function esperar<T>(ler: () => Promise<T>, pronto: (v: T) => boolean, ms = 8000): Promise<T> {
+  const fim = Date.now() + ms;
+  for (;;) {
+    const v = await ler();
+    if (pronto(v)) return v;
+    if (Date.now() > fim) throw new Error(`não chegou: ${JSON.stringify(v).slice(0, 1500)}`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+const abertos: { fechar(): Promise<void> }[] = [];
+afterEach(async () => {
+  for (const a of abertos.splice(0)) await a.fechar();
+});
+
+async function hubComIa() {
+  const pedidos: string[] = [];
+  const casa = pastaTemporaria();
+  const hub = await iniciarServidor({ dados: join(casa, ".hubagentes"), porta: 0, agendar: false, pastaSaidas: join(casa, "Documentos", "hubagentes"), buscar: iaFalsa(pedidos), esperasIa: [0, 0] });
+  abertos.push(hub);
+  const post = async (caminho: string, corpo: unknown = {}) => {
+    const r = await fetch(`${hub.url}${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    return { status: r.status, corpo: (await r.json()) as Record<string, unknown> };
+  };
+  const conversa = async (id: string) => (await (await fetch(`${hub.url}/api/sessoes/${id}`)).json()) as { sessao: Sessao; eventos: EventoDaSessao[]; pasta: string };
+  expect((await post("/api/ia/conectar", { provedor: "groq", chave: "gsk_falsa" })).status).toBe(200);
+  return { hub, post, conversa, pedidos, casa };
+}
+
+describe("D114: o painel (HTTP)", () => {
+  it("conversa → plano → começar → feita, com o aviso ao vivo pelo SSE", async () => {
+    const { hub, post, conversa } = await hubComIa();
+    const avisos: string[] = [];
+    const sse = new AbortController();
+    void fetch(`${hub.url}/api/eventos`, { signal: sse.signal })
+      .then(async (r) => {
+        const leitor = r.body!.getReader();
+        for (;;) {
+          const { value, done } = await leitor.read();
+          if (done) break;
+          avisos.push(new TextDecoder().decode(value));
+        }
+      })
+      .catch(() => undefined);
+    abertos.push({ fechar: async () => sse.abort() });
+
+    const { corpo } = await post("/api/sessoes", {});
+    const id = (corpo.sessao as Sessao).id;
+    expect((await post(`/api/sessoes/${id}/falar`, { texto: "Crie uma planilha de vendas fictícia" })).corpo).toEqual({ recado: false });
+    const comPlano = await esperar(() => conversa(id), (c) => c.eventos.some((e) => e.tipo === "plano"));
+    const plano = comPlano.eventos.find((e) => e.tipo === "plano");
+    expect(plano?.tipo === "plano" && plano.plano.etapas.map((e) => e.titulo)).toEqual(["Criar a planilha"]);
+    expect(comPlano.sessao.titulo).toBe("Crie uma planilha de vendas fictícia");
+
+    // Trocar a IA do cartão e começar.
+    const planoId = plano?.tipo === "plano" ? plano.plano.id : "";
+    expect((await post(`/api/sessoes/${id}/ajustar`, { plano: planoId, etapa: "e1", ia: "groq", modelo: "openai/gpt-oss-120b" })).status).toBe(200);
+    expect((await post(`/api/sessoes/${id}/comecar`, { plano: planoId })).status).toBe(200);
+    const fim = (await esperar(() => conversa(id), (c) => c.eventos.some((e) => e.tipo === "fim"))).eventos.find((e) => e.tipo === "fim");
+    expect(fim).toMatchObject({ estado: "feita" });
+    const final = await conversa(id);
+    expect(final.eventos.find((e) => e.tipo === "etapa")).toMatchObject({ provedor: "groq", modelo: "openai/gpt-oss-120b" });
+    expect(final.eventos.find((e) => e.tipo === "entrega")).toMatchObject({ texto: expect.stringContaining("vendas.csv") });
+    // Só os eventos novos, pelo ?desde=.
+    const ultimo = final.eventos.at(-1)!.seq;
+    expect(((await (await fetch(`${hub.url}/api/sessoes/${id}?desde=${ultimo}`)).json()) as { eventos: unknown[] }).eventos).toEqual([]);
+    await esperar(async () => avisos.join(""), (t) => t.includes(`"sessoes":["${id}"]`));
+    // Com a execução fechada, uma mensagem é conversa de novo (não recado).
+    expect((await post(`/api/sessoes/${id}/falar`, { texto: "obrigado" })).corpo).toEqual({ recado: false });
+  });
+
+  it("?desde=&rev=: traz os eventos novos e os trocados no lugar (o plano ajustado)", async () => {
+    const { hub, post, conversa } = await hubComIa();
+    const { corpo } = await post("/api/sessoes", {});
+    const id = (corpo.sessao as Sessao).id;
+    await post(`/api/sessoes/${id}/falar`, { texto: "Crie uma planilha de vendas fictícia" });
+    const antes = await esperar(() => conversa(id), (c) => c.eventos.some((e) => e.tipo === "plano"));
+    const plano = antes.eventos.find((e) => e.tipo === "plano")!;
+    const ultimo = antes.eventos.at(-1)!.seq;
+    const ler = async (q: string) =>
+      (await (await fetch(`${hub.url}/api/sessoes/${id}?${q}`)).json()) as { eventos: EventoDaSessao[]; trocados: EventoDaSessao[]; completo: boolean; rev: number; pasta: string };
+    const { rev } = await ler(`desde=${ultimo}`);
+    // Sem nada novo: nem eventos, nem trocados.
+    expect(await ler(`desde=${ultimo}&rev=${rev}`)).toMatchObject({ eventos: [], trocados: [], completo: false });
+    // Ajustar troca o evento do plano no lugar (o seq fica): ele volta em "trocados".
+    const planoId = plano.tipo === "plano" ? plano.plano.id : "";
+    expect((await post(`/api/sessoes/${id}/ajustar`, { plano: planoId, etapa: "e1", ia: "groq", modelo: "openai/gpt-oss-120b" })).status).toBe(200);
+    const depois = await ler(`desde=${ultimo}&rev=${rev}`);
+    expect(depois.completo).toBe(false);
+    expect(depois.rev).toBeGreaterThan(rev);
+    expect(depois.trocados).toEqual([expect.objectContaining({ id: plano.id, seq: plano.seq, tipo: "plano" })]);
+    const trocado = depois.trocados[0]!;
+    expect(trocado.tipo === "plano" && trocado.plano.etapas[0]).toMatchObject({ ia: "groq", modelo: "openai/gpt-oss-120b" });
+    // Uma revisão que o hub não conhece (ele reiniciou): manda tudo de novo.
+    expect(await ler(`desde=${ultimo}&rev=${depois.rev + 1000}`)).toMatchObject({ completo: true, trocados: [] });
+    expect((await ler(`desde=${ultimo}&rev=${depois.rev + 1000}`)).eventos.length).toBe(antes.eventos.length);
+    expect(depois.pasta).toBe(antes.pasta);
+  });
+
+  it("o seletor de pasta: lista, cria e recusa as protegidas", async () => {
+    const { hub, post, casa } = await hubComIa();
+    mkdirSync(join(casa, "Projetos"));
+    const lista = (await (await fetch(`${hub.url}/api/pastas?caminho=${encodeURIComponent(casa)}`)).json()) as { pastas: { nome: string }[] };
+    expect(lista.pastas.map((p) => p.nome)).toContain("Projetos");
+    expect(lista.pastas.map((p) => p.nome)).not.toContain(".hubagentes");
+    expect((await post("/api/pastas/criar", { pai: join(casa, "Projetos"), nome: "Vendas" })).corpo).toEqual({ caminho: join(casa, "Projetos", "Vendas") });
+    expect((await post("/api/pastas/criar", { pai: casa, nome: "a/b" })).status).toBe(400);
+    expect((await fetch(`${hub.url}/api/pastas?caminho=${encodeURIComponent(join(casa, ".hubagentes"))}`)).status).toBe(403);
+    // Uma conversa nessa pasta.
+    const { corpo } = await post("/api/sessoes", { pasta: join(casa, "Projetos", "Vendas") });
+    expect((corpo.sessao as Sessao).pasta).toBe(join(casa, "Projetos", "Vendas"));
+    expect((await post("/api/sessoes", { pasta: join(casa, "nao-existe") })).status).toBe(400);
+  });
+
+  it("os arquivos: só os das pastas das conversas", async () => {
+    const { hub, post, casa } = await hubComIa();
+    const pasta = join(casa, "Trabalho");
+    mkdirSync(pasta);
+    writeFileSync(join(pasta, "nota.md"), "# Nota");
+    writeFileSync(join(casa, "segredo.txt"), "não");
+    await post("/api/sessoes", { pasta });
+    expect((await fetch(`${hub.url}/api/arquivo/bruto?caminho=${encodeURIComponent(join(pasta, "nota.md"))}`)).status).toBe(200);
+    expect((await fetch(`${hub.url}/api/arquivo/bruto?caminho=${encodeURIComponent(join(casa, "segredo.txt"))}`)).status).toBe(403);
+  });
+});
+
+describe("D114: o hub como servidor MCP", () => {
+  it("outra IA lista, abre uma conversa, pede e começa o plano", async () => {
+    const { hub } = await hubComIa();
+    const cliente = new Client({ name: "teste", version: "1.0.0" });
+    await cliente.connect(new StreamableHTTPClientTransport(new URL(`${hub.url}/mcp`)));
+    abertos.push({ fechar: () => cliente.close() });
+    const nomes = (await cliente.listTools()).tools.map((t) => t.name).sort();
+    expect(nomes).toEqual(["abrir_hud", "comecar_plano", "listar_conversas", "mandar_mensagem", "nova_conversa", "parar", "responder_pedido", "ver_conversa"]);
+    const texto = (r: unknown) => ((r as { content: { text: string }[] }).content ?? []).map((c) => c.text).join("\n");
+    const nova = texto(await cliente.callTool({ name: "nova_conversa", arguments: { mensagem: "Crie uma planilha de vendas fictícia" } }));
+    const id = /\b([0-9a-f-]{36})\b/.exec(nova)?.[1];
+    expect(id).toBeDefined();
+    const vista = await esperar(async () => texto(await cliente.callTool({ name: "ver_conversa", arguments: { id } })), (v) => v.includes("Criar a planilha"));
+    expect(vista).toContain("Criar a planilha");
+    expect(texto(await cliente.callTool({ name: "comecar_plano", arguments: { id } }))).toMatch(/[Cc]omeç/);
+    expect(texto(await cliente.callTool({ name: "listar_conversas", arguments: {} }))).toContain("Crie uma planilha de vendas fictícia");
+  });
+});
+
+describe("D114: os gatilhos", () => {
+  function montar() {
+    const casa = pastaTemporaria();
+    const banco = new Banco(join(casa, ".hubagentes"));
+    abertos.push({ fechar: async () => banco.fechar() });
+    const rodadas: { sessao: string; detalhe: string }[] = [];
+    let agora = new Date(2026, 11, 19, 10, 0);
+    const gatilhos = criarGatilhos({
+      banco,
+      permissoes: criarPermissoes(join(casa, ".hubagentes"), casa),
+      rodar: (sessao, _motivo, detalhe) => (rodadas.push({ sessao, detalhe }), `x${rodadas.length}`),
+      git: async () => "abc123 primeira\n",
+      agora: () => agora,
+    });
+    const sessao = (id: string) =>
+      banco.gravarSessao({ id, titulo: id, criada_em: agora.toISOString(), atualizada_em: agora.toISOString(), ativa: true, execucoes: 0, plano: "p1" });
+    return { casa, banco, gatilhos, rodadas, sessao, passar: (ms: number) => (agora = new Date(agora.getTime() + ms)) };
+  }
+
+  it("arquivo: a primeira olhada só anota; um arquivo novo que combina roda o plano guardado", async () => {
+    const { casa, gatilhos, rodadas, sessao } = montar();
+    const pasta = join(casa, "Entrada");
+    mkdirSync(pasta);
+    writeFileSync(join(pasta, "antigo.csv"), "a");
+    sessao("s1");
+    const g = gatilhos.criar("s1", { tipo: "arquivo", pasta, padrao: "*.csv" });
+    expect(await gatilhos.conferir()).toEqual([]);
+    writeFileSync(join(pasta, "nota.txt"), "não combina");
+    expect(await gatilhos.conferir()).toEqual([]);
+    writeFileSync(join(pasta, "vendas.csv"), "mes,valor");
+    expect(await gatilhos.conferir()).toEqual(["x1"]);
+    expect(rodadas[0]).toMatchObject({ sessao: "s1", detalhe: expect.stringContaining("vendas.csv") });
+    // Pausado não roda.
+    gatilhos.ativar(g.id, false);
+    writeFileSync(join(pasta, "outro.csv"), "x");
+    expect(await gatilhos.conferir()).toEqual([]);
+  });
+
+  it("um gatilho inválido é recusado com o motivo", () => {
+    const { gatilhos, sessao } = montar();
+    sessao("s1");
+    expect(() => gatilhos.criar("s1", { tipo: "arquivo", pasta: "" })).toThrow(/pasta/);
+    expect(() => gatilhos.criar("nao-existe", { tipo: "limite", falhas_acima_de: 3 })).toThrow();
   });
 });

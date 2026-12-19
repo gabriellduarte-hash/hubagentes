@@ -1,0 +1,284 @@
+/**
+ * O estado do painel: as conversas, a conversa aberta (eventos + o que está ao vivo), as IAs
+ * conectadas e a rota. Os avisos do hub chegam por SSE (/api/eventos): a conversa aberta busca só
+ * os eventos novos (?desde=), a lista se refaz quando a revisão muda.
+ */
+import type { Agendamento, AnexoDaConversa, EventoDaSessao, GatilhoDaSessao, ModeloIa, Provedor, Sessao } from "@hubagentes/nucleo";
+import { create } from "zustand";
+import { mensagemDe, pedir } from "./api";
+import type { AoVivo, ConversaAberta, EstadoDasIas, ListaDeSessoes } from "./tipos";
+
+export type Rota = { tela: "nova" } | { tela: "conversa"; id: string } | { tela: "conectar" };
+
+export function lerRota(hash: string): Rota {
+  const h = hash.replace(/^#\/?/, "");
+  if (h === "conectar") return { tela: "conectar" };
+  const m = /^c\/(.+)$/.exec(h);
+  if (m) return { tela: "conversa", id: decodeURIComponent(m[1]!) };
+  return { tela: "nova" };
+}
+
+export const hashDaRota = (r: Rota) => (r.tela === "conversa" ? `#/c/${encodeURIComponent(r.id)}` : r.tela === "conectar" ? "#/conectar" : "#/");
+
+export interface Loja {
+  /** undefined: ainda conferindo; false: o hub não respondeu. */
+  ligado: boolean | undefined;
+  versao: string;
+  rota: Rota;
+  sessoes: Sessao[];
+  aoVivo: Record<string, AoVivo>;
+  rev: number;
+  aberta: ConversaAberta | undefined;
+  ias: EstadoDasIas;
+  modelos: Partial<Record<Provedor, ModeloIa[]>>;
+  /** A pasta e a IA escolhidas antes de a conversa existir. */
+  rascunho: { pasta?: string | undefined; ia?: { provedor: Provedor; modelo: string } | undefined };
+  aviso: string | undefined;
+  /** Um pedido para o campo de texto ganhar foco (o "Ajustar" do plano). */
+  focarCampo: number;
+
+  iniciar(): Promise<void>;
+  irPara(rota: Rota): void;
+  carregarSessoes(): Promise<void>;
+  carregarAberta(completa?: boolean): Promise<void>;
+  carregarIas(): Promise<void>;
+  carregarModelos(provedor: Provedor): Promise<void>;
+  enviar(texto: string, arquivos?: AnexoDaConversa[]): Promise<boolean>;
+  mudar(p: { titulo?: string; pasta?: string | null; ia?: { provedor: Provedor; modelo: string } | null; ativa?: boolean }): Promise<void>;
+  ajustar(plano: string, etapa: string | undefined, ia: Provedor | "auto", modelo: string): Promise<void>;
+  comecar(plano: string): Promise<void>;
+  agendar(plano: string, agendamento?: Agendamento): Promise<void>;
+  desagendar(): Promise<void>;
+  parar(): Promise<void>;
+  tentar(etapa: string, ia?: { provedor: Provedor; modelo: string }): Promise<void>;
+  desfazer(copia: string): Promise<void>;
+  responder(pedido: string, permitir: boolean): Promise<void>;
+  apagar(id: string): Promise<void>;
+  criarGatilho(gatilho: GatilhoDaSessao): Promise<void>;
+  mudarGatilho(id: string, acao: "ativar" | "pausar" | "remover"): Promise<void>;
+  avisar(texto: string | undefined): void;
+  pedirFoco(): void;
+}
+
+/**
+ * Junta o que o hub mandou com o que o painel já tinha: os eventos novos vão no fim, os trocados
+ * (o plano ajustado, aprovado) ficam no lugar. Resposta completa: troca tudo.
+ */
+export function juntarEventos(antes: readonly EventoDaSessao[] | undefined, r: Pick<ConversaAberta, "eventos" | "trocados" | "completo">, desde: number): EventoDaSessao[] {
+  if (!antes || !desde || r.completo !== false) return r.eventos;
+  const trocados = new Map((r.trocados ?? []).map((e) => [e.id, e]));
+  return [...antes.map((e) => trocados.get(e.id) ?? e), ...r.eventos.filter((e) => e.seq > desde)];
+}
+
+let fonte: EventSource | undefined;
+let buscando: Promise<void> | undefined;
+let deNovo = false;
+let esperaLista: ReturnType<typeof setTimeout> | undefined;
+
+export const useLoja = create<Loja>()((set, get) => {
+  /** Roda uma ação da conversa aberta; o erro vira aviso. */
+  const naAberta = async (fazer: (id: string) => Promise<unknown>) => {
+    const id = get().aberta?.sessao.id;
+    if (!id) return;
+    try {
+      await fazer(id);
+      await get().carregarAberta();
+    } catch (erro) {
+      get().avisar(mensagemDe(erro));
+    }
+  };
+  const rotaSessao = (id: string, acao: string) => `/api/sessoes/${encodeURIComponent(id)}/${acao}`;
+
+  const ouvir = () => {
+    if (fonte || typeof EventSource === "undefined") return;
+    fonte = new EventSource("/api/eventos");
+    fonte.addEventListener("mudou", (m) => {
+      const aviso = JSON.parse((m as MessageEvent<string>).data) as { rev: number; sessoes: string[]; vivo: Record<string, AoVivo | null> };
+      const aoVivo = { ...get().aoVivo };
+      for (const [id, v] of Object.entries(aviso.vivo)) {
+        if (v) aoVivo[id] = v;
+        else delete aoVivo[id];
+      }
+      const aberta = get().aberta;
+      set({ aoVivo, ...(aberta && aberta.sessao.id in aviso.vivo ? { aberta: { ...aberta, aoVivo: aviso.vivo[aberta.sessao.id] ?? null } } : {}) });
+      if (aberta && aviso.sessoes.includes(aberta.sessao.id)) void get().carregarAberta();
+      if (aviso.rev !== get().rev) {
+        clearTimeout(esperaLista);
+        esperaLista = setTimeout(() => void get().carregarSessoes(), 150);
+      }
+      if (get().ligado === false) set({ ligado: true });
+    });
+    fonte.addEventListener("ia", () => void get().carregarIas());
+    let caiu = false;
+    fonte.addEventListener("open", () => {
+      // Voltou depois de cair: o hub pode ter reiniciado. Recarrega tudo.
+      if (!caiu) return;
+      caiu = false;
+      void get().carregarSessoes().catch(() => undefined);
+      void get().carregarIas().catch(() => undefined);
+      void get().carregarAberta(true);
+    });
+    fonte.onerror = () => {
+      caiu = true;
+      // O EventSource tenta de novo sozinho; a tela mostra que o hub caiu só se a lista também falhar.
+      void get()
+        .carregarSessoes()
+        .catch(() => undefined);
+    };
+  };
+
+  return {
+    ligado: undefined,
+    versao: "",
+    rota: typeof location === "undefined" ? { tela: "nova" } : lerRota(location.hash),
+    sessoes: [],
+    aoVivo: {},
+    rev: 0,
+    aberta: undefined,
+    ias: { conexoes: [] },
+    modelos: {},
+    rascunho: {},
+    aviso: undefined,
+    focarCampo: 0,
+
+    async iniciar() {
+      try {
+        const v = await pedir<{ versao: string }>("/api/versao");
+        set({ versao: v.versao });
+        await Promise.all([get().carregarSessoes(), get().carregarIas()]);
+        set({ ligado: true });
+      } catch {
+        set({ ligado: false });
+        return;
+      }
+      ouvir();
+      if (typeof window !== "undefined") {
+        window.addEventListener("hashchange", () => {
+          const rota = lerRota(location.hash);
+          set({ rota });
+          if (rota.tela === "conversa") void get().carregarAberta(true);
+        });
+      }
+      const rota = get().rota;
+      if (rota.tela === "conversa") await get().carregarAberta(true);
+      else if (rota.tela === "nova" && !get().ias.conexoes.length) get().irPara({ tela: "conectar" });
+    },
+
+    irPara(rota) {
+      const mudou = JSON.stringify(rota) !== JSON.stringify(get().rota);
+      set({ rota, ...(rota.tela !== "conversa" ? { aberta: undefined } : get().aberta?.sessao.id !== rota.id ? { aberta: undefined } : {}) });
+      if (typeof location !== "undefined" && location.hash !== hashDaRota(rota)) history.pushState(null, "", hashDaRota(rota));
+      if (rota.tela === "conversa" && mudou) void get().carregarAberta(true);
+    },
+
+    async carregarSessoes() {
+      try {
+        const lista = await pedir<ListaDeSessoes>("/api/sessoes");
+        set({ sessoes: lista.sessoes, aoVivo: lista.aoVivo, rev: lista.rev, ligado: true });
+      } catch (erro) {
+        if ((erro as { status?: number }).status === 0) set({ ligado: false });
+        throw erro;
+      }
+    },
+
+    async carregarAberta(completa = false) {
+      if (buscando) {
+        deNovo = true;
+        return buscando;
+      }
+      buscando = (async () => {
+        do {
+          deNovo = false;
+          const rota = get().rota;
+          if (rota.tela !== "conversa") return;
+          const atual = get().aberta;
+          const mesma = !completa && atual?.sessao.id === rota.id ? atual : undefined;
+          const desde = mesma?.eventos.at(-1)?.seq ?? 0;
+          try {
+            const r = await pedir<ConversaAberta>(`/api/sessoes/${encodeURIComponent(rota.id)}${desde ? `?desde=${desde}&rev=${mesma?.rev ?? 0}` : ""}`);
+            if (get().rota.tela !== "conversa" || (get().rota as { id: string }).id !== rota.id) continue;
+            set({ aberta: { ...r, eventos: juntarEventos(get().aberta?.sessao.id === rota.id ? get().aberta?.eventos : undefined, r, desde) } });
+          } catch (erro) {
+            get().avisar(mensagemDe(erro));
+            if ((erro as { status?: number }).status === 404) get().irPara({ tela: "nova" });
+            return;
+          }
+          completa = false;
+        } while (deNovo);
+      })().finally(() => {
+        buscando = undefined;
+      });
+      return buscando;
+    },
+
+    async carregarIas() {
+      const ias = await pedir<EstadoDasIas>("/api/ia");
+      set({ ias });
+    },
+
+    async carregarModelos(provedor) {
+      if (get().modelos[provedor]) return;
+      try {
+        const { modelos } = await pedir<{ modelos: ModeloIa[] }>(`/api/ia/modelos?provedor=${provedor}`);
+        set({ modelos: { ...get().modelos, [provedor]: modelos } });
+      } catch {
+        set({ modelos: { ...get().modelos, [provedor]: [] } });
+      }
+    },
+
+    async enviar(texto, arquivos) {
+      const rota = get().rota;
+      try {
+        let id = rota.tela === "conversa" ? rota.id : undefined;
+        if (!id) {
+          const { rascunho } = get();
+          const { sessao } = await pedir<{ sessao: Sessao }>("/api/sessoes", { ...(rascunho.pasta ? { pasta: rascunho.pasta } : {}), ...(rascunho.ia ? { ia: rascunho.ia } : {}) });
+          id = sessao.id;
+          set({ rascunho: {}, sessoes: [sessao, ...get().sessoes] });
+          get().irPara({ tela: "conversa", id });
+        }
+        await pedir(rotaSessao(id, "falar"), { texto, ...(arquivos?.length ? { arquivos } : {}) });
+        await get().carregarAberta();
+        return true;
+      } catch (erro) {
+        get().avisar(mensagemDe(erro));
+        return false;
+      }
+    },
+
+    mudar: (p) => naAberta((id) => pedir(rotaSessao(id, "mudar"), p)),
+    ajustar: (plano, etapa, ia, modelo) => naAberta((id) => pedir(rotaSessao(id, "ajustar"), { plano, ...(etapa ? { etapa } : {}), ia, modelo })),
+    comecar: (plano) => naAberta((id) => pedir(rotaSessao(id, "comecar"), { plano })),
+    agendar: (plano, agendamento) =>
+      naAberta((id) => pedir(rotaSessao(id, "agendar"), { plano, ...(agendamento ? { agendamento } : {}), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone })),
+    desagendar: () => naAberta((id) => pedir(rotaSessao(id, "desagendar"), {})),
+    parar: () => naAberta((id) => pedir(rotaSessao(id, "parar"), {})),
+    tentar: (etapa, ia) => naAberta((id) => pedir(rotaSessao(id, "tentar"), { etapa, ...(ia ? { ia } : {}) })),
+    desfazer: (copia) =>
+      naAberta(async (id) => {
+        const r = await pedir<{ desfeitos: number; mantidos: number }>(rotaSessao(id, "desfazer"), { copia });
+        if (r.mantidos) get().avisar(`${r.mantidos} arquivo(s) mudaram depois e ficaram como estão.`);
+      }),
+    responder: (pedido, permitir) => naAberta(() => pedir(`/api/pedidos/${encodeURIComponent(pedido)}`, { permitir })),
+
+    async apagar(id) {
+      try {
+        await pedir(`/api/sessoes/${encodeURIComponent(id)}`, undefined, "DELETE");
+        set({ sessoes: get().sessoes.filter((s) => s.id !== id) });
+        if (get().aberta?.sessao.id === id) get().irPara({ tela: "nova" });
+      } catch (erro) {
+        get().avisar(mensagemDe(erro));
+      }
+    },
+
+    criarGatilho: (gatilho) => naAberta((sessao) => pedir("/api/gatilhos", { sessao, gatilho })),
+    mudarGatilho: (id, acao) => naAberta(() => pedir(`/api/gatilhos/${encodeURIComponent(id)}/${acao}`, {})),
+
+    avisar(texto) {
+      set({ aviso: texto });
+    },
+    pedirFoco() {
+      set({ focarCampo: get().focarCampo + 1 });
+    },
+  };
+});

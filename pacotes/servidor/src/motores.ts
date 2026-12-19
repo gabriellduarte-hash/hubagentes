@@ -480,9 +480,10 @@ export function motorAntigravity(antigravity: AntigravityDoHub | undefined, gate
     const usos: UsoDeFerramenta[] = [];
     let sessao: SessaoDoMotor | undefined;
     e.aoEvento?.({ tipo: "pensando" });
-    const aberto = e.ferramentas.length ? gateway?.abrir(e.ferramentas, comEventosDeFerramenta(e, usos)) : undefined;
+    const aberto = e.ferramentas.length && !e.cwd ? gateway?.abrir(e.ferramentas, comEventosDeFerramenta(e, usos)) : undefined;
     try {
       const r = await antigravity.rodar({
+        ...(e.cwd ? { cwd: e.cwd } : {}),
         instrucoes: e.instrucoes,
         pedido: e.pedido,
         modelo: e.modelo,

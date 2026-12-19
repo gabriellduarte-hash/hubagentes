@@ -4,7 +4,7 @@
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
-  "description": "Servidor local do hubagentes: guarda o espaço em arquivo, serve o HUD e expõe as ferramentas MCP.",
+  "description": "Servidor local do hubagentes (D114): conversas, planos e execuções nas IAs da pessoa, o painel e o MCP.",
   "bin": {
     "hubagentes": "./bin/hubagentes.mjs"
   },
@@ -14,9 +14,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
-    "@hubagentes/contratos": "0.2.0-beta.10",
     "@hubagentes/nucleo": "0.2.0-beta.10",
-    "@hubagentes/sdk": "0.2.0-beta.10",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@napi-rs/keyring": "2.1.2",
     "fflate": "0.8.3",

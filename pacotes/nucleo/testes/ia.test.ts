@@ -1,17 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  candidatosRecomendados,
-  conversar,
-  detectarProvedor,
-  ErroMotor,
-  erroDoProvedor,
-  listarModelos,
-  type ModeloIa,
-  modeloDoPerfil,
-  modeloReserva,
-  motorEfetivo,
-  testarIa,
-} from "../src";
+import { candidatosRecomendados, conversar, detectarProvedor, ErroMotor, erroDoProvedor, listarModelos, type ModeloIa, modeloDoPerfil, modeloReserva, testarIa } from "../src";
 
 const m = (...ids: string[]): ModeloIa[] => ids.map((id) => ({ id, nome: id }));
 
@@ -92,16 +80,6 @@ describe("IA da equipe: teste de conexão", () => {
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch;
     await expect(testarIa("ollama", "", { buscar })).rejects.toMatchObject({ tipo: "rede", ajuda: { texto: expect.stringMatching(/Ollama/) } });
-  });
-});
-
-describe("IA de cada parte", () => {
-  const caderno = { motor_padrao: { provedor: "groq" as const, modelo: "m" } };
-  it("a da parte, a principal, ou nenhuma", () => {
-    expect(motorEfetivo({ motor: { provedor: "gemini", modelo: "g" } }, caderno)).toEqual({ provedor: "gemini", modelo: "g" });
-    expect(motorEfetivo({}, caderno)).toEqual(caderno.motor_padrao);
-    expect(motorEfetivo(undefined, caderno)).toEqual(caderno.motor_padrao);
-    expect(motorEfetivo({}, {})).toBeUndefined();
   });
 });
 

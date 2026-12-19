@@ -66,6 +66,11 @@ export interface RodadaAntigravity {
   /** Etapa 23: a conversa de uma tentativa anterior desta etapa, para continuar. */
   retomar?: string | undefined;
   aoSessao?: ((id: string, retomada: boolean) => void) | undefined;
+  /**
+   * D114: a pasta da conversa. O agy trabalha nela com as ferramentas de arquivo dele (os comandos
+   * continuam negados) e sem as ferramentas do hub (o arquivo delas ficaria dentro da pasta).
+   */
+  cwd?: string | undefined;
 }
 
 export interface ResultadoAntigravity {
@@ -171,7 +176,7 @@ export function criarAntigravity(op: { pasta: string; comando?: string[] | (() =
     mkdirSync(join(pasta, ".agents"), { recursive: true });
     const regras = join(pasta, ".agents", "hub-settings.json");
     writeFileSync(regras, JSON.stringify({ permissions: { allow: ["mcp(hubagentes/*)"], deny: ["command(*)"] } }));
-    if (r.gateway) writeFileSync(join(pasta, ".agents", "mcp_config.json"), JSON.stringify({ mcpServers: { hubagentes: { serverUrl: r.gateway.url } } }));
+    if (r.gateway && !r.cwd) writeFileSync(join(pasta, ".agents", "mcp_config.json"), JSON.stringify({ mcpServers: { hubagentes: { serverUrl: r.gateway.url } } }));
     const limpar = () => rmSync(pasta, { recursive: true, force: true });
     const args = [
       "--input-format",
@@ -194,7 +199,7 @@ export function criarAntigravity(op: { pasta: string; comando?: string[] | (() =
       const textos = new Map<number, string>();
       let todo = "";
       const [programa, ...antes] = comandoParaRodar(comandoAgora());
-      const filho = spawn(programa!, [...antes, ...args], { cwd: pasta, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      const filho = spawn(programa!, [...antes, ...args], { cwd: r.cwd ?? pasta, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       // Com a resposta, o agy sai sozinho (a entrada já fechou) e guarda a conversa; com erro ou
       // "Parar", o processo é encerrado. A pasta da rodada some quando ele fecha.
       const acabar = (erro?: unknown, valor?: ResultadoAntigravity) => {

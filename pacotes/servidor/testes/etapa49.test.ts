@@ -7,14 +7,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { comecarRodada, type ContextoVida, ErroMotor, receberEntrada, type Tarefa, vidaNova } from "@hubagentes/nucleo";
+import { ErroMotor } from "@hubagentes/nucleo";
 import { afterEach, describe, expect, it } from "vitest";
 import { comandoDoAcp, rodarNoAcp, testarAcp } from "../src/acp";
 import { criarCofre } from "../src/cofre";
 import { criarGateway, type PedidoDoMotor } from "../src/gateway";
-import { criarIa } from "../src/ia";
 import { criarPermissoes } from "../src/permissoes";
-import { armazemDeTeste, catalogo, pastaTemporaria } from "./apoio";
+import { pastaTemporaria } from "./apoio";
 
 const AGENTE = [process.execPath, join(import.meta.dirname, "acp-falso.mjs")];
 
@@ -177,117 +176,4 @@ describe("Etapa 49: uma etapa num agente ACP", () => {
     expect(await testarAcp(AGENTE, pastaTemporaria())).toEqual({ agente: "Agente de Mentira 0.1", carregaSessao: true, ferramentasDoHub: true });
     expect(recebido(registro).map((x) => x.method)).toEqual(["initialize", "session/new"]);
   });
-});
-
-const CODIGO: Tarefa = {
-  id: "loja",
-  nome: "Totais da loja",
-  descricao: "",
-  agendamento: { tipo: "manual" },
-  fuso: "America/Sao_Paulo",
-  ativa: true,
-  criada_em: new Date().toISOString(),
-  fluxo: {
-    nos: [
-      { id: "pedido", tipo: "entrada", rotulo: "Pedido" },
-      { id: "codigo", tipo: "parte", receita: "desenvolvedor", titulo: "Ajustar o total", instrucoes: "Ajuste o cálculo do total.", motor: { provedor: "acp", modelo: "padrão" } },
-      { id: "resultado", tipo: "saida", rotulo: "Resultado", formato: "texto" },
-    ],
-    ligacoes: [
-      { de: "pedido", para: "codigo" },
-      { de: "codigo", para: "resultado" },
-    ],
-  },
-};
-
-/** Uma tarefa de uma parte só, feita pelo agente ACP, com a receita dada. */
-const comReceita = (receita: string): Tarefa => ({
-  ...CODIGO,
-  fluxo: { ...CODIGO.fluxo, nos: CODIGO.fluxo.nos.map((n) => (n.tipo === "parte" ? { ...n, receita } : n)) },
-});
-
-describe("Etapa 49: o agente ACP no hub", () => {
-  let http: Server | undefined;
-  afterEach(() => {
-    http?.close();
-    http = undefined;
-  });
-
-  /** Um hub com o gateway de verdade, a pasta de código liberada e o agente de mentira conectado pelo comando. */
-  async function hubComAgente(tarefa: Tarefa) {
-    const gateway = criarGateway(() => `http://127.0.0.1:${(http!.address() as AddressInfo).port}`);
-    http = createServer(async (req, res) => {
-      const partes: Buffer[] = [];
-      for await (const p of req) partes.push(p as Buffer);
-      const texto = Buffer.concat(partes).toString();
-      await gateway.tratar(req, res, texto ? JSON.parse(texto) : undefined);
-    });
-    await new Promise<void>((pronto) => http!.listen(0, "127.0.0.1", pronto));
-    const registro = comRegistro();
-    process.env.ACP_FALSO_GRAVA = "1";
-    const loja = pastaTemporaria();
-    writeFileSync(join(loja, "totais.py"), "total = 0\n");
-    const permissoes = criarPermissoes(pastaTemporaria(), pastaTemporaria());
-    permissoes.autorizar(loja, true, true);
-    const armazem = armazemDeTeste();
-    const r0 = armazem.retrato();
-    armazem.aplicar([{ secao: "tarefas", base: r0.revisoes.tarefas ?? 0, valor: [tarefa] }]);
-    const ia = criarIa({ armazem, catalogo, cofre: criarCofre(pastaTemporaria(), "arquivo"), permissoes, pastaSaidas: pastaTemporaria(), gateway, esperas: [0] });
-    // O comando é a "chave": o hub testa (sem mandar pedido) e guarda em partes.
-    const conexao = await ia.conectar("acp", `"${process.execPath}" ${join(import.meta.dirname, "acp-falso.mjs")}`);
-    const rodar = async () => {
-      let n = 0;
-      armazem.transacao((r) => {
-        const t = r.espaco.tarefas[0]!;
-        const ctx: ContextoVida = { agora: new Date(), novoId: () => `id-${++n}`, catalogo, tarefa: t, caderno: r.espaco.caderno };
-        return { vidas: { [tarefa.id]: receberEntrada(comecarRodada(vidaNova(), ctx), ctx, "O total está errado.") }, resultado: undefined };
-      });
-      await Promise.all(ia.rodar());
-      return armazem.retrato().vidas[tarefa.id]!.eventos;
-    };
-    return { ia, gateway, registro, loja, conexao, rodar };
-  }
-
-  it("conecta pelo comando, faz a etapa na pasta de código com as regras do hub, e cada ação vira um cartão", async () => {
-    const { ia, gateway, registro, loja, conexao, rodar } = await hubComAgente(CODIGO);
-    try {
-      expect(conexao.teste).toMatchObject({ respondeu: "Agente de Mentira 0.1", ferramentas: true });
-      const eventos = await rodar();
-
-      const entrega = eventos.find((e) => e.tipo === "entrega");
-      expect(entrega?.texto).toContain("Editei o total.");
-      const cartoes = eventos.filter((e) => e.tipo === "ferramenta");
-      expect(cartoes.map((e) => e.texto.split("\n")[0])).toEqual(["Leu vendas.csv", "Editou totais.py", "Rodou `npm test` (sem pedir ao hub)"]);
-      expect(cartoes[1]!.dados).toMatchObject({ ferramenta: "editar_codigo", propria: "acp.edit", ok: true, mais: 2, menos: 1 });
-      expect(cartoes[2]!.dados).toMatchObject({ ferramenta: "terminal", propria: "acp.execute", saida: "1 passou" });
-
-      // O agente trabalhou na pasta de código liberada, com as ferramentas do hub pelo MCP.
-      const novo = recebido(registro).filter((x) => x.method === "session/new").at(-1)!;
-      expect(novo).toMatchObject({ params: { cwd: loja, mcpServers: [{ type: "http", name: "hubagentes" }] } });
-      expect(gateway.abertos()).toBe(0);
-
-      // A cópia de antes (Etapa 33): o que ele mudou dá para desfazer.
-      expect(readFileSync(join(loja, "totais.py"), "utf8")).toBe("total = sum(linhas)\nprint(total)\n");
-      const copia = eventos.find((e) => e.dados?.copia);
-      expect(copia?.texto).toMatch(/mudou 2 arquivos .*Dá para desfazer/);
-    } finally {
-      ia.parar();
-    }
-  }, 30_000);
-
-  it("numa etapa só de leitura, o hub nega a edição, e o que o agente gravou sem pedir ainda dá para desfazer", async () => {
-    const { ia, rodar, loja } = await hubComAgente(comReceita("revisor-qualidade"));
-    try {
-      const eventos = await rodar();
-      expect(eventos.find((e) => e.tipo === "entrega")?.texto).toContain("Não deixaram editar.");
-      expect(readFileSync(join(loja, "totais.py"), "utf8")).toBe("total = 0\n");
-      // O log dos testes foi gravado sem pedir: a pasta de trabalho do agente entra na cópia mesmo
-      // sem ferramenta de escrita na etapa (como a do Codex).
-      expect(readFileSync(join(loja, "testes.log"), "utf8")).toBe("1 passou\n");
-      const copia = eventos.find((e) => e.dados?.copia);
-      expect(copia?.texto).toMatch(/mudou 1 arquivo .*Dá para desfazer/);
-    } finally {
-      ia.parar();
-    }
-  }, 30_000);
 });

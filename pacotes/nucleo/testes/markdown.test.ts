@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dizQueEnviouEmail, emailDaSaida, emailsDoPedido, markdownParaHtml, markdownParaTexto, montarPedido, tituloDoMarkdown } from "../src/index";
+import { dizQueEnviouEmail, emailDaSaida, emailsDoPedido, markdownParaHtml, markdownParaTexto, tituloDoMarkdown } from "../src/index";
 
 /** O começo da entrega do teste do Gabriel (2026-11-28), com o mesmo jeito de escrever. */
 const ENTREGA = `**Resumo do Documento - Estudo de Caso: Loja de Calçados Passo Certo**  
@@ -65,9 +65,4 @@ describe("destino e envio de verdade (D36)", () => {
     expect(dizQueEnviouEmail("Resumo do estudo de caso.")).toBe(false);
   });
 
-  it("toda etapa pede a entrega limpa, sem relato do processo nem [Seu Nome]", () => {
-    const p = montarPedido({ tarefa: "Resuma", entradas: [], ajustes: [], checklist: [] }).texto;
-    expect(p).toContain("Entregue só o resultado pedido, do jeito que ele vai ser usado.");
-    expect(p).toContain("[Seu Nome]");
-  });
 });

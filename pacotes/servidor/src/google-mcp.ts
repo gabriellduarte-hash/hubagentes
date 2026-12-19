@@ -15,7 +15,7 @@
  * O que as regras de proteção de dados do Google filtram (`omittedContent`) não volta com
  * aprovação nenhuma: a ferramenta diz isso ao agente, para ele avisar a pessoa.
  */
-import { type Ferramenta, servicosGoogleDoCargo } from "@hubagentes/nucleo";
+import type { Ferramenta } from "@hubagentes/nucleo";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
@@ -297,6 +297,3 @@ export function criarGoogleMcp(op: OpcoesGoogleMcp) {
 }
 
 export type GoogleMcp = ReturnType<typeof criarGoogleMcp>;
-
-/** D64: os serviços do Google que um cargo usa (a regra mora no núcleo, para a tela usar a mesma). */
-export const servicosDoCargo: (cargo: { ferramentas: readonly string[] } | undefined) => ServicoGoogle[] = servicosGoogleDoCargo;

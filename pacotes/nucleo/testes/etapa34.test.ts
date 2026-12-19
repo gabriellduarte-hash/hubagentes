@@ -1,15 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  capacidadesDaIa,
-  cartaoDoUso,
-  comandoArriscado,
-  DO_HUB_POR_PROPRIA,
-  FERRAMENTAS_DO_CLAUDE_CODE,
-  FERRAMENTAS_PROPRIAS,
-  pedidoDaPropria,
-  sugerirIa,
-  usoDaPropria,
-} from "../src";
+import { capacidadesDaIa, comandoArriscado, DO_HUB_POR_PROPRIA, FERRAMENTAS_DO_CLAUDE_CODE, FERRAMENTAS_PROPRIAS, pedidoDaPropria, usoDaPropria } from "../src";
 
 describe("Etapa 34: cada IA com as ferramentas dela", () => {
   it("a tabela do que cada IA traz (§5.2)", () => {
@@ -23,16 +13,6 @@ describe("Etapa 34: cada IA com as ferramentas dela", () => {
       expect(FERRAMENTAS_DO_CLAUDE_CODE[s].length).toBeGreaterThan(0);
       expect(DO_HUB_POR_PROPRIA[s].length).toBeGreaterThan(0);
     }
-  });
-
-  it("numa etapa de código, quem edita e roda comandos sozinho ganha um ponto", () => {
-    const codigo = { codigo: true, ferramentas: true, imagem: false, contextoLongo: false, raciocinio: false, economico: false };
-    const s = sugerirIa(codigo, ["claude", "claude_code"]);
-    expect(s?.provedor).toBe("claude_code");
-    expect(s?.motivo).toContain("edita e roda comandos com as próprias ferramentas");
-    // Fora do código, nada muda.
-    const texto = { ...codigo, codigo: false, ferramentas: false, raciocinio: true };
-    expect(sugerirIa(texto, ["claude", "claude_code"])?.motivo ?? "").not.toContain("próprias ferramentas");
   });
 
   it("o pedido do Claude Code no vocabulário do hub", () => {
@@ -98,14 +78,4 @@ describe("Etapa 34: cada IA com as ferramentas dela", () => {
     expect(usoDaPropria("TodoWrite", { todos: [] }, { ok: true })).toBeUndefined();
   });
 
-  it("o cartão diz que foi a ferramenta da própria IA, com o diff e a saída", () => {
-    const u = usoDaPropria("Edit", { file_path: "/p/a.md", old_string: "um", new_string: "dois" }, { ok: true })!;
-    const c = cartaoDoUso({ id: "e1", em: "2026-12-13T12:00:00.000Z", texto: u.resumo, dados: { ferramenta: u.equivalente, propria: "Edit", ok: true, caminho: "~/p/a.md" } });
-    expect(c).toMatchObject({ tipo: "arquivos", estado: "concluido", nome: "Editar código · Edit (da própria IA)", resumo: "Editou a.md", alvo: "~/p/a.md" });
-    expect(c.detalhes).toEqual([{ rotulo: "Diff", texto: "- um\n+ dois" }]);
-    const b = usoDaPropria("Bash", { command: "npm test" }, { ok: false, resultado: "1 falhou" })!;
-    const cb = cartaoDoUso({ id: "e2", em: "2026-12-13T12:00:00.000Z", texto: b.resumo, dados: { ferramenta: b.equivalente, propria: "Bash", ok: false, saida: b.saida } });
-    expect(cb).toMatchObject({ estado: "falhou", nome: "Terminal · Bash (da própria IA)" });
-    expect(cb.detalhes).toEqual([{ rotulo: "Saída", texto: "1 falhou" }]);
-  });
 });

@@ -1,28 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { arquivosDaSaida, assuntoDoPedido, emailDaSaida, montarPedido, type Roteiro, tituloDoMarkdown } from "../src/index";
+import { arquivosDaSaida, assuntoDoPedido, emailDaSaida, tituloDoMarkdown } from "../src/index";
 
-const ROTEIRO: Roteiro = {
-  titulo: "Pedidos não faturados",
-  etapas: [
-    { tipo: "fazer", descricao: "Liste os pedidos não faturados", para: [], anexar: [] },
-    { tipo: "enviar_email", descricao: "Envie a planilha", para: ["gabriel@empresa.com.br"], anexar: [] },
-  ],
-  quando: { tipo: "agora", descricao: "" },
-  duvidas: [],
-  origem: "simples",
-};
 
 const TABELA = "| Data do pedido | Pedidos não faturados | Valor vendido |\n|---|---|---|\n| 25/11/2026 | 36 | R$ 20.915,89 |";
-
-describe("envio por e-mail: o agente que não envia não finge (D44)", () => {
-  it("quem não tem a ferramenta lê que o envio é do hub, com a confirmação da pessoa", () => {
-    const base = { tarefa: "Liste os pedidos", entradas: [], ajustes: [], checklist: [], roteiro: ROTEIRO };
-    const sem = montarPedido({ ...base, envia: false }).texto;
-    expect(sem).toContain("2. Envie a planilha Para: gabriel@empresa.com.br. Quem envia é o hub");
-    expect(sem).not.toContain("Use a ferramenta enviar_email");
-    expect(montarPedido({ ...base, envia: true }).texto).toContain("Use a ferramenta enviar_email");
-  });
-});
 
 describe("o e-mail do resultado (D44)", () => {
   it("linha de tabela não vira assunto; sem título, o assunto vem do pedido, sem o envio e sem o endereço", () => {

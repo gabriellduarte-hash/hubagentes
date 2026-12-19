@@ -1,7 +1,6 @@
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { emailDaSaida, gerarDocx, gerarXlsx, lerArquivo, modeloAvulso, fluxoDoModelo, textoDoHtml, trechoDoConteudo } from "../src/index";
-import { catalogo } from "./apoio";
+import { emailDaSaida, gerarDocx, gerarXlsx, lerArquivo, textoDoHtml, trechoDoConteudo } from "../src/index";
 
 describe("arquivos como material", () => {
   it("Word: parágrafos e tabelas voltam como texto (ida e volta com o nosso gerador)", () => {
@@ -76,18 +75,6 @@ describe("resultado por e-mail", () => {
     expect(r.anexos).toEqual([]);
     expect(r.email.corpo).toContain("Tudo certo.");
     expect(emailDaSaida({ rotulo: "R", formato: "email", conteudo: "x" }, "T")).toBeUndefined();
-  });
-});
-
-describe("pedido avulso", () => {
-  it("material → uma parte → resultado, no formato da receita, sem agenda", () => {
-    const revisor = catalogo.get("revisor-qualidade")!;
-    const m = modeloAvulso(revisor);
-    expect(m).toMatchObject({ id: "pedidos-revisor-qualidade", nome: "Pedido", agendamento: { tipo: "manual" } });
-    const fluxo = fluxoDoModelo(m);
-    expect(fluxo.nos.map((n) => n.tipo)).toEqual(["entrada", "parte", "saida"]);
-    expect(fluxo.nos.find((n) => n.tipo === "saida")).toMatchObject({ formato: "documento" });
-    expect(modeloAvulso(catalogo.get("analista-dados")!).etapas.at(-1)).toMatchObject({ formato: "planilha" });
   });
 });
 

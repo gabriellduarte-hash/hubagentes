@@ -1,18 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  adaptadorDaIa,
-  capacidadesDaIa,
-  capacidadesQueFaltam,
-  descreverCapacidades,
-  type EventoDoMotor,
-  type FaseDoTrabalho,
-  mudancaNoTrabalho,
-  necessidadesDaEtapa,
-  pedidoAoRetomar,
-  sugerirIa,
-  textoDaJanela,
-  textoDaRetomada,
-} from "../src";
+import { adaptadorDaIa, capacidadesDaIa, capacidadesQueFaltam, descreverCapacidades, type EventoDoMotor, type FaseDoTrabalho, mudancaNoTrabalho, pedidoAoRetomar, textoDaJanela, textoDaRetomada } from "../src";
 
 describe("Etapa 23: o contrato da v0.4 (núcleo)", () => {
   it("cada IA cai num dos quatro adaptadores", () => {
@@ -88,11 +75,4 @@ describe("Etapa 23: o contrato da v0.4 (núcleo)", () => {
     expect(textoDaRetomada("claude_code")).toBe("continuou a conversa de antes no Claude Code");
   });
 
-  it("a sugestão de IA continua igual com as capacidades declaradas", () => {
-    const nec = necessidadesDaEtapa({ perfil_modelo: "codigo", ferramentas: ["ler_arquivo"] });
-    expect(sugerirIa(nec, ["groq", "codex"])?.provedor).toBe("codex");
-    const longo = necessidadesDaEtapa({ perfil_modelo: "equilibrado", ferramentas: [] }, { tokens: 50_000 });
-    // Material longo numa janela pequena perde pontos, como antes (agora pela janela declarada).
-    expect(sugerirIa(longo, ["ollama", "gemini"])?.provedor).toBe("gemini");
-  });
 });

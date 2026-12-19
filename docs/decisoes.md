@@ -5430,3 +5430,84 @@ A Etapa 49 faz o que a D102 deixou para mapear: um conector genérico para as IA
 - **No painel:** o cartão com o campo do comando.
 - **Ainda não testado com nenhum agente de verdade.** Os comandos de cada agente mudam entre
   versões, e o hub não instala nenhum.
+
+## D114. O hub vira a camada que une as IAs: a conversa como num CLI (2026-12-19)
+
+**Contexto.**
+- O teste do beta.10 mostrou que muito do visual aprovado no protótipo "HUD de Criação: execução
+  como no CLI" não tinha chegado ao painel.
+- A estrutura antiga continuava lá: tarefas, partes, receitas, o caderno da empresa e as páginas
+  que vinham dos agentes.
+- Uma tarefa nem saiu do lugar. O pedido era "crie uma planilha fictícia", e o hub travou
+  procurando a planilha. Uma IA normal teria entendido.
+
+**Decisão do Gabriel.** O hub é um conector para vários modelos, uma camada de unificação que não
+limita a IA. O trabalho é como no CLI ou no chat de uma IA: você planeja e delega a um modelo, e
+uma tarefa longa pode ir para mais de um. O que estiver fora disso sai, mesmo que contrarie
+decisões anteriores. O plano está em [plano-v1.md](plano-v1.md).
+
+**Ficam:**
+- Conectar: as IAs da conta (Codex, Claude Code, Antigravity), os outros jeitos (OpenRouter,
+  Ollama, chaves, ACP) e os serviços (e-mail, Google, GitHub, busca, servidores MCP);
+- os gatilhos e o agendamento;
+- o hub como servidor MCP.
+
+**Saem:**
+- o caderno da empresa;
+- as receitas, os agentes e os pacotes HPS, com `contratos`, o SDK e a página Extensões;
+- os projetos;
+- as páginas Desempenho e Comparar IAs;
+- o modo sem hub;
+- os limites que travavam o modelo:
+  - a conferência dos números;
+  - os critérios que mandavam refazer;
+  - a revisão obrigatória;
+  - as perguntas antes de começar;
+  - os modos por serviço.
+
+Isto substitui, no que conflita, as decisões de tarefas e partes (D82 em diante), do caderno, do
+roteiro do pedido (D37), da revisão (D65, D99), da conferência dos números (D97, D98) e das
+extensões (D77 a D80).
+
+**Os limites que ficam ("só o essencial", escolhido por ele).**
+- Na pasta da conversa, a IA é livre.
+- A confirmação só vale para enviar algo para fora e para mexer fora da pasta.
+- Tudo tem "Desfazer".
+
+**Como ficou.**
+- **No núcleo:** a sessão.
+  - Uma conversa é uma lista de eventos (você, a IA, o plano, a execução, a etapa, a ação, os
+    afazeres, o pedido, a decisão, o recado, a entrega, a falha, o fim, o desfeito, a nota).
+  - A IA da conversa responde em texto ou devolve um `<plano>`.
+  - Os textos para a IA dizem para criar dados fictícios quando o pedido pede, e nunca pedir o
+    arquivo que a pessoa mandou criar.
+- **No servidor:**
+  - um banco novo (`hub.db`);
+  - as etapas rodam pelo `depois_de`, ao mesmo tempo quando são independentes;
+  - "Tentar de novo" só na etapa que falhou;
+  - o ajuste de um plano aprovado vale para as etapas que ainda não começaram;
+  - as rotas `/api/sessoes`, o MCP novo e os gatilhos por conversa.
+- **O painel, reescrito do zero** com os valores do protótipo:
+  - Nova conversa;
+  - a Conversa, com o plano em cartões ou canvas, o terminal e a vista Etapas;
+  - Conectar.
+  - A busca da conversa aberta traz só o que mudou: os eventos novos e os trocados no lugar, como
+    o plano aprovado ou ajustado, pela revisão do hub. Se o hub reiniciou, a conversa vem inteira.
+- **Etapas ao mesmo tempo na mesma pasta.**
+  - Cada etapa guarda o que ela disse que escreveu.
+  - A foto de depois de uma etapa tira o que as outras escreveram enquanto ela rodava, e o
+    "Desfazer" dela não mexe nesses arquivos.
+  - O limite: um arquivo que nenhuma das duas disse que escreveu fica com as duas.
+
+**Testado:**
+- com IAs de mentira, nos testes:
+  - a conversa, o plano, as etapas em paralelo e o Desfazer de cada uma;
+  - os pedidos de confirmação, a falha e "Tentar de novo", o recado, o parar e o agendamento;
+  - os gatilhos, o MCP e a busca com os eventos trocados;
+  - as partes puras do painel, e o terminal e o plano renderizados;
+- na tela, num hub de teste com uma IA falsa:
+  - Conectar;
+  - o plano em cartões e em canvas;
+  - o terminal rodando, feito e com falha;
+  - a vista Etapas, o menu e "Começa sozinha".
+- **Ainda não testado com as IAs de verdade:** o roteiro está em [teste-v1.md](teste-v1.md).

@@ -1,17 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import {
-  arquivosDaSaida,
-  extrairEmails,
-  extrairTabelas,
-  formatoDaEntrega,
-  gerarDocx,
-  gerarXlsx,
-  iniciarExecucao,
-  proximaEtapa,
-  valorDaCelula,
-} from "../src/index";
-import { catalogo, entradasPapelaria, papelaria } from "./apoio";
+import { arquivosDaSaida, extrairEmails, extrairTabelas, gerarDocx, gerarXlsx, valorDaCelula } from "../src/index";
 
 const abrir = (dados: Uint8Array) => {
   const zip = unzipSync(dados);
@@ -135,23 +124,3 @@ describe("arquivos gerados", () => {
   });
 });
 
-describe("formato pedido ao agente", () => {
-  it("segue as ligações, passando por aprovações, até a saída", () => {
-    expect(formatoDaEntrega(papelaria, "respostas")).toBe("email"); // respostas → aprovação → rascunhos (e-mail)
-    expect(formatoDaEntrega(papelaria, "financeiro")).toBe("planilha");
-    expect(formatoDaEntrega(papelaria, "triagem")).toBeUndefined(); // vai para outro agente
-  });
-
-  it("entra no pedido da etapa", () => {
-    let ex = iniciarExecucao(papelaria, entradasPapelaria, catalogo, { id: "x", agora: "2026-11-23T10:00:00Z" });
-    ex = proximaEtapa(ex, catalogo).execucao;
-    const etapa = proximaEtapa(ex, catalogo).resposta;
-    expect(etapa.tipo === "etapa" && etapa.etapa.pedido.texto).not.toContain("Formato da entrega");
-    const financeiro = proximaEtapa(
-      { ...ex, passos: { ...ex.passos, triagem: { status: "concluido", resultado: "t", ajustes: [], entregas: 1 }, respostas: { status: "concluido", resultado: "r", ajustes: [], entregas: 1 }, revisar: { status: "aguardando_aprovacao", ajustes: [], entregas: 0 } } },
-      catalogo,
-    ).resposta;
-    expect(financeiro.tipo === "etapa" && financeiro.etapa.parte.titulo).toBe("Listar pedidos e cobranças");
-    expect(financeiro.tipo === "etapa" && financeiro.etapa.pedido.texto).toContain("## Formato da entrega\nEsta entrega vira uma planilha.");
-  });
-});

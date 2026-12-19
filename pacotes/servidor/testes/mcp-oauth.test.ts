@@ -8,7 +8,7 @@ import { criarCofre, type IdCofre } from "../src/cofre";
 import { iniciarServidor, type ServidorHub } from "../src/http";
 import { criarClientesMcp } from "../src/mcp-cliente";
 import { criarOAuthMcp, LoginMcpVencido } from "../src/mcp-oauth";
-import { armazemDeTeste, catalogo, pastaTemporaria } from "./apoio";
+import { pastaTemporaria } from "./apoio";
 
 interface OpcoesFalso {
   /** Sem registro automático: só o cliente da pessoa (como o Slack). */
@@ -290,7 +290,7 @@ describe("D81: o login pelo painel (rotas do hub e a volta em /oauth/mcp)", () =
     const falso = await servidorComLogin();
     abertos.push(falso);
     const pastaCofre = pastaTemporaria();
-    const hub: ServidorHub = await iniciarServidor({ armazem: armazemDeTeste(), catalogo, porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaCofre, "arquivo") });
+    const hub: ServidorHub = await iniciarServidor({ dados: pastaTemporaria(), porta: 0, agendar: false, pastaSaidas: pastaTemporaria(), cofre: criarCofre(pastaCofre, "arquivo") });
     abertos.push(hub);
     const porta = new URL(hub.url).port;
     const post = (c: string, corpo: unknown = {}) => fetch(`${hub.url}${c}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
@@ -309,8 +309,8 @@ describe("D81: o login pelo painel (rotas do hub e a volta em /oauth/mcp)", () =
     expect(adicionado.servidores[0]).toMatchObject({ nome: "notion", oauth: true, precisa_entrar: true, ferramentas: [] });
     expect(adicionado.entrar).toContain(`${falso.base}/authorize`);
 
-    let conexoes = (await (await fetch(`${hub.url}/api/conexoes`)).json()) as { conexoes: { id: string; conectada: boolean; diagnostico: { motivo: string } }[] };
-    expect(conexoes.conexoes.find((c) => c.id === "mcp:notion")?.diagnostico.motivo).toMatch(/pede login/);
+    let conexoes = (await (await fetch(`${hub.url}/api/conexoes`)).json()) as { mcp: { nome: string; precisa_entrar: boolean }[] };
+    expect(conexoes.mcp.find((c) => c.nome === "notion")?.precisa_entrar).toBe(true);
 
     // O navegador volta para o hub (localhost, a porta do hub).
     const volta = await permitir(adicionado.entrar ?? "");
@@ -326,7 +326,7 @@ describe("D81: o login pelo painel (rotas do hub e a volta em /oauth/mcp)", () =
     expect(ligado).not.toMatch(/at-1|rt-1|dcr-1|segredo/);
     expect((JSON.parse(ligado) as Resposta).servidores[0]).toMatchObject({ precisa_entrar: false, ferramentas: ["buscar_paginas"] });
     conexoes = (await (await fetch(`${hub.url}/api/conexoes`)).json()) as typeof conexoes;
-    expect(conexoes.conexoes.find((c) => c.id === "mcp:notion")?.conectada).toBe(true);
+    expect(conexoes.mcp.find((c) => c.nome === "notion")?.precisa_entrar).toBe(false);
     expect(JSON.stringify(conexoes)).not.toMatch(/at-1|rt-1/);
 
     // Sair da conta: volta a pedir login, e "Entrar" dá uma URL nova.

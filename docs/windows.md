@@ -41,36 +41,36 @@ No próprio Windows também dá para gerar, com o projeto instalado (parte 2):
 
 ### Roteiro de teste
 
-Na máquina limpa não precisa de Node: o app já traz tudo.
+Na máquina limpa não precisa de Node: o app já traz tudo. O roteiro completo da v1 está em
+[teste-v1.md](teste-v1.md); no Windows, confira também:
 
-1. **Primeiro uso.** Abra o hubagentes pelo menu Iniciar e siga a introdução.
+1. **Primeiro uso.** Abra o hubagentes pelo menu Iniciar: sem IA, ele abre em Conectar.
 2. **Uma IA.** Escolha uma destas:
-   - o **Ollama**: a introdução sugere o modelo e o download;
-   - uma **chave grátis** do Gemini ou do Groq;
    - o **Codex**, o **Claude Code** ou o **Antigravity**. **No app:** clique em "Instalar" na IA
      da sua conta e espere as linhas do instalador terminarem. Depois, "Entrar no navegador". Se a
      página de login mostrar um código, cole no app. Nada para digitar no PowerShell. O Claude
-     Code no Windows precisa do Git for Windows.
+     Code no Windows precisa do Git for Windows;
+   - em "Outros jeitos de conectar": o **Ollama** (o app sugere o modelo e o download) ou uma
+     **chave grátis** do Gemini ou do Groq.
 3. **Pedido simples.** "Resuma este texto: …".
-4. **Pedido com pesquisa.** "Pesquise o preço da resma de papel A4". Confira na conversa por
-   onde a busca foi.
+4. **Pedido com pesquisa.** "Pesquise o preço da resma de papel A4". Confira no terminal por onde
+   a busca foi.
 5. **Anexo e resultado.** Anexe um .docx ou .xlsx, peça um relatório e confira o arquivo em
-   Documentos\hubagentes. Se os seus Documentos estiverem no OneDrive, a pasta fica lá.
-6. **Pedido em várias partes.** Algo que junte áreas: o cartão mostra as partes e a IA de cada uma.
-7. **Ferramentas.**
-   - Autorize uma pasta de trabalho.
-   - Tente autorizar `C:\`: o hub tem que recusar.
-   - Faça a busca de teste.
+   Documentos\hubagentes\<conversa>. Se os seus Documentos estiverem no OneDrive, a pasta fica
+   lá.
+6. **Pedido em várias etapas.** Algo que junte trabalhos diferentes: o plano mostra as etapas e
+   a IA de cada uma, e o terminal mostra as que rodam juntas.
+7. **Fora da pasta.** Peça para salvar uma cópia na Área de Trabalho: o hub tem que pedir
+   confirmação, e negar não trava a conversa.
 8. **Bandeja.**
    - Feche a janela: o app continua na bandeja, perto do relógio.
    - Teste "Abrir junto com o computador".
-9. **Desempenho.** Abra a página depois de algumas execuções.
-10. **Desinstalar.** Configurações › Aplicativos › hubagentes.
+9. **Desinstalar.** Configurações › Aplicativos › hubagentes.
 
 **Onde ficam os dados:**
 
-- a pasta do hub é `%USERPROFILE%\.hubagentes`, com as conversas, as tarefas e as
-  permissões;
+- a pasta do hub é `%USERPROFILE%\.hubagentes`, com as conversas, as cópias do "Desfazer" e as
+  configurações;
 - as chaves ficam no Gerenciador de Credenciais do Windows.
 
 Para começar do zero de novo, apague a pasta `.hubagentes` e as credenciais "hubagentes" no
@@ -135,7 +135,7 @@ Remove-Item -Recurse -Force "$env:TEMP\hub-teste"
   funciona.
 - **O hub procura os programas além do PATH:** em `%USERPROFILE%\.local\bin`,
   `%APPDATA%\npm` e na pasta do Ollama.
-- **O terminal do Patch** usa o cmd. Ao passar do tempo, o hub fecha o comando e tudo o que ele
+- **O terminal do hub** usa o cmd. Ao passar do tempo, o hub fecha o comando e tudo o que ele
   abriu.
   - **Pode sem perguntar:** `dir`, `type` e `findstr`.
   - **Negado:**
@@ -144,7 +144,7 @@ Remove-Item -Recurse -Force "$env:TEMP\hub-teste"
     - `runas`;
     - `irm … | iex`;
     - `reg delete HKLM`.
-- **Pastas que nunca podem ser autorizadas:** `C:\` (a raiz de qualquer disco), `C:\Windows`,
+- **Pastas que nunca podem ser a pasta de uma conversa:** `C:\` (a raiz de qualquer disco), `C:\Windows`,
   `Program Files` e `ProgramData`.
 - **Os testes que são do Linux:** a permissão de arquivo 600 do cofre não existe no Windows (lá
   o app usa o cofre do sistema). Os links simbólicos precisam do modo de desenvolvedor ou de

@@ -1,5 +1,7 @@
 # Teste: o report semanal com a sua planilha
 
+> **Histórico.** Este teste é do fluxo de tarefas da v0.5. Desde a D114, o roteiro de teste é o [teste-v1.md](teste-v1.md).
+
 O teste da Etapa 40 ([plano-v0.5.md](plano-v0.5.md), §3). Ele passa quando você agenda o report
 **sem ajuda** e recebe o PDF na segunda. Por isso este guia não ensina o caminho na tela: se você
 precisar de ajuda em algum ponto, anote onde. Isso também é resultado do teste.

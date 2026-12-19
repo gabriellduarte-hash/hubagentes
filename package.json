@@ -4,7 +4,7 @@
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
-  "description": "Equipe de agentes de IA no seu computador: você pede, o Dot planeja, a equipe faz com ferramentas, sob as suas permissões.",
+  "description": "Uma camada que une as suas IAs: converse, planeje e delegue a tarefa para uma ou mais IAs, como num CLI.",
   "workspaces": [
     "pacotes/*"
   ],
@@ -14,7 +14,6 @@
     "build": "npm run build -w @hubagentes/hud",
     "test": "npm run test --workspaces --if-present",
     "tipos": "npm run tipos --workspaces --if-present",
-    "demo": "npm run demo -w @hubagentes/nucleo --",
     "app": "npm run build -w @hubagentes/hud && npm run app -w @hubagentes/desktop",
     "versao": "node scripts/versao.mjs",
     "hubagentes": "node pacotes/servidor/bin/hubagentes.mjs"
