@@ -72,7 +72,7 @@ describe("entrar com o Google (D45)", () => {
 
     const pagina = await fetch(volta);
     expect(pagina.status).toBe(200);
-    expect(await pagina.text()).toContain("O Prisma Labs já envia pelo Gmail de gabriel@gmail.com");
+    expect(await pagina.text()).toContain("O EQUINOX já envia pelo Gmail de gabriel@gmail.com");
     const troca = google.chamadas.find((c) => c.form?.get("grant_type") === "authorization_code")!;
     expect(troca.form?.get("code")).toBe("codigo-do-google");
     expect(createHash("sha256").update(troca.form!.get("code_verifier")!).digest("base64url")).toBe(q.get("code_challenge"));

@@ -1,4 +1,4 @@
-# Teste da v1: a conversa como num CLI (D114, visual da D117)
+# Teste da v1: a conversa como num CLI (D114, visual da D118)
 
 Este roteiro testa o hub novo ([plano-v1.md](plano-v1.md)). Antes dele, tudo foi testado com IAs
 de mentira e conferido na tela num hub de teste. Aqui entram as IAs de verdade.
@@ -31,16 +31,22 @@ anote onde e tire um print: isso também é resultado do teste.
 - [ ] O menu recolhido abre ao passar o mouse e fecha ao sair. "fixar" deixa aberto.
 - [ ] As mensagens sobem da base, com o campo preso embaixo. É um teste: diga se prefere de cima para
       baixo.
+- [ ] Tudo é preto, branco e cinza, sem linhas em volta das caixas. Dá para ver onde cada bloco começa
+      só pelo tom e pelo espaço.
 - [ ] Os logos aparecem em cores, e os links na cor do texto, sublinhados, sem azul.
 - [ ] O tema claro, no pé do menu, fica legível em todas as telas.
-- [ ] Depois que uma tarefa agendada roda, a tela inicial mostra o resumo, e "dispensar" some com ele.
+- [ ] A tela inicial mostra o símbolo, "O que faremos hoje?", no máximo 6 pílulas e o campo na base. Cada
+      pílula leva ao lugar certo.
+- [ ] Depois que uma tarefa agendada roda, o menu mostra "1 nova" em Agendado, e a página mostra o
+      resumo. "dispensar" some com ele.
 
 ## 2. Uma pergunta
 
 **Painel, Nova conversa:** escreva "O que você consegue fazer com planilhas?" e Enter.
 
 - [ ] A resposta veio na conversa, com "IA · modelo" em cima. Sem plano e sem perguntas antes.
-- [ ] A conversa entrou na lateral, com o título do pedido.
+- [ ] A conversa entrou na lateral com um nome curto, que diz do que ela trata.
+- [ ] ⋯ › Renomear trocou o nome, e a IA não mudou mais.
 
 ## 3. O pedido que travava
 
@@ -51,7 +57,9 @@ por mês."
 - [ ] No Automático, cada etapa mostra o logo e o nome da IA que vai rodar ("Codex auto").
 - [ ] Trocar a IA e o modelo de uma etapa funcionou, e só ela mudou de IA.
 - [ ] As etapas que rodam ao mesmo tempo dizem "junto com a 2".
-- [ ] "Começar" trocou a lista do plano pela lista da execução, no mesmo lugar.
+- [ ] O nome da conversa virou o do plano, algo como "Planilha de vendas".
+- [ ] "Começar" trocou a lista do plano pelo terminal, no mesmo lugar.
+- [ ] A pasta da conversa tem o nome da tarefa e aparece em Projetos.
 
 ## 4. A execução
 
@@ -59,12 +67,13 @@ Com o plano do passo 3 rodando:
 
 - [ ] O topo mostra as etapas com ✓, o sinal girando ou ○, que mudam sozinhas. Clicar numa leva a ela.
 - [ ] Cada etapa mostra a IA, o modelo e o tempo. A que trabalha mostra o que faz ("Salvou
-      vendas.csv", "Rodou ..."), e "+" abre o registro inteiro de qualquer uma.
-- [ ] Embaixo, "Codex trabalhando · 41 s", com "Parar". Esc também para.
+      vendas.csv", "Rodou ..."), e "mais N ações" abre o registro inteiro de qualquer uma.
+- [ ] No pé do terminal, ◈ com o que a IA faz agora, e "Parar" embaixo do campo. Esc também para.
+- [ ] "Cards", no topo, mostra as etapas ligadas e muda sozinho. Clicar num card leva à etapa no terminal.
 - [ ] Um recado ("use valores em reais") chegou à IA. A conversa mostra o recado, e a etapa recomeça
       com ele.
-- [ ] No fim, a entrega aparece embaixo da lista, com "Pronto em …" e as etapas de cada IA.
-- [ ] "n arquivos mudados: revisar" conta cada arquivo uma vez só, mesmo com etapas ao mesmo tempo.
+- [ ] No fim, o terminal diz "Pronto em …" e as etapas de cada IA, com a entrega embaixo dele.
+- [ ] "n arquivos mudados revisar" conta cada arquivo uma vez só, mesmo com etapas ao mesmo tempo.
 - [ ] Cada comando ocupa uma linha, com "Rodou" na horizontal. Um clique abre o comando e a saída
       inteiros.
 - [ ] Clicar num arquivo abriu o arquivo: na linha "Criou", no texto da entrega e na lista do fim.

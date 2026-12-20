@@ -296,6 +296,14 @@ function niveisDasEtapas(etapas: readonly { id: string; depois_de: readonly stri
   return nivel;
 }
 
+/** D118: as etapas em colunas, para os cards: as da mesma coluna rodam ao mesmo tempo. */
+export function colunasDasEtapas<T extends { id: string; depois_de: readonly string[] }>(etapas: readonly T[]): T[][] {
+  const nivel = niveisDasEtapas(etapas);
+  const colunas: T[][] = [];
+  for (const e of etapas) (colunas[nivel.get(e.id) ?? 0] ??= []).push(e);
+  return colunas.filter(Boolean);
+}
+
 /** D117: as etapas que dão o resultado (nenhuma outra depende delas): a entrega delas fecha a conversa. */
 export function etapasFinais(x: EstadoDaExecucao): EstadoDaEtapa[] {
   const usadas = new Set((x.plano?.etapas ?? []).flatMap((e) => e.depois_de));

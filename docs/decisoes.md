@@ -5628,7 +5628,7 @@ Ollama e MCP são pretas na origem: usam a cor do texto.
 dados, os pacotes e a conexão MCP continuam `hubagentes`: mudar isso quebraria a atualização de quem
 já instalou, e fica para depois de o nome estar confirmado.
 
-**Pendente: já existe uma Prisma Labs.** A Prisma Labs, Inc., dos Estados Unidos, faz os apps Prisma e
+**Pendente (resolvido na D118, com outro nome): já existe uma Prisma Labs.** A Prisma Labs, Inc., dos Estados Unidos, faz os apps Prisma e
 Lensa, também de IA, e aparece como dona de marcas registradas com "Prisma". Antes de publicar com
 este nome, o Gabriel decide se mantém, muda ou consulta alguém de marcas.
 
@@ -5638,3 +5638,52 @@ programas no computador. Agora diz "procurando…".
 **Testado:** os testes dos três pacotes, e a tela num hub de teste com IAs de mentira: escuro, claro e
 estreita, do plano à entrega, com o pedido de confirmação e a etapa que falhou. Ainda não testado com
 as IAs de verdade.
+
+## D118. EQUINOX: preto e branco, terminal de volta e nomes curtos (2026-12-20)
+
+**O pedido.** O Gabriel trocou o nome de novo e pediu: quase tudo em preto, branco e cinza escuro; nada
+de linhas brancas em volta das caixas de texto (a divisão é por espaço e tom); a tela inicial com o
+símbolo, a pergunta, poucas pílulas e o campo na base; o terminal de volta nas tarefas, com os cards como
+outra vista; o resumo do que rodou sozinho na página Agendado; e nomes mais curtos para as conversas, as
+tarefas e os projetos.
+
+**O que mudou em relação à D117:**
+- **O nome é EQUINOX,** com o mesmo ◈, agora todo branco.
+- **Sem verde.** A única cor da interface é um vermelho suave, para o que deu errado. Esperar a pessoa é
+  um sinal branco cheio, e trabalhar é o sinal girando. Os logos continuam em cores, como ele pediu na
+  D117.
+- **Sem linhas.** No escuro: menu e terminal `#0c0c0c`, fundo `#161616`, campo, plano e cards `#212121`,
+  realce `#2e2e2e`. Um campo em foco fica mais claro, sem contorno. Pelo teclado, os botões ainda
+  mostram o contorno do foco: sem ele, quem não usa o mouse se perde.
+- **"Terminal | Cards" no topo da conversa.** O terminal é o padrão, e uma mensagem nova volta para ele.
+  Ele mostra as 12 últimas ações de cada etapa, e "mais N ações" abre o resto. Nos cards, cada coluna é
+  um passo, e as etapas da mesma coluna rodam ao mesmo tempo.
+- **A tela inicial tem no máximo 6 pílulas,** com o que espera a pessoa na frente. Sem conversas, as
+  pílulas são exemplos de pedidos.
+- **O resumo do que rodou sozinho foi para Agendado.** O menu mostra "2 novas" e um ponto.
+
+**Os nomes** (`pacotes/nucleo/src/titulo.ts`):
+1. Na hora do pedido, o nome sai das palavras da pessoa, sem chamar IA.
+2. A IA da conversa dá o nome de verdade: o título do primeiro plano, ou a marca `<nome>` na primeira
+   resposta, que a tela não mostra. Não gasta uma chamada a mais.
+3. O nome que a pessoa escreve vale mais que os dois. Depois da primeira execução, o nome não muda mais
+   sozinho.
+
+A pasta nasce com o nome da tarefa ("Planilha de vendas", "Planilha de vendas 2") e fica guardada na
+conversa: renomear depois não troca a pasta. Ao abrir, o hub dá um nome curto às conversas antigas, cada
+uma na pasta que já tinha. As pastas que o hub cria também aparecem em Projetos.
+
+**Corrigido no caminho:**
+- o JSON do plano aparecia na tela enquanto a IA o escrevia;
+- renomear uma conversa depois de uma execução fazia ela apontar para outra pasta, vazia.
+
+**O que não mudou.** O instalador, o repositório, a pasta de dados, `Documentos/hubagentes`, os pacotes e
+a conexão MCP continuam `hubagentes`, pelo motivo da D117.
+
+**Pendente: o nome Equinox já tem outros usos.** Uma busca na web achou o Equinox da Questel, um software
+de gestão de propriedade intelectual com IA, e registros de marca nos EUA para software. Não achou um app
+de IA para o computador com esse nome. A busca não substitui uma consulta ao INPI e ao USPTO. Antes de
+publicar, o Gabriel decide.
+
+**Testado:** os testes dos três pacotes, e a tela num hub de teste com IAs de mentira: escuro, claro e
+estreita, do pedido à entrega, no terminal e nos cards. Ainda não testado com as IAs de verdade.

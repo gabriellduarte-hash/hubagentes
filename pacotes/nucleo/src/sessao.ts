@@ -48,8 +48,12 @@ export interface PlanoDaSessao {
 export interface Sessao {
   id: string;
   titulo: string;
+  /** D118: quem deu o nome: a pessoa (o hub não mexe mais) ou a IA. Sem isto, saiu do pedido. */
+  nome_de?: "pessoa" | "ia" | undefined;
   /** A pasta de trabalho (absoluta). Sem ela, o hub usa uma pasta da conversa em Resultados. */
   pasta?: string | undefined;
+  /** D118: a pasta que o hub criou para a conversa. Fica a mesma quando o nome muda. */
+  pasta_do_hub?: string | undefined;
   criada_em: string;
   atualizada_em: string;
   /** A IA da conversa (o seletor do campo). Sem ela, a principal. */
@@ -455,13 +459,6 @@ export function linhaDoResumo(sessao: Pick<Sessao, "id" | "titulo">, eventos: re
 
 // ───────────────────────────── o que vai para a IA ─────────────────────────────
 
-/** Um título curto para a conversa, pela primeira mensagem. */
-export function tituloDaSessao(texto: string): string {
-  const linha = texto.trim().split("\n").find((l) => l.trim()) ?? "Nova conversa";
-  const limpa = linha.replace(/\s+/g, " ").replace(/^[#>*\-\s]+/, "").trim();
-  return limpa.length > 64 ? `${limpa.slice(0, 61).trimEnd()}…` : limpa || "Nova conversa";
-}
-
 const cortar = (texto: string, limite: number) => (texto.length > limite ? `${texto.slice(0, limite)}\n[… cortado: mais ${texto.length - limite} caracteres]` : texto);
 
 /** O texto dos arquivos anexados, para a IA ler. */
@@ -610,6 +607,8 @@ export interface EntradaDaConversa {
   podeLer: boolean;
   /** D115: há uma conta para enviar e-mail. */
   email?: boolean | undefined;
+  /** D118: a conversa ainda não tem um nome dado pela IA: pede um junto com a resposta. */
+  semNome?: boolean | undefined;
 }
 
 /** As instruções da IA da conversa: responder, ou propor o plano (D114). */
@@ -624,6 +623,11 @@ export function instrucoesDaSessao(e: EntradaDaConversa): string {
     "",
     "Decida pela mensagem:",
     "1. Pergunta, conversa, opinião, explicação, ou algo que você responde sem criar nem mudar nada: responda direto.",
+    ...(e.semNome
+      ? [
+          '   Esta conversa ainda não tem nome: comece a resposta com <nome>…</nome>, de 2 a 5 palavras, simples e direto, sem verbo, como o nome de uma pasta ("Contrato de aluguel", "Receita de bolo"). Se a mensagem ainda não diz o assunto (um "oi", por exemplo), não mande o nome. Não fale do nome na resposta.',
+        ]
+      : []),
     "2. Trabalho para fazer (criar ou mudar arquivos, pesquisar e escrever um documento, analisar dados, programar, enviar algo, ou algo que repete num horário): não faça agora. Responda SÓ com o plano, assim:",
     '<plano>{"titulo": "...", "resumo": "...", "quando": "", "etapas": [{"titulo": "...", "descricao": "...", "depois_de": []}]}</plano>',
     "",
@@ -632,7 +636,8 @@ export function instrucoesDaSessao(e: EntradaDaConversa): string {
     "- Pedido simples: uma etapa só. Divida só o que é longo ou tem partes independentes (no máximo 8 etapas).",
     "- O hub dá às IAs as ferramentas para gerar PDF, Word e Excel, fazer gráficos e consultar planilhas. Não planeje instalar programas para isso.",
     `- Enviar por e-mail: numa etapa só dela, no fim, depois que os arquivos existem. ${e.email ? "Há uma conta de e-mail conectada." : "Nenhuma conta de e-mail está conectada: se o pedido inclui enviar, mantenha a etapa no plano e diga no resumo que falta conectar o e-mail em Ferramentas."}`,
-    '- titulo: curto, com verbo no infinitivo ("Criar a planilha de vendas"). descricao: uma ou duas frases na primeira pessoa ("Crio…, salvo em…").',
+    '- titulo do plano: o nome do trabalho, de 2 a 5 palavras, simples e direto, sem verbo ("Planilha de vendas", "Site da padaria"). Ele vira o nome da conversa e da pasta.',
+    '- titulo de cada etapa: curto, com verbo no infinitivo ("Criar a planilha de vendas"). descricao: uma ou duas frases na primeira pessoa ("Crio…, salvo em…").',
     "- depois_de: os números (1, 2…) das etapas que precisam terminar antes desta. [] para começar junto com outras independentes. Sem o campo: depois da anterior.",
     '- quando: se o pedido diz que repete ou tem horário ("toda segunda às 8h", "amanhã às 14h"), escreva como a pessoa disse; senão, "".',
     "- resumo: uma frase com o que você vai entregar, na primeira pessoa.",

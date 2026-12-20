@@ -20,12 +20,12 @@ export function IrPara(props: { ir: OndeResolver | undefined }) {
 }
 
 /** Uma ação: o verbo e uma linha. Um comando longo, ou uma saída com mais de três linhas, abre e fecha. */
-function Acao(props: { linha: Extract<LinhaDaEtapa, { tipo: "acao" }>; curta: boolean }) {
+function Acao(props: { linha: Extract<LinhaDaEtapa, { tipo: "acao" }> }) {
   const l = props.linha;
   const [aberta, setAberta] = useState(false);
   const saida = l.saida?.trimEnd().split("\n") ?? [];
-  // Deu erro: o motivo costuma estar no fim da saída. No resumo ao vivo, só os erros mostram a saída.
-  const visiveis = aberta ? saida : l.ok ? (props.curta ? [] : saida.slice(0, 3)) : saida.slice(-5);
+  // Deu erro: o motivo costuma estar no fim da saída.
+  const visiveis = aberta ? saida : l.ok ? saida.slice(0, 3) : saida.slice(-5);
   const escondidas = saida.length - visiveis.length;
   const abre = !!l.detalhe || saida.length > (l.ok ? 3 : 5) || l.resto.length > 70;
   const conteudo = (
@@ -68,7 +68,7 @@ function Acao(props: { linha: Extract<LinhaDaEtapa, { tipo: "acao" }>; curta: bo
   );
 }
 
-export function Linha(props: { linha: LinhaDaEtapa; pendentes: readonly string[]; desfeitas: ReadonlySet<string>; /** O resumo ao vivo: sem as saídas. */ curta?: boolean }) {
+export function Linha(props: { linha: LinhaDaEtapa; pendentes: readonly string[]; desfeitas: ReadonlySet<string> }) {
   const l = props.linha;
   switch (l.tipo) {
     case "arquivo":
@@ -76,12 +76,12 @@ export function Linha(props: { linha: LinhaDaEtapa; pendentes: readonly string[]
         <div className="r-linha">
           <span className="r-verbo">{l.verbo}</span>
           <span className="r-resto">{l.verbo === "Apagou" ? l.caminho : <Arquivo caminho={l.caminho} />}</span>
-          {l.mais !== undefined ? <span className="r-fixo vivo">+{l.mais}</span> : null}
-          {l.menos ? <span className="r-fixo erro">−{l.menos}</span> : null}
+          {l.mais !== undefined ? <span className="r-fixo forte">+{l.mais}</span> : null}
+          {l.menos ? <span className="r-fixo">−{l.menos}</span> : null}
         </div>
       );
     case "acao":
-      return <Acao linha={l} curta={!!props.curta} />;
+      return <Acao linha={l} />;
     case "pedido":
       return <PedidoNoRegistro evento={l.pedido} resposta={l.resposta} pendente={props.pendentes.includes(l.pedido.pedido)} />;
     case "nota":
@@ -120,7 +120,7 @@ export function PedidoNoRegistro(props: { evento: EventoDoPedido; resposta: Resp
       <span className="r-resto">
         para {e.verbo} {e.caminho}
       </span>
-      <span className={`r-fixo${resposta === undefined && props.pendente ? " ambar" : ""}`}>{disse}</span>
+      <span className={`r-fixo${resposta === undefined && props.pendente ? " forte" : ""}`}>{disse}</span>
     </div>
   );
 }
@@ -146,7 +146,7 @@ export function Pedido(props: { evento: EventoDoPedido }) {
         </strong>
         {e.motivo ? <div>{e.motivo}</div> : null}
         {e.detalhe ? <pre>{e.detalhe}</pre> : null}
-        {e.alerta ? <div className="ambar">{e.alerta}</div> : null}
+        {e.alerta ? <div className="forte">{e.alerta}</div> : null}
         <div className="fraco">{e.sai ? "Isto sai do computador: pergunto sempre." : "Enviar algo para fora continua perguntando."}</div>
       </div>
       <div className="pedido-botoes">
@@ -192,8 +192,8 @@ export function Mudancas(props: { mudancas: MudancasDaEtapa; desfeita: boolean }
             <div key={a.caminho} className="r-linha">
               <span className="r-verbo">{VERBO_DA_MUDANCA[a.tipo]}</span>
               <span className="r-resto">{a.tipo === "apagado" || props.desfeita ? a.caminho : <Arquivo caminho={a.caminho} />}</span>
-              {a.mais !== undefined ? <span className="r-fixo vivo">+{a.mais}</span> : null}
-              {a.menos ? <span className="r-fixo erro">−{a.menos}</span> : null}
+              {a.mais !== undefined ? <span className="r-fixo forte">+{a.mais}</span> : null}
+              {a.menos ? <span className="r-fixo">−{a.menos}</span> : null}
             </div>
           ))
         : null}

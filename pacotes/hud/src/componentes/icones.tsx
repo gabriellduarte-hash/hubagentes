@@ -15,8 +15,8 @@ export function Girando(props: { tam?: number }) {
   const tam = props.tam ?? 14;
   return (
     <svg className="gira" width={tam} height={tam} viewBox="0 0 14 14" fill="none" strokeWidth="2" aria-hidden="true">
-      <circle cx="7" cy="7" r="5.5" stroke="var(--linha-forte)" />
-      <path d="M7 1.5A5.5 5.5 0 0 1 12.5 7" stroke="var(--vivo)" strokeLinecap="round" />
+      <circle cx="7" cy="7" r="5.5" stroke="currentColor" opacity="0.3" />
+      <path d="M7 1.5A5.5 5.5 0 0 1 12.5 7" stroke="currentColor" strokeLinecap="round" />
     </svg>
   );
 }
@@ -33,6 +33,7 @@ const DESENHOS = {
   busca: "M8.8 3.2a5.6 5.6 0 1 0 .01 0M13 13l4 4",
   comando: "M4 5.5 8.5 10 4 14.5M10.5 14.5H16",
   fechar: "M5 5l10 10M15 5 5 15",
+  conversa: "M3.5 5.5h13v8.5H9l-3.5 3v-3h-2z",
 } as const;
 export type NomeDoDesenho = keyof typeof DESENHOS;
 

@@ -1,8 +1,8 @@
 /**
- * D117: o menu da esquerda. Recolhido, só os ícones; com o mouse em cima (ou o teclado dentro), os
+ * O menu da esquerda (D117). Recolhido, só os ícones; com o mouse em cima (ou o teclado dentro), os
  * nomes e as conversas recentes. "fixar" deixa aberto.
  */
-import { NOME_DO_APP, quandoEmPalavras, type Sessao } from "@hubagentes/nucleo";
+import { type LinhaDoResumo, NOME_DO_APP, quandoEmPalavras, type Sessao } from "@hubagentes/nucleo";
 import { type FocusEvent, useEffect, useRef, useState } from "react";
 import { type Rota, useLoja } from "../loja";
 import type { AoVivo } from "../tipos";
@@ -27,6 +27,7 @@ function pontoDe(sessoes: readonly Sessao[], aoVivo: Record<string, AoVivo>): "e
 }
 
 const RECENTES = 12;
+const SEM_LINHAS: LinhaDoResumo[] = [];
 
 export function Lateral() {
   const sessoes = useLoja((s) => s.sessoes);
@@ -34,6 +35,7 @@ export function Lateral() {
   const rota = useLoja((s) => s.rota);
   const versao = useLoja((s) => s.versao);
   const conectadas = useLoja((s) => s.ias.conexoes.length);
+  const novas = useLoja((s) => s.resumo?.linhas ?? SEM_LINHAS);
   const tema = useLoja((s) => s.tema);
   const fixo = useLoja((s) => s.fixo);
   const loja = useLoja.getState;
@@ -87,7 +89,10 @@ export function Lateral() {
       {item("nova", "Nova conversa")}
       {item("conversas", "Conversas", { ponto: pontoDe(sessoes.filter((s) => !s.agendamento), aoVivo) })}
       {item("projetos", "Projetos")}
-      {item("agendado", "Agendado", { ponto: pontoDe(sessoes.filter((s) => s.agendamento), aoVivo) })}
+      {item("agendado", "Agendado", {
+        ponto: novas.some((l) => l.situacao === "espera" || l.situacao === "falhou") ? "espera" : pontoDe(sessoes.filter((s) => s.agendamento), aoVivo),
+        conta: novas.length ? (novas.length === 1 ? "1 nova" : `${novas.length} novas`) : undefined,
+      })}
 
       <div className="recentes">
         {aberto && recentes.length ? (

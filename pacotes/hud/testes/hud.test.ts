@@ -1,26 +1,27 @@
 /**
- * O painel (D114, D117). As partes puras (a conversa em blocos, o plano, as páginas, a loja) e a
- * execução e o plano renderizados em HTML, sem navegador.
+ * O painel (D114, D117, D118). As partes puras (a conversa em blocos, o plano, as páginas, a loja) e
+ * o terminal, os cards e o plano renderizados em HTML, sem navegador.
  */
 import { type DadosDoEventoDaSessao, type EventoDaSessao, iasDoPlano, type LinhaDoResumo, type PlanoDaSessao, type Sessao } from "@hubagentes/nucleo";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { baseDasIas, iaEModelo } from "../src/ias";
+import { Cards } from "../src/componentes/Cards";
 import { comoMostrarPlano, etapasDoCabecalho, pedidosPendentes, QuemTrabalha } from "../src/componentes/Conversa";
 import { Execucao, fazendo } from "../src/componentes/Execucao";
 import { faseDaIa } from "../src/componentes/Ias";
-import { contaDoResumo, proximaTarefa } from "../src/componentes/Inicio";
+import { pilulasDoInicio } from "../src/componentes/Inicio";
 import { estadoNaLista } from "../src/componentes/Lateral";
 import { Logo } from "../src/componentes/Logo";
-import { buscarConversas, projetosDe } from "../src/componentes/Paginas";
+import { buscarConversas, contaDoResumo, projetosDe, unicaDaPasta } from "../src/componentes/Paginas";
 import { LinhaDoPlano, ListaDoPlano, quandoDoPlano } from "../src/componentes/Plano";
 import { Pedido } from "../src/componentes/Registro";
 import { opcoesDeIa, opcoesDeModelo } from "../src/componentes/Seletor";
 import { ArquivosDaConversa, Markdown } from "../src/componentes/Markdown";
 import { hashDaRota, inicioDoResumo, juntarEventos, lerRota } from "../src/loja";
 import type { EstadoDoCli } from "../src/tipos";
-import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, duracao, etapasFinais, juntoCom, linhaDaAcao, ondeResolver, primeiraFrase, quemFez, rotuloCurto, separarVerbo } from "../src/transcricao";
+import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, colunasDasEtapas, duracao, etapasFinais, juntoCom, linhaDaAcao, ondeResolver, primeiraFrase, quemFez, rotuloCurto, separarVerbo } from "../src/transcricao";
 
 // ───────────── uma conversa de exemplo ─────────────
 
@@ -172,6 +173,9 @@ describe("o cabeçalho e o plano", () => {
       ["Escrever as regras", "na_fila"],
       ["Montar o relatório da semana inteira", "na_fila"],
     ]);
+    expect(antes.plano?.estado).toBe("proposto");
+    // D118: agendada, antes da primeira vez: as etapas que o horário vai rodar.
+    expect(etapasDoCabecalho([ev({ tipo: "plano", plano: plano({ estado: "aprovado" }), via: "groq" })])).toMatchObject({ plano: { id: "p1" }, etapas: [{ estado: "na_fila" }, {}, {}] });
     const depois = etapasDoCabecalho(conversaFeita());
     expect(depois.execucao?.id).toBe("x1");
     expect(depois.etapas.map((e) => e.estado)).toEqual(["feita", "feita", "feita"]);
@@ -234,7 +238,7 @@ describe("o cabeçalho e o plano", () => {
 
 // ───────────── a execução ─────────────
 
-describe("a execução em lista", () => {
+describe("a execução no terminal e nos cards", () => {
   it("feita: as etapas com ✓, a entrega final, os arquivos e o Pronto, sem contar duas vezes", () => {
     const x = blocosDaConversa(conversaFeita()).find((b) => b.tipo === "execucao");
     if (x?.tipo !== "execucao") throw new Error("sem execução");
@@ -247,12 +251,31 @@ describe("a execução em lista", () => {
     expect(html).toContain("3 arquivos mudados");
     // Só a etapa final fecha a conversa (o Markdown dela); as outras ficam no registro, fechado.
     expect(html).toContain("<strong>maior</strong>");
-    expect(html).not.toContain("Salvei notas.md");
+    expect(html).toContain('class="terminal"');
+    expect(html).toContain("Etapa 2: Escrever as regras");
+    // As outras mostram a primeira frase, e a entrega inteira abre com um clique.
+    expect(html).toContain("ver a entrega");
+    expect((html.match(/Relatório<\/h2>|maior/g) ?? []).length).toBeLessThan(4);
     expect(etapasFinais(x.execucao).map((e) => e.id)).toEqual(["e3"]);
     // Uma vez antiga da tarefa que repete: só a linha.
     const antiga = renderToStaticMarkup(createElement(Execucao, { bloco: x, vivo: null, desfeitas: new Set<string>(), antiga: true }));
     expect(antiga).toContain("feita em 19 s");
     expect(antiga).not.toContain("Criar a planilha");
+  });
+
+  it("D118: os cards: uma coluna por passo, as etapas juntas na mesma, com a IA e o que entregaram", () => {
+    expect(colunasDasEtapas(plano().etapas).map((c) => c.map((e) => e.id))).toEqual([["e1", "e2"], ["e3"]]);
+    const nada = () => undefined;
+    const proposto = renderToStaticMarkup(createElement(Cards, { plano: plano(), proposto: true, vivo: null, aoVer: nada }));
+    expect((proposto.match(/class="cards-coluna"/g) ?? []).length).toBe(2);
+    expect((proposto.match(/class="card na_fila"/g) ?? []).length).toBe(3);
+    expect(proposto).toContain("Crio vendas.csv.");
+    expect(proposto).toContain("Começar");
+    const { execucao } = etapasDoCabecalho(conversaFeita());
+    const feita = renderToStaticMarkup(createElement(Cards, { execucao, vivo: null, aoVer: nada }));
+    expect((feita.match(/class="card feita"/g) ?? []).length).toBe(3);
+    expect(feita).toContain("Salvei notas.md.");
+    expect(feita).not.toContain("Começar");
   });
 
   it("o que a etapa está fazendo, em palavras", () => {
@@ -297,7 +320,7 @@ describe("D115: o registro das etapas", () => {
 
   it("D116: a IA de cada etapa à vista, e quem está trabalhando agora", () => {
     seq = 0;
-    const acoes = ["um", "dois", "três", "quatro", "cinco", "seis", "sete"].map((a) => ev({ tipo: "acao", execucao: "x1", etapa: "e1", resumo: `Leu ${a}.csv`, equivalente: "ler_arquivo", alvo: `${a}.csv`, ok: true }));
+    const acoes = ["um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "catorze"].map((a) => ev({ tipo: "acao", execucao: "x1", etapa: "e1", resumo: `Leu ${a}.csv`, equivalente: "ler_arquivo", alvo: `${a}.csv`, ok: true }));
     const bloco = execucao([...inicio(), ...acoes]);
     const trabalho = { execucao: "x1", etapa: "e1", provedor: "claude_code", modelo: "padrão", via: "Claude Code · padrão", inicio: new Date().toISOString(), fase: "pensando", vez: 1, contexto: { usados: 34, janela: 100 } } as const;
     const html = renderToStaticMarkup(createElement(Execucao, { bloco, vivo: { trabalhos: { e1: trabalho }, pedidos: [] }, desfeitas: new Set<string>() }));
@@ -305,7 +328,8 @@ describe("D115: o registro das etapas", () => {
     // Ao vivo, só as últimas ações; o resto abre com um clique.
     expect(html).toContain("mais 2 ações");
     expect(html).not.toContain("dois.csv");
-    expect(html).toContain("sete.csv");
+    expect(html).toContain("catorze.csv");
+    expect(html).toContain("Pensando…");
     expect(html).toContain("34% do contexto");
     expect(renderToStaticMarkup(createElement(QuemTrabalha, { trabalhos: [trabalho] }))).toMatch(/Claude Code trabalhando · \d+ s/);
     expect(renderToStaticMarkup(createElement(QuemTrabalha, { trabalhos: [{ ...trabalho, fase: "permissao" }] }))).toContain("Claude Code espera você");
@@ -453,24 +477,62 @@ describe("as IAs, os seletores e as páginas", () => {
 
   it("D117: os projetos são as pastas das conversas; a busca ignora os acentos", () => {
     const s = (id: string, titulo: string, pasta?: string) => ({ id, titulo, ...(pasta ? { pasta } : {}), criada_em: "", atualizada_em: `2026-12-2${id}T10:00:00Z`, ativa: true, execucoes: 0 }) as Sessao;
-    const lista = [s("0", "Relatório semanal", "/home/ana/vendas"), s("1", "Preços", "/home/ana/compras"), s("2", "Estoque", "/home/ana/vendas/"), s("3", "Solta")];
+    const lista = [s("0", "Relatório semanal", "/home/ana/vendas"), s("1", "Preços", "/home/ana/compras"), s("2", "Estoque", "/home/ana/vendas/"), s("3", "Solta"), { ...s("4", "Site da padaria"), pasta_do_hub: "/home/ana/Documentos/hubagentes/Site da padaria" }];
     expect(projetosDe(lista).map((p) => [p.pasta, p.conversas.map((c) => c.id)])).toEqual([
+      ["/home/ana/Documentos/hubagentes/Site da padaria", ["4"]],
       ["/home/ana/vendas", ["2", "0"]],
       ["/home/ana/compras", ["1"]],
     ]);
     expect(buscarConversas(lista, "relatorio").map((c) => c.id)).toEqual(["0"]);
     expect(buscarConversas(lista, "vendas").map((c) => c.id)).toEqual(["2", "0"]);
-    expect(buscarConversas(lista, "").map((c) => c.id)).toEqual(["3", "2", "1", "0"]);
+    expect(buscarConversas(lista, "").map((c) => c.id)).toEqual(["4", "3", "2", "1", "0"]);
   });
 
-  it("D117: o resumo conta o que rodou sozinho, e a próxima tarefa é a mais perto", () => {
+  it("D118: a pasta de uma única conversa, com o nome dela, não repete o nome", () => {
+    const s = (titulo: string) => ({ id: titulo, titulo }) as Sessao;
+    expect(unicaDaPasta({ pasta: "/d/Site da padaria", conversas: [s("Site da padaria")] })?.id).toBe("Site da padaria");
+    expect(unicaDaPasta({ pasta: "/d/Site da padaria 2", conversas: [s("Site da padaria")] })?.id).toBe("Site da padaria");
+    expect(unicaDaPasta({ pasta: "/d/loja", conversas: [s("Site da padaria")] })).toBeUndefined();
+    expect(unicaDaPasta({ pasta: "/d/Site", conversas: [s("Site"), s("Textos")] })).toBeUndefined();
+  });
+
+  it("o resumo de Agendado conta o que rodou sozinho", () => {
     const l = (situacao: LinhaDoResumo["situacao"]) => ({ situacao }) as LinhaDoResumo;
-    expect(contaDoResumo([l("feita"), l("espera"), l("falhou")]).map((c) => c.texto)).toEqual(["1 pronta", "2 precisam de você"]);
-    expect(contaDoResumo([l("rodando")]).map((c) => c.texto)).toEqual(["1 rodando agora"]);
-    const t = (id: string, hora: string, ativa = true) => ({ id, ativa, agendamento: { tipo: "semanal", dias: ["dom", "seg", "ter", "qua", "qui", "sex", "sab"], hora } }) as unknown as Sessao;
-    const meioDia = new Date(2026, 11, 20, 12, 0);
-    expect(proximaTarefa([t("manha", "08:00"), t("tarde", "14:00"), t("pausada", "13:00", false)], meioDia)?.sessao.id).toBe("tarde");
-    expect(proximaTarefa([], meioDia)).toBeUndefined();
+    expect(contaDoResumo([l("feita"), l("espera"), l("falhou")])).toEqual(["1 pronta", "2 precisam de você"]);
+    expect(contaDoResumo([l("rodando")])).toEqual(["1 rodando agora"]);
+  });
+
+  it("D118: a página inicial tem poucas pílulas, sem repetir: o que espera você vem primeiro", () => {
+    const agora = new Date(2026, 11, 20, 12, 0);
+    const todoDia = (hora: string) => ({ tipo: "semanal", dias: ["dom", "seg", "ter", "qua", "qui", "sex", "sab"], hora });
+    const s = (id: string, minutos: number, extra: object = {}) =>
+      ({ id, titulo: id, criada_em: "", atualizada_em: new Date(agora.getTime() - minutos * 60_000).toISOString(), ativa: true, execucoes: 0, ...extra }) as Sessao;
+    const sessoes = [
+      s("a1", 1),
+      s("a2", 2),
+      s("a3", 3),
+      s("a4", 4, { pasta: "/home/ana/loja" }),
+      s("a5", 5, { pasta: "/home/ana/loja" }),
+      s("espera", 600),
+      s("tarde", 700, { agendamento: todoDia("14:00") }),
+      s("manha", 700, { agendamento: todoDia("08:00") }),
+      s("noite", 700, { agendamento: todoDia("20:00") }),
+      s("pausada", 700, { agendamento: todoDia("13:00"), ativa: false }),
+    ];
+    const pilulas = pilulasDoInicio({ sessoes, aoVivo: { espera: { trabalhos: {}, pedidos: ["q1"] } }, resumo: [], agora });
+    expect(pilulas.map((p) => [p.tipo, p.nome])).toEqual([
+      ["conversa", "espera"],
+      ["conversa", "a1"],
+      ["conversa", "a2"],
+      ["agendado", "tarde"],
+      ["agendado", "noite"],
+      ["projeto", "loja"],
+    ]);
+    expect(pilulas[0]).toMatchObject({ detalhe: "espera você", ponto: "espera" });
+    // Uma tarefa que não terminou aparece uma vez só, na frente.
+    const falhou = pilulasDoInicio({ sessoes, aoVivo: {}, resumo: [{ sessao: "tarde", situacao: "falhou" } as LinhaDoResumo], agora });
+    expect(falhou.filter((p) => p.id === "tarde")).toEqual([expect.objectContaining({ tipo: "agendado", detalhe: "não terminou" })]);
+    expect(pilulasDoInicio({ sessoes: [], aoVivo: {}, resumo: [], agora })).toEqual([]);
   });
 });
 

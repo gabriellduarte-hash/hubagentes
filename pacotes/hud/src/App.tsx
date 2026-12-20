@@ -1,5 +1,5 @@
 /**
- * D117: o Prisma Labs, uma camada que une as IAs da pessoa. À esquerda, o menu recolhido; no meio, a
+ * D118: o EQUINOX, uma camada que une as IAs da pessoa. À esquerda, o menu recolhido; no meio, a
  * entrada, a conversa (como num CLI) ou uma das páginas. Sem o hub ligado, não há o que mostrar.
  */
 import { NOME_DO_APP } from "@hubagentes/nucleo";

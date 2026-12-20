@@ -1,6 +1,7 @@
 /**
- * D117: o plano que a IA da conversa propõe, numa lista de etapas: o que cada uma faz e a IA que vai
- * fazer (a pessoa troca ali mesmo). Depois do "Começar", a lista da execução entra no lugar.
+ * O plano que a IA da conversa propõe, numa lista de etapas: o que cada uma faz e a IA que vai fazer
+ * (a pessoa troca ali mesmo). Depois do "Começar", o terminal da execução entra no lugar. Os cards
+ * (Cards.tsx) mostram o mesmo plano e usam os mesmos botões.
  */
 import { iasDoPlano, type PlanoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
 import { useState } from "react";
@@ -21,18 +22,9 @@ const etapas = (n: number) => (n === 1 ? "1 etapa" : `${n} etapas`);
 export function ListaDoPlano(props: { plano: PlanoDaSessao }) {
   const { plano } = props;
   const loja = useLoja.getState;
-  const [ocupado, setOcupado] = useState(false);
   const quando = quandoDoPlano(plano);
   const ias = useBaseDasIas();
   const vao = ias ? iasDoPlano(plano, ias.base, ias.conectadas) : undefined;
-  const agendavel = !!plano.agendamento && plano.agendamento.tipo !== "manual";
-
-  const fazer = async (acao: () => Promise<void>) => {
-    if (ocupado) return;
-    setOcupado(true);
-    await acao();
-    setOcupado(false);
-  };
 
   return (
     <section className="lista sobe" aria-label={`Plano: ${plano.titulo}`}>
@@ -57,23 +49,40 @@ export function ListaDoPlano(props: { plano: PlanoDaSessao }) {
           );
         })}
       </ol>
-      <div className="lista-pe">
-        {quando && !agendavel ? <span className="fraco">Não entendi o horário. Diga de novo, como "toda segunda às 8h".</span> : null}
-        <span className="mola" />
-        <button type="button" className="botao" onClick={() => loja().pedirFoco()}>
-          Mudar o plano
-        </button>
-        {agendavel ? (
-          <button type="button" className="botao-p" disabled={ocupado} onClick={() => void fazer(() => loja().agendar(plano.id))}>
-            Agendar
-          </button>
-        ) : (
-          <button type="button" className="botao-p" disabled={ocupado} onClick={() => void fazer(() => loja().comecar(plano.id))}>
-            Começar
-          </button>
-        )}
-      </div>
+      <BotoesDoPlano plano={plano} />
     </section>
+  );
+}
+
+/** "Mudar o plano" e "Começar" (ou "Agendar", quando o pedido tem horário). */
+export function BotoesDoPlano(props: { plano: PlanoDaSessao }) {
+  const { plano } = props;
+  const loja = useLoja.getState;
+  const [ocupado, setOcupado] = useState(false);
+  const agendavel = !!plano.agendamento && plano.agendamento.tipo !== "manual";
+  const fazer = async (acao: () => Promise<void>) => {
+    if (ocupado) return;
+    setOcupado(true);
+    await acao();
+    setOcupado(false);
+  };
+  return (
+    <div className="lista-pe">
+      {quandoDoPlano(plano) && !agendavel ? <span className="fraco">Não entendi o horário. Diga de novo, como "toda segunda às 8h".</span> : null}
+      <span className="mola" />
+      <button type="button" className="botao" onClick={() => loja().pedirFoco()}>
+        Mudar o plano
+      </button>
+      {agendavel ? (
+        <button type="button" className="botao-p" disabled={ocupado} onClick={() => void fazer(() => loja().agendar(plano.id))}>
+          Agendar
+        </button>
+      ) : (
+        <button type="button" className="botao-p" disabled={ocupado} onClick={() => void fazer(() => loja().comecar(plano.id))}>
+          Começar
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 /**
- * O campo do pedido, como um prompt de terminal: o texto, os anexos, a IA e a pasta. Na entrada, é um
- * cartão; na conversa, fica preso embaixo. Com uma execução rodando, o que se escreve vira um recado
+ * O campo do pedido, como um prompt de terminal: o texto, os anexos, a IA e a pasta. Fica preso na base,
+ * na página inicial e na conversa (D118). Com uma execução rodando, o que se escreve vira um recado
  * para a IA que trabalha. Enter envia; Shift+Enter quebra a linha.
  */
 import type { AnexoDaConversa } from "@hubagentes/nucleo";
@@ -14,7 +14,6 @@ import { EscolherPasta, nomeDaPasta } from "./Pastas";
 import { SeletorDeIa } from "./Seletor";
 
 export function Entrada(props: {
-  variante: "cartao" | "base";
   placeholder?: string | undefined;
   inicial?: string | undefined;
   autoFocus?: boolean | undefined;
@@ -116,7 +115,7 @@ export function Entrada(props: {
   };
 
   return (
-    <div className={`entrada ${props.variante}`} onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
+    <div className="entrada" onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
       <label className="entrada-texto">
         <span className="prompt" aria-hidden="true">
           ›
@@ -124,7 +123,7 @@ export function Entrada(props: {
         <span className="sr">{props.recado ? "Recado para a IA" : "Seu pedido"}</span>
         <textarea
           ref={campo}
-          rows={props.variante === "cartao" ? 3 : 1}
+          rows={1}
           value={texto}
           autoFocus={props.autoFocus}
           onChange={(e) => setTexto(e.target.value)}
@@ -171,7 +170,7 @@ export function Entrada(props: {
           }}
         />
         <span className="mola" />
-        <button type="button" className={props.variante === "cartao" ? "botao-p" : "texto-botao enviar"} disabled={vazio || enviando || lendo > 0} onClick={() => void mandar()}>
+        <button type="button" className="texto-botao enviar" disabled={vazio || enviando || lendo > 0} onClick={() => void mandar()}>
           {enviando ? "Enviando…" : "Enviar ↵"}
         </button>
       </div>

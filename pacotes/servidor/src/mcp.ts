@@ -1,5 +1,5 @@
 /**
- * D114: o Prisma Labs como servidor MCP. Outra IA (Claude Desktop, um editor...) conversa com o
+ * D114: o EQUINOX como servidor MCP. Outra IA (Claude Desktop, um editor...) conversa com o
  * hub como a pessoa conversaria: abre conversas, manda mensagens, começa planos e acompanha. As
  * execuções rodam no hub (com as IAs conectadas nele e os limites dele); os pedidos de confirmação
  * vão para a pessoa decidir.

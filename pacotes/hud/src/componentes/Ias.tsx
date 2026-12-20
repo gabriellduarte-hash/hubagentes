@@ -202,7 +202,7 @@ function LinhaDaIa(props: { provedor: Provedor; conectado: boolean; nota?: React
     setTeste({ texto: "testando…", tom: "fraco" });
     try {
       const r = await pedir<{ teste: { respondeu: string; ms: number } }>("/api/ia/testar", { provedor: p });
-      setTeste({ texto: `respondeu em ${segundos(r.teste.ms)}`, tom: "vivo" });
+      setTeste({ texto: `respondeu em ${segundos(r.teste.ms)}`, tom: "forte" });
     } catch (e) {
       setTeste({ texto: comAjuda(e), tom: "erro" });
     }
@@ -228,7 +228,7 @@ function LinhaDaIa(props: { provedor: Provedor; conectado: boolean; nota?: React
         {props.conectado ? (
           <>
             {principal ? (
-              <span className="marca-texto vivo">principal</span>
+              <span className="marca-texto">principal</span>
             ) : (
               <button type="button" className="botao" onClick={() => void acao("/api/ia/principal")}>
                 Tornar principal

@@ -1,4 +1,4 @@
-# Prisma Labs (hubagentes) no Windows
+# EQUINOX (hubagentes) no Windows
 
 Este guia tem três partes:
 

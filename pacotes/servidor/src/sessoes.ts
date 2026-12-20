@@ -56,7 +56,10 @@ import {
   mudancaNoTrabalho,
   type MudancasDaEtapa,
   nomeCurto,
+  nomeDaIaLimpo,
   nomeDeArquivo,
+  nomeDoPedido,
+  parcialVisivel,
   pedidoAoRetomar,
   pedidoDaEtapa,
   pedidoDaPropria,
@@ -65,9 +68,10 @@ import {
   type PlanoDaSessao,
   type Provedor,
   PROVEDORES,
+  SEM_NOME,
+  separarNome,
   type Sessao,
   tentativaAnterior,
-  tituloDaSessao,
   usoDaPropria,
   viaDoMotor,
 } from "@hubagentes/nucleo";
@@ -115,6 +119,8 @@ export interface RespostaAoVivo {
   via: string;
   inicio: string;
   parcial?: string | undefined;
+  /** D118: a IA está escrevendo um plano (o JSON dele não vai para a tela). */
+  planejando?: boolean | undefined;
   fase: FaseDoTrabalho["fase"];
   ferramenta?: string | undefined;
 }
@@ -343,16 +349,71 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
 
   // ───────────── a pasta da conversa ─────────────
 
-  /** A pasta de trabalho: a escolhida, ou uma pasta da conversa nos resultados do hub. */
+  /**
+   * A pasta de trabalho: a escolhida, ou uma pasta com o nome da conversa nos resultados do hub. O hub
+   * guarda a que criou (D118): mudar o nome da conversa não troca a pasta nem perde os arquivos.
+   */
   function pastaDe(s: Sessao): { caminho: string; escolhida: boolean } {
     if (s.pasta) return { caminho: s.pasta, escolhida: true };
-    return { caminho: join(op.pastaSaidas, `${nomeDeArquivo(s.titulo)} (${s.id.slice(0, 6)})`), escolhida: false };
+    return { caminho: s.pasta_do_hub ?? pastaAntiga(s) ?? pastaLivre(s), escolhida: false };
   }
 
-  function criarPasta(s: Sessao): string {
-    const { caminho } = pastaDe(s);
+  /** As conversas de antes da D118 têm o código delas no nome da pasta. */
+  function pastaAntiga(s: Sessao): string | undefined {
+    const caminho = join(op.pastaSaidas, `${nomeDeArquivo(s.titulo)} (${s.id.slice(0, 6)})`);
+    return existsSync(caminho) ? caminho : undefined;
+  }
+
+  /** "Planilha de vendas"; se outra conversa já usa, "Planilha de vendas 2". */
+  function pastaLivre(s: Sessao): string {
+    // O Windows não aceita ponto no fim, nem estes nomes.
+    const limpo = nomeDeArquivo(s.titulo).replace(/[. ]+$/, "") || "resultado";
+    const nome = /^(?:con|prn|aux|nul|com\d|lpt\d)$/i.test(limpo) ? `${limpo} 1` : limpo;
+    const usadas = new Set(banco.sessoes(1_000).flatMap((x) => (x.id !== s.id && x.pasta_do_hub ? [x.pasta_do_hub] : [])));
+    for (let n = 1; ; n++) {
+      const caminho = join(op.pastaSaidas, n === 1 ? nome : `${nome} ${n}`);
+      if (!existsSync(caminho) && !usadas.has(caminho)) return caminho;
+    }
+  }
+
+  /** Cria a pasta da conversa. Lê a conversa de novo: etapas que começam juntas ficam na mesma pasta. */
+  function criarPasta(id: string): string {
+    const s = sessaoOuErro(id);
+    const { caminho, escolhida } = pastaDe(s);
     mkdirSync(caminho, { recursive: true });
+    if (!escolhida && s.pasta_do_hub !== caminho) banco.mudarSessao(id, (x) => ({ ...x, pasta_do_hub: caminho }));
     return caminho;
+  }
+
+  // ───────────── o nome da conversa (D118) ─────────────
+
+  /** A conversa com outro nome, na mesma pasta de antes (se ela já existe). */
+  function comNome(s: Sessao, titulo: string, de?: Sessao["nome_de"]): Sessao {
+    const pasta = s.pasta || s.pasta_do_hub ? undefined : pastaAntiga(s);
+    return { ...s, titulo, ...(de ? { nome_de: de } : {}), ...(pasta ? { pasta_do_hub: pasta } : {}) };
+  }
+
+  /** O nome que a IA deu. O da pessoa vale mais; e, depois da primeira execução, o nome não muda mais sozinho. */
+  function nomear(id: string, nome: string | undefined, doPlano: boolean) {
+    const s = sessaoOuErro(id);
+    if (!nome || s.nome_de === "pessoa" || (s.nome_de === "ia" && (!doPlano || s.execucoes > 0 || s.plano))) return;
+    banco.gravarSessao(comNome(s, nome, "ia"));
+  }
+
+  /** As conversas de antes da D118 tinham o começo do pedido como nome: ganham o nome curto, na mesma pasta. */
+  function nomearAntigas() {
+    for (const s of banco.sessoes(1_000)) {
+      if (s.nome_de) continue;
+      const eventos = banco.eventos(s.id);
+      const pedido = eventos.find((e) => e.tipo === "voce");
+      if (pedido?.tipo !== "voce" || s.titulo === SEM_NOME || s.titulo === nomeDoPedido(pedido.texto)) continue;
+      const linha = (pedido.texto.trim().split("\n").find((l) => l.trim()) ?? "").replace(/\s+/g, " ").replace(/^[#>*\-\s]+/, "").trim();
+      const antigo = linha.length > 64 ? `${linha.slice(0, 61).trimEnd()}…` : linha;
+      const plano = eventos.find((e) => e.tipo === "plano");
+      const daIa = plano?.tipo === "plano" ? nomeDaIaLimpo(plano.plano.titulo) : undefined;
+      // Outro nome que não o automático: foi a pessoa que escreveu.
+      banco.gravarSessao(s.titulo === antigo ? comNome(s, daIa ?? nomeDoPedido(pedido.texto), daIa ? "ia" : undefined) : { ...s, nome_de: "pessoa" });
+    }
   }
 
   // ───────────── a IA ─────────────
@@ -465,15 +526,26 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     const eventos = banco.eventos(sessaoId);
     // A última mensagem já está nos eventos: o histórico vai sem ela.
     const historico = historicoEmTexto(eventos.slice(0, -1), espacoDoHistorico(ia.provedor));
-    const instrucoes = instrucoesDaSessao({ pasta: pasta.caminho, pastaEscolhida: pasta.escolhida, ias: op.ias.conectadas(), agora: agora(), podeLer: existe, email: temEmail() });
+    const instrucoes = instrucoesDaSessao({ pasta: pasta.caminho, pastaEscolhida: pasta.escolhida, ias: op.ias.conectadas(), agora: agora(), podeLer: existe, email: temEmail(), semNome: !s.nome_de });
     const pedido = pedidoDaSessao({ historico, mensagem: mensagem.texto, arquivos: mensagem.arquivos });
     let ultimoAviso = 0;
+    /** O texto como a IA escreve; a tela recebe sem a marca do nome e sem o JSON do plano. */
+    let inteiro = "";
     const aoEvento = (ev: EventoDoMotor) => {
       const r = vivo.resposta;
       if (!r) return;
-      const m = mudancaNoTrabalho(ev, r);
+      const m = mudancaNoTrabalho(ev, { parcial: inteiro });
       if (!m) return;
-      if (m.parcial !== undefined) r.parcial = m.parcial;
+      if (m.parcial !== undefined) {
+        inteiro = m.parcial;
+        const visivel = parcialVisivel(inteiro);
+        r.parcial = visivel.texto;
+        r.planejando = visivel.plano;
+      } else if ("parcial" in m) {
+        inteiro = "";
+        r.parcial = undefined;
+        r.planejando = false;
+      }
       if (m.fase) r.fase = m.fase;
       if ("ferramenta" in m) r.ferramenta = m.ferramenta;
       if (ev.tipo === "texto" && Date.now() - ultimoAviso < 120) return;
@@ -514,7 +586,9 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         ...(op.buscar ? { buscar: op.buscar } : {}),
       });
       banco.registrarUso({ sessao: sessaoId, provedor: ia.provedor, modelo: r.modelo, entrada: r.tokens.entrada, saida: r.tokens.saida, ms: r.ms, ok: true });
-      const lida = lerResposta(r.texto, agora());
+      const { texto, nome } = separarNome(r.texto);
+      const lida = lerResposta(texto, agora());
+      nomear(sessaoId, lida.tipo === "plano" ? nomeDaIaLimpo(lida.plano.titulo) : nome, lida.tipo === "plano");
       const via = viaDoMotor(ia.provedor, r.modelo);
       if (lida.tipo === "texto") {
         acrescentar(sessaoId, { tipo: "ia", texto: lida.texto, via, provedor: ia.provedor, modelo: r.modelo });
@@ -625,7 +699,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       provedor = escolhida.provedor;
       modelo = await modeloOuPadrao(provedor, escolhida.modelo);
       const via = viaDoMotor(provedor, modelo);
-      pasta = criarPasta(s);
+      pasta = criarPasta(sessaoId);
       // A cópia antes da etapa (o "Desfazer"). Sem cópia, a etapa roda mesmo assim, com uma nota.
       foto = await op.copias.fotografar(pasta, `${s.titulo} · ${etapa.titulo}`).catch((erro: unknown) => {
         acrescentar(sessaoId, { tipo: "nota", execucao: execucaoId, etapa: etapa.id, texto: `Sem cópia da pasta antes desta etapa (${mensagemDe(erro)}): o "Desfazer" não vai estar disponível.` });
@@ -1102,7 +1176,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       const em = agora().toISOString();
       let pasta: string | undefined;
       if (p.pasta?.trim()) pasta = pastaValida(p.pasta);
-      const s: Sessao = { id: novoId(), titulo: "Nova conversa", criada_em: em, atualizada_em: em, ativa: true, execucoes: 0, ...(pasta ? { pasta } : {}), ...(p.ia ? { ia: p.ia } : {}) };
+      const s: Sessao = { id: novoId(), titulo: SEM_NOME, criada_em: em, atualizada_em: em, ativa: true, execucoes: 0, ...(pasta ? { pasta } : {}), ...(p.ia ? { ia: p.ia } : {}) };
       banco.gravarSessao(s);
       return s;
     },
@@ -1137,7 +1211,8 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         avisar(id);
         return { recado: true };
       }
-      if (!eventos.some((e) => e.tipo === "voce")) banco.gravarSessao({ ...s, titulo: tituloDaSessao(texto) });
+      // Um nome na hora, pelas palavras do pedido; a IA dá o dela junto com a resposta.
+      if (!s.nome_de && s.titulo === SEM_NOME) banco.gravarSessao({ ...s, titulo: nomeDoPedido(texto) });
       acrescentar(id, { tipo: "voce", texto, ...(m.arquivos?.length ? { arquivos: m.arquivos } : {}) });
       void responder(id, { texto, arquivos: m.arquivos });
       return { recado: false };
@@ -1145,8 +1220,8 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
 
     mudar(id, p) {
       const s = banco.mudarSessao(id, (s) => {
-        const nova: Sessao = { ...s };
-        if (p.titulo !== undefined) nova.titulo = p.titulo.trim().slice(0, 120) || s.titulo;
+        const titulo = p.titulo?.trim().slice(0, 120);
+        const nova: Sessao = titulo ? comNome(s, titulo, "pessoa") : { ...s };
         if (p.pasta === null) delete nova.pasta;
         else if (p.pasta !== undefined) nova.pasta = pastaValida(p.pasta);
         if (p.ia === null) delete nova.ia;
@@ -1274,6 +1349,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     },
 
     retomarAoIniciar() {
+      nomearAntigas();
       for (const s of banco.sessoes(1_000)) {
         const eventos = banco.eventos(s.id);
         const aberta = execucaoAberta(eventos);

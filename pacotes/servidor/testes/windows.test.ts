@@ -151,6 +151,6 @@ describe("salvar em PDF (D53)", () => {
     expect(htmls[0]).toContain("@page { size: A4;");
     await expect(
       executarFerramenta("salvar_arquivo", { caminho: join(pasta, "outro.pdf"), conteudo: "x" }, { permissoes, perguntar: async () => true }),
-    ).rejects.toThrow(/só funciona no app do Prisma Labs. Salve em \.docx/);
+    ).rejects.toThrow(/só funciona no app do EQUINOX. Salve em \.docx/);
   });
 });

@@ -71,7 +71,7 @@ export interface Loja {
   tema: Tema;
   /** O menu da esquerda fica aberto (sem precisar do mouse em cima). */
   fixo: boolean;
-  /** O que rodou sozinho desde `desde` (a entrada mostra). */
+  /** O que rodou sozinho desde `desde` (a página Agendado mostra; o menu avisa). */
   resumo: { linhas: LinhaDoResumo[]; desde: string; visto: boolean } | undefined;
   /** O nome da conversa aberta virou um campo. */
   renomeando: boolean;
@@ -127,6 +127,7 @@ let fonte: EventSource | undefined;
 let buscando: Promise<void> | undefined;
 let deNovo = false;
 let esperaLista: ReturnType<typeof setTimeout> | undefined;
+let esperaResumo: ReturnType<typeof setTimeout> | undefined;
 
 export const useLoja = create<Loja>()((set, get) => {
   /** Roda uma ação da conversa aberta; o erro vira aviso. */
@@ -159,8 +160,10 @@ export const useLoja = create<Loja>()((set, get) => {
         clearTimeout(esperaLista);
         esperaLista = setTimeout(() => {
           void get().carregarSessoes().catch(() => undefined);
-          if (get().rota.tela === "nova") void get().carregarResumo();
         }, 150);
+        // O resumo lê as conversas agendadas: espera o hub sossegar um pouco.
+        clearTimeout(esperaResumo);
+        esperaResumo = setTimeout(() => void get().carregarResumo(), 1_200);
       }
       if (get().ligado === false) set({ ligado: true });
     });
@@ -217,7 +220,7 @@ export const useLoja = create<Loja>()((set, get) => {
           const rota = lerRota(location.hash);
           set({ rota });
           if (rota.tela === "conversa") void get().carregarAberta(true);
-          if (rota.tela === "nova") void get().carregarResumo();
+          if (rota.tela === "nova" || rota.tela === "agendado") void get().carregarResumo();
         });
       }
       const rota = get().rota;
@@ -230,7 +233,7 @@ export const useLoja = create<Loja>()((set, get) => {
       set({ rota, renomeando: false, ...(rota.tela !== "conversa" ? { aberta: undefined } : get().aberta?.sessao.id !== rota.id ? { aberta: undefined } : {}) });
       if (typeof location !== "undefined" && location.hash !== hashDaRota(rota)) history.pushState(null, "", hashDaRota(rota));
       if (rota.tela === "conversa" && mudou) void get().carregarAberta(true);
-      if (rota.tela === "nova" && mudou) void get().carregarResumo();
+      if ((rota.tela === "nova" || rota.tela === "agendado") && mudou) void get().carregarResumo();
     },
 
     async carregarSessoes() {
@@ -295,7 +298,7 @@ export const useLoja = create<Loja>()((set, get) => {
         const { linhas } = await pedir<{ linhas: LinhaDoResumo[] }>(`/api/resumo?desde=${encodeURIComponent(desde)}`);
         set({ resumo: { linhas, desde, visto: desde === visto } });
       } catch {
-        // Sem o resumo, a entrada funciona igual.
+        // Sem o resumo, as páginas funcionam igual.
       }
     },
     dispensarResumo() {

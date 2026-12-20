@@ -4,7 +4,7 @@
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
-  "description": "O painel do Prisma Labs (D117): as conversas, os planos e as execuções como num CLI, as IAs e as ferramentas.",
+  "description": "O painel do EQUINOX (D118): as conversas, os planos e as execuções como num CLI, as IAs e as ferramentas.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

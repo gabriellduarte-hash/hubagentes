@@ -22,7 +22,6 @@ import {
   pedidoDaEtapa,
   type PlanoDaSessao,
   planoProposto,
-  tituloDaSessao,
 } from "../src";
 
 const SEGUNDA = new Date(2026, 11, 14, 9, 0);
@@ -167,9 +166,11 @@ describe("D114: o que vai para as IAs", () => {
     expect(t).toContain("1. use reais");
   });
 
-  it("o título da conversa vem da primeira linha", () => {
-    expect(tituloDaSessao("\n# Crie uma planilha\nmais coisa")).toBe("Crie uma planilha");
-    expect(tituloDaSessao("x".repeat(100)).length).toBe(62);
+  it("D118: a IA dá o nome do trabalho no plano; numa resposta, só enquanto a conversa não tem um", () => {
+    const base = { pasta: "/tmp/x", pastaEscolhida: false, ias: ["codex"] as const, agora: SEGUNDA, podeLer: true };
+    expect(instrucoesDaSessao(base)).toContain("Ele vira o nome da conversa e da pasta");
+    expect(instrucoesDaSessao(base)).not.toContain("<nome>");
+    expect(instrucoesDaSessao({ ...base, semNome: true })).toContain("comece a resposta com <nome>");
   });
 });
 

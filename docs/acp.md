@@ -1,4 +1,4 @@
-# O ACP no Prisma Labs (Etapa 49, D113)
+# O ACP no EQUINOX (Etapa 49, D113)
 
 O ACP (Agent Client Protocol, [agentclientprotocol.com](https://agentclientprotocol.com)) é um
 protocolo aberto entre um programa que usa um agente (o "cliente", como um editor de código) e o

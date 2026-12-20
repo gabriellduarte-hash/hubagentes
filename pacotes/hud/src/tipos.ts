@@ -26,6 +26,8 @@ export interface RespostaAoVivo {
   via: string;
   inicio: string;
   parcial?: string | undefined;
+  /** A IA está escrevendo um plano (o texto dele vira a lista de etapas no fim). */
+  planejando?: boolean | undefined;
   fase: TrabalhoAoVivo["fase"];
   ferramenta?: string | undefined;
 }

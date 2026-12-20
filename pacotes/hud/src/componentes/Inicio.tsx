@@ -1,132 +1,145 @@
 /**
- * D117: a entrada. O campo do pedido e, embaixo, o que as tarefas fizeram sozinhas enquanto a pessoa
- * esteve fora. Sem nada para contar, o resumo não aparece.
+ * D118: a página inicial. O símbolo e a pergunta no meio, à esquerda; embaixo, umas poucas pílulas do
+ * que está em andamento (o que espera a pessoa, as últimas conversas, o que vai começar sozinho e os
+ * projetos que mudaram). O campo fica na base, como nas conversas.
  */
 import { formatarQuando, type LinhaDoResumo, proximosDisparos, type Sessao } from "@hubagentes/nucleo";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { useLoja } from "../loja";
+import type { AoVivo } from "../tipos";
 import { Entrada } from "./Entrada";
+import { Desenho, Simbolo } from "./icones";
+import { estadoNaLista } from "./Lateral";
+import { projetosDe } from "./Paginas";
+import { nomeDaPasta } from "./Pastas";
 
-/** "1 pronta e 2 precisam de você": quantas de cada, só as que existem. */
-export function contaDoResumo(linhas: readonly LinhaDoResumo[]): { texto: string; tom: "vivo" | "ambar" | "" }[] {
-  const n = (...s: LinhaDoResumo["situacao"][]) => linhas.filter((l) => s.includes(l.situacao)).length;
-  const [prontas, precisam, rodando, paradas] = [n("feita"), n("espera", "falhou"), n("rodando"), n("parada")];
-  return [
-    ...(prontas ? [{ texto: prontas === 1 ? "1 pronta" : `${prontas} prontas`, tom: "vivo" as const }] : []),
-    ...(precisam ? [{ texto: precisam === 1 ? "1 precisa de você" : `${precisam} precisam de você`, tom: "ambar" as const }] : []),
-    ...(rodando ? [{ texto: `${rodando} rodando agora`, tom: "" as const }] : []),
-    ...(paradas ? [{ texto: paradas === 1 ? "1 parada" : `${paradas} paradas`, tom: "" as const }] : []),
-  ];
+export interface Pilula {
+  tipo: "conversa" | "agendado" | "projeto";
+  /** A conversa, ou a pasta do projeto. */
+  id: string;
+  nome: string;
+  detalhe: string;
+  /** Espera a pessoa, ou está trabalhando. */
+  ponto?: "espera" | "rodando" | undefined;
 }
 
-/** A próxima tarefa que vai começar sozinha. */
-export function proximaTarefa(sessoes: readonly Sessao[], agora = new Date()): { sessao: Sessao; quando: Date } | undefined {
-  return sessoes
-    .flatMap((sessao) => {
-      const quando = sessao.ativa && sessao.agendamento ? proximosDisparos(sessao.agendamento, agora, 1, sessao.fuso)[0] : undefined;
-      return quando ? [{ sessao, quando }] : [];
-    })
-    .sort((a, b) => a.quando.getTime() - b.quando.getTime())[0];
+const PILULAS = 6;
+const SEMANA = 7 * 24 * 60 * 60_000;
+
+/** Poucas pílulas, sem repetir: o que espera a pessoa, as últimas conversas, as próximas tarefas e os projetos com mudança na semana. */
+export function pilulasDoInicio(p: { sessoes: readonly Sessao[]; aoVivo: Record<string, AoVivo>; resumo: readonly LinhaDoResumo[]; agora?: Date }): Pilula[] {
+  const agora = p.agora ?? new Date();
+  const usadas = new Set<string>();
+  const pegar = (lista: readonly Pilula[], quantas: number) =>
+    lista.filter((x) => !usadas.has(x.id)).slice(0, Math.max(0, quantas)).map((x) => {
+      usadas.add(x.id);
+      return x;
+    });
+  const tipo = (s: Sessao) => (s.agendamento ? ("agendado" as const) : ("conversa" as const));
+  const situacao = new Map(p.resumo.map((l) => [l.sessao, l.situacao]));
+  const ordem = [...p.sessoes].sort((a, b) => b.atualizada_em.localeCompare(a.atualizada_em));
+
+  const esperam = pegar(
+    ordem.flatMap((s) => {
+      const texto = p.aoVivo[s.id]?.pedidos.length || situacao.get(s.id) === "espera" ? "espera você" : situacao.get(s.id) === "falhou" ? "não terminou" : undefined;
+      return texto ? [{ tipo: tipo(s), id: s.id, nome: s.titulo, detalhe: texto, ponto: "espera" as const }] : [];
+    }),
+    3,
+  );
+  const tarefas = pegar(
+    ordem
+      .flatMap((s) => {
+        const quando = s.ativa && s.agendamento ? proximosDisparos(s.agendamento, agora, 1, s.fuso)[0] : undefined;
+        return quando ? [{ s, quando }] : [];
+      })
+      .sort((a, b) => a.quando.getTime() - b.quando.getTime())
+      .map(({ s, quando }) => ({ tipo: "agendado" as const, id: s.id, nome: s.titulo, detalhe: formatarQuando(quando, agora) })),
+    2,
+  );
+  // Um projeto com uma conversa só é a própria conversa.
+  const projetos = pegar(
+    projetosDe(p.sessoes)
+      .filter((x) => x.conversas.length > 1 && agora.getTime() - Date.parse(x.conversas[0]!.atualizada_em) < SEMANA)
+      .map((x) => ({ tipo: "projeto" as const, id: x.pasta, nome: nomeDaPasta(x.pasta), detalhe: `${x.conversas.length} conversas` })),
+    1,
+  );
+  const conversas = pegar(
+    ordem.filter((s) => !s.agendamento).map((s) => {
+      const e = estadoNaLista(s, p.aoVivo[s.id]);
+      return { tipo: "conversa" as const, id: s.id, nome: s.titulo, detalhe: e.texto, ...(e.ponto ? { ponto: e.ponto } : {}) };
+    }),
+    PILULAS - esperam.length - tarefas.length - projetos.length,
+  );
+  return [...esperam, ...conversas, ...tarefas, ...projetos].slice(0, PILULAS);
 }
 
-const SITUACAO: Record<LinhaDoResumo["situacao"], { texto: string; acao: string; tom: string }> = {
-  espera: { texto: "espera a sua resposta", acao: "Responder", tom: "ambar" },
-  falhou: { texto: "não terminou", acao: "Ver", tom: "erro" },
-  rodando: { texto: "rodando agora", acao: "Acompanhar", tom: "vivo" },
-  feita: { texto: "", acao: "Abrir", tom: "" },
-  parada: { texto: "parada", acao: "Ver", tom: "" },
-};
+const EXEMPLOS = [
+  { nome: "Resumir um contrato", pedido: "Resuma o contrato anexado e liste os prazos." },
+  { nome: "Relatório toda segunda", pedido: "Toda segunda às 8h, leia a planilha de vendas, compare com a semana anterior e monte um PDF." },
+  { nome: "Planilha de estoque", pedido: "Crie uma planilha de controle de estoque com dados de exemplo." },
+];
 
-const EXEMPLOS = ["Resuma o contrato anexado e liste os prazos.", "Toda segunda às 8h, leia a planilha de vendas, compare com a semana anterior e monte um PDF.", "Crie uma planilha de controle de estoque com dados de exemplo."];
+const DESENHO = { conversa: "conversa", agendado: "agendado", projeto: "projetos" } as const;
 
 export function Inicio() {
   const semIa = useLoja((s) => s.ias.conexoes.length === 0);
   const sessoes = useLoja((s) => s.sessoes);
+  const aoVivo = useLoja((s) => s.aoVivo);
   const resumo = useLoja((s) => s.resumo);
   const irPara = useLoja((s) => s.irPara);
   const [exemplo, setExemplo] = useState<string | undefined>();
-  const linhas = resumo?.linhas ?? [];
-  const proxima = proximaTarefa(sessoes);
-  const agora = new Date();
+  const pilulas = pilulasDoInicio({ sessoes, aoVivo, resumo: resumo?.linhas ?? [] });
+
+  const abrir = (p: Pilula) => {
+    if (p.tipo !== "projeto") return irPara({ tela: "conversa", id: p.id });
+    irPara({ tela: "projetos" });
+    requestAnimationFrame(() => document.querySelector(`[data-pasta="${CSS.escape(p.id)}"]`)?.scrollIntoView({ block: "start" }));
+  };
 
   return (
-    <div className="rolo">
-      <div className="inicio">
-        <h1>O que faremos hoje?</h1>
-        {semIa ? (
-          <p className="faixa-aviso">
-            <span>Nenhuma IA conectada ainda.</span>
-            <button type="button" className="botao-p" onClick={() => irPara({ tela: "ias" })}>
-              Conectar uma IA
-            </button>
-          </p>
-        ) : null}
-        <Entrada variante="cartao" autoFocus inicial={exemplo} />
-
-        {!sessoes.length ? (
-          <ul className="exemplos" aria-label="Exemplos">
-            {EXEMPLOS.map((t) => (
-              <li key={t}>
-                <button type="button" onClick={() => setExemplo(t)}>
-                  {t}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {resumo && linhas.length ? (
-          <section className="resumo" aria-label="Resumo do que rodou">
-            <div className="resumo-cab">
-              <h2>Resumo</h2>
-              <span>{resumo.visto ? `desde ${formatarQuando(new Date(resumo.desde), agora).replace(" às ", ", ")}` : "dos últimos 7 dias"}</span>
-              {linhas.some((l) => l.situacao === "feita" || l.situacao === "parada") ? (
-                <button type="button" className="texto-botao" onClick={() => useLoja.getState().dispensarResumo()}>
-                  dispensar
-                </button>
-              ) : null}
-            </div>
-            <p className="prosa">
-              {linhas.length === 1 ? "1 tarefa rodou" : `${linhas.length} tarefas rodaram`} sem você:{" "}
-              {contaDoResumo(linhas).map((c, i, todas) => (
-                <Fragment key={c.texto}>
-                  {i ? (i === todas.length - 1 ? " e " : ", ") : ""}
-                  <span className={`marca-texto ${c.tom}`}>{c.texto}</span>
-                </Fragment>
-              ))}
+    <>
+      <div className="rolo">
+        <div className="inicio">
+          <Simbolo tam={44} />
+          <h1>O que faremos hoje?</h1>
+          {semIa ? (
+            <p className="faixa-aviso">
+              <span>Nenhuma IA conectada ainda.</span>
+              <button type="button" className="botao-p" onClick={() => irPara({ tela: "ias" })}>
+                Conectar uma IA
+              </button>
             </p>
-            <ul className="linhas">
-              {linhas.map((l) => {
-                const s = SITUACAO[l.situacao];
-                const quando = formatarQuando(new Date(l.em), agora).replace(" às ", ", ");
-                return (
-                  <li key={l.sessao} className="linha-lista">
-                    <span className="linha-nome">
-                      {l.titulo}
-                      {l.vezes > 1 ? <span className="fraco"> rodou {l.vezes} vezes</span> : null}
-                    </span>
-                    <span className={s.tom || "fraco"}>{s.texto ? `${s.texto}${l.situacao === "falhou" ? `, ${quando}` : ""}` : quando}</span>
-                    <button type="button" className="botao" aria-label={`${s.acao}: ${l.titulo}`} onClick={() => irPara({ tela: "conversa", id: l.sessao })}>
-                      {s.acao}
-                    </button>
-                  </li>
-                );
-              })}
+          ) : null}
+          {pilulas.length ? (
+            <ul className="inicio-pilulas" aria-label="Em andamento">
+              {pilulas.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className="pilula" onClick={() => abrir(p)}>
+                    <Desenho nome={DESENHO[p.tipo]} tam={16} />
+                    <span className="pilula-nome">{p.nome}</span>
+                    <span className={`pilula-detalhe ${p.ponto ?? ""}`}>{p.detalhe}</span>
+                  </button>
+                </li>
+              ))}
             </ul>
-          </section>
-        ) : null}
-
-        {proxima ? (
-          <p className="proxima">
-            <span>
-              Próxima: {proxima.sessao.titulo}, {formatarQuando(proxima.quando, agora)}
-            </span>
-            <button type="button" className="texto-botao" onClick={() => irPara({ tela: "agendado" })}>
-              ver agendado
-            </button>
-          </p>
-        ) : null}
+          ) : (
+            <ul className="inicio-pilulas" aria-label="Exemplos">
+              {EXEMPLOS.map((e) => (
+                <li key={e.nome}>
+                  <button type="button" className="pilula" title={e.pedido} onClick={() => setExemplo(e.pedido)}>
+                    <span className="pilula-nome">{e.nome}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
-    </div>
+      <div className="base">
+        <div className="base-dentro">
+          <Entrada autoFocus inicial={exemplo} />
+        </div>
+      </div>
+    </>
   );
 }

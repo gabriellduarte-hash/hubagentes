@@ -1,14 +1,16 @@
 /**
- * D117: a conversa. Em cima, o nome e as etapas; no meio, o que aconteceu, com o mais novo embaixo;
- * preso na base, o campo (com uma execução rodando, ele manda um recado). Os pedidos de confirmação
- * ficam logo em cima do campo, para não se perderem no texto.
+ * A conversa. Em cima, o nome, as etapas e as duas formas de ver a tarefa (D118): Terminal, com tudo o
+ * que aconteceu e o mais novo embaixo, ou Cards, com as etapas ligadas. Preso na base, o campo (com
+ * uma execução rodando, ele manda um recado). Os pedidos de confirmação ficam logo em cima do campo,
+ * para não se perderem no texto.
  */
-import { type EstadoDaExecucao, type EventoDaSessao, type EventoDaSessaoDe, execucaoAberta, type PlanoDaSessao, planoProposto, type Provedor, quandoEmPalavras } from "@hubagentes/nucleo";
+import { type EstadoDaExecucao, type EventoDaSessao, type EventoDaSessaoDe, execucaoAberta, type PlanoDaSessao, planoProposto, planosDaSessao, type Provedor, quandoEmPalavras } from "@hubagentes/nucleo";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { nomeDaIa } from "../ias";
 import { useLoja } from "../loja";
 import type { AoVivo } from "../tipos";
 import { arquivosDaConversa, type BlocoDaConversa, blocosDaConversa, copiasDesfeitas, duracao, rotuloCurto, ultimaExecucao } from "../transcricao";
+import { Cards } from "./Cards";
 import { Entrada } from "./Entrada";
 import { Execucao, Sinal, useAgora } from "./Execucao";
 import { ComecaSozinha } from "./Gatilhos";
@@ -18,17 +20,18 @@ import { LinhaDoPlano, ListaDoPlano } from "./Plano";
 import { IrPara, Pedido, PedidoNoRegistro } from "./Registro";
 import { NomeDaIa } from "./Seletor";
 
-/** As etapas do cabeçalho: as do plano proposto, ou as da última execução. */
+/** As etapas do cabeçalho e dos cards: as do plano proposto, as da última execução, ou as do plano que o horário vai rodar. */
 export interface EtapaDoCabecalho {
   id: string;
   titulo: string;
   estado: EstadoDaExecucao["etapas"][number]["estado"];
 }
 
-export function etapasDoCabecalho(eventos: readonly EventoDaSessao[]): { etapas: EtapaDoCabecalho[]; execucao?: EstadoDaExecucao | undefined } {
+export function etapasDoCabecalho(eventos: readonly EventoDaSessao[]): { etapas: EtapaDoCabecalho[]; plano?: PlanoDaSessao | undefined; execucao?: EstadoDaExecucao | undefined } {
   const proposto = planoProposto(eventos);
   const x = ultimaExecucao(eventos);
-  if (proposto && (!x || x.fim)) return { etapas: proposto.etapas.map((e) => ({ id: e.id, titulo: e.titulo, estado: "na_fila" })) };
+  const doPlano = proposto && (!x || x.fim) ? proposto : x ? undefined : [...planosDaSessao(eventos).values()].reverse().find((p) => p.estado === "aprovado");
+  if (doPlano) return { plano: doPlano, etapas: doPlano.etapas.map((e) => ({ id: e.id, titulo: e.titulo, estado: "na_fila" })) };
   return x ? { execucao: x, etapas: x.etapas.map((e) => ({ id: e.id, titulo: e.titulo, estado: e.estado })) } : { etapas: [] };
 }
 
@@ -51,6 +54,7 @@ export function Conversa() {
   const rota = useLoja((s) => s.rota);
   const aberta = useLoja((s) => s.aberta);
   const [sozinha, setSozinha] = useState(false);
+  const [vista, setVista] = useState<"terminal" | "cards">("terminal");
   const rolo = useRef<HTMLDivElement>(null);
   const perto = useRef(true);
 
@@ -70,14 +74,23 @@ export function Conversa() {
   useEffect(() => {
     perto.current = true;
     setSozinha(false);
+    setVista("terminal");
   }, [id]);
+
+  // Uma mensagem nova volta ao terminal: é lá que a resposta aparece.
+  const mensagens = eventos.filter((e) => e.tipo === "voce").length;
+  const mensagensAntes = useRef({ id, mensagens });
+  useEffect(() => {
+    if (mensagensAntes.current.id === id && mensagens > mensagensAntes.current.mensagens) setVista("terminal");
+    mensagensAntes.current = { id, mensagens };
+  }, [id, mensagens]);
 
   // Acompanha o que chega, se a pessoa já estava lá embaixo.
   const tamanho = `${id} ${eventos.length} ${vivo ? JSON.stringify(vivo).length : 0} ${pendentes.length}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: rola quando chega coisa nova
   useLayoutEffect(() => {
     if (perto.current && rolo.current) rolo.current.scrollTop = rolo.current.scrollHeight;
-  }, [tamanho]);
+  }, [tamanho, vista]);
 
   // Esc para parar (como no CLI), quando algo está rodando.
   const trabalhos = Object.values(vivo?.trabalhos ?? {});
@@ -99,9 +112,14 @@ export function Conversa() {
   const ultimaDoPlano = new Map(blocos.flatMap((b) => (b.tipo === "execucao" && b.execucao.plano ? [[b.execucao.plano.id, b.id] as const] : [])));
   const proposto = blocos.some((b) => b.tipo === "plano" && b.ativo);
 
+  const cards = vista === "cards" && cab.etapas.length > 0;
   const irParaEtapa = (etapa: string) => {
-    const alvo = cab.execucao ? document.getElementById(`etapa-${cab.execucao.id}-${etapa}`) : document.querySelector(".lista");
-    alvo?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setVista("terminal");
+    perto.current = false;
+    requestAnimationFrame(() => {
+      const alvo = cab.execucao ? document.getElementById(`etapa-${cab.execucao.id}-${etapa}`) : document.querySelector(".lista, .plano-linha");
+      alvo?.scrollIntoView({ block: cab.execucao ? "start" : "center", behavior: "smooth" });
+    });
   };
 
   const mostrar = (b: BlocoDaConversa): ReactNode => {
@@ -109,6 +127,7 @@ export function Conversa() {
       case "voce":
         return (
           <div key={b.id} className="voce">
+            <span aria-hidden="true">› </span>
             {b.texto}
             {b.arquivos.length ? <div className="voce-anexos">{b.arquivos.join(", ")}</div> : null}
           </div>
@@ -169,22 +188,36 @@ export function Conversa() {
             })}
           </ol>
         ) : null}
+        {cab.etapas.length ? (
+          <div className="alternador" role="group" aria-label="Como ver a tarefa">
+            <button type="button" aria-pressed={!cards} onClick={() => setVista("terminal")}>
+              Terminal
+            </button>
+            <button type="button" aria-pressed={cards} onClick={() => setVista("cards")}>
+              Cards
+            </button>
+          </div>
+        ) : null}
         <MenuDaConversa aoComecaSozinha={() => setSozinha(true)} />
       </header>
 
-      <div
-        className="rolo"
-        ref={rolo}
-        onScroll={(e) => {
-          const r = e.currentTarget;
-          perto.current = r.scrollHeight - r.scrollTop - r.clientHeight < 160;
-        }}
-      >
-        <div className="conversa">
-          {blocos.map(mostrar)}
-          {vivo?.resposta ? <RespostaAoVivo resposta={vivo.resposta} /> : null}
+      {cards ? (
+        <Cards plano={cab.plano} proposto={cab.plano?.estado === "proposto"} execucao={cab.execucao} vivo={vivo} aoVer={irParaEtapa} />
+      ) : (
+        <div
+          className="rolo"
+          ref={rolo}
+          onScroll={(e) => {
+            const r = e.currentTarget;
+            perto.current = r.scrollHeight - r.scrollTop - r.clientHeight < 160;
+          }}
+        >
+          <div className="conversa">
+            {blocos.map(mostrar)}
+            {vivo?.resposta ? <RespostaAoVivo resposta={vivo.resposta} /> : null}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="base">
         <div className="base-dentro">
@@ -193,7 +226,6 @@ export function Conversa() {
           ))}
           <Entrada
             key={id}
-            variante="base"
             recado={!!aberto}
             autoFocus
             placeholder={
@@ -201,7 +233,7 @@ export function Conversa() {
             }
             situacao={
               <>
-                {trabalhos.length ? <QuemTrabalha trabalhos={trabalhos} /> : falhou ? <span className="base-nota">a etapa espera você</span> : null}
+                {cards && trabalhos.length ? <QuemTrabalha trabalhos={trabalhos} /> : falhou ? <span className="base-nota">a etapa espera você</span> : null}
                 {s.liberada ? (
                   <span className="base-nota">
                     tudo permitido nesta conversa{" "}
@@ -227,14 +259,14 @@ export function Conversa() {
 
 const SEM_EVENTOS: EventoDaSessao[] = [];
 
-/** "Codex e Claude Code trabalhando · 41 s": quem trabalha agora, sempre à vista (D116). */
+/** "Codex e Claude Code trabalhando · 41 s": quem trabalha agora, embaixo dos cards (o terminal já diz). */
 export function QuemTrabalha(props: { trabalhos: readonly { provedor: Provedor; inicio: string; fase: string }[] }) {
   const agora = useAgora(true);
   const espera = props.trabalhos.every((t) => t.fase === "permissao");
   const nomes = [...new Set(props.trabalhos.map((t) => nomeDaIa(t.provedor)))].join(" e ");
   const inicio = Math.min(...props.trabalhos.map((t) => Date.parse(t.inicio)));
   return (
-    <span className={`base-nota${espera ? " ambar" : ""}`} role="status">
+    <span className={`base-nota${espera ? " forte" : ""}`} role="status">
       {espera ? `${nomes} espera você` : `${nomes} trabalhando · ${duracao(agora - inicio)}`}
     </span>
   );
@@ -249,7 +281,7 @@ function RespostaAoVivo(props: { resposta: NonNullable<AoVivo["resposta"]> }) {
       {r.parcial?.trim() ? <Markdown className="prosa escrevendo" texto={r.parcial} /> : null}
       <div className="pensando" role="status">
         <Simbolo tam={16} vivo />
-        {r.fase === "ferramenta" ? `Olhando ${r.ferramenta ?? "a pasta"}…` : r.fase === "permissao" ? "Esperando você…" : "Pensando…"}
+        {r.planejando ? "Montando o plano…" : r.fase === "ferramenta" ? `Olhando ${r.ferramenta ?? "a pasta"}…` : r.fase === "permissao" ? "Esperando você…" : "Pensando…"}
         <span className="fraco">{duracao(agora - Date.parse(r.inicio))}</span>
       </div>
     </div>

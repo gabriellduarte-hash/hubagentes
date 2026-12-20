@@ -113,7 +113,7 @@ describe("D114: o painel (HTTP)", () => {
     const comPlano = await esperar(() => conversa(id), (c) => c.eventos.some((e) => e.tipo === "plano"));
     const plano = comPlano.eventos.find((e) => e.tipo === "plano");
     expect(plano?.tipo === "plano" && plano.plano.etapas.map((e) => e.titulo)).toEqual(["Criar a planilha"]);
-    expect(comPlano.sessao.titulo).toBe("Crie uma planilha de vendas fictícia");
+    expect(comPlano.sessao.titulo).toBe("Planilha de vendas");
 
     // Trocar a IA do cartão e começar.
     const planoId = plano?.tipo === "plano" ? plano.plano.id : "";
@@ -230,7 +230,7 @@ describe("D114: o hub como servidor MCP", () => {
     const vista = await esperar(async () => texto(await cliente.callTool({ name: "ver_conversa", arguments: { id } })), (v) => v.includes("Criar a planilha"));
     expect(vista).toContain("Criar a planilha");
     expect(texto(await cliente.callTool({ name: "comecar_plano", arguments: { id } }))).toMatch(/[Cc]omeç/);
-    expect(texto(await cliente.callTool({ name: "listar_conversas", arguments: {} }))).toContain("Crie uma planilha de vendas fictícia");
+    expect(texto(await cliente.callTool({ name: "listar_conversas", arguments: {} }))).toContain('"Planilha de vendas"');
   });
 });
 

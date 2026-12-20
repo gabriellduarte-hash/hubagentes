@@ -34,18 +34,69 @@ const ultimoPlano = (evs: readonly EventoDaSessao[]) => {
 };
 
 describe("D114: a conversa", () => {
-  it("pergunta vira resposta; a conversa ganha o título da primeira mensagem", async () => {
-    const ia = motorFalso("ollama", () => "Um CSV é um arquivo de texto com colunas separadas por vírgula.");
+  it("pergunta vira resposta; a conversa ganha um nome na hora, e depois o da IA", async () => {
+    const ia = motorFalso("ollama", () => "<nome>Arquivo CSV</nome>\n\nUm CSV é um arquivo de texto com colunas separadas por vírgula.");
     const a = montar({ ollama: ia });
     const s = a.sessoes.criar();
     expect(a.sessoes.falar(s.id, { texto: "O que é um CSV?" })).toEqual({ recado: false });
+    expect(a.banco.sessao(s.id)!.titulo).toBe("CSV");
     await ate(() => tipos(eventosDe(a, s.id)), (t) => t.includes("ia"));
     const ev = eventosDe(a, s.id);
-    expect(ev[1]).toMatchObject({ tipo: "ia", provedor: "ollama", texto: expect.stringContaining("CSV") });
-    expect(a.banco.sessao(s.id)!.titulo).toBe("O que é um CSV?");
+    expect(ev[1]).toMatchObject({ tipo: "ia", provedor: "ollama", texto: "Um CSV é um arquivo de texto com colunas separadas por vírgula." });
+    expect(a.banco.sessao(s.id)).toMatchObject({ titulo: "Arquivo CSV", nome_de: "ia" });
     // Na conversa a IA só lê: sem ferramentas que mudam nada, e o Codex em só leitura.
     expect(ia.pedidos[0]!.cautela).toEqual({ aprovacao: "untrusted", sandbox: "read-only" });
     expect(ia.pedidos[0]!.ferramentas.map((f) => f.id)).toEqual([]);
+  });
+
+  it("D118: o plano dá o nome e a pasta; o nome da pessoa vale mais, e mudar o nome não troca a pasta", async () => {
+    const ia = motorFalso("codex", (e) => (e.pedido.includes("## A mensagem nova") ? plano([{ titulo: "Criar a planilha" }]) : "Pronto."));
+    const a = montar({ codex: ia });
+    const rodar = async (nome?: string) => {
+      const s = a.sessoes.criar();
+      if (nome) a.sessoes.mudar(s.id, { titulo: nome });
+      a.sessoes.falar(s.id, { texto: "Quero que você crie uma planilha com as vendas fictícias do ano" });
+      await ate(() => tipos(eventosDe(a, s.id)), (t) => t.includes("plano"));
+      a.sessoes.comecar(s.id, ultimoPlano(eventosDe(a, s.id)).id);
+      await ate(() => tipos(eventosDe(a, s.id)), (t) => t.includes("fim"));
+      return s.id;
+    };
+    const [um, dois, meu] = [await rodar(), await rodar(), await rodar("Contas da loja")];
+    expect([um, dois, meu].map((id) => a.banco.sessao(id)!.titulo)).toEqual(["Planilha de vendas", "Planilha de vendas", "Contas da loja"]);
+    const pastas = [um, dois, meu].map((id) => a.sessoes.pastaDaConversa(id));
+    expect(pastas).toEqual(["Planilha de vendas", "Planilha de vendas 2", "Contas da loja"].map((n) => join(a.saidas, n)));
+    expect(pastas.every((p) => existsSync(p))).toBe(true);
+    a.sessoes.mudar(um, { titulo: "Vendas 2026" });
+    expect(a.sessoes.pastaDaConversa(um)).toBe(pastas[0]);
+    // Outro plano na mesma conversa não muda o nome de quem já trabalhou.
+    expect(ia.pedidos[0]!.instrucoes).toContain("comece a resposta com <nome>");
+    a.sessoes.falar(dois, { texto: "Agora outra" });
+    await ate(() => tipos(eventosDe(a, dois)).filter((t) => t === "plano").length, (n) => n === 2);
+    expect(ia.pedidos.at(-1)!.instrucoes).not.toContain("<nome>");
+    expect(a.banco.sessao(dois)!.titulo).toBe("Planilha de vendas");
+  });
+
+  it("D118: as conversas de antes ganham o nome curto e ficam na pasta delas", () => {
+    const a = montar({});
+    const pedido = "Crie uma planilha de vendas fictícia com dez mil linhas e monte um relatório com os totais";
+    const antigo = `${pedido.slice(0, 61).trimEnd()}…`;
+    const em = "2026-12-19T10:00:00.000Z";
+    const guardar = (id: string, titulo: string, comPlano: boolean) => {
+      a.banco.gravarSessao({ id, titulo, criada_em: em, atualizada_em: em, ativa: true, execucoes: 1 });
+      a.banco.acrescentar(id, { tipo: "voce", texto: pedido }, `${id}-1`, em);
+      if (comPlano) a.banco.acrescentar(id, { tipo: "plano", via: "codex", plano: { id: "p", titulo: "Criar a planilha e o relatório", resumo: "", estado: "aprovado", etapas: [] } }, `${id}-2`, em);
+    };
+    guardar("aaaaaa11", antigo, true);
+    guardar("bbbbbb22", antigo, false);
+    guardar("cccccc33", "O meu nome", true);
+    const pasta = join(a.saidas, `${antigo} (aaaaaa)`);
+    mkdirSync(pasta, { recursive: true });
+    a.sessoes.retomarAoIniciar();
+    expect(a.banco.sessao("aaaaaa11")).toMatchObject({ titulo: "Planilha e relatório", nome_de: "ia", pasta_do_hub: pasta, atualizada_em: em });
+    expect(a.banco.sessao("bbbbbb22")!.titulo).toBe("Planilha de vendas fictícia");
+    expect(a.banco.sessao("cccccc33")).toMatchObject({ titulo: "O meu nome", nome_de: "pessoa" });
+    expect(a.sessoes.pastaDaConversa("aaaaaa11")).toBe(pasta);
+    expect(a.sessoes.pastaDaConversa("bbbbbb22")).toBe(join(a.saidas, "Planilha de vendas fictícia"));
   });
 
   it("um pedido de trabalho vira plano proposto (e o novo troca o anterior)", async () => {

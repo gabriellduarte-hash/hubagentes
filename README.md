@@ -1,4 +1,4 @@
-# ◈ Prisma Labs
+# ◈ EQUINOX
 
 Uma camada que une as suas IAs. Você conecta as IAs e os serviços que já usa e trabalha como num
 CLI ou num chat de IA:
@@ -8,14 +8,15 @@ CLI ou num chat de IA:
 
 O hub não limita o modelo. Cada IA trabalha com as próprias ferramentas, na pasta da conversa.
 
-O nome do app é Prisma Labs desde a D117. O nome técnico continua `hubagentes`: o instalador, a pasta, os pacotes `@hubagentes/*`, o comando, as variáveis
+O nome do app é EQUINOX desde a D118. O nome técnico continua `hubagentes`: o instalador, a pasta, os
+pacotes `@hubagentes/*`, o comando, as variáveis
 `HUBAGENTES_*` e a pasta de dados. A direção atual é a D114, em
 [`docs/plano-v1.md`](docs/plano-v1.md). Desde ela, o hub não tem mais agentes, receitas, caderno da
 empresa, projetos, extensões nem SDK.
 
 ## Como usar
 
-**App desktop:** `npm run app` abre o Prisma Labs numa janela, com o hub dentro. Fechar a
+**App desktop:** `npm run app` abre o EQUINOX numa janela, com o hub dentro. Fechar a
 janela deixa o app na bandeja, e o que está agendado segue rodando. Os instaladores (Windows,
 Linux, macOS) saem com `npm run empacotar -w @hubagentes/desktop` ou pelo CI.
 
@@ -30,9 +31,9 @@ o claro está no pé do menu.
 
 | Tela | O que tem |
 |---|---|
-| Nova conversa | "O que faremos hoje?", o campo com a IA, o projeto e os anexos, e o resumo do que rodou sozinho desde a última visita |
-| Conversa | Tudo na ordem, com o mais novo perto do campo, preso na base. No topo ficam as etapas; no menu ⋯, "Começa sozinha…", Renomear, Abrir a pasta, Baixar o log e Apagar |
-| Conversas, Projetos, Agendado | A lista com busca; as conversas por pasta; e o que começa sozinho, com o que precisa de você em cima |
+| Nova conversa | "O que faremos hoje?", poucas pílulas (o que espera você, as últimas conversas, o próximo horário, o projeto que mudou) e, na base, o campo com a IA, o projeto e os anexos |
+| Conversa | Tudo na ordem, com o mais novo perto do campo, preso na base. No topo ficam as etapas e a troca "Terminal \| Cards"; no menu ⋯, "Começa sozinha…", Renomear, Abrir a pasta, Baixar o log e Apagar |
+| Conversas, Projetos, Agendado | A lista com busca; as conversas por pasta; e o que começa sozinho, com o resumo do que rodou desde a última visita |
 | IAs | Uma linha por IA, com o logo: instalar, entrar, testar, tornar principal |
 | Ferramentas | O que as IAs usam além da pasta: busca na web, e-mail, GitHub, Google, Notion, Slack e servidores MCP |
 
@@ -41,7 +42,8 @@ O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o nav
 
 ## A conversa, o plano e a execução
 
-1. **Você escreve.** A IA da conversa lê o que já foi dito e a pasta.
+1. **Você escreve.** A IA da conversa lê o que já foi dito e a pasta. A conversa ganha um nome curto,
+   tirado do pedido, que você pode trocar em ⋯ › Renomear.
 2. **Ela decide:**
    - para uma pergunta ou uma conversa, responde ali mesmo;
    - para um trabalho, propõe um plano com uma ou mais etapas.
@@ -50,17 +52,19 @@ O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o nav
 3. **O plano.** Uma lista de etapas, e em cada uma a IA que vai fazer. As que rodam ao mesmo tempo
    dizem "junto com a 2". Você troca a IA, pede "Mudar o plano" ou clica em "Começar" ("Agendar",
    quando o pedido tem horário).
-4. **A execução.** A mesma lista, agora com ✓ no que terminou, o tempo de cada etapa e:
+4. **A execução.** Um terminal, com ✓ no que terminou, o tempo de cada etapa e:
    - **Cada etapa:** o texto ao vivo, o que a IA leu, criou, editou e rodou (com +/−), e a lista
      de afazeres.
    - **Etapas independentes** rodam ao mesmo tempo, em IAs diferentes quando há mais de uma
      conectada.
    - **O recado:** o que você escreve durante a execução vai para as IAs que estão trabalhando.
    - **Esc** para.
-   - **"+"** numa etapa abre o registro inteiro dela.
+   - **"mais N ações"** numa etapa abre o registro inteiro dela.
+   - **"Cards"**, no topo, mostra as mesmas etapas ligadas, uma coluna por passo. O clique num card
+     leva à etapa no terminal.
 5. **Quando uma etapa falha,** ela espera você: "Tentar de novo", tentar noutra IA, ou um recado
    com o ajuste.
-6. **No fim,** a entrega aparece embaixo da lista, e a conversa continua: você pergunta, pede um ajuste
+6. **No fim,** a entrega aparece embaixo do terminal, e a conversa continua: você pergunta, pede um ajuste
    ou outra coisa.
 
 **No "Automático":**
@@ -68,8 +72,9 @@ O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o nav
 - etapas ao mesmo tempo podem ir para outras IAs conectadas da sua conta, do computador ou grátis;
 - uma IA paga por uso só entra se você escolher.
 
-**A pasta.** Sem escolha, cada conversa ganha uma pasta em `~/Documentos/hubagentes/<conversa>`
-(muda com `HUBAGENTES_SAIDAS`). Também dá para trabalhar numa pasta sua.
+**A pasta.** Sem escolha, cada conversa ganha uma pasta em `~/Documentos/hubagentes/<nome da conversa>`
+(muda com `HUBAGENTES_SAIDAS`). Renomear a conversa depois não troca a pasta. Também dá para
+trabalhar numa pasta sua.
 
 ## Os limites (só o essencial)
 
@@ -80,8 +85,8 @@ O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o nav
   - mexer fora da pasta da conversa.
   Negar não trava: a IA recebe o motivo e segue.
 - **"Permitir tudo nesta conversa"** (no cartão ou no menu ⋯) para de perguntar sobre pastas e
-  comandos. O que sai do computador continua perguntando, um por um, e dá para voltar atrás no
-  rodapé do terminal ou no menu.
+  comandos. O que sai do computador continua perguntando, um por um, e dá para voltar atrás
+  embaixo do campo ou no menu.
 - **Nunca:** o cofre, os dados do hub, as chaves do sistema (.ssh, .gnupg, .aws...) e os arquivos
   do sistema.
 - **O "Desfazer":** antes de cada etapa, o hub guarda uma cópia da pasta, em

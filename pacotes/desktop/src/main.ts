@@ -1,5 +1,5 @@
 /**
- * App desktop do Prisma Labs (etapa 9, D23; nome visível desde a D82): o hub roda aqui dentro e o
+ * App desktop do EQUINOX (etapa 9, D23; nome visível desde a D82): o hub roda aqui dentro e o
  * painel abre numa janela. O nome técnico (appId, pasta de dados, instaladores) continua "hubagentes".
  *
  * - Fechar a janela não desliga: o app fica na bandeja, e as conversas agendadas e as IAs seguem
@@ -48,7 +48,7 @@ function iconeDaBandeja() {
         const canto = Math.hypot(Math.max(0, dx - 5.5), Math.max(0, dy - 5.5));
         if (canto > 4.5) continue;
         const contorno = Math.abs(dx + dy - 7.2) / Math.SQRT2 <= 0.8;
-        const cor = dx + dy <= 3.4 ? [138, 195, 76] : contorno ? [255, 255, 255] : [0, 0, 0];
+        const cor = dx + dy <= 3.4 || contorno ? [255, 255, 255] : [0, 0, 0];
         cor.forEach((c, i) => (soma[i]! += c));
         soma[3]! += 255;
       }
@@ -167,7 +167,7 @@ function abrirJanela(url: string) {
     height: 900,
     minWidth: 380,
     title: NOME_DO_APP,
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#161616",
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
