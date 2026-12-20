@@ -22,8 +22,8 @@ Feita na D124. Os anexos do e-mail ficaram para quando houver um jeito oficial d
 
 O que já existe: a página Ferramentas conecta o e-mail, o Slack, o Notion e os servidores MCP, e a IA usa
 essas conexões nas etapas. Isso cobre a "galeria de conectores" do plano antigo. Falta o resto:
-- [ ] **"Entregar em"** no plano: o e-mail, um canal do Slack, uma página do Notion ou só a pasta. A
-      escolha vira a última etapa, com o destino escrito.
+- [x] **"Entregar em"** no plano: o e-mail, um canal do Slack, uma página do Notion ou só a pasta. A
+      escolha vira a última etapa, com o destino escrito. Feito na D125.
 - [ ] **O envio aprovado ao agendar** (precisa do seu OK). Hoje, uma tarefa agendada que envia fica parada
       esperando você. A proposta: no "Agendar", você aprova o envio para aquele destino. Nas execuções
       seguintes, o envio para o mesmo destino, pela mesma conexão, sai sem perguntar. Outro destino, ou

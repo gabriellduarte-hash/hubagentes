@@ -106,6 +106,8 @@ export interface Loja {
   copiarPasta(caminho: string): void;
   mudar(p: { titulo?: string; pasta?: string | null; ia?: { provedor: Provedor; modelo: string } | null; ativa?: boolean; liberada?: boolean }): Promise<void>;
   ajustar(plano: string, etapa: string | undefined, ia: Provedor | "auto", modelo: string): Promise<void>;
+  /** D125: "Entregar em" (null: só a pasta). */
+  entregar(plano: string, entrega: { canal: "email" | "slack" | "notion"; para: string } | null): Promise<void>;
   comecar(plano: string): Promise<void>;
   agendar(plano: string, agendamento?: Agendamento): Promise<void>;
   desagendar(): Promise<void>;
@@ -391,6 +393,7 @@ export const useLoja = create<Loja>()((set, get) => {
 
     mudar: (p) => naAberta((id) => pedir(rotaSessao(id, "mudar"), p)),
     ajustar: (plano, etapa, ia, modelo) => naAberta((id) => pedir(rotaSessao(id, "ajustar"), { plano, ...(etapa ? { etapa } : {}), ia, modelo })),
+    entregar: (plano, entrega) => naAberta((id) => pedir(rotaSessao(id, "entregar"), { plano, entregar: entrega })),
     comecar: (plano) => naAberta((id) => pedir(rotaSessao(id, "comecar"), { plano })),
     agendar: (plano, agendamento) =>
       naAberta((id) => pedir(rotaSessao(id, "agendar"), { plano, ...(agendamento ? { agendamento } : {}), fuso: Intl.DateTimeFormat().resolvedOptions().timeZone })),

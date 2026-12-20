@@ -33,7 +33,10 @@ import {
   type DadosDoEventoDaSessao,
   descreverGatilhoDaSessao,
   disparosEntre,
+  comEntrega,
   emailsDoPedido,
+  enderecosDaEntrega,
+  type EntregaDoPlano,
   ErroMotor,
   type EtapaDoPlano,
   etapasProntas,
@@ -177,6 +180,8 @@ export interface Sessoes {
   mudar(id: string, p: { titulo?: string | undefined; pasta?: string | null | undefined; ia?: Sessao["ia"] | null | undefined; ativa?: boolean | undefined; liberada?: boolean | undefined }): Sessao;
   /** A IA e o modelo de uma etapa do plano proposto (ou de todas, sem `etapa`). */
   ajustar(id: string, plano: string, etapa: string | undefined, ia: Provedor | "auto", modelo: string): PlanoDaSessao;
+  /** D125: aonde o resultado vai no fim (a última etapa); sem `entrega`, fica só na pasta. */
+  entregar(id: string, plano: string, entrega: EntregaDoPlano | undefined): PlanoDaSessao;
   comecar(id: string, plano: string, motivo?: MotivoDaExecucao, detalhe?: string): string;
   agendar(id: string, plano: string, agendamento?: Agendamento | undefined, fuso?: string | undefined): Sessao;
   desagendar(id: string): Sessao;
@@ -860,7 +865,11 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         pastaDeTrabalho: pasta,
         perguntar: (p) => perguntarAqui(p),
         // D115: os endereços que a pessoa escreveu em qualquer mensagem ("continue" vale para o pedido de antes).
-        emailsDoPedido: emailsDoPedido(eventos.flatMap((e) => (e.tipo === "voce" || e.tipo === "recado" ? [e.texto] : [])).join("\n")),
+        // D125: o endereço que a pessoa pôs em "Entregar em" conta como escrito por ela.
+        emailsDoPedido: [
+          ...emailsDoPedido(eventos.flatMap((e) => (e.tipo === "voce" || e.tipo === "recado" ? [e.texto] : [])).join("\n")),
+          ...(etapa.entrega?.pessoa ? enderecosDaEntrega(etapa.entrega) : []),
+        ],
         ...(anexos.length ? { anexos } : {}),
       };
 
@@ -1319,6 +1328,17 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       const novo: PlanoDaSessao = { ...plano, etapas: plano.etapas.map((e) => (!etapaId || e.id === etapaId ? { ...e, ia, modelo: ia === "auto" ? "" : modelo } : e)) };
       if (evento.tipo === "plano") banco.trocarEvento(evento.id, { tipo: "plano", via: evento.via, plano: novo });
       // O agendamento roda o plano guardado: ajustar o plano agendado vale para as próximas.
+      avisar(id);
+      return novo;
+    },
+
+    entregar(id, planoId, entrega) {
+      const { plano, evento } = planoDe(id, planoId);
+      if (plano.estado === "trocado") throw new Error("Esse plano foi trocado por outro.");
+      if (execucoesDaSessao(banco.eventos(id)).some((x) => x.plano?.id === planoId && !x.fim)) throw new Error("Esse plano está rodando: mude a entrega quando ele terminar.");
+      const novo = comEntrega(plano, entrega);
+      if (evento.tipo === "plano") banco.trocarEvento(evento.id, { tipo: "plano", via: evento.via, plano: novo });
+      // O agendamento roda o plano guardado: a entrega vale para as próximas execuções.
       avisar(id);
       return novo;
     },

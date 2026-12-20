@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { type Agendamento, AnexoDaConversa } from "./esquema";
 import { nomeCurto, ORDEM_PROVEDORES, PROVEDORES, type Provedor, tipoDeIa, viaDoMotor } from "./ia";
-import type { Afazer } from "./motor";
+import { type Afazer, adaptadorDaIa } from "./motor";
 import { NOME_DO_APP } from "./nome";
 import { instrucoesDoProjeto } from "./projeto";
 import { lerAgendamento } from "./quando";
@@ -22,6 +22,40 @@ export interface IaEscolhida {
   modelo: string;
 }
 
+/** Um endereço de e-mail simples (o resto, o servidor de e-mail confere). */
+const UM_EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+
+/**
+ * D125: aonde o resultado vai no fim ("Entregar em"). Sem ela, fica só na pasta. `para` é o
+ * endereço (até 5, separados por vírgula), o canal do Slack ou a página do Notion. `pessoa`: ela
+ * escolheu no plano (o endereço conta como escrito por ela, como numa mensagem).
+ */
+export const EntregaDoPlano = z
+  .object({
+    canal: z.enum(["email", "slack", "notion"]),
+    para: z.string().trim().min(1, "Diga para onde vai.").max(300, "O destino passa de 300 caracteres."),
+    pessoa: z.boolean().optional(),
+  })
+  .superRefine((x, ctx) => {
+    if (x.canal !== "email") return;
+    const enderecos = enderecosDaEntrega(x);
+    if (!enderecos.length || enderecos.length > 5 || !enderecos.every((e) => UM_EMAIL.test(e))) {
+      ctx.addIssue({ code: "custom", message: "Escreva de 1 a 5 endereços de e-mail, separados por vírgula." });
+    }
+  });
+export type EntregaDoPlano = z.infer<typeof EntregaDoPlano>;
+
+/** Os endereços de uma entrega por e-mail (vazio nos outros canais). */
+export function enderecosDaEntrega(x: Pick<EntregaDoPlano, "canal" | "para">): string[] {
+  return x.canal === "email" ? x.para.split(/[,;\s]+/).map((e) => e.trim()).filter(Boolean) : [];
+}
+
+/** "por e-mail para ana@x.com", "no Slack, em #vendas", "no Notion, em Relatórios". */
+export function descreverEntrega(x: Pick<EntregaDoPlano, "canal" | "para">): string {
+  if (x.canal === "email") return `por e-mail para ${enderecosDaEntrega(x).join(", ")}`;
+  return x.canal === "slack" ? `no Slack, em ${x.para}` : `no Notion, em ${x.para}`;
+}
+
 export interface EtapaDoPlano {
   id: string;
   titulo: string;
@@ -31,6 +65,8 @@ export interface EtapaDoPlano {
   ia: Provedor | "auto";
   /** "" = o modelo padrão da IA (ou o automático). */
   modelo: string;
+  /** D125: a última etapa, a que entrega o resultado onde a pessoa escolheu. */
+  entrega?: EntregaDoPlano | undefined;
 }
 
 export interface PlanoDaSessao {
@@ -203,6 +239,8 @@ const PlanoDaIa = z.object({
     .optional()
     .nullable()
     .catch(undefined),
+  /** D125: "e me mande por e-mail". Um destino estranho não derruba o plano: só não vira etapa. */
+  entregar: z.unknown().optional(),
   etapas: z
     .array(
       z.object({
@@ -248,10 +286,8 @@ export function lerResposta(texto: string, agora = new Date()): LeituraDaRespost
   // D122: o gatilho só vale sem horário e com a pasta ou o padrão (um {} vazio não vira gatilho).
   const g = lido.data.gatilho;
   const gatilho = !quando && g && (g.pasta?.trim() || g.padrao?.trim()) ? { tipo: "arquivo" as const, pasta: g.pasta?.trim() ?? "", padrao: g.padrao?.trim() ?? "" } : undefined;
-  return {
-    tipo: "plano",
-    antes: achado.antes,
-    plano: {
+  const entregar = EntregaDoPlano.safeParse(lido.data.entregar ?? undefined);
+  const plano = {
       titulo: lido.data.titulo,
       resumo: lido.data.resumo,
       ...(quando ? { quando } : {}),
@@ -263,8 +299,44 @@ export function lerResposta(texto: string, agora = new Date()): LeituraDaRespost
         const depois_de = [...new Set(pedidas.filter((n) => Number.isInteger(n) && n >= 1 && n <= i).map((n) => ids[n - 1]!))];
         return { id: ids[i]!, titulo: e.titulo, descricao: e.descricao, depois_de, ia: "auto" as const, modelo: "" };
       }),
-    },
   };
+  // A IA não marca a escolha como da pessoa: o endereço dela ainda passa pela conferência do envio.
+  return { tipo: "plano", antes: achado.antes, plano: entregar.success ? comEntrega(plano, { canal: entregar.data.canal, para: entregar.data.para }) : plano };
+}
+
+/** O id da etapa que entrega (não colide com os e1…e8 da IA). */
+export const ID_DA_ENTREGA = "entrega";
+
+/**
+ * D125: o plano com a entrega como última etapa (ou sem ela). Ela começa depois das etapas que
+ * terminam o trabalho, e a IA dela fica a de antes quando só o destino muda.
+ */
+export function comEntrega<P extends Pick<PlanoDaSessao, "etapas">>(plano: P, entrega: EntregaDoPlano | undefined): P {
+  const antiga = plano.etapas.find((e) => e.entrega);
+  const resto = plano.etapas.filter((e) => !e.entrega).map((e) => (antiga && e.depois_de.includes(antiga.id) ? { ...e, depois_de: e.depois_de.filter((d) => d !== antiga.id) } : e));
+  if (!entrega) return { ...plano, etapas: resto };
+  const usadas = new Set(resto.flatMap((e) => e.depois_de));
+  const pontas = resto.filter((e) => !usadas.has(e.id)).map((e) => e.id);
+  const etapa: EtapaDoPlano = {
+    id: ID_DA_ENTREGA,
+    titulo: entrega.canal === "email" ? "Enviar por e-mail" : entrega.canal === "slack" ? "Postar no Slack" : "Escrever no Notion",
+    descricao: descricaoDaEntrega(entrega),
+    depois_de: pontas,
+    ia: antiga?.ia ?? "auto",
+    modelo: antiga?.modelo ?? "",
+    entrega,
+  };
+  return { ...plano, etapas: [...resto, etapa] };
+}
+
+/** O que a etapa de entrega faz, escrito para a IA que vai rodar e para a pessoa que lê o plano. */
+function descricaoDaEntrega(x: EntregaDoPlano): string {
+  const aviso = "O hub pede a sua confirmação antes de sair.";
+  if (x.canal === "email") {
+    return `Mando para ${enderecosDaEntrega(x).join(", ")} o que as etapas anteriores entregaram: um resumo curto no corpo e os arquivos principais em anexo, pela ferramenta de e-mail do hub. ${aviso}`;
+  }
+  if (x.canal === "slack") return `Posto no Slack, em ${x.para}, um resumo curto do que as etapas anteriores entregaram, com os nomes dos arquivos principais, pelas ferramentas do Slack. ${aviso}`;
+  return `Escrevo no Notion, na página ${x.para}, um resumo do que as etapas anteriores entregaram, com os nomes dos arquivos principais, pelas ferramentas do Notion. ${aviso}`;
 }
 
 /** As etapas que podem começar: não começaram e tudo de que dependem está feito. */
@@ -303,8 +375,12 @@ export function iasDoPlano(plano: Pick<PlanoDaSessao, "etapas">, base: { provedo
   const pool = [base.provedor, ...ORDEM_PROVEDORES.filter((p) => conectadas.includes(p) && p !== base.provedor && tipoDeIa(p) !== "nuvem")];
   const vez = new Map<number, number>();
   const ias = new Map<string, IaDaEtapa>();
+  // D125: a entrega usa as ferramentas do hub, que o agy não recebe: no automático, vai para outra.
+  const semFerramentas = (p: Provedor) => adaptadorDaIa(p) === "antigravity";
+  const paraEntregar = semFerramentas(base.provedor) ? ORDEM_PROVEDORES.find((p) => conectadas.includes(p) && !semFerramentas(p)) : undefined;
   for (const e of plano.etapas) {
     if (e.ia !== "auto") ias.set(e.id, { provedor: e.ia, modelo: e.modelo });
+    else if (e.entrega && paraEntregar) ias.set(e.id, { provedor: paraEntregar, modelo: "", escolha: `Automático: ${nomeCurto(base.provedor)} não recebe as ferramentas de envio do hub` });
     else if (!juntas.has(e.id)) ias.set(e.id, { provedor: base.provedor, modelo: base.modelo });
     else {
       const n = nivel.get(e.id)!;
@@ -657,7 +733,8 @@ export function instrucoesDaSessao(e: EntradaDaConversa): string {
     "- Interprete o pedido como um assistente competente. Se a pessoa pede para criar algo, inclusive dados fictícios ou de exemplo, a etapa cria. Nunca peça um arquivo que ela mandou criar, e nunca trave por falta de um dado que dá para criar, estimar ou supor.",
     "- Pedido simples: uma etapa só. Divida só o que é longo ou tem partes independentes (no máximo 8 etapas).",
     "- O hub dá às IAs as ferramentas para gerar PDF, Word e Excel, fazer gráficos e consultar planilhas. Não planeje instalar programas para isso.",
-    `- Enviar por e-mail: numa etapa só dela, no fim, depois que os arquivos existem. ${e.email ? "Há uma conta de e-mail conectada." : "Nenhuma conta de e-mail está conectada: se o pedido inclui enviar, mantenha a etapa no plano e diga no resumo que falta conectar o e-mail em Ferramentas."}`,
+    `- entregar: se a pessoa quer o resultado por e-mail, no Slack ou no Notion (para ela ou para alguém), escreva "entregar": {"canal": "email", "slack" ou "notion", "para": "o endereço, o canal ou a página, como ela disse"}. O hub cria a última etapa, a do envio: não planeje essa etapa. Sem isso no pedido, não escreva o campo.`,
+    `- Outros envios por e-mail (um para cada cliente, por exemplo): numa etapa só deles, depois que os arquivos existem. ${e.email ? "Há uma conta de e-mail conectada." : "Nenhuma conta de e-mail está conectada: se o pedido inclui enviar, mantenha o envio no plano e diga no resumo que falta conectar o e-mail em Ferramentas."}`,
     '- titulo do plano: o nome do trabalho, de 2 a 5 palavras, simples e direto, sem verbo ("Planilha de vendas", "Site da padaria"). Ele vira o nome da conversa e da pasta.',
     '- titulo de cada etapa: curto, com verbo no infinitivo ("Criar a planilha de vendas"). descricao: uma ou duas frases na primeira pessoa ("Crio…, salvo em…").',
     "- depois_de: os números (1, 2…) das etapas que precisam terminar antes desta. [] para começar junto com outras independentes. Sem o campo: depois da anterior.",

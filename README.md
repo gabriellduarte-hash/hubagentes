@@ -53,7 +53,9 @@ O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o nav
    planilha, não um pedido de arquivo.
 3. **O plano.** Uma lista de etapas, e em cada uma a IA que vai fazer. As que rodam ao mesmo tempo
    dizem "junto com a 2". Você troca a IA, pede "Mudar o plano" ou clica em "Começar" ("Agendar",
-   quando o pedido tem horário).
+   quando o pedido tem horário). Em "Entregar em", o resultado pode ir além da pasta: por e-mail, para
+   um canal do Slack ou para uma página do Notion (os conectados em Ferramentas). A escolha vira a
+   última etapa, e o envio pede a sua confirmação.
 4. **A execução.** Um terminal, com ✓ no que terminou, o tempo de cada etapa e:
    - **Cada etapa:** o texto ao vivo, o que a IA leu, criou, editou e rodou (com +/−), e a lista
      de afazeres.

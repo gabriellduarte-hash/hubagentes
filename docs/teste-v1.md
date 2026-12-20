@@ -94,6 +94,19 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
       disso, o hub pediu mais uma tentativa sozinho.
 - [ ] Depois de conectar o e-mail, "Tentar de novo" enviou, com a sua confirmação.
 
+### Entregar em
+
+- [ ] Num plano novo, "Entregar em" mostrou "só na pasta". Os canais sem conexão apareceram como "(sem
+      conexão)".
+- [ ] Com o e-mail conectado, escolha "e-mail", escreva o seu endereço e clique em "Pôr no plano". A
+      última etapa virou "Enviar por e-mail", com o seu endereço. Depois de "Começar", o cartão de envio
+      não avisou que o endereço "não aparece no pedido", e o e-mail chegou depois do "Permitir".
+- [ ] "Só na pasta" tirou a etapa de envio.
+- [ ] Numa conversa nova, "faça um resumo de vendas e me mande por e-mail para <seu endereço>" virou um
+      plano já com "Enviar por e-mail" no fim.
+- [ ] Se o Slack ou o Notion estiverem conectados: um canal ou uma página recebeu o resumo, com a sua
+      confirmação.
+
 ## 5. Desfazer e falha
 
 - [ ] "Desfazer" numa etapa voltou os arquivos dela e só os dela, sem levar os da etapa que rodou

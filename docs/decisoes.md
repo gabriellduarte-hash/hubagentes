@@ -5837,3 +5837,34 @@ O plano está em [plano-v1.1.md](plano-v1.1.md).
 
 **Testado:** os testes dos três pacotes (380), com o Gmail e as IAs de mentira. As janelas, em fotos no
 computador e no celular.
+
+## D125. Etapa 51: "Entregar em" no plano (2026-12-20)
+
+**O que mudou:**
+- **No pé do plano, "Entregar em":** só na pasta (o padrão), e-mail, Slack ou Notion. Um canal sem
+  conexão aparece como "(sem conexão)" e não dá para escolher: ele se conecta em Ferramentas.
+- **A escolha vira a última etapa,** com o destino escrito: "Enviar por e-mail", "Postar no Slack" ou
+  "Escrever no Notion". Ela começa depois das etapas que terminam o trabalho e tem a IA dela, como as
+  outras. "Só na pasta" tira a etapa.
+- **O destino:** de 1 a 5 endereços de e-mail; um canal do Slack; o nome ou o link de uma página do
+  Notion.
+- **A IA da conversa também propõe** a entrega quando o pedido diz ("e me mande por e-mail"): ela
+  preenche o campo `entregar`, e o hub monta a etapa. Ela não planeja mais a etapa de envio do resultado.
+- **O endereço que a pessoa escreve em "Entregar em" conta como escrito por ela:** o cartão de envio não
+  avisa que ele "não aparece no pedido". O que a IA propôs continua conferido contra as mensagens.
+- **Enviar sempre pergunta,** como antes. O "envio aprovado ao agendar" espera o OK do Gabriel
+  ([plano-v1.1.md](plano-v1.1.md)).
+- **No automático, a etapa de entrega não vai para o Antigravity:** ele não recebe as ferramentas de envio
+  do hub.
+- **Com o plano rodando, a entrega não muda.** Num plano agendado, a mudança vale para as próximas
+  execuções.
+
+**Os canais prontos:** o e-mail do hub (Ferramentas › E-mail) ou o Gmail da conexão do Google com envio;
+o Slack e o Notion pelos servidores MCP já com login. O hub confere sem rede.
+
+**Ainda não:** a linha de uma tarefa já agendada não tem o seletor. Para mudar a entrega dela, peça na
+conversa ("mande também por e-mail para…"), e a IA manda o plano de novo.
+
+**Testado:** os testes dos três pacotes (387), com o e-mail e as IAs de mentira, e o plano em fotos no
+computador e no celular. O envio de verdade pelo Slack e pelo Notion depende do teste com as contas.
+

@@ -1436,6 +1436,46 @@ li > .erro-texto {
   padding: 12px 18px;
 }
 
+/* D125: "Entregar em", no pé do plano (a lista já é --alto: os campos sobem um tom). */
+.entrega {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.entrega label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.entrega label > span {
+  white-space: nowrap;
+}
+.entrega select {
+  min-width: 0;
+  max-width: 100%;
+}
+.entrega select,
+.entrega input {
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--realce);
+  color: var(--texto);
+  font-size: 13px;
+}
+.entrega input {
+  width: 220px;
+  max-width: 100%;
+}
+.entrega :is(select, input):focus {
+  background: var(--forte);
+}
+
 /* ───────────── o terminal de uma execução ───────────── */
 
 .terminal {

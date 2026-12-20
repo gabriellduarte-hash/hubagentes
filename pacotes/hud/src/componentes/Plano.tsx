@@ -3,8 +3,9 @@
  * (a pessoa troca ali mesmo). Depois do "Começar", o terminal da execução entra no lugar. A vista
  * Etapas (Etapas.tsx) mostra o mesmo plano e usa os mesmos botões.
  */
-import { descreverGatilhoDaSessao, iasDoPlano, type PlanoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
-import { useState } from "react";
+import { descreverGatilhoDaSessao, type EntregaDoPlano, iasDoPlano, type PlanoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
+import { useEffect, useState } from "react";
+import { pedir } from "../api";
 import { useLoja } from "../loja";
 import { juntoCom } from "../transcricao";
 import { SeletorDeIa, useBaseDasIas } from "./Seletor";
@@ -69,6 +70,7 @@ export function BotoesDoPlano(props: { plano: PlanoDaSessao }) {
   };
   return (
     <div className="lista-pe">
+      <LinhaDaEntrega plano={plano} />
       {quandoDoPlano(plano) && !agendavel ? <span className="fraco">Não entendi o horário. Diga de novo, como "toda segunda às 8h".</span> : null}
       <span className="mola" />
       <button type="button" className="botao" onClick={() => loja().pedirFoco()}>
@@ -84,6 +86,82 @@ export function BotoesDoPlano(props: { plano: PlanoDaSessao }) {
         </button>
       )}
     </div>
+  );
+}
+
+type Canal = EntregaDoPlano["canal"];
+const CANAIS: { canal: Canal; nome: string; dica: string }[] = [
+  { canal: "email", nome: "e-mail", dica: "nome@empresa.com" },
+  { canal: "slack", nome: "Slack", dica: "#canal" },
+  { canal: "notion", nome: "Notion", dica: "o nome ou o link da página" },
+];
+
+/**
+ * D125: "Entregar em": só a pasta (o padrão), um e-mail, um canal do Slack ou uma página do Notion.
+ * A escolha vira a última etapa do plano. Os canais sem conexão aparecem, mas pedem Ferramentas.
+ */
+function LinhaDaEntrega(props: { plano: PlanoDaSessao }) {
+  const atual = props.plano.etapas.find((e) => e.entrega)?.entrega;
+  const [canal, setCanal] = useState<Canal | "">(atual?.canal ?? "");
+  const [para, setPara] = useState(atual?.para ?? "");
+  const [prontos, setProntos] = useState<Record<Canal, boolean> | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => {
+    void pedir<Record<Canal, boolean>>("/api/entregas")
+      .then(setProntos)
+      .catch(() => setProntos(null));
+  }, []);
+  // A IA mandou o plano de novo com outra entrega: a linha acompanha.
+  useEffect(() => {
+    setCanal(atual?.canal ?? "");
+    setPara(atual?.para ?? "");
+  }, [atual?.canal, atual?.para]);
+  const usar = async (entrega: { canal: Canal; para: string } | null) => {
+    setOcupado(true);
+    await useLoja.getState().entregar(props.plano.id, entrega);
+    setOcupado(false);
+  };
+  const escolhido = CANAIS.find((c) => c.canal === canal);
+  const mudou = canal !== (atual?.canal ?? "") || para.trim() !== (atual?.para ?? "");
+  const semConexao = (c: Canal) => !!prontos && !prontos[c] && atual?.canal !== c;
+  return (
+    <form
+      className="entrega"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        if (escolhido && para.trim() && mudou) void usar({ canal: escolhido.canal, para: para.trim() });
+      }}
+    >
+      <label>
+        <span className="fraco">Entregar em</span>
+        <select
+          value={canal}
+          disabled={ocupado}
+          onChange={(ev) => {
+            const novo = ev.target.value as Canal | "";
+            setCanal(novo);
+            setPara(novo && novo === atual?.canal ? atual.para : "");
+            if (!novo && atual) void usar(null);
+          }}
+        >
+          <option value="">só na pasta</option>
+          {CANAIS.map((c) => (
+            <option key={c.canal} value={c.canal} disabled={semConexao(c.canal)} title={semConexao(c.canal) ? `Conecte o ${c.nome} em Ferramentas` : undefined}>
+              {c.nome}
+              {semConexao(c.canal) ? " (sem conexão)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      {escolhido ? (
+        <>
+          <input aria-label={`Entregar: ${escolhido.dica}`} value={para} placeholder={escolhido.dica} maxLength={300} onChange={(ev) => setPara(ev.target.value)} />
+          <button type="submit" className="botao" disabled={ocupado || !para.trim() || !mudou}>
+            {atual ? "Trocar" : "Pôr no plano"}
+          </button>
+        </>
+      ) : null}
+    </form>
   );
 }
 

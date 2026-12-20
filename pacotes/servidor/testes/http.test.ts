@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { EventoDaSessao, Sessao } from "@hubagentes/nucleo";
+import type { EventoDaSessao, PlanoDaSessao, Sessao } from "@hubagentes/nucleo";
 import { afterEach, describe, expect, it } from "vitest";
 import { Banco } from "../src/banco";
 import { criarGatilhos } from "../src/gatilhos";
@@ -264,6 +264,28 @@ describe("Etapa 50: o webhook pelo HTTP", () => {
     const j = await chamar(JSON.stringify({ texto: "Pedido 43" }), { Authorization: `Bearer ${nova}`, "Content-Type": "application/json" });
     expect(j.status).toBe(202);
     await esperar(() => conversa(sessao.id), (x) => x.eventos.some((e) => e.tipo === "execucao" && e.detalhe?.endsWith("Pedido 43")));
+  });
+});
+
+describe("Etapa 51: \"Entregar em\" pelo HTTP", () => {
+  it("os canais prontos; um destino ruim volta 400; null tira a entrega", async () => {
+    const { hub, post, conversa } = await hubComIa();
+    // Num hub sem conexões, nenhum canal está pronto.
+    expect(await (await fetch(`${hub.url}/api/entregas`)).json()).toEqual({ email: false, slack: false, notion: false });
+    const { sessao } = (await post("/api/sessoes")).corpo as { sessao: Sessao };
+    await post(`/api/sessoes/${sessao.id}/falar`, { texto: "Crie uma planilha de vendas" });
+    const c = await esperar(() => conversa(sessao.id), (x) => x.eventos.some((e) => e.tipo === "plano"));
+    const ev = c.eventos.find((e) => e.tipo === "plano");
+    const plano = ev?.tipo === "plano" ? ev.plano.id : "";
+    const ruim = await post(`/api/sessoes/${sessao.id}/entregar`, { plano, entregar: { canal: "email", para: "sem-arroba" } });
+    expect(ruim.status).toBe(400);
+    expect(ruim.corpo.erro).toMatch(/endereços de e-mail/);
+    const bom = await post(`/api/sessoes/${sessao.id}/entregar`, { plano, entregar: { canal: "notion", para: "Relatórios" } });
+    expect(bom.status).toBe(200);
+    // O que a pessoa escolhe chega marcado como dela.
+    expect((bom.corpo.plano as PlanoDaSessao).etapas.at(-1)).toMatchObject({ id: "entrega", entrega: { canal: "notion", para: "Relatórios", pessoa: true } });
+    const sem = await post(`/api/sessoes/${sessao.id}/entregar`, { plano, entregar: null });
+    expect((sem.corpo.plano as PlanoDaSessao).etapas.some((e) => e.entrega)).toBe(false);
   });
 });
 

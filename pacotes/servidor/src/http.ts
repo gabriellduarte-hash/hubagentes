@@ -5,7 +5,7 @@
  *   /api/eventos       SSE: "mudou" (as conversas que mudaram e o que está rodando nelas) e "ia"
  *   /api/sessoes       GET: as conversas e o que roda agora; POST: nova conversa
  *   /api/sessoes/<id>  GET (?desde=<seq>): a conversa e os eventos; DELETE: apaga
- *                      POST /falar, /mudar, /ajustar, /comecar, /agendar, /desagendar, /parar,
+ *                      POST /falar, /mudar, /ajustar, /entregar, /comecar, /agendar, /desagendar, /parar,
  *                      /tentar, /desfazer; GET /log: a conversa inteira em Markdown (D115)
  *   /api/pedidos/<id>  POST {permitir, tudo?}: a resposta da pessoa a um pedido de confirmação
  *   /api/resumo       GET (?desde=<ISO>): o que rodou sozinho (horário ou gatilho), sem chamar IA
@@ -41,6 +41,7 @@ import {
   type Buscar,
   canalDaVersao,
   chaveDaPasta,
+  EntregaDoPlano,
   ErroMotor,
   GatilhoDaSessao,
   lerArquivo,
@@ -297,6 +298,18 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     const senha = cofre.chave("email");
     return conta && senha ? { conta, senha } : undefined;
   };
+  /**
+   * D125: os canais do "Entregar em" que estão prontos: o e-mail do hub ou o Gmail com envio, e os
+   * servidores MCP do Slack e do Notion já com login. Sem rede: só o que já está guardado.
+   */
+  const canaisDeEntrega = () => {
+    const doServidor = (nome: string) => mcp.servidores().some((s) => (s.nome.toLowerCase().includes(nome) || (s.tipo === "http" && (s.url ?? "").toLowerCase().includes(nome))) && !mcp.precisaEntrar(s.nome));
+    return {
+      email: !!contaEmail() || google.ferramentas().some((f) => /gmail__(send_message|reply)$/.test(f.id)),
+      slack: doServidor("slack"),
+      notion: doServidor("notion"),
+    };
+  };
   const projetos = criarProjetos({ banco, permissoes, pastaSaidas });
   const sessoes = criarSessoes({
     banco,
@@ -498,6 +511,17 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       case "ajustar": {
         const ia = corpo.ia === "auto" ? "auto" : provedorDe(corpo.ia);
         return enviarJson(res, 200, { plano: await comErro400(() => sessoes.ajustar(id, textoDe(corpo.plano), textoDe(corpo.etapa) || undefined, ia, textoDe(corpo.modelo))) });
+      }
+      case "entregar": {
+        // D125: "Entregar em" no plano. null: só a pasta. O destino que a pessoa escreve conta como dela.
+        const bruto = corpo.entregar;
+        let entrega: EntregaDoPlano | undefined;
+        if (bruto !== null && bruto !== undefined) {
+          const lido = EntregaDoPlano.safeParse(typeof bruto === "object" ? { ...(bruto as object), pessoa: true } : bruto);
+          if (!lido.success) throw new ErroHttp(400, lido.error.issues[0]?.message ?? "Destino inválido.");
+          entrega = lido.data;
+        }
+        return enviarJson(res, 200, { plano: await comErro400(() => sessoes.entregar(id, textoDe(corpo.plano), entrega)) });
       }
       case "comecar": {
         const motivo = corpo.motivo === "mcp" ? "mcp" : "voce";
@@ -1056,6 +1080,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
           .flatMap((s) => linhaDoResumo(s, banco.eventos(s.id), desde, !!vivo[s.id]?.pedidos.length) ?? []);
         return enviarJson(res, 200, { linhas: ordenarResumo(linhas) });
       }
+      if (pathname === "/api/entregas" && req.method === "GET") return enviarJson(res, 200, canaisDeEntrega());
       if (em("/api/gatilhos")) return await tratarGatilhos(pathname, req, res);
       if (em("/api/projetos")) return await tratarProjetos(pathname, req, res);
       if (em("/api/pastas")) return await tratarPastas(pathname, req, res);

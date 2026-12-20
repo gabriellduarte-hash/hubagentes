@@ -15,6 +15,10 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 - **O que vem de fora não manda na IA.** O texto do e-mail ou do webhook chega marcado como texto de fora,
   e nessas execuções o "Permitir tudo nesta conversa" não vale.
 - **Os anexos do e-mail ainda não** vão para a pasta: as ferramentas oficiais do Gmail não os baixam.
+- **"Entregar em" no plano (D125).** No pé do plano, escolha onde o resultado vai: só na pasta, um
+  e-mail, um canal do Slack ou uma página do Notion. A escolha vira a última etapa, com o destino escrito,
+  e o envio pede a sua confirmação, como sempre. A IA também propõe a entrega quando o pedido diz "e me
+  mande por e-mail".
 
 ## 0.2.0-beta.12 (2026-12-20)
 
