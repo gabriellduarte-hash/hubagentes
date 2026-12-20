@@ -19,6 +19,12 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   e-mail, um canal do Slack ou uma página do Notion. A escolha vira a última etapa, com o destino escrito,
   e o envio pede a sua confirmação, como sempre. A IA também propõe a entrega quando o pedido diz "e me
   mande por e-mail".
+- **Desfazer um arquivo só (D126).** Na lista do que uma etapa mudou, cada arquivo tem "desfazer": volta
+  aquele arquivo e deixa o resto.
+- **Etapas juntas num repositório Git, cada uma na sua pasta (D127).** Quando duas etapas rodam ao mesmo
+  tempo numa pasta com Git, cada uma trabalha numa pasta separada (um worktree), e o hub traz o resultado
+  de volta. Se as duas mexeram no mesmo arquivo, a versão da segunda fica ao lado, com um aviso, em vez de
+  uma apagar a outra. O seu repositório não ganha commit nem branch.
 
 ## 0.2.0-beta.12 (2026-12-20)
 

@@ -111,6 +111,14 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
 
 - [ ] "Desfazer" numa etapa voltou os arquivos dela e só os dela, sem levar os da etapa que rodou
       junto.
+- [ ] Em "N arquivos mudados na pasta › ver", o "desfazer" de um arquivo voltou só ele. O arquivo virou
+      "desfeito", e o "Desfazer" da etapa, depois, voltou o resto.
+- [ ] Numa conversa cuja pasta é um repositório Git (uma cópia de um projeto seu), peça duas partes
+      independentes que mexam no mesmo arquivo. As duas rodaram juntas, os arquivos de cada uma
+      apareceram na pasta, e a conversa avisou do arquivo em comum, com a outra versão ao lado
+      (`nome.etapa-N.ext`).
+- [ ] No **Terminal**, na pasta do repositório: `git status` e `git branch` não mostraram nada do hub, e
+      `git worktree list` mostrou só a pasta.
 - [ ] Desligue a internet no meio de uma etapa. A etapa falhou e esperou: "Tentar de novo" e
       "ou com" (outra IA) funcionaram.
 

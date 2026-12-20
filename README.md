@@ -101,8 +101,13 @@ trabalhar numa pasta sua.
   do sistema.
 - **O "Desfazer":** antes de cada etapa, o hub guarda uma cópia da pasta, em
   `~/.hubagentes/copias`, sem precisar do Git. O "Desfazer" volta o que ainda está como a etapa
-  deixou e mantém o que mudou depois. Etapas que rodam ao mesmo tempo dividem a pasta, então cada
-  uma desfaz só o que ela disse que escreveu.
+  deixou e mantém o que mudou depois. Na lista dos arquivos mudados, "desfazer" volta um arquivo só
+  (D126). Etapas que rodam ao mesmo tempo dividem a pasta, então cada uma desfaz só o que ela disse
+  que escreveu.
+- **Etapas juntas num repositório Git (D127):** quando a pasta da conversa é um repositório Git, cada
+  etapa que roda junto com outra trabalha numa pasta separada (um worktree), e o hub traz o resultado de
+  volta. Se duas mexeram no mesmo arquivo, a versão da segunda fica ao lado (`app.etapa-2.ts`), com um
+  aviso. O seu repositório não ganha commit nem branch.
 
 ## Começa sozinha
 

@@ -68,6 +68,7 @@ import { CLIS, criarClis, type OpcoesClis } from "./clis";
 import { criarCodex } from "./codex";
 import { type Cofre, criarCofre } from "./cofre";
 import { type Copias, criarCopias } from "./copias";
+import { criarSeparadas } from "./separadas";
 import { montarDiagnostico } from "./diagnostico";
 import { criarGatilhos, emailsDaBusca, LIMITES_DE_FORA } from "./gatilhos";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
@@ -316,6 +317,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     ias,
     permissoes,
     copias,
+    // D127: as etapas que rodam juntas num repositório Git, cada uma na sua pasta separada.
+    separadas: criarSeparadas(),
     pastaSaidas,
     mcp,
     google,
@@ -540,7 +543,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         await comErro400(() => sessoes.tentarDeNovo(id, textoDe(corpo.etapa), iaDe(corpo.ia)));
         return enviarJson(res, 200, { ok: true });
       case "desfazer":
-        return enviarJson(res, 200, await comErro400(() => sessoes.desfazer(id, textoDe(corpo.copia))));
+        return enviarJson(res, 200, await comErro400(() => sessoes.desfazer(id, textoDe(corpo.copia), textoDe(corpo.arquivo) || undefined)));
       default:
         throw new ErroHttp(404, "Não encontrado.");
     }

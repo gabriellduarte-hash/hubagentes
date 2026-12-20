@@ -180,7 +180,8 @@ export type DadosDoEventoDaSessao =
    */
   | { tipo: "falha"; execucao: string; etapa: string; mensagem: string; erro?: string | undefined; texto?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: OndeResolver | undefined }
   | { tipo: "fim"; execucao: string; estado: FimDaExecucao; ms: number }
-  | { tipo: "desfeito"; copia: string; texto: string }
+  /** D126: `arquivos`, só estes foram desfeitos (o resto da cópia fica). Sem ele, a cópia inteira. */
+  | { tipo: "desfeito"; copia: string; texto: string; arquivos?: string[] | undefined }
   /** `mudancas`: o que uma tentativa interrompida já tinha mudado (com o "Desfazer" dela). */
   | { tipo: "nota"; texto: string; execucao?: string | undefined; etapa?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: OndeResolver | undefined };
 

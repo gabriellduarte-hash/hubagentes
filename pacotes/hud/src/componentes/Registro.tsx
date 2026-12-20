@@ -5,7 +5,7 @@
 import { type MudancasDaEtapa, type OndeResolver } from "@hubagentes/nucleo";
 import { useState } from "react";
 import { useLoja } from "../loja";
-import type { LinhaDaEtapa, Resposta } from "../transcricao";
+import { chaveDoDesfeito, type LinhaDaEtapa, type Resposta } from "../transcricao";
 import { Arquivo, ComArquivos, Markdown } from "./Markdown";
 
 /** Leva aonde a pessoa resolve: as IAs ou as ferramentas. */
@@ -90,7 +90,7 @@ export function Linha(props: { linha: LinhaDaEtapa; pendentes: readonly string[]
           <div className="r-nota">
             {l.texto} <IrPara ir={l.ir} />
           </div>
-          {l.mudancas ? <Mudancas mudancas={l.mudancas} desfeita={props.desfeitas.has(l.mudancas.copia)} /> : null}
+          {l.mudancas ? <Mudancas mudancas={l.mudancas} desfeitas={props.desfeitas} /> : null}
         </>
       );
     case "falha":
@@ -100,7 +100,7 @@ export function Linha(props: { linha: LinhaDaEtapa; pendentes: readonly string[]
           <div className="r-falha">
             Não terminou: <ComArquivos texto={l.texto} /> <IrPara ir={l.ir} />
           </div>
-          {l.mudancas ? <Mudancas mudancas={l.mudancas} desfeita={props.desfeitas.has(l.mudancas.copia)} /> : null}
+          {l.mudancas ? <Mudancas mudancas={l.mudancas} desfeitas={props.desfeitas} /> : null}
         </>
       );
     case "de_novo":
@@ -168,9 +168,10 @@ export function Pedido(props: { evento: EventoDoPedido }) {
 
 const VERBO_DA_MUDANCA = { criado: "Criou", mudou: "Editou", apagado: "Apagou" } as const;
 
-/** O que uma tentativa mudou na pasta, com o "Desfazer". */
-export function Mudancas(props: { mudancas: MudancasDaEtapa; desfeita: boolean }) {
+/** O que uma tentativa mudou na pasta, com o "Desfazer" (D126: também de um arquivo só). */
+export function Mudancas(props: { mudancas: MudancasDaEtapa; desfeitas: ReadonlySet<string> }) {
   const m = props.mudancas;
+  const desfeita = props.desfeitas.has(m.copia);
   const [ver, setVer] = useState(false);
   return (
     <div className="mudancas">
@@ -179,7 +180,7 @@ export function Mudancas(props: { mudancas: MudancasDaEtapa; desfeita: boolean }
         <button type="button" className="link" aria-expanded={ver} onClick={() => setVer(!ver)}>
           {ver ? "esconder" : "ver"}
         </button>{" "}
-        {props.desfeita ? (
+        {desfeita ? (
           "desfeito"
         ) : (
           <button type="button" className="link" onClick={() => void useLoja.getState().desfazer(m.copia)}>
@@ -188,14 +189,24 @@ export function Mudancas(props: { mudancas: MudancasDaEtapa; desfeita: boolean }
         )}
       </div>
       {ver
-        ? m.arquivos.map((a) => (
-            <div key={a.caminho} className="r-linha">
-              <span className="r-verbo">{VERBO_DA_MUDANCA[a.tipo]}</span>
-              <span className="r-resto">{a.tipo === "apagado" || props.desfeita ? a.caminho : <Arquivo caminho={a.caminho} />}</span>
-              {a.mais !== undefined ? <span className="r-fixo vivo">+{a.mais}</span> : null}
-              {a.menos ? <span className="r-fixo">−{a.menos}</span> : null}
-            </div>
-          ))
+        ? m.arquivos.map((a) => {
+            const este = desfeita || props.desfeitas.has(chaveDoDesfeito(m.copia, a.caminho));
+            return (
+              <div key={a.caminho} className="r-linha">
+                <span className="r-verbo">{VERBO_DA_MUDANCA[a.tipo]}</span>
+                <span className="r-resto">{a.tipo === "apagado" || este ? a.caminho : <Arquivo caminho={a.caminho} />}</span>
+                {a.mais !== undefined ? <span className="r-fixo vivo">+{a.mais}</span> : null}
+                {a.menos ? <span className="r-fixo">−{a.menos}</span> : null}
+                {este ? (
+                  <span className="r-fixo fraco">desfeito</span>
+                ) : (
+                  <button type="button" className="link r-fixo" aria-label={`Desfazer só ${a.caminho}`} onClick={() => void useLoja.getState().desfazer(m.copia, a.caminho)}>
+                    desfazer
+                  </button>
+                )}
+              </div>
+            );
+          })
         : null}
     </div>
   );

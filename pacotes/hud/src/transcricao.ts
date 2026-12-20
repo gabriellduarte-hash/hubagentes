@@ -123,7 +123,11 @@ const DE_TERMINAL = new Set(["terminal", "git"]);
 const ESCREVEM = new Set(["salvar_arquivo", "editar_codigo", "fazer_grafico"]);
 
 /** As cópias já desfeitas. */
-export const copiasDesfeitas = (eventos: readonly EventoDaSessao[]) => new Set(eventos.flatMap((e) => (e.tipo === "desfeito" ? [e.copia] : [])));
+/** D126: um arquivo desfeito sozinho entra no mesmo conjunto das cópias desfeitas, com esta chave. */
+export const chaveDoDesfeito = (copia: string, caminho: string) => `${copia}\u0000${caminho}`;
+/** As cópias desfeitas inteiras (o id) e os arquivos desfeitos um por um (chaveDoDesfeito). */
+export const copiasDesfeitas = (eventos: readonly EventoDaSessao[]) =>
+  new Set(eventos.flatMap((e) => (e.tipo === "desfeito" ? (e.arquivos ? e.arquivos.map((a) => chaveDoDesfeito(e.copia, a)) : [e.copia]) : [])));
 
 /**
  * D115: os arquivos que a conversa fez, por cada jeito de escrever o nome (o caminho inteiro, a
@@ -136,7 +140,8 @@ export function arquivosDaConversa(eventos: readonly EventoDaSessao[], pasta = "
     if (e.tipo === "acao" && e.ok && e.alvo && ESCREVEM.has(e.equivalente)) caminhos.add(e.alvo);
     if ((e.tipo === "entrega" || e.tipo === "falha" || e.tipo === "nota") && e.mudancas) {
       for (const a of e.mudancas.arquivos) {
-        if (a.tipo === "apagado" || (a.tipo === "criado" && desfeitas.has(e.mudancas.copia))) caminhos.delete(a.caminho);
+        const desfeito = desfeitas.has(e.mudancas.copia) || desfeitas.has(chaveDoDesfeito(e.mudancas.copia, a.caminho));
+        if (a.tipo === "apagado" || (a.tipo === "criado" && desfeito)) caminhos.delete(a.caminho);
         else caminhos.add(a.caminho);
       }
     }
@@ -323,7 +328,7 @@ export function arquivosMudados(x: EstadoDaExecucao, desfeitas: ReadonlySet<stri
   let semLista = 0;
   for (const m of x.etapas.flatMap(mudancasDaEtapa)) {
     if (desfeitas.has(m.copia)) continue;
-    for (const a of m.arquivos) caminhos.add(a.caminho);
+    for (const a of m.arquivos) if (!desfeitas.has(chaveDoDesfeito(m.copia, a.caminho))) caminhos.add(a.caminho);
     semLista += Math.max(0, m.total - m.arquivos.length);
   }
   return caminhos.size + semLista;
@@ -341,7 +346,11 @@ export function arquivosDaExecucao(x: EstadoDaExecucao, desfeitas: ReadonlySet<s
   const caminhos = new Set<string>();
   for (const m of x.etapas.flatMap(mudancasDaEtapa)) {
     if (desfeitas.has(m.copia)) continue;
-    for (const a of m.arquivos) if (a.tipo === "apagado") caminhos.delete(a.caminho); else caminhos.add(a.caminho);
+    for (const a of m.arquivos) {
+      if (desfeitas.has(chaveDoDesfeito(m.copia, a.caminho))) continue;
+      if (a.tipo === "apagado") caminhos.delete(a.caminho);
+      else caminhos.add(a.caminho);
+    }
   }
   return [...caminhos].sort((a, b) => ordemDoArquivo(a) - ordemDoArquivo(b));
 }

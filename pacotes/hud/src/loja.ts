@@ -113,7 +113,8 @@ export interface Loja {
   desagendar(): Promise<void>;
   parar(): Promise<void>;
   tentar(etapa: string, ia?: { provedor: Provedor; modelo: string }): Promise<void>;
-  desfazer(copia: string): Promise<void>;
+  /** D126: com `arquivo`, só ele. */
+  desfazer(copia: string, arquivo?: string): Promise<void>;
   /** `tudo`: Permitir tudo nesta conversa (o que sai do computador continua perguntando). */
   responder(pedido: string, permitir: boolean, tudo?: boolean): Promise<void>;
   /** Abre um arquivo da conversa no programa do computador (vazio: a pasta dela). */
@@ -400,9 +401,9 @@ export const useLoja = create<Loja>()((set, get) => {
     desagendar: () => naAberta((id) => pedir(rotaSessao(id, "desagendar"), {})),
     parar: () => naAberta((id) => pedir(rotaSessao(id, "parar"), {})),
     tentar: (etapa, ia) => naAberta((id) => pedir(rotaSessao(id, "tentar"), { etapa, ...(ia ? { ia } : {}) })),
-    desfazer: (copia) =>
+    desfazer: (copia, arquivo) =>
       naAberta(async (id) => {
-        const r = await pedir<{ desfeitos: number; mantidos: number }>(rotaSessao(id, "desfazer"), { copia });
+        const r = await pedir<{ desfeitos: number; mantidos: number }>(rotaSessao(id, "desfazer"), { copia, ...(arquivo ? { arquivo } : {}) });
         if (r.mantidos) get().avisar(`${r.mantidos} arquivo(s) mudaram depois e ficaram como estão.`);
       }),
     responder: (pedido, permitir, tudo) => naAberta(() => pedir(`/api/pedidos/${encodeURIComponent(pedido)}`, { permitir, ...(tudo ? { tudo } : {}) })),

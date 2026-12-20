@@ -5868,3 +5868,51 @@ conversa ("mande também por e-mail para…"), e a IA manda o plano de novo.
 **Testado:** os testes dos três pacotes (387), com o e-mail e as IAs de mentira, e o plano em fotos no
 computador e no celular. O envio de verdade pelo Slack e pelo Notion depende do teste com as contas.
 
+## D126. Etapa 52: desfazer um arquivo só (2026-12-20)
+
+**O que mudou:**
+- **Na lista do que uma etapa mudou** (o "ver" depois de "N arquivos mudados na pasta"), cada arquivo tem
+  "desfazer". Ele volta só aquele arquivo como estava antes da etapa: um arquivo criado sai, um editado
+  volta ao texto de antes, um apagado volta. O resto da etapa fica.
+- **Aceitar é deixar como está.** Não há um botão para aceitar: o arquivo que você não desfaz fica.
+- **As mesmas regras do "Desfazer" da etapa:** um arquivo que mudou de novo depois fica como está, e a
+  conversa diz por quê ("mudou depois da parte").
+- **O "Desfazer" da etapa inteira, depois,** pula os arquivos já desfeitos um por um.
+- **Na conversa,** o arquivo desfeito aparece como "desfeito" e sai da conta de "N arquivos mudados".
+
+**Testado:** os testes dos três pacotes, com a pasta de verdade, e a lista em fotos.
+
+## D127. Etapa 52: cada etapa que roda junto com outra na sua pasta, num repositório Git (2026-12-20)
+
+**Por quê:** etapas que rodam ao mesmo tempo dividiam a pasta da conversa. Se as duas mexiam no mesmo
+arquivo, a última a salvar ganhava, sem aviso.
+
+**O que mudou:**
+- **Quando a pasta da conversa é a raiz de um repositório Git** e duas ou mais etapas rodam ao mesmo
+  tempo, cada uma trabalha numa pasta separada (um worktree do Git), na pasta temporária do sistema.
+- **A pasta separada começa como a pasta da conversa está naquela hora,** com o que ainda não foi para um
+  commit e os arquivos novos. O que o .gitignore ignora (como `node_modules`) fica de fora.
+- **O repositório da pessoa não muda:** o hub monta a base num índice temporário e num commit solto, sem
+  branch e sem mexer no HEAD. Os hooks da pessoa não rodam. No fim, a pasta separada sai.
+- **No fim de cada etapa, o hub traz o que ela mudou,** arquivo por arquivo, para a pasta da conversa. O
+  "Desfazer" e o "desfazer" de cada arquivo valem só para o que veio dela.
+- **Quando duas mexeram no mesmo arquivo** (ou você mexeu nele enquanto ela trabalhava), o hub não escreve
+  por cima: a versão da etapa fica ao lado, como `app.etapa-2.ts`, e a conversa avisa.
+- **A IA da etapa sabe** que está numa pasta separada, que deve citar os arquivos pelo caminho a partir
+  da pasta e que não deve fazer commit.
+- **Parada no meio:** o que ela já tinha feito vem para a pasta da conversa, com o "Desfazer".
+- **Sem Git no computador, numa subpasta de um repositório, ou se algo falha ao criar:** a etapa roda
+  na pasta da conversa, como antes.
+
+**O que não muda:** as etapas em sequência e as pastas que não são repositórios Git trabalham na pasta da
+conversa, como antes.
+
+**Limites:**
+- A pasta separada não tem o que o .gitignore ignora: um `npm test` que precisa do `node_modules` não roda
+  nela.
+- Se o hub fechar no meio, a pasta separada fica na pasta temporária. O Git a esquece sozinho
+  (`git worktree prune`).
+
+**Testado:** os testes dos três pacotes (391), com o Git de verdade num repositório temporário. O
+Antigravity com as ferramentas dele fica para quando houver o agy de verdade para testar.
+

@@ -23,7 +23,7 @@ import { ArquivosDaConversa, Markdown } from "../src/componentes/Markdown";
 import { hashDaRota, inicioDoResumo, juntarEventos, lerRota } from "../src/loja";
 import { nomeDoProjeto, projetoDaPasta, projetosDe } from "../src/projetos";
 import type { EstadoDoCli } from "../src/tipos";
-import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, duracao, etapasFinais, juntoCom, linhaDaAcao, ondeResolver, primeiraFrase, quemFez, rotuloCurto, separarVerbo } from "../src/transcricao";
+import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, chaveDoDesfeito, duracao, etapasFinais, juntoCom, linhaDaAcao, ondeResolver, primeiraFrase, quemFez, rotuloCurto, separarVerbo } from "../src/transcricao";
 
 // ───────────── uma conversa de exemplo ─────────────
 
@@ -146,6 +146,10 @@ describe("a conversa como num CLI (transcricao)", () => {
     expect(arquivosMudados(x.execucao)).toBe(3);
     expect(arquivosMudados(x.execucao, new Set(["c3"]))).toBe(2);
     expect(arquivosMudados(x.execucao, new Set(["c1", "c2", "c3"]))).toBe(0);
+    // D126: um arquivo desfeito sozinho sai da conta; o resto da mesma cópia fica.
+    expect(arquivosMudados(x.execucao, new Set([chaveDoDesfeito("c3", "relatorio.md")]))).toBe(2);
+    // O mesmo caminho mudado por outra etapa continua na conta.
+    expect(arquivosMudados(x.execucao, new Set([chaveDoDesfeito("c1", "vendas.csv")]))).toBe(3);
   });
 
   it("os textos curtos: verbo, duração, rótulo das pílulas e a primeira frase", () => {

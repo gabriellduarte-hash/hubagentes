@@ -212,6 +212,41 @@ describe("D114: a execução do plano", () => {
     await expect(a.sessoes.desfazer(sessao, copia)).rejects.toThrow(/já foi desfeito/);
   });
 
+  it("D126: desfazer um arquivo só deixa o resto; depois, o Desfazer da etapa pula o que já voltou", async () => {
+    const ia = motorFalso("codex", (e) => {
+      if (e.pedido.includes("## A mensagem nova")) return plano([{ titulo: "Mudar o texto" }]);
+      writeFileSync(join(e.cwd!, "nota.md"), "depois");
+      writeFileSync(join(e.cwd!, "nova.md"), "nova");
+      writeFileSync(join(e.cwd!, "outra.md"), "outra");
+      return "Mudei.";
+    });
+    const a = montar({ codex: ia });
+    const pasta = join(a.casa, "Trabalho");
+    mkdirSync(pasta);
+    writeFileSync(join(pasta, "nota.md"), "antes");
+    const { sessao, plano: p } = await comPlano(a, "Mude a nota", pasta);
+    a.sessoes.comecar(sessao, p.id);
+    await ate(() => execucoesDaSessao(eventosDe(a, sessao))[0]?.fim, Boolean);
+    const copia = execucoesDaSessao(eventosDe(a, sessao))[0]!.etapas[0]!.mudancas!.copia;
+
+    // Recusar só a nota: ela volta, os arquivos novos ficam.
+    expect(await a.sessoes.desfazer(sessao, copia, "nota.md")).toEqual({ desfeitos: 1, mantidos: 0 });
+    expect(readFileSync(join(pasta, "nota.md"), "utf8")).toBe("antes");
+    expect(readFileSync(join(pasta, "nova.md"), "utf8")).toBe("nova");
+    expect(eventosDe(a, sessao).at(-1)).toMatchObject({ tipo: "desfeito", copia, arquivos: ["nota.md"], texto: "Desfez nota.md." });
+    await expect(a.sessoes.desfazer(sessao, copia, "nota.md")).rejects.toThrow(/já foi desfeito/);
+    await expect(a.sessoes.desfazer(sessao, copia, "../fora.md")).rejects.toThrow(/não está entre as mudanças/);
+    // Mudou depois da etapa: fica, e a pessoa sabe por quê.
+    writeFileSync(join(pasta, "outra.md"), "mexi eu");
+    await expect(a.sessoes.desfazer(sessao, copia, "outra.md")).rejects.toThrow(/outra\.md ficou como está: mudou depois da parte/);
+
+    // O Desfazer da etapa inteira não conta a nota de novo, e o que mudou depois fica.
+    expect(await a.sessoes.desfazer(sessao, copia)).toEqual({ desfeitos: 1, mantidos: 1 });
+    expect(existsSync(join(pasta, "nova.md"))).toBe(false);
+    expect(readFileSync(join(pasta, "outra.md"), "utf8")).toBe("mexi eu");
+    await expect(a.sessoes.desfazer(sessao, copia)).rejects.toThrow(/já foi desfeito/);
+  });
+
   it("etapas ao mesmo tempo na mesma pasta: cada uma mostra e desfaz só o que ela escreveu", async () => {
     const duas = plano([{ titulo: "Criar a planilha", depois_de: [] }, { titulo: "Escrever as regras", depois_de: [] }]);
     let escritas = 0;

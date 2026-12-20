@@ -31,10 +31,10 @@ essas conexões nas etapas. Isso cobre a "galeria de conectores" do plano antigo
 
 ### Etapa 52. Para quem programa
 
-- [ ] **Aceitar ou recusar cada arquivo** mudado por uma etapa: o "Desfazer" de um arquivo só, sem voltar o
-      resto.
-- [ ] **Uma pasta separada (worktree)** para etapas que rodam ao mesmo tempo num repositório Git. No fim, o
-      hub junta as mudanças e avisa se uma etapa mexeu no que a outra mexeu.
+- [x] **Aceitar ou recusar cada arquivo** mudado por uma etapa: o "Desfazer" de um arquivo só, sem voltar o
+      resto. Feito na D126.
+- [x] **Uma pasta separada (worktree)** para etapas que rodam ao mesmo tempo num repositório Git. No fim, o
+      hub junta as mudanças e avisa se uma etapa mexeu no que a outra mexeu. Feito na D127.
 - [ ] **O Antigravity com as ferramentas dele:** fica para quando houver o agy de verdade para testar.
 
 ### Etapa 53. O nome EQUINOX no app instalado

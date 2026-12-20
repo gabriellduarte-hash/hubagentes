@@ -211,7 +211,7 @@ export function Execucao(props: {
                 <div key={e.id}>
                   <div>{e.titulo}</div>
                   {mudancas.map((m) => (
-                    <Mudancas key={m.copia} mudancas={m} desfeita={desfeitas.has(m.copia)} />
+                    <Mudancas key={m.copia} mudancas={m} desfeitas={desfeitas} />
                   ))}
                 </div>
               ))}
@@ -314,7 +314,7 @@ function EtapaNoTerminal(props: {
               </div>
             )
           ) : null}
-          {!viva && e.mudancas && e.mudancas.total > 0 ? <Mudancas mudancas={e.mudancas} desfeita={props.desfeitas.has(e.mudancas.copia)} /> : null}
+          {!viva && e.mudancas && e.mudancas.total > 0 ? <Mudancas mudancas={e.mudancas} desfeitas={props.desfeitas} /> : null}
         </div>
       ) : null}
       {e.estado === "falhou" && !x.fim ? <AcoesDaFalha etapa={e} n={props.n} /> : null}

@@ -78,8 +78,11 @@ export interface Copias {
   fotografar(pasta: string, rotulo: string): Promise<FotoDaPasta>;
   /** Fotografa de novo e compara com a foto de antes. */
   comparar(antes: FotoDaPasta, rotulo: string): Promise<CopiaDaPasta>;
-  /** `sem`: arquivos que ficam como estão (os de outra parte que rodou ao mesmo tempo). */
-  desfazer(copia: Pick<CopiaDaPasta, "pasta" | "antes" | "depois"> & { sem?: string[] | undefined }): Promise<ResultadoDoDesfazer>;
+  /**
+   * `sem`: arquivos que ficam como estão (os de outra parte que rodou ao mesmo tempo, ou os já
+   * desfeitos). D126: `apenas`, só estes arquivos (o "desfazer" de um arquivo).
+   */
+  desfazer(copia: Pick<CopiaDaPasta, "pasta" | "antes" | "depois"> & { sem?: string[] | undefined; apenas?: string[] | undefined }): Promise<ResultadoDoDesfazer>;
 }
 
 export interface OpcoesCopias {
@@ -498,13 +501,14 @@ export function criarCopias(op: OpcoesCopias): Copias {
     }
   }
 
-  async function desfazer(copia: Pick<CopiaDaPasta, "pasta" | "antes" | "depois"> & { sem?: string[] | undefined }): Promise<ResultadoDoDesfazer> {
+  async function desfazer(copia: Pick<CopiaDaPasta, "pasta" | "antes" | "depois"> & { sem?: string[] | undefined; apenas?: string[] | undefined }): Promise<ResultadoDoDesfazer> {
     const antes = raizDe(copia.antes);
     const depois = raizDe(copia.depois);
     const { real, lugar } = await lugarDa(copia.pasta);
     return emFila(lugar, async () => {
       const deOutra = new Set(copia.sem ?? []);
-      const mudancas = (await diferencas(antes, depois)).filter((m) => !deOutra.has(m.arquivo));
+      const so = copia.apenas ? new Set(copia.apenas) : undefined;
+      const mudancas = (await diferencas(antes, depois)).filter((m) => !deOutra.has(m.arquivo) && (!so || so.has(m.arquivo)));
       const desfeitos: Mudanca[] = [];
       const mantidos: ResultadoDoDesfazer["mantidos"] = [];
       const caminhoDe = (m: Mudanca) => join(real, ...m.arquivo.split("/"));

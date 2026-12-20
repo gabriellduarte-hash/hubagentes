@@ -39,6 +39,7 @@ import {
   type EntregaDoPlano,
   ErroMotor,
   type EtapaDoPlano,
+  etapasEmParalelo,
   etapasProntas,
   type EventoDaSessao,
   type EventoDoMotor,
@@ -97,6 +98,7 @@ interface Escritas {
 import type { Banco } from "./banco";
 import { type ContextoCaixa, curto, executarFerramenta, type PedidoDePermissao } from "./caixa";
 import type { Copias, FotoDaPasta } from "./copias";
+import type { Juntado, PastaSeparada, Separadas } from "./separadas";
 import { caminhoDoAnexo } from "./anexos";
 import type { PedidoDoCodex } from "./codex";
 import type { DecisaoDoHub, PedidoDoMotor } from "./gateway";
@@ -146,6 +148,8 @@ export interface OpcoesSessoes {
   /** As regras do computador (as pastas protegidas valem sempre). */
   permissoes: Permissoes;
   copias: Copias;
+  /** D127: a pasta separada (worktree) das etapas que rodam juntas num repositório Git. Sem isto, todas na pasta. */
+  separadas?: Separadas;
   /** Onde ficam as pastas das conversas sem pasta escolhida. */
   pastaSaidas: string;
   /** E-mail, GitHub, a busca na web e o PDF (o resto do contexto das ferramentas do hub). */
@@ -190,7 +194,8 @@ export interface Sessoes {
   responder(pedido: string, permitir: boolean, tudo?: boolean): void;
   /** Roda de novo uma etapa que falhou (na mesma IA, ou noutra). */
   tentarDeNovo(id: string, etapa: string, ia?: { provedor: Provedor; modelo: string } | undefined): void;
-  desfazer(id: string, copia: string): Promise<{ desfeitos: number; mantidos: number }>;
+  /** D126: com `arquivo`, só ele (o resto da etapa fica). */
+  desfazer(id: string, copia: string, arquivo?: string): Promise<{ desfeitos: number; mantidos: number }>;
   apagar(id: string): void;
   /** A pasta de trabalho da conversa (a escolhida, ou a da conversa na pasta do hub). */
   pastaDaConversa(id: string): string;
@@ -374,6 +379,24 @@ interface ComoRodar {
 /** O verbo do cartão de confirmação, pela ação. */
 const VERBOS: Record<Acao, string> = { ler: "ler", listar: "ver", escrever: "salvar em", editar: "mudar", executar: "rodar em", enviar: "enviar para" };
 
+/** D127: o que a IA ouve quando trabalha numa pasta separada. */
+const AVISO_DA_PASTA_SEPARADA =
+  "Outra etapa roda ao mesmo tempo, então você trabalha numa pasta separada (um worktree do Git, com a pasta da conversa como estava agora). No fim, o hub traz o que você mudou para a pasta da conversa. Cite os arquivos pelo caminho a partir da pasta (\"src/app.ts\"), nunca pelo caminho inteiro, e não faça commit.";
+
+/** D127: o aviso de quando duas etapas (ou a pessoa) mexeram no mesmo arquivo. */
+function textoDosConflitos(r: Juntado): string {
+  const lista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}` : (xs[0] ?? ""));
+  const comVersao = r.conflitos.flatMap((c) => (c.versao ? [c.versao] : []));
+  const sem = r.conflitos.filter((c) => !c.versao).map((c) => c.arquivo);
+  return [
+    `Esta etapa e outra (ou você) mexeram ao mesmo tempo em ${lista(r.conflitos.map((c) => c.arquivo))}: o hub não escreveu por cima.`,
+    comVersao.length ? `A versão desta etapa ficou ao lado, em ${lista(comVersao)}, para você comparar.` : "",
+    sem.length ? `Esta etapa apagou ${lista(sem)}, mas ${sem.length > 1 ? "eles mudaram" : "ele mudou"} na pasta: ${sem.length > 1 ? "ficaram" : "ficou"} como está.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function criarSessoes(op: OpcoesSessoes): Sessoes {
   const agora = op.agora ?? (() => new Date());
   const novoId = op.novoId ?? (() => crypto.randomUUID());
@@ -405,6 +428,18 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
    * os arquivos da outra (e o "Desfazer" de uma desfaria a outra).
    */
   const escritasEmCurso = new Map<string, Escritas>();
+  /** D127: uma junção por pasta de cada vez (a foto de antes, juntar e comparar, sem outra no meio). */
+  const juntando = new Map<string, Promise<unknown>>();
+  const naVezDaPasta = <T>(pasta: string, fazer: () => Promise<T>): Promise<T> => {
+    const antes = juntando.get(pasta) ?? Promise.resolve();
+    const agora = antes.then(fazer, fazer);
+    const fim = agora.catch(() => undefined);
+    juntando.set(pasta, fim);
+    void fim.then(() => {
+      if (juntando.get(pasta) === fim) juntando.delete(pasta);
+    });
+    return agora;
+  };
   let fechado = false;
 
   const chaveDaEtapa = (execucao: string, etapa: string) => `${execucao}:${etapa}`;
@@ -764,10 +799,38 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     let provedor: Provedor | undefined;
     let modelo = "";
     let foto: FotoDaPasta | undefined;
+    /** Onde a etapa trabalha: a pasta da conversa, ou a separada (D127). */
     let pasta = "";
+    let daConversa = "";
+    let separada: PastaSeparada | undefined;
+    let juntada = false;
+    let manterSeparada = false;
     const inicio = Date.now();
     const parou = () => reg.motivo === "parar" || fechado;
-    const mudou = async () => (foto ? await mudancasDe(foto, escritas).catch(() => undefined) : undefined);
+    /**
+     * D127: traz o que a etapa fez na pasta separada para a da conversa. As mudanças (e o "Desfazer")
+     * são só o que veio dela; um arquivo que outra etapa também mudou fica ao lado, com um aviso.
+     */
+    const juntarSeparada = async (): Promise<MudancasDaEtapa | undefined> => {
+      const sep = separada;
+      if (!sep || juntada) return undefined;
+      juntada = true;
+      return naVezDaPasta(daConversa, async () => {
+        const antes = await op.copias.fotografar(daConversa, `${s.titulo} · ${etapa.titulo}`).catch(() => undefined);
+        let r: Juntado;
+        try {
+          r = await sep.juntar();
+        } catch (erro) {
+          manterSeparada = true;
+          acrescentar(sessaoId, { tipo: "nota", execucao: execucaoId, etapa: etapa.id, texto: `Não deu para trazer o que esta etapa fez para a pasta da conversa (${mensagemDe(erro)}). O trabalho dela ficou em ${sep.caminho}.` });
+          return undefined;
+        }
+        if (r.conflitos.length) acrescentar(sessaoId, { tipo: "nota", execucao: execucaoId, etapa: etapa.id, texto: textoDosConflitos(r) });
+        if (!antes || !r.juntados.length) return undefined;
+        return mudancasDe(antes, { execucao: execucaoId, proprias: new Set(), deOutras: new Set() }).catch(() => undefined);
+      });
+    };
+    const mudou = async () => (separada ? await juntarSeparada() : foto ? await mudancasDe(foto, escritas).catch(() => undefined) : undefined);
     /** A mesma IA outra vez, continuando a conversa dela (quando ela sabe). */
     const deNovo = (mais: ComoRodar) => {
       controles.delete(chave);
@@ -779,12 +842,20 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       provedor = escolhida.provedor;
       modelo = await modeloOuPadrao(provedor, escolhida.modelo);
       const via = viaDoMotor(provedor, modelo);
-      pasta = criarPasta(sessaoId);
+      daConversa = criarPasta(sessaoId);
+      // D127: junto com outra etapa, num repositório Git: cada uma na sua pasta separada.
+      if (op.separadas && etapasEmParalelo(plano).has(etapa.id)) {
+        separada = await op.separadas.criar(daConversa, `etapa-${plano.etapas.findIndex((e) => e.id === etapa.id) + 1}`).catch(() => undefined);
+      }
+      pasta = separada?.caminho ?? daConversa;
       // A cópia antes da etapa (o "Desfazer"). Sem cópia, a etapa roda mesmo assim, com uma nota.
-      foto = await op.copias.fotografar(pasta, `${s.titulo} · ${etapa.titulo}`).catch((erro: unknown) => {
-        acrescentar(sessaoId, { tipo: "nota", execucao: execucaoId, etapa: etapa.id, texto: `Sem cópia da pasta antes desta etapa (${mensagemDe(erro)}): o "Desfazer" não vai estar disponível.` });
-        return undefined;
-      });
+      // Na pasta separada, a cópia é tirada na hora de juntar.
+      foto = separada
+        ? undefined
+        : await op.copias.fotografar(pasta, `${s.titulo} · ${etapa.titulo}`).catch((erro: unknown) => {
+            acrescentar(sessaoId, { tipo: "nota", execucao: execucaoId, etapa: etapa.id, texto: `Sem cópia da pasta antes desta etapa (${mensagemDe(erro)}): o "Desfazer" não vai estar disponível.` });
+            return undefined;
+          });
       const anterior = sessoesDoMotor.get(chave);
       const retomar = anterior?.provedor === provedor && capacidadesDaIa(provedor).retomar ? anterior.id : undefined;
       acrescentar(sessaoId, {
@@ -819,8 +890,8 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       const doHub = [...ferramentasDoHub(provedor, extras), ...(op.google?.ferramentas() ?? []), ...(await op.mcp?.ferramentas().catch(() => []) ?? []).map((f) => f.ferramenta)];
       // O agy trabalha na pasta da pessoa sem as ferramentas do hub (elas iriam num arquivo dentro dela).
       const oferecidas = adaptadorDaIa(provedor) === "antigravity" ? [] : doHub;
-      const projeto = op.projeto?.(pasta);
-      const instrucoes = instrucoesDaEtapa({ pasta, ferramentasDoHub: oferecidas.map((f) => f.id), propriasFerramentas: comLacoProprio(provedor), agora: agora(), pdf: !!op.caixa?.gerarPdf, email: temEmail(), projeto });
+      const projeto = op.projeto?.(daConversa);
+      const instrucoes = (separada ? `${AVISO_DA_PASTA_SEPARADA}\n\n` : "") + instrucoesDaEtapa({ pasta, ferramentasDoHub: oferecidas.map((f) => f.id), propriasFerramentas: comLacoProprio(provedor), agora: agora(), pdf: !!op.caixa?.gerarPdf, email: temEmail(), projeto });
       // Começou sozinha (um gatilho): o que aconteceu vai junto com o pedido.
       const inicioDaExecucao = eventos.find((e) => e.tipo === "execucao" && e.execucao === execucaoId);
       const disparo = inicioDaExecucao?.tipo === "execucao" && inicioDaExecucao.motivo !== "voce" && inicioDaExecucao.detalhe ? inicioDaExecucao : undefined;
@@ -1031,7 +1102,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
           avisar(sessaoId);
         },
       );
-      const mudancas = foto ? await mudancasDe(foto, escritas) : undefined;
+      const mudancas = separada ? await juntarSeparada() : foto ? await mudancasDe(foto, escritas) : undefined;
       banco.registrarUso({ sessao: sessaoId, execucao: execucaoId, etapa: etapa.id, provedor, modelo: r.modelo, entrada: r.tokens.entrada, saida: r.tokens.saida, ms: r.ms, ok: true });
       const { texto, faltou } = lerEntrega(r.texto);
       if (faltou === undefined) {
@@ -1085,6 +1156,12 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         });
       }
     } finally {
+      if (separada) {
+        // Parada (ou um erro antes de juntar): o que ela já fez vem para a pasta da conversa, com o "Desfazer".
+        const sobra = juntada ? undefined : await juntarSeparada().catch(() => undefined);
+        if (sobra) acrescentar(sessaoId, { tipo: "nota", execucao: execucaoId, etapa: etapa.id, texto: `O que esta etapa já tinha feito na pasta separada veio para a pasta da conversa.`, mudancas: sobra });
+        if (!manterSeparada) await separada.descartar().catch(() => undefined);
+      }
       if (controles.get(chave) === reg) controles.delete(chave);
       if (escritasEmCurso.get(chave) === escritas) escritasEmCurso.delete(chave);
       if (vivo.trabalhos[etapa.id]?.execucao === execucaoId && !controles.has(chave)) delete vivo.trabalhos[etapa.id];
@@ -1413,15 +1490,28 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       void rodarEtapa(id, aberta.id, aberta.plano, etapa, { troca: ia ?? (estado.provedor ? { provedor: estado.provedor, modelo: estado.modelo ?? "" } : undefined) });
     },
 
-    async desfazer(id, copia) {
+    async desfazer(id, copia, arquivo) {
       // D115: a entrega, e também o que uma tentativa que falhou ou foi interrompida mudou.
       const mudancas = banco
         .eventos(id)
         .flatMap((e) => ((e.tipo === "entrega" || e.tipo === "falha" || e.tipo === "nota") && e.mudancas ? [e.mudancas] : []))
         .find((m) => m.copia === copia);
       if (!mudancas) throw new Error("Essa cópia não existe mais.");
-      if (banco.eventos(id).some((e) => e.tipo === "desfeito" && e.copia === copia)) throw new Error("Isso já foi desfeito.");
-      const r = await op.copias.desfazer({ pasta: mudancas.pasta, antes: mudancas.antes, depois: mudancas.depois, ...(mudancas.sem ? { sem: mudancas.sem } : {}) });
+      const feitos = banco.eventos(id).flatMap((e) => (e.tipo === "desfeito" && e.copia === copia ? [e] : []));
+      if (feitos.some((e) => !e.arquivos)) throw new Error("Isso já foi desfeito.");
+      // D126: o que já foi desfeito arquivo por arquivo fica de fora das próximas vezes.
+      const jaDesfeitos = feitos.flatMap((e) => e.arquivos ?? []);
+      const base = { pasta: mudancas.pasta, antes: mudancas.antes, depois: mudancas.depois, sem: [...(mudancas.sem ?? []), ...jaDesfeitos] };
+      if (arquivo !== undefined) {
+        if (!mudancas.arquivos.some((a) => a.caminho === arquivo)) throw new Error("Esse arquivo não está entre as mudanças desta etapa.");
+        if (jaDesfeitos.includes(arquivo)) throw new Error("Esse arquivo já foi desfeito.");
+        const r = await op.copias.desfazer({ ...base, apenas: [arquivo] });
+        if (!r.desfeitos.length) throw new Error(`${arquivo} ficou como está: ${r.mantidos[0]?.motivo ?? "a etapa não mudou este arquivo"}.`);
+        acrescentar(id, { tipo: "desfeito", copia, texto: `Desfez ${arquivo}.`, arquivos: [arquivo] });
+        avisar(id);
+        return { desfeitos: 1, mantidos: 0 };
+      }
+      const r = await op.copias.desfazer(base);
       const texto = r.mantidos.length
         ? `Desfez ${r.desfeitos.length} mudança(s). ${r.mantidos.length} arquivo(s) ficaram como estão, porque mudaram de novo depois.`
         : `Desfez ${r.desfeitos.length} mudança(s).`;
