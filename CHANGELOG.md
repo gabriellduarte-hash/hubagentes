@@ -4,7 +4,7 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
-## Próxima versão (não publicada)
+## 0.2.0-beta.12 (2026-12-20)
 
 O novo visual e o novo nome, EQUINOX (D117 a D119), os projetos em cards (D120), o "quando chegar um arquivo" mais confiável (D122) e as correções do teste do beta.11 no Windows, com
 o Codex (D115 e D116).
