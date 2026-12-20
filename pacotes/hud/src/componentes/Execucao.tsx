@@ -3,7 +3,7 @@
  * tempo, e embaixo o que ela fez, na ordem: os comandos e as saídas, os arquivos, os afazeres e o
  * texto ao vivo. Os recados e as notas entram no lugar em que aconteceram. Falhou? A etapa espera a
  * pessoa: tentar de novo, noutra IA, ou parar. No fim, a entrega e os arquivos. A outra forma de ver
- * são os cards (Cards.tsx).
+ * são as etapas em cards (Etapas.tsx).
  */
 import { type EstadoDaEtapa, type EstadoDaExecucao, iasDoPlano, mudancasDaEtapa } from "@hubagentes/nucleo";
 import { useEffect, useState } from "react";
@@ -47,7 +47,7 @@ const LINHAS = 12;
 export type Situacao = EstadoDaEtapa["estado"] | "espera";
 
 const SINAL: Record<Exclude<Situacao, "trabalhando">, { texto: string; tom: string; nome: string }> = {
-  feita: { texto: "✓", tom: "", nome: "feita" },
+  feita: { texto: "✓", tom: "vivo", nome: "feita" },
   espera: { texto: "?", tom: "espera", nome: "esperando você" },
   falhou: { texto: "!", tom: "erro", nome: "não terminou" },
   parada: { texto: "■", tom: "fraco", nome: "parada" },

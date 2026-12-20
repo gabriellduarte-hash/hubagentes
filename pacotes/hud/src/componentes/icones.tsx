@@ -16,7 +16,7 @@ export function Girando(props: { tam?: number }) {
   return (
     <svg className="gira" width={tam} height={tam} viewBox="0 0 14 14" fill="none" strokeWidth="2" aria-hidden="true">
       <circle cx="7" cy="7" r="5.5" stroke="currentColor" opacity="0.3" />
-      <path d="M7 1.5A5.5 5.5 0 0 1 12.5 7" stroke="currentColor" strokeLinecap="round" />
+      <path d="M7 1.5A5.5 5.5 0 0 1 12.5 7" stroke="var(--vivo)" strokeLinecap="round" />
     </svg>
   );
 }

@@ -202,7 +202,7 @@ function LinhaDaIa(props: { provedor: Provedor; conectado: boolean; nota?: React
     setTeste({ texto: "testando…", tom: "fraco" });
     try {
       const r = await pedir<{ teste: { respondeu: string; ms: number } }>("/api/ia/testar", { provedor: p });
-      setTeste({ texto: `respondeu em ${segundos(r.teste.ms)}`, tom: "forte" });
+      setTeste({ texto: `respondeu em ${segundos(r.teste.ms)}`, tom: "vivo" });
     } catch (e) {
       setTeste({ texto: comAjuda(e), tom: "erro" });
     }

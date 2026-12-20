@@ -1,6 +1,6 @@
 /**
  * A conversa. Em cima, o nome, as etapas e as duas formas de ver a tarefa (D118): Terminal, com tudo o
- * que aconteceu e o mais novo embaixo, ou Cards, com as etapas ligadas. Preso na base, o campo (com
+ * que aconteceu e o mais novo embaixo, ou Etapas, só com um card por etapa (D119). Preso na base, o campo (com
  * uma execução rodando, ele manda um recado). Os pedidos de confirmação ficam logo em cima do campo,
  * para não se perderem no texto.
  */
@@ -10,8 +10,8 @@ import { nomeDaIa } from "../ias";
 import { useLoja } from "../loja";
 import type { AoVivo } from "../tipos";
 import { arquivosDaConversa, type BlocoDaConversa, blocosDaConversa, copiasDesfeitas, duracao, rotuloCurto, ultimaExecucao } from "../transcricao";
-import { Cards } from "./Cards";
 import { Entrada } from "./Entrada";
+import { Etapas } from "./Etapas";
 import { Execucao, Sinal, useAgora } from "./Execucao";
 import { ComecaSozinha } from "./Gatilhos";
 import { Reticencias, Simbolo } from "./icones";
@@ -20,7 +20,7 @@ import { LinhaDoPlano, ListaDoPlano } from "./Plano";
 import { IrPara, Pedido, PedidoNoRegistro } from "./Registro";
 import { NomeDaIa } from "./Seletor";
 
-/** As etapas do cabeçalho e dos cards: as do plano proposto, as da última execução, ou as do plano que o horário vai rodar. */
+/** As etapas do cabeçalho e da vista Etapas: as do plano proposto, as da última execução, ou as do plano que o horário vai rodar. */
 export interface EtapaDoCabecalho {
   id: string;
   titulo: string;
@@ -54,7 +54,7 @@ export function Conversa() {
   const rota = useLoja((s) => s.rota);
   const aberta = useLoja((s) => s.aberta);
   const [sozinha, setSozinha] = useState(false);
-  const [vista, setVista] = useState<"terminal" | "cards">("terminal");
+  const [vista, setVista] = useState<"terminal" | "etapas">("terminal");
   const rolo = useRef<HTMLDivElement>(null);
   const perto = useRef(true);
 
@@ -112,7 +112,7 @@ export function Conversa() {
   const ultimaDoPlano = new Map(blocos.flatMap((b) => (b.tipo === "execucao" && b.execucao.plano ? [[b.execucao.plano.id, b.id] as const] : [])));
   const proposto = blocos.some((b) => b.tipo === "plano" && b.ativo);
 
-  const cards = vista === "cards" && cab.etapas.length > 0;
+  const emEtapas = vista === "etapas" && cab.etapas.length > 0;
   const irParaEtapa = (etapa: string) => {
     setVista("terminal");
     perto.current = false;
@@ -173,7 +173,7 @@ export function Conversa() {
             {s.ativa ? "" : ", pausada"}
           </span>
         ) : null}
-        {cab.etapas.length > 1 ? (
+        {cab.etapas.length > 1 && !emEtapas ? (
           <ol className="pilulas" aria-label="Etapas">
             {cab.etapas.map((e) => {
               const situacao = e.estado === "trabalhando" && vivo?.trabalhos[e.id]?.fase === "permissao" ? "espera" : e.estado;
@@ -190,19 +190,19 @@ export function Conversa() {
         ) : null}
         {cab.etapas.length ? (
           <div className="alternador" role="group" aria-label="Como ver a tarefa">
-            <button type="button" aria-pressed={!cards} onClick={() => setVista("terminal")}>
+            <button type="button" aria-pressed={!emEtapas} onClick={() => setVista("terminal")}>
               Terminal
             </button>
-            <button type="button" aria-pressed={cards} onClick={() => setVista("cards")}>
-              Cards
+            <button type="button" aria-pressed={emEtapas} onClick={() => setVista("etapas")}>
+              Etapas
             </button>
           </div>
         ) : null}
         <MenuDaConversa aoComecaSozinha={() => setSozinha(true)} />
       </header>
 
-      {cards ? (
-        <Cards plano={cab.plano} proposto={cab.plano?.estado === "proposto"} execucao={cab.execucao} vivo={vivo} aoVer={irParaEtapa} />
+      {emEtapas ? (
+        <Etapas plano={cab.plano} proposto={cab.plano?.estado === "proposto"} execucao={cab.execucao} vivo={vivo} aoVer={irParaEtapa} />
       ) : (
         <div
           className="rolo"
@@ -233,7 +233,7 @@ export function Conversa() {
             }
             situacao={
               <>
-                {cards && trabalhos.length ? <QuemTrabalha trabalhos={trabalhos} /> : falhou ? <span className="base-nota">a etapa espera você</span> : null}
+                {emEtapas && trabalhos.length ? <QuemTrabalha trabalhos={trabalhos} /> : falhou ? <span className="base-nota">a etapa espera você</span> : null}
                 {s.liberada ? (
                   <span className="base-nota">
                     tudo permitido nesta conversa{" "}
@@ -259,7 +259,7 @@ export function Conversa() {
 
 const SEM_EVENTOS: EventoDaSessao[] = [];
 
-/** "Codex e Claude Code trabalhando · 41 s": quem trabalha agora, embaixo dos cards (o terminal já diz). */
+/** "Codex e Claude Code trabalhando · 41 s": quem trabalha agora, embaixo das etapas (o terminal já diz). */
 export function QuemTrabalha(props: { trabalhos: readonly { provedor: Provedor; inicio: string; fase: string }[] }) {
   const agora = useAgora(true);
   const espera = props.trabalhos.every((t) => t.fase === "permissao");

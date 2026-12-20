@@ -5687,3 +5687,20 @@ publicar, o Gabriel decide.
 
 **Testado:** os testes dos três pacotes, e a tela num hub de teste com IAs de mentira: escuro, claro e
 estreita, do pedido à entrega, no terminal e nos cards. Ainda não testado com as IAs de verdade.
+
+## D119. Sem canvas: as etapas em cards, e o verde de volta (2026-12-20)
+
+**O pedido.** O Gabriel viu a D118 e corrigiu dois pontos. A segunda vista da tarefa não era para ser um
+canvas: o canvas não precisa mais existir, e as etapas em cards entram no lugar dele. E os detalhes em
+verde voltam.
+
+**O que mudou:**
+- **"Terminal | Etapas".** Saíram o fundo pontilhado, as colunas e as linhas de ligação. Cada etapa é um
+  card, um embaixo do outro, com o sinal, o que faz agora ou o que entregou, a IA e o tempo. As que rodam
+  ao mesmo tempo dizem "junto com a 2". Nessa vista, as etapas do cabeçalho somem, para não repetir.
+- **O verde `#4cc38a`** (`#187a48` no claro) nos mesmos detalhes da D117: o centro do ◈, o prompt ›, o ✓, o
+  que está trabalhando, os pontos de aviso, o item aberto do menu, o que está ligado e as linhas somadas
+  num arquivo. Os fundos, os textos e os botões continuam em preto, branco e cinza.
+
+**Testado:** os testes dos três pacotes, e a tela num hub de teste com IAs de mentira: escuro, claro e
+estreita.

@@ -48,7 +48,7 @@ function iconeDaBandeja() {
         const canto = Math.hypot(Math.max(0, dx - 5.5), Math.max(0, dy - 5.5));
         if (canto > 4.5) continue;
         const contorno = Math.abs(dx + dy - 7.2) / Math.SQRT2 <= 0.8;
-        const cor = dx + dy <= 3.4 || contorno ? [255, 255, 255] : [0, 0, 0];
+        const cor = dx + dy <= 3.4 ? [138, 195, 76] : contorno ? [255, 255, 255] : [0, 0, 0];
         cor.forEach((c, i) => (soma[i]! += c));
         soma[3]! += 255;
       }

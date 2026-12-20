@@ -76,7 +76,7 @@ export function Linha(props: { linha: LinhaDaEtapa; pendentes: readonly string[]
         <div className="r-linha">
           <span className="r-verbo">{l.verbo}</span>
           <span className="r-resto">{l.verbo === "Apagou" ? l.caminho : <Arquivo caminho={l.caminho} />}</span>
-          {l.mais !== undefined ? <span className="r-fixo forte">+{l.mais}</span> : null}
+          {l.mais !== undefined ? <span className="r-fixo vivo">+{l.mais}</span> : null}
           {l.menos ? <span className="r-fixo">−{l.menos}</span> : null}
         </div>
       );
@@ -192,7 +192,7 @@ export function Mudancas(props: { mudancas: MudancasDaEtapa; desfeita: boolean }
             <div key={a.caminho} className="r-linha">
               <span className="r-verbo">{VERBO_DA_MUDANCA[a.tipo]}</span>
               <span className="r-resto">{a.tipo === "apagado" || props.desfeita ? a.caminho : <Arquivo caminho={a.caminho} />}</span>
-              {a.mais !== undefined ? <span className="r-fixo forte">+{a.mais}</span> : null}
+              {a.mais !== undefined ? <span className="r-fixo vivo">+{a.mais}</span> : null}
               {a.menos ? <span className="r-fixo">−{a.menos}</span> : null}
             </div>
           ))

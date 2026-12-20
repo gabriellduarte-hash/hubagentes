@@ -32,7 +32,7 @@ o claro está no pé do menu.
 | Tela | O que tem |
 |---|---|
 | Nova conversa | "O que faremos hoje?", poucas pílulas (o que espera você, as últimas conversas, o próximo horário, o projeto que mudou) e, na base, o campo com a IA, o projeto e os anexos |
-| Conversa | Tudo na ordem, com o mais novo perto do campo, preso na base. No topo ficam as etapas e a troca "Terminal \| Cards"; no menu ⋯, "Começa sozinha…", Renomear, Abrir a pasta, Baixar o log e Apagar |
+| Conversa | Tudo na ordem, com o mais novo perto do campo, preso na base. No topo ficam as etapas e a troca "Terminal \| Etapas"; no menu ⋯, "Começa sozinha…", Renomear, Abrir a pasta, Baixar o log e Apagar |
 | Conversas, Projetos, Agendado | A lista com busca; as conversas por pasta; e o que começa sozinho, com o resumo do que rodou desde a última visita |
 | IAs | Uma linha por IA, com o logo: instalar, entrar, testar, tornar principal |
 | Ferramentas | O que as IAs usam além da pasta: busca na web, e-mail, GitHub, Google, Notion, Slack e servidores MCP |
@@ -60,8 +60,8 @@ O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o nav
    - **O recado:** o que você escreve durante a execução vai para as IAs que estão trabalhando.
    - **Esc** para.
    - **"mais N ações"** numa etapa abre o registro inteiro dela.
-   - **"Cards"**, no topo, mostra as mesmas etapas ligadas, uma coluna por passo. O clique num card
-     leva à etapa no terminal.
+   - **"Etapas"**, no topo, mostra um card por etapa, na ordem. O clique num card leva à etapa no
+     terminal.
 5. **Quando uma etapa falha,** ela espera você: "Tentar de novo", tentar noutra IA, ou um recado
    com o ajuste.
 6. **No fim,** a entrega aparece embaixo do terminal, e a conversa continua: você pergunta, pede um ajuste

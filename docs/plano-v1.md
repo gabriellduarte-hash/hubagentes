@@ -9,7 +9,7 @@ A referência visual são as três telas aprovadas no protótipo "HUD de Criaç�
 CLI": Conectar, Plano e Execução.
 
 **Desde a D118 (2026-12-20),** o app se chama EQUINOX e o visual mudou: o plano é uma lista de etapas, a
-execução é um terminal, e "Terminal | Cards" mostra as mesmas etapas em cards ligados. Conectar virou
+execução é um terminal, e "Terminal | Etapas" troca para um card por etapa (D119). Conectar virou
 duas páginas, IAs e Ferramentas (D117). Projetos voltou só como a pasta com as conversas dela. O que
 está escrito abaixo é o plano original da D114.
 

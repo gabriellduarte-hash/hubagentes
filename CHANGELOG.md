@@ -6,22 +6,22 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
 ## Próxima versão (não publicada)
 
-O novo visual e o novo nome, EQUINOX (D117 e D118), e as correções do teste do beta.11 no Windows, com
+O novo visual e o novo nome, EQUINOX (D117 a D119), e as correções do teste do beta.11 no Windows, com
 o Codex (D115 e D116).
 
 - **O app se chama EQUINOX,** com o símbolo ◈. Os seus dados, o instalador e a conexão MCP não mudam
   de nome.
 - **Visual novo, de terminal:** preto, branco e cinzas escuros. Nada é separado por linha: só pelo
-  espaço e pelo tom. A única cor da interface é o vermelho do que deu errado, e os logos das IAs e dos
-  serviços ficam em cores. O tema claro está no pé do menu.
+  espaço e pelo tom. O verde marca só o detalhe que está vivo (o símbolo, o que trabalha, o que deu
+  certo), e os logos das IAs e dos serviços ficam em cores. O tema claro está no pé do menu.
 - **Menu recolhido:** abre ao passar o mouse, com conversas, projetos e agendado. "fixar" deixa
   aberto.
 - **"O que faremos hoje?":** a tela inicial tem o símbolo, a pergunta e poucas pílulas: o que espera
   você, as últimas conversas, o próximo horário e o projeto que mudou. O campo fica na base.
 - **A conversa sobe da base:** o campo fica preso embaixo, e os pedidos de confirmação aparecem logo
   em cima dele.
-- **"Terminal | Cards" em cada tarefa:** o terminal mostra o que cada IA lê, cria e roda. Os cards
-  mostram as etapas ligadas, e o clique num deles leva à etapa no terminal.
+- **"Terminal | Etapas" em cada tarefa:** o terminal mostra o que cada IA lê, cria e roda. Em Etapas,
+  cada uma é um card, na ordem, e o clique leva à etapa no terminal. O canvas saiu.
 - **Nomes curtos:** "Quero que você crie uma planilha de vendas…" vira "Planilha de vendas", na
   conversa e na pasta. O nome que você escreve vale mais. As conversas antigas ganham um nome curto e
   ficam na mesma pasta.

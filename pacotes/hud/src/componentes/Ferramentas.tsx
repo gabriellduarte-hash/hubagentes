@@ -122,7 +122,7 @@ function Linha(props: { logo: NomeDoLogo; nome: string; nota: ReactNode; childre
     setTeste({ texto: "testando…", tom: "fraco" });
     try {
       const r = await pedir<{ ok: boolean; detalhe: string }>(`/api/conexoes/${encodeURIComponent(props.testar!)}/testar`, {});
-      setTeste({ texto: r.detalhe, tom: r.ok ? "forte" : "erro" });
+      setTeste({ texto: r.detalhe, tom: r.ok ? "vivo" : "erro" });
     } catch (e) {
       setTeste({ texto: mensagemDe(e), tom: "erro" });
     }

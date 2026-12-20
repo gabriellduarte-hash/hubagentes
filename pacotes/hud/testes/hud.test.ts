@@ -7,8 +7,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { baseDasIas, iaEModelo } from "../src/ias";
-import { Cards } from "../src/componentes/Cards";
 import { comoMostrarPlano, etapasDoCabecalho, pedidosPendentes, QuemTrabalha } from "../src/componentes/Conversa";
+import { Etapas } from "../src/componentes/Etapas";
 import { Execucao, fazendo } from "../src/componentes/Execucao";
 import { faseDaIa } from "../src/componentes/Ias";
 import { pilulasDoInicio } from "../src/componentes/Inicio";
@@ -21,7 +21,7 @@ import { opcoesDeIa, opcoesDeModelo } from "../src/componentes/Seletor";
 import { ArquivosDaConversa, Markdown } from "../src/componentes/Markdown";
 import { hashDaRota, inicioDoResumo, juntarEventos, lerRota } from "../src/loja";
 import type { EstadoDoCli } from "../src/tipos";
-import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, colunasDasEtapas, duracao, etapasFinais, juntoCom, linhaDaAcao, ondeResolver, primeiraFrase, quemFez, rotuloCurto, separarVerbo } from "../src/transcricao";
+import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, duracao, etapasFinais, juntoCom, linhaDaAcao, ondeResolver, primeiraFrase, quemFez, rotuloCurto, separarVerbo } from "../src/transcricao";
 
 // ───────────── uma conversa de exemplo ─────────────
 
@@ -263,18 +263,19 @@ describe("a execução no terminal e nos cards", () => {
     expect(antiga).not.toContain("Criar a planilha");
   });
 
-  it("D118: os cards: uma coluna por passo, as etapas juntas na mesma, com a IA e o que entregaram", () => {
-    expect(colunasDasEtapas(plano().etapas).map((c) => c.map((e) => e.id))).toEqual([["e1", "e2"], ["e3"]]);
+  it("D119: a vista Etapas: um card por etapa, na ordem, com a IA e o que entregou", () => {
     const nada = () => undefined;
-    const proposto = renderToStaticMarkup(createElement(Cards, { plano: plano(), proposto: true, vivo: null, aoVer: nada }));
-    expect((proposto.match(/class="cards-coluna"/g) ?? []).length).toBe(2);
-    expect((proposto.match(/class="card na_fila"/g) ?? []).length).toBe(3);
+    const proposto = renderToStaticMarkup(createElement(Etapas, { plano: plano(), proposto: true, vivo: null, aoVer: nada }));
+    expect((proposto.match(/class="passo na_fila"/g) ?? []).length).toBe(3);
+    expect(proposto).toContain("junto com a 2");
     expect(proposto).toContain("Crio vendas.csv.");
     expect(proposto).toContain("Começar");
     const { execucao } = etapasDoCabecalho(conversaFeita());
-    const feita = renderToStaticMarkup(createElement(Cards, { execucao, vivo: null, aoVer: nada }));
-    expect((feita.match(/class="card feita"/g) ?? []).length).toBe(3);
+    const feita = renderToStaticMarkup(createElement(Etapas, { execucao, vivo: null, aoVer: nada }));
+    expect((feita.match(/class="passo feita"/g) ?? []).length).toBe(3);
+    expect(feita).toContain("3 de 3 · 19 s");
     expect(feita).toContain("Salvei notas.md.");
+    expect(feita).not.toContain("junto com");
     expect(feita).not.toContain("Começar");
   });
 

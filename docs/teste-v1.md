@@ -1,4 +1,4 @@
-# Teste da v1: a conversa como num CLI (D114, visual da D118)
+# Teste da v1: a conversa como num CLI (D114, visual da D119)
 
 Este roteiro testa o hub novo ([plano-v1.md](plano-v1.md)). Antes dele, tudo foi testado com IAs
 de mentira e conferido na tela num hub de teste. Aqui entram as IAs de verdade.
@@ -31,7 +31,7 @@ anote onde e tire um print: isso também é resultado do teste.
 - [ ] O menu recolhido abre ao passar o mouse e fecha ao sair. "fixar" deixa aberto.
 - [ ] As mensagens sobem da base, com o campo preso embaixo. É um teste: diga se prefere de cima para
       baixo.
-- [ ] Tudo é preto, branco e cinza, sem linhas em volta das caixas. Dá para ver onde cada bloco começa
+- [ ] Tudo é preto, branco e cinza, com detalhes em verde e sem linhas em volta das caixas. Dá para ver onde cada bloco começa
       só pelo tom e pelo espaço.
 - [ ] Os logos aparecem em cores, e os links na cor do texto, sublinhados, sem azul.
 - [ ] O tema claro, no pé do menu, fica legível em todas as telas.
@@ -69,7 +69,8 @@ Com o plano do passo 3 rodando:
 - [ ] Cada etapa mostra a IA, o modelo e o tempo. A que trabalha mostra o que faz ("Salvou
       vendas.csv", "Rodou ..."), e "mais N ações" abre o registro inteiro de qualquer uma.
 - [ ] No pé do terminal, ◈ com o que a IA faz agora, e "Parar" embaixo do campo. Esc também para.
-- [ ] "Cards", no topo, mostra as etapas ligadas e muda sozinho. Clicar num card leva à etapa no terminal.
+- [ ] "Etapas", no topo, mostra um card por etapa, na ordem, e muda sozinho. Clicar num card leva à etapa no
+      terminal.
 - [ ] Um recado ("use valores em reais") chegou à IA. A conversa mostra o recado, e a etapa recomeça
       com ele.
 - [ ] No fim, o terminal diz "Pronto em …" e as etapas de cada IA, com a entrega embaixo dele.

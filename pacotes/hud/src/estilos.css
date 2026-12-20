@@ -1,9 +1,10 @@
 /*
  * D118: o visual do EQUINOX. Preto, branco e cinzas escuros. Nada é separado por linha: o que divide
- * é o espaço e a diferença de tom (o menu e o terminal são os mais escuros; o campo, o plano e os
- * cards, os mais claros). A única cor da interface é o vermelho do que deu errado; as marcas das IAs
- * e das ferramentas ficam nas cores delas. Tudo em Geist Mono, como um terminal; o que é para ler com
- * calma (a resposta, a entrega, as explicações) em Geist.
+ * é o espaço e a diferença de tom (o menu e o terminal são os mais escuros; o campo, o plano e as
+ * etapas, os mais claros). O verde marca só o detalhe que está vivo (o símbolo, o prompt, o que trabalha,
+ * o que deu certo; D119) e o vermelho, o que deu errado; as marcas das IAs e das ferramentas ficam nas
+ * cores delas. Tudo em Geist Mono, como um terminal; o que é para ler com calma (a resposta, a entrega,
+ * as explicações) em Geist.
  */
 
 :root {
@@ -15,6 +16,7 @@
   --texto: #ffffff;
   --ap: #bdbdbd;
   --fraco: #989898;
+  --vivo: #4cc38a;
   --erro: #ff9a94;
   --inv: #ffffff;
   --inv-t: #000000;
@@ -33,6 +35,7 @@
   --texto: #000000;
   --ap: #404040;
   --fraco: #5e5e5e;
+  --vivo: #187a48;
   --erro: #b3261e;
   --inv: #000000;
   --inv-t: #ffffff;
@@ -104,7 +107,7 @@ h3 {
 }
 /* Só pelo teclado. Um campo de texto em foco fica mais claro, sem contorno. */
 :focus-visible {
-  outline: 2px solid var(--fraco);
+  outline: 2px solid var(--vivo);
   outline-offset: 2px;
 }
 :is(input, select, textarea):focus-visible {
@@ -126,6 +129,9 @@ h3 {
 }
 .forte {
   color: var(--texto);
+}
+.vivo {
+  color: var(--vivo);
 }
 .erro {
   color: var(--erro);
@@ -233,7 +239,7 @@ a:hover,
   color: var(--texto);
 }
 .simbolo .miolo {
-  color: var(--texto);
+  color: var(--vivo);
   transform-origin: center;
 }
 .simbolo.vivo .miolo {
@@ -371,6 +377,9 @@ a:hover,
 .recente:focus-visible {
   outline-offset: -2px;
 }
+.nav[aria-current="page"] {
+  box-shadow: inset 2px 0 0 var(--vivo);
+}
 .nav-icone {
   position: relative;
   flex: none;
@@ -397,7 +406,7 @@ a:hover,
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--texto);
+  background: var(--vivo);
   box-shadow: 0 0 0 2px var(--base);
 }
 .ponto.espera {
@@ -459,8 +468,11 @@ a:hover,
   color: var(--fraco);
   font-size: 12px;
 }
-.recente-estado:is(.espera, .rodando) {
+.recente-estado.espera {
   color: var(--texto);
+}
+.recente-estado.rodando {
+  color: var(--vivo);
 }
 
 /* ───────────── a página inicial ───────────── */
@@ -531,8 +543,11 @@ a:hover,
   color: var(--fraco);
   font-size: 12px;
 }
-.pilula-detalhe:is(.espera, .rodando) {
+.pilula-detalhe.espera {
   color: var(--texto);
+}
+.pilula-detalhe.rodando {
+  color: var(--vivo);
 }
 .pilula-detalhe:is(.espera, .rodando)::before {
   content: "";
@@ -557,7 +572,7 @@ a:hover,
   gap: 10px;
 }
 .prompt {
-  color: var(--fraco);
+  color: var(--vivo);
 }
 .entrada textarea {
   flex: 1;
@@ -780,7 +795,7 @@ a:hover,
   transition: transform 0.14s;
 }
 .chave[aria-checked="true"] {
-  background: var(--inv);
+  background: var(--vivo);
 }
 .chave[aria-checked="true"] span {
   background: var(--inv-t);
@@ -884,6 +899,9 @@ li > .erro-texto {
 }
 .menu .opcao:is(:hover, [aria-pressed="true"]) {
   background: var(--forte);
+}
+.menu .opcao[aria-pressed="true"] {
+  box-shadow: inset 2px 0 0 var(--vivo);
 }
 .menu :is(.nota, .menu-rotulo, .menu-espera) {
   color: var(--ap);
@@ -1008,8 +1026,11 @@ li > .erro-texto {
 .pilulas .feita {
   color: var(--texto);
 }
-.pilulas :is(.trabalhando, .espera) {
+.pilulas .espera {
   color: var(--texto);
+}
+.pilulas .trabalhando {
+  color: var(--vivo);
 }
 .pilulas .falhou {
   color: var(--erro);
@@ -1065,7 +1086,7 @@ li > .erro-texto {
   overflow-wrap: anywhere;
 }
 .voce > span:first-child {
-  color: var(--fraco);
+  color: var(--vivo);
 }
 .voce-anexos {
   margin-top: 4px;
@@ -1308,150 +1329,87 @@ li > .erro-texto {
   color: var(--ap);
 }
 
-/* ───────────── os cards: as mesmas etapas, ligadas ───────────── */
+/* ───────────── as etapas em cards, uma embaixo da outra ───────────── */
 
-.cards {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  padding: 24px;
-  overflow: auto;
-  background: radial-gradient(var(--realce) 1px, transparent 1px) 0 0 / 22px 22px local;
-}
-.cards-fluxo {
-  display: flex;
-  align-items: center;
-  width: max-content;
-  margin: auto 0;
-}
-.cards-coluna {
-  position: relative;
-  display: flex;
-  flex-direction: column;
+.passos {
   gap: 14px;
 }
-.cards-coluna + .cards-coluna {
-  margin-left: 36px;
-}
-/* Cada card sai para uma linha comum no meio do vão; os do passo seguinte entram por ela. */
-@media (min-width: 721px) {
-  .card::before,
-  .card::after {
-    box-sizing: border-box;
-    position: absolute;
-    top: calc(50% - 1px);
-    width: 19px;
-    height: 2px;
-    border: 0 solid var(--forte);
-    background: linear-gradient(var(--forte), var(--forte)) center / 100% 2px no-repeat;
-    pointer-events: none;
-  }
-  .cards-coluna + .cards-coluna > .card::before {
-    content: "";
-    left: -19px;
-  }
-  .cards-coluna:not(:last-child) > .card::after {
-    content: "";
-    right: -19px;
-  }
-  .card:not(:only-child)::before,
-  .card:not(:only-child)::after {
-    top: -7px;
-    height: calc(100% + 14px);
-  }
-  .card:not(:only-child)::before {
-    border-left-width: 2px;
-  }
-  .card:not(:only-child)::after {
-    border-right-width: 2px;
-  }
-  .card:first-child:not(:only-child)::before,
-  .card:first-child:not(:only-child)::after {
-    top: calc(50% - 1px);
-    height: calc(50% + 8px);
-    border-top-width: 2px;
-    background: none;
-  }
-  .card:last-child:not(:only-child)::before,
-  .card:last-child:not(:only-child)::after {
-    height: calc(50% + 8px);
-    border-bottom-width: 2px;
-    background: none;
-  }
-}
-.card {
-  position: relative;
+.passos ol {
   display: flex;
   flex-direction: column;
-  width: 232px;
+  gap: 8px;
+}
+.passo {
+  display: flex;
+  gap: 12px;
+  padding: 14px 18px;
   border-radius: 12px;
   background: var(--alto);
 }
-.card:is(.trabalhando, .espera) {
+.passo:is(.trabalhando, .espera) {
   background: var(--realce);
 }
-.card-abrir {
-  display: flex;
+.passo > .sinal {
+  line-height: 24px;
+}
+.passo > .sinal.espera {
+  margin-top: 3px;
+  line-height: 18px;
+}
+.passo-corpo {
   flex: 1;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px 8px;
+  min-width: 0;
+}
+.passo-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+.passo-abrir {
+  flex: 1 1 240px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
   border: 0;
-  border-radius: 12px;
   background: none;
   text-align: left;
-}
-.card-abrir strong {
-  font-weight: 500;
-  line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.card-abrir:hover strong {
+.passo-abrir strong {
+  font-weight: 500;
+}
+.passo.na_fila:has(.t-tempo) strong {
+  color: var(--ap);
+  font-weight: 400;
+}
+.passo-abrir:hover strong {
   text-decoration: underline;
   text-decoration-color: var(--fraco);
   text-underline-offset: 4px;
 }
-.card-topo {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  align-self: stretch;
-  color: var(--fraco);
-  font-size: 12.5px;
-}
-.card.falhou .card-topo > :last-child {
-  color: var(--erro);
-}
-.card-texto {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--ap);
-  font: 400 13px/1.45 var(--sans);
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-}
-.card-texto.erro {
-  color: var(--erro);
-}
-.card-ia {
-  padding: 0 10px 12px;
-  font-size: 12.5px;
-}
-.card-ia .ia-nome {
+.passo-topo :is(.seletor, .ia-nome) {
+  min-height: 24px;
   padding: 0 6px;
+  font-size: 13.5px;
+}
+.passo-topo .t-tempo {
+  font-size: 13.5px;
+}
+.passo-texto {
+  margin-top: 2px;
   color: var(--ap);
+  font: 400 14px/1.5 var(--sans);
+  overflow-wrap: anywhere;
 }
-.card-ia .seletor {
-  min-height: 28px;
+.passo-texto.erro {
+  color: var(--erro);
 }
-.card > .etapa-acoes {
-  margin: 0;
-  padding: 0 14px 14px;
+.passo .etapa-acoes .seletor {
+  min-height: 34px;
+  background: var(--forte);
 }
-.cards > .lista-pe {
+.passos > .lista-pe {
   padding: 0;
 }
 
@@ -1516,6 +1474,9 @@ button.r-linha:hover {
 .r-fixo.forte {
   color: var(--texto);
 }
+.r-fixo.vivo {
+  color: var(--vivo);
+}
 .r-fixo.erro {
   color: var(--erro);
 }
@@ -1564,6 +1525,9 @@ button.r-linha:hover {
 }
 .afazeres .fazendo {
   color: var(--texto);
+}
+.afazeres :is(.feito, .fazendo) span {
+  color: var(--vivo);
 }
 .afazeres span {
   display: inline-block;
@@ -1882,30 +1846,12 @@ button.r-linha:hover {
   .cabeca .alternador {
     order: 3;
   }
-  /* Os cards viram uma coluna só, na ordem em que rodam. */
-  .cards {
-    padding: 18px 14px;
+  .passo {
+    padding: 14px;
   }
-  .cards-fluxo {
-    flex-direction: column;
-    align-items: stretch;
-    width: 100%;
-    margin: 0;
-  }
-  .cards-coluna + .cards-coluna {
-    margin: 24px 0 0;
-  }
-  .cards-coluna + .cards-coluna::before {
-    content: "";
-    position: absolute;
-    top: -24px;
-    left: 50%;
-    width: 2px;
-    height: 24px;
-    background: var(--forte);
-  }
-  .card {
-    width: 100%;
+  .passo-topo > :is(.ia-nome, .seletor-caixa) {
+    flex: 1 1 120px;
+    margin-left: -6px;
   }
   .inicio h1 {
     font-size: 24px;

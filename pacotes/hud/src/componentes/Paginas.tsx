@@ -45,7 +45,7 @@ function LinhaDaConversa(props: { sessao: Sessao; projeto?: boolean }) {
       <button type="button" className="linha-conversa" onClick={() => useLoja.getState().irPara({ tela: "conversa", id: s.id })}>
         <span className="linha-nome">{s.titulo}</span>
         {props.projeto && s.pasta ? <span className="fraco">{nomeDaPasta(s.pasta)}</span> : null}
-        <span className={e.ponto ? "forte" : "fraco"}>{e.texto}</span>
+        <span className={e.ponto === "rodando" ? "vivo" : e.ponto ? "forte" : "fraco"}>{e.texto}</span>
       </button>
     </li>
   );
@@ -179,7 +179,7 @@ export function contaDoResumo(linhas: readonly LinhaDoResumo[]): string[] {
 const SITUACAO: Record<LinhaDoResumo["situacao"], { texto: string; acao: string; tom: string }> = {
   espera: { texto: "espera a sua resposta", acao: "Responder", tom: "forte" },
   falhou: { texto: "não terminou", acao: "Ver", tom: "erro" },
-  rodando: { texto: "rodando agora", acao: "Acompanhar", tom: "forte" },
+  rodando: { texto: "rodando agora", acao: "Acompanhar", tom: "vivo" },
   feita: { texto: "pronta", acao: "Abrir", tom: "fraco" },
   parada: { texto: "parada", acao: "Ver", tom: "fraco" },
 };

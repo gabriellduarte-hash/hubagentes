@@ -1,7 +1,7 @@
 /**
  * O plano que a IA da conversa propõe, numa lista de etapas: o que cada uma faz e a IA que vai fazer
- * (a pessoa troca ali mesmo). Depois do "Começar", o terminal da execução entra no lugar. Os cards
- * (Cards.tsx) mostram o mesmo plano e usam os mesmos botões.
+ * (a pessoa troca ali mesmo). Depois do "Começar", o terminal da execução entra no lugar. A vista
+ * Etapas (Etapas.tsx) mostra o mesmo plano e usa os mesmos botões.
  */
 import { iasDoPlano, type PlanoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
 import { useState } from "react";
