@@ -189,6 +189,8 @@ export function LinhaDaTarefa(props: { sessao: Sessao; gatilhos: readonly Gatilh
   const e = estadoNaLista(s, vivo);
   const proxima = s.ativa && s.agendamento ? proximosDisparos(s.agendamento, agora, 1, s.fuso)[0] : undefined;
   const quando = quandoComeca(s, props.gatilhos, (id) => sessoes.find((x) => x.id === id)?.titulo ?? id);
+  // D122: o gatilho que não começou (por exemplo, a tarefa que se disparava sozinha) fica à vista.
+  const problema = s.ativa ? props.gatilhos.find((g) => g.sessao === s.id && g.ativo && g.ultimo?.erro)?.ultimo?.texto : undefined;
   return (
     <li className="linha-lista">
       <div className="linha-nome">
@@ -197,6 +199,8 @@ export function LinhaDaTarefa(props: { sessao: Sessao; gatilhos: readonly Gatilh
           {quando || "sem horário"}{" "}
           {e.ponto ? (
             <span className={e.ponto === "rodando" ? "vivo" : "forte"}>{e.texto}</span>
+          ) : problema ? (
+            <span className="erro">{problema}</span>
           ) : (
             <span className="fraco">{s.ativa ? (proxima ? `próxima: ${formatarQuando(proxima, agora)}` : "") : "pausada"}</span>
           )}

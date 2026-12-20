@@ -264,6 +264,8 @@ describe("D114: os gatilhos", () => {
     writeFileSync(join(pasta, "nota.txt"), "não combina");
     expect(await gatilhos.conferir()).toEqual([]);
     writeFileSync(join(pasta, "vendas.csv"), "mes,valor");
+    // D122: um arquivo que acabou de mudar pode estar chegando: espera a próxima olhada.
+    expect(await gatilhos.conferir()).toEqual([]);
     expect(await gatilhos.conferir()).toEqual(["x1"]);
     expect(rodadas[0]).toMatchObject({ sessao: "s1", detalhe: expect.stringContaining("vendas.csv") });
     // Pausado não roda.

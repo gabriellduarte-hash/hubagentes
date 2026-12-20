@@ -118,6 +118,8 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
 - [ ] "Todo dia às 9h, resuma a planilha" virou um plano com "Agendar".
 - [ ] Depois de agendar, a conversa apareceu na página Agendado, com a próxima data.
 - [ ] Em ⋯ › "Começa sozinha…", pausar, retomar e um gatilho de arquivo numa pasta funcionaram.
+- [ ] Numa conversa nova, "quando chegar um .csv na pasta entrada, compare as vendas" virou um plano com
+      "Quando chegar…" e "Agendar". Depois de agendar, a pasta `entrada` apareceu na pasta da conversa.
 
 ## 8. Projetos
 
@@ -133,6 +135,11 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
 - [ ] Em Programado › Adicionar, escolha "chegar um arquivo" e `*.csv`. A IA montou o plano, e o botão era
       "Agendar".
 - [ ] Copie um `.csv` para a pasta. Em até 30 segundos, a tarefa começou sozinha.
+- [ ] Salve um `.csv` novo direto na pasta (exportado de uma planilha, por exemplo). Ela começou em até 1
+      minuto.
+- [ ] Um `.csv` numa subpasta também fez a tarefa começar.
+- [ ] Copie outro `.csv` enquanto a tarefa roda. Quando ela terminou, começou de novo por causa dele.
+- [ ] O que a própria tarefa salvou na pasta não a fez começar de novo.
 - [ ] Na conversa, o topo mostra "projeto / conversa", e clicar no projeto volta para a página dele.
 - [ ] Num projeto sem conversas, ⋯ › "Tirar da lista" tirou o card e não apagou a pasta.
 

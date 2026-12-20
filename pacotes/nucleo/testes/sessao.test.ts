@@ -69,6 +69,20 @@ describe("D114: a resposta da IA da conversa", () => {
     expect(r.tipo === "plano" && r.plano.agendamento).toEqual({ tipo: "semanal", dias: ["seg"], hora: "08:00" });
   });
 
+  it("D122: \"quando chegar um arquivo\" vira o gatilho do plano; com horário, ou vazio, não", () => {
+    const ler = (extra: string) => {
+      const r = lerResposta(`<plano>{"titulo":"Vendas",${extra}"etapas":[{"titulo":"Comparar"}]}</plano>`, SEGUNDA);
+      return r.tipo === "plano" ? r.plano : undefined;
+    };
+    expect(ler('"quando":"","gatilho":{"pasta":"~/Vendas","padrao":"*.csv"},')).toMatchObject({ gatilho: { tipo: "arquivo", pasta: "~/Vendas", padrao: "*.csv" } });
+    expect(ler('"gatilho":{"pasta":"","padrao":"*"},')!.gatilho).toEqual({ tipo: "arquivo", pasta: "", padrao: "*" });
+    expect(ler('"quando":"toda segunda às 8h","gatilho":{"padrao":"*.csv"},')).toMatchObject({ agendamento: { tipo: "semanal" } });
+    expect(ler('"quando":"toda segunda às 8h","gatilho":{"padrao":"*.csv"},')!.gatilho).toBeUndefined();
+    expect(ler('"gatilho":{},')!.gatilho).toBeUndefined();
+    // Um gatilho estranho não derruba o plano.
+    expect(ler('"gatilho":"quando chegar",')).toMatchObject({ titulo: "Vendas" });
+  });
+
   it("um plano quebrado volta como texto (nunca trava a conversa)", () => {
     expect(lerResposta("<plano>{nada}</plano>")).toEqual({ tipo: "texto", texto: "{nada}" });
     expect(lerResposta('<plano>{"titulo":"x","etapas":[]}</plano>').tipo).toBe("texto");

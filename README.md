@@ -107,12 +107,22 @@ trabalhar numa pasta sua.
 No menu ⋯ da conversa, ou em Programado na página do projeto, o plano guardado roda sozinho:
 - **num horário:** "toda segunda às 8h", pedido em texto e confirmado com "Agendar";
 - **por um gatilho:**
-  - um arquivo novo numa pasta;
+  - um arquivo novo ou mudado numa pasta ou nas subpastas dela (até 3 níveis). Também dá para pedir por
+    texto: "quando chegar um .csv na pasta entrada, compare as vendas";
   - um commit num repositório;
   - o fim de outra conversa;
   - as IAs falhando demais nas últimas 24 horas.
 
 A lateral mostra as conversas agendadas à parte. Pausar e retomar ficam no mesmo diálogo.
+
+O gatilho de arquivo (D122):
+- espera o arquivo terminar de chegar;
+- não dispara com o que a própria conversa escreveu;
+- guarda o que chegou durante uma execução para a próxima;
+- se a tarefa salva o próprio arquivo que a dispara, para na segunda vez e mostra o motivo.
+
+O Duet e os dots não entram no Agendado, por enquanto
+([`docs/agendado-e-agentes.md`](docs/agendado-e-agentes.md)).
 
 ## As IAs
 
@@ -211,7 +221,7 @@ npm run app          # o app desktop (Electron)
   desenvolver numa máquina nova.
 - [`docs/acp.md`](docs/acp.md): conectar um agente pelo ACP.
 - [`docs/agendado-e-agentes.md`](docs/agendado-e-agentes.md): o Agendado pelo hub ou por agentes como o
-  Duet e os dots (D121, espera decisão).
+  Duet e os dots (D121: fica no hub), e as regras propostas para o e-mail e o webhook.
 - [`LICENSE`](LICENSE): todos os direitos reservados (beta fechado, D47). Quem participa do beta
   usa os instaladores nos [termos do beta](docs/termos-do-beta.md). A
   [política de privacidade](docs/privacidade.md) diz o que fica no computador e o que sai. As duas

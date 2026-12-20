@@ -5,13 +5,18 @@
  *
  * A primeira olhada só anota o que já existe (nada dispara pelo que estava lá antes). Uma execução
  * ainda aberta na conversa faz o disparo esperar a próxima conferência.
+ *
+ * D122, a pasta: olha também as subpastas (até 3 níveis), espera um arquivo novo parar de mudar antes
+ * de disparar, e separa o que a própria conversa escreveu (não dispara) do que chegou de fora enquanto
+ * ela rodava (dispara depois, em vez de se perder).
  */
 import { execFile } from "node:child_process";
-import { type Dirent, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { combinaComPadrao, descreverGatilhoDaSessao, execucoesDaSessao, type Gatilho, GatilhoDaSessao, type MotivoDaExecucao, planosDaSessao } from "@hubagentes/nucleo";
+import { type Dirent, existsSync, readdirSync, statSync } from "node:fs";
+import { basename, isAbsolute, join, resolve } from "node:path";
+import { combinaComPadrao, descreverGatilhoDaSessao, type EventoDaSessao, execucoesDaSessao, type Gatilho, GatilhoDaSessao, type MotivoDaExecucao, planosDaSessao } from "@hubagentes/nucleo";
 import type { Banco } from "./banco";
-import type { Permissoes } from "./permissoes";
+import { type Permissoes, real } from "./permissoes";
+import { FERRAMENTAS_QUE_ESCREVEM } from "./sessoes";
 
 export interface OpcoesGatilhos {
   banco: Banco;
@@ -22,7 +27,51 @@ export interface OpcoesGatilhos {
   git?: ((args: string[], pasta: string) => Promise<string>) | undefined;
   agora?: (() => Date) | undefined;
   novoId?: (() => string) | undefined;
+  /** A pasta de trabalho de uma conversa (os caminhos que as etapas escreveram são relativos a ela). */
+  pastaDaConversa?: ((sessao: string) => string | undefined) | undefined;
+  /** O relógio dos arquivos (a data de mudança vem do disco, não do relógio do hub). */
+  relogioDosArquivos?: (() => number) | undefined;
 }
+
+/** D122: os limites da olhada numa pasta. */
+export const LIMITES_DA_PASTA_VIGIADA = {
+  /** A pasta e mais 3 níveis de subpastas. */
+  niveis: 4,
+  arquivos: 5_000,
+  /** Um arquivo que não muda há este tempo já terminou de chegar (uma cópia guarda a data do original). */
+  parado: 60_000,
+};
+
+/** Subpastas que não têm o que a pessoa põe (as que começam com ponto também ficam de fora). */
+const SUBPASTAS_IGNORADAS = new Set(["node_modules", "__pycache__", "venv", "$RECYCLE.BIN", "System Volume Information"]);
+
+/** Os arquivos da pasta: o caminho relativo (com "/") e a assinatura "tamanho:data". */
+type Assinaturas = Record<string, string>;
+/** `a`: o que o hub já aceitou; `q`: o que viu mudando e espera parar. */
+interface MarcaDaPasta {
+  v: 2;
+  a: Assinaturas;
+  q?: Assinaturas | undefined;
+}
+
+const dataDa = (assinatura: string) => Number(assinatura.slice(assinatura.indexOf(":") + 1));
+const comparavel = (caminho: string) => {
+  const r = real(resolve(caminho));
+  return process.platform === "win32" ? r.toLowerCase() : r;
+};
+
+/** A marca guardada; a de antes da D122 (só os nomes da pasta, sem subpastas) também vale. */
+function lerMarca(marcador: string | undefined): { a: Assinaturas; q: Assinaturas; antiga: boolean } | undefined {
+  if (!marcador?.startsWith("{")) return undefined;
+  try {
+    const m = JSON.parse(marcador) as Partial<MarcaDaPasta> & Assinaturas;
+    if (m.v === 2 && m.a && typeof m.a === "object") return { a: { ...m.a }, q: { ...(m.q ?? {}) }, antiga: false };
+    return { a: { ...(m as Assinaturas) }, q: {}, antiga: true };
+  } catch {
+    return undefined;
+  }
+}
+const gravarMarca = (a: Assinaturas, q: Assinaturas) => JSON.stringify({ v: 2, a, ...(Object.keys(q).length ? { q } : {}) } satisfies MarcaDaPasta);
 
 export interface Gatilhos {
   lista(): Gatilho[];
@@ -36,7 +85,16 @@ export interface Gatilhos {
 const gitDeVerdade = (args: string[], pasta: string) =>
   new Promise<string>((pronto, falha) => execFile("git", args, { cwd: pasta, timeout: 20_000, windowsHide: true }, (erro, saida) => (erro ? falha(erro) : pronto(String(saida)))));
 
-type Visto = { marcador: string; eventos: string[] };
+type Visto = {
+  marcador: string;
+  eventos: string[];
+  /** D122: o fim da última execução cujas escritas esta olhada já separou. */
+  absorvido?: string | undefined;
+  /** D122: tudo o que dispara mudou durante a última execução da conversa. */
+  durante?: boolean | undefined;
+  /** D122: a pasta passou do limite de arquivos. */
+  cheia?: boolean | undefined;
+};
 
 export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
   const agora = op.agora ?? (() => new Date());
@@ -53,37 +111,137 @@ export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
     return novo;
   };
 
-  function olharPasta(g: Gatilho, p: Extract<GatilhoDaSessao, { tipo: "arquivo" }>): Visto | undefined {
-    const pasta = op.permissoes.resolver(p.pasta);
-    if (op.permissoes.decidir("listar", pasta).tipo === "negar") return { marcador: "sem-permissao", eventos: [] };
-    let itens: Dirent[];
+  /** Os arquivos da pasta que combinam com o padrão, com as subpastas (undefined: não deu para ler). */
+  function listarPasta(raiz: string, padrao: string): { arquivos: Assinaturas; cheia: boolean } | undefined {
+    const arquivos: Assinaturas = {};
+    let quantos = 0;
+    let cheia = false;
+    const andar = (pasta: string, rel: string, nivel: number) => {
+      let itens: Dirent[];
+      try {
+        itens = readdirSync(pasta, { withFileTypes: true });
+      } catch (erro) {
+        if (nivel === 0) throw erro;
+        return; // uma subpasta sem acesso fica de fora
+      }
+      itens.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+      for (const i of itens) {
+        if (cheia) return;
+        if (i.name.startsWith(".")) continue;
+        const caminho = join(pasta, i.name);
+        const nome = rel ? `${rel}/${i.name}` : i.name;
+        if (i.isDirectory()) {
+          if (nivel + 1 < LIMITES_DA_PASTA_VIGIADA.niveis && !SUBPASTAS_IGNORADAS.has(i.name) && op.permissoes.decidir("listar", caminho).tipo !== "negar") andar(caminho, nome, nivel + 1);
+          continue;
+        }
+        if (!i.isFile() || !combinaComPadrao(i.name, padrao)) continue;
+        if (quantos >= LIMITES_DA_PASTA_VIGIADA.arquivos) {
+          cheia = true;
+          return;
+        }
+        try {
+          const s = statSync(caminho);
+          arquivos[nome] = `${s.size}:${Math.round(s.mtimeMs)}`;
+          quantos++;
+        } catch {
+          // sumiu no meio
+        }
+      }
+    };
     try {
-      itens = readdirSync(pasta, { withFileTypes: true });
+      andar(raiz, "", 0);
     } catch {
       return undefined;
     }
-    const vistos: Record<string, string> = {};
-    for (const i of itens) {
-      if (!i.isFile() || i.name.startsWith(".") || !combinaComPadrao(i.name, p.padrao)) continue;
-      try {
-        const s = statSync(join(pasta, i.name));
-        vistos[i.name] = `${s.size}:${Math.round(s.mtimeMs)}`;
-      } catch {
-        // sumiu no meio
+    return { arquivos, cheia };
+  }
+
+  /**
+   * O que as execuções da conversa que terminaram depois de `desde` escreveram: o que disseram que
+   * escreveram, e o que mudou na pasta durante uma etapa e aparece citado no que ela fez ou entregou
+   * (um script que salva um arquivo não avisa; quem copia um arquivo para a pasta não é citado).
+   */
+  function escritasDaConversa(sessao: string, eventos: readonly EventoDaSessao[], desde: string) {
+    const recentes = execucoesDaSessao(eventos).filter((x) => x.fim && x.fim.em > desde);
+    const ids = new Set(recentes.map((x) => x.id));
+    const pasta = op.pastaDaConversa?.(sessao);
+    const absoluto = (c: string) => {
+      const e = c === "~" ? op.permissoes.casa : c.startsWith("~/") || c.startsWith("~\\") ? join(op.permissoes.casa, c.slice(2)) : c;
+      return isAbsolute(e) ? e : pasta ? resolve(pasta, e) : undefined;
+    };
+    const ditos = new Set<string>();
+    const nasFotos = new Set<string>();
+    const textos: string[] = [];
+    for (const ev of eventos) {
+      if (!("execucao" in ev) || !ev.execucao || !ids.has(ev.execucao)) continue;
+      if (ev.tipo === "acao") {
+        textos.push(ev.resumo, ev.alvo ?? "", ev.detalhe ?? "");
+        const a = ev.ok && ev.alvo && FERRAMENTAS_QUE_ESCREVEM.has(ev.equivalente) ? absoluto(ev.alvo) : undefined;
+        if (a) ditos.add(comparavel(a));
+      } else if (ev.tipo === "entrega" || ev.tipo === "falha" || ev.tipo === "nota") {
+        textos.push(ev.tipo === "entrega" ? ev.texto : ev.tipo === "falha" ? `${ev.mensagem}\n${ev.texto ?? ""}` : "");
+        for (const m of ev.mudancas?.arquivos ?? []) if (m.tipo !== "apagado") nasFotos.add(comparavel(join(ev.mudancas!.pasta, m.caminho)));
       }
     }
-    const marcador = JSON.stringify(vistos);
-    let antes: Record<string, string> | undefined;
-    try {
-      antes = g.marcador?.startsWith("{") ? (JSON.parse(g.marcador) as Record<string, string>) : undefined;
-    } catch {
-      antes = undefined;
+    const citado = textos.join("\n").toLowerCase();
+    const ultima = execucoesDaSessao(eventos).filter((x) => x.fim).at(-1);
+    return {
+      fim: recentes.at(-1)?.fim?.em,
+      propria: (arquivo: string) => {
+        const c = comparavel(arquivo);
+        return ditos.has(c) || (nasFotos.has(c) && citado.includes(basename(arquivo).toLowerCase()));
+      },
+      /** A última execução, em milissegundos (para saber se um arquivo mudou durante ela). */
+      ultima: ultima?.fim ? { inicio: Date.parse(ultima.inicio), fim: Date.parse(ultima.fim.em) } : undefined,
+    };
+  }
+
+  function olharPasta(g: Gatilho, p: Extract<GatilhoDaSessao, { tipo: "arquivo" }>): Visto | undefined {
+    const pasta = op.permissoes.resolver(p.pasta);
+    if (op.permissoes.decidir("listar", pasta).tipo === "negar") return { marcador: "sem-permissao", eventos: [] };
+    const lido = listarPasta(pasta, p.padrao);
+    const marca = lerMarca(g.marcador);
+    if (!lido) {
+      // Uma pasta que ainda não existe: tudo o que aparecer nela depois é novo.
+      return !marca && !existsSync(pasta) ? { marcador: gravarMarca({}, {}), eventos: [] } : undefined;
     }
-    if (!antes) return { marcador, eventos: [] };
-    const eventos = Object.entries(vistos)
-      .filter(([nome, assinatura]) => antes![nome] !== assinatura)
-      .map(([nome]) => `${antes![nome] ? "Arquivo mudado" : "Arquivo novo"}: ${join(pasta, nome)}`);
-    return { marcador, eventos };
+    const atual = lido.arquivos;
+    if (!marca) return { marcador: gravarMarca(atual, {}), eventos: [], cheia: lido.cheia };
+    const { a, q } = marca;
+    // A marca de antes não tinha as subpastas: o que já estava nelas não é novo.
+    if (marca.antiga) for (const k of Object.keys(atual)) if (k.includes("/") && !(k in a)) a[k] = atual[k]!;
+
+    const mudados = Object.keys(atual).filter((k) => a[k] !== atual[k]);
+    const eventos = op.banco.eventos(g.sessao);
+    const desde = g.absorvido ?? g.criado_em;
+    const escritas = mudados.length ? escritasDaConversa(g.sessao, eventos, desde) : undefined;
+    const agoraMs = (op.relogioDosArquivos ?? Date.now)();
+    const novoA: Assinaturas = {};
+    const novoQ: Assinaturas = {};
+    const prontos: string[] = [];
+    for (const [k, assinatura] of Object.entries(atual)) {
+      if (a[k] === assinatura || escritas?.propria(join(pasta, k))) {
+        novoA[k] = assinatura;
+        continue;
+      }
+      // Parado desde a olhada anterior, ou com a data de mudança antiga: terminou de chegar.
+      if (q[k] === assinatura || agoraMs - dataDa(assinatura) >= LIMITES_DA_PASTA_VIGIADA.parado) {
+        novoA[k] = assinatura;
+        prontos.push(k);
+      } else {
+        if (a[k] !== undefined) novoA[k] = a[k]!;
+        novoQ[k] = assinatura;
+      }
+    }
+    const ultima = escritas?.ultima;
+    const durante = !!ultima && prontos.length > 0 && prontos.every((k) => dataDa(atual[k]!) >= ultima.inicio - 1_000 && dataDa(atual[k]!) <= ultima.fim + 1_000);
+    return {
+      marcador: gravarMarca(novoA, novoQ),
+      eventos: prontos.map((k) => `${a[k] ? "Arquivo mudado" : "Arquivo novo"}: ${join(pasta, k)}`),
+      ...(escritas?.fim ? { absorvido: escritas.fim } : {}),
+      ...(durante ? { durante } : {}),
+      ...(lido.cheia ? { cheia: true } : {}),
+    };
   }
 
   async function olharRepositorio(g: Gatilho, p: Extract<GatilhoDaSessao, { tipo: "commit" }>): Promise<Visto | undefined> {
@@ -140,29 +298,37 @@ export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
       if (g.marcador !== visto.marcador) mudar(g.id, (x) => ({ ...x, marcador: visto.marcador, ultimo: { em, texto, erro: true } }));
       return undefined;
     }
-    // O que a própria execução da conversa escreveu na pasta não dispara de novo.
-    if (p.tipo === "arquivo") {
-      const fim = execucoesDaSessao(op.banco.eventos(g.sessao)).filter((x) => x.fim).at(-1)?.fim?.em;
-      if (fim && g.ultimo && !g.ultimo.erro && fim > g.ultimo.em && fim !== g.absorvido) {
-        mudar(g.id, (x) => ({ ...x, marcador: visto.marcador, absorvido: fim }));
-        return undefined;
-      }
-    }
+    // O que a olhada já resolveu: a marca, e até onde as escritas da própria conversa foram separadas.
+    const visto_ = (x: Gatilho): Gatilho => ({ ...x, marcador: visto.marcador, ...(visto.absorvido ? { absorvido: visto.absorvido } : {}) });
+    const AVISO_DE_CHEIA = `A pasta tem mais de ${LIMITES_DA_PASTA_VIGIADA.arquivos.toLocaleString("pt-BR")} arquivos desse tipo: o hub olha só os primeiros. Escolha uma pasta menor ou um padrão como *.csv.`;
     if (!visto.eventos.length) {
-      if (g.marcador !== visto.marcador) mudar(g.id, (x) => ({ ...x, marcador: visto.marcador }));
+      const avisar = visto.cheia && g.ultimo?.texto !== AVISO_DE_CHEIA;
+      if (g.marcador !== visto.marcador || (visto.absorvido && visto.absorvido !== g.absorvido) || avisar) {
+        mudar(g.id, (x) => ({ ...visto_(x), ...(avisar ? { ultimo: { em, texto: AVISO_DE_CHEIA, erro: true } } : {}) }));
+      }
       return undefined;
     }
     // Uma execução aberta na conversa: espera (o marcador não anda, o evento continua novo).
     const s = op.banco.sessao(g.sessao);
     if (!s?.ativa) return undefined;
     if (execucoesDaSessao(op.banco.eventos(g.sessao)).some((x) => !x.fim)) return undefined;
+    // D122: pela segunda vez seguida, o que dispara mudou durante a execução anterior: não começa de novo.
+    if (visto.durante && (g.seguidas ?? 0) >= 1) {
+      const nome = basename(visto.eventos[0]!.replace(/^[^:]*:\s*/, ""));
+      const texto = `Não comecei de novo: ${nome} mudou durante a execução anterior, pela segunda vez seguida. Se é a própria tarefa que salva esse arquivo, peça para ela salvar com outro nome ou noutra pasta.`;
+      mudar(g.id, (x) => ({ ...visto_(x), seguidas: 0, ultimo: { em, texto, erro: true } }));
+      return undefined;
+    }
     const detalhe = visto.eventos.slice(0, 10).join("\n") + (visto.eventos.length > 10 ? `\n(e mais ${visto.eventos.length - 10})` : "");
     try {
       const execucao = op.rodar(g.sessao, "gatilho", detalhe);
-      mudar(g.id, (x) => ({ ...x, marcador: visto.marcador, ultimo: { em, texto: visto.eventos[0]! } }));
+      mudar(g.id, (x) => {
+        const { seguidas: _, ...resto } = visto_(x);
+        return { ...resto, ...(visto.durante ? { seguidas: (x.seguidas ?? 0) + 1 } : {}), ultimo: { em, texto: visto.eventos[0]! } };
+      });
       return execucao;
     } catch (erro) {
-      mudar(g.id, (x) => ({ ...x, marcador: visto.marcador, ultimo: { em, texto: erro instanceof Error ? erro.message : String(erro), erro: true } }));
+      mudar(g.id, (x) => ({ ...visto_(x), ultimo: { em, texto: erro instanceof Error ? erro.message : String(erro), erro: true } }));
       return undefined;
     }
   }

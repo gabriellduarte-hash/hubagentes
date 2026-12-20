@@ -81,7 +81,8 @@ import {
 } from "@hubagentes/nucleo";
 
 /** As ferramentas que escrevem na pasta (as do hub e as equivalentes das IAs de terminal). */
-const ESCREVEM = new Set(["salvar_arquivo", "editar_codigo", "fazer_grafico"]);
+export const FERRAMENTAS_QUE_ESCREVEM: ReadonlySet<string> = new Set(["salvar_arquivo", "editar_codigo", "fazer_grafico"]);
+const ESCREVEM = FERRAMENTAS_QUE_ESCREVEM;
 
 interface Escritas {
   execucao: string;
@@ -277,6 +278,17 @@ function comOProgramado<P extends Pick<PlanoDaSessao, "agendamento" | "quando" |
   if (!programar || (plano.agendamento && plano.agendamento.tipo !== "manual")) return plano;
   const { quando: _, agendamento: _a, ...resto } = plano;
   return { ...resto, ...programar } as P;
+}
+
+/**
+ * D122: a pasta de um gatilho que a IA leu na conversa. Vazia é a pasta da conversa; relativa
+ * ("entrada"), dentro dela; "~/Downloads" e caminhos completos ficam como estão.
+ */
+function comAPastaDoGatilho<P extends Pick<PlanoDaSessao, "gatilho">>(plano: P, pastaDaConversa: string): P {
+  const g = plano.gatilho;
+  if (g?.tipo !== "arquivo") return plano;
+  const pasta = !g.pasta ? pastaDaConversa : g.pasta.startsWith("~") || isAbsolute(g.pasta) ? g.pasta : resolve(pastaDaConversa, g.pasta);
+  return { ...plano, gatilho: { ...g, pasta } };
 }
 
 /** As IAs de terminal: trazem as ferramentas delas e trabalham sozinhas na pasta. */
@@ -645,7 +657,8 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
           if (ev.tipo === "plano" && ev.plano.estado === "proposto") banco.trocarEvento(ev.id, { tipo: "plano", via: ev.via, plano: { ...ev.plano, estado: "trocado" } });
         }
         if (lida.antes) acrescentar(sessaoId, { tipo: "ia", texto: lida.antes, via, provedor: ia.provedor, modelo: r.modelo });
-        acrescentar(sessaoId, { tipo: "plano", via, plano: { ...comOProgramado(lida.plano, sessaoOuErro(sessaoId).programar), id: novoId(), estado: "proposto" } });
+        const s = sessaoOuErro(sessaoId);
+        acrescentar(sessaoId, { tipo: "plano", via, plano: { ...comOProgramado(comAPastaDoGatilho(lida.plano, pastaDe(s).caminho), s.programar), id: novoId(), estado: "proposto" } });
         // D115: avisa antes de começar, em vez de a última etapa parar por falta da conta.
         if (!temEmail() && lida.plano.etapas.some((e) => /\b(?:envi|mand|encaminh)\w*\b[^.]*\be-?mails?\b|\be-?mails?\b[^.]*\b(?:envi|mand|encaminh)\w*\b/i.test(`${e.titulo}. ${e.descricao}`))) {
           acrescentar(sessaoId, { tipo: "nota", texto: "Este plano envia um e-mail, e nenhuma conta está conectada. Conecte antes de chegar nessa etapa, ou ela vai parar esperando você.", ir: "ferramentas" });
@@ -1305,6 +1318,12 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       const quando = agendamento ?? plano.agendamento;
       if (!agendamento && plano.gatilho) {
         // D120: começa quando algo acontece, sem horário.
+        // D122: vigiar a pasta da conversa (ou uma dentro dela) pede que ela exista, para a pessoa pôr os arquivos.
+        if (plano.gatilho.tipo === "arquivo") {
+          const daConversa = real(resolve(pastaDe(sessaoOuErro(id)).caminho));
+          const vigiada = real(resolve(expandir(plano.gatilho.pasta, op.permissoes.casa)));
+          if (dentroDe(daConversa, vigiada) && op.permissoes.decidir("escrever", vigiada).tipo !== "negar") mkdirSync(vigiada, { recursive: true });
+        }
         banco.mudarSessao(id, (s) => ({ ...s, plano: planoId, ativa: true }));
         op.criarGatilho?.(id, plano.gatilho);
         marcarAprovado(id, planoId);

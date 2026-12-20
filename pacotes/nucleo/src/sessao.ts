@@ -196,6 +196,12 @@ const PlanoDaIa = z.object({
   titulo: z.string().trim().min(1).max(200),
   resumo: z.string().trim().max(1_000).default(""),
   quando: z.string().trim().max(200).optional().nullable(),
+  /** D122: "quando chegar um .csv em Downloads". Um campo estranho não derruba o plano. */
+  gatilho: z
+    .object({ pasta: z.string().trim().max(1_000).optional().nullable(), padrao: z.string().trim().max(200).optional().nullable() })
+    .optional()
+    .nullable()
+    .catch(undefined),
   etapas: z
     .array(
       z.object({
@@ -238,6 +244,9 @@ export function lerResposta(texto: string, agora = new Date()): LeituraDaRespost
   const ids = etapas.map((_, i) => `e${i + 1}`);
   const quando = lido.data.quando?.trim() || undefined;
   const agendamento = quando ? lerAgendamento(quando, agora) : undefined;
+  // D122: o gatilho só vale sem horário e com a pasta ou o padrão (um {} vazio não vira gatilho).
+  const g = lido.data.gatilho;
+  const gatilho = !quando && g && (g.pasta?.trim() || g.padrao?.trim()) ? { tipo: "arquivo" as const, pasta: g.pasta?.trim() ?? "", padrao: g.padrao?.trim() ?? "" } : undefined;
   return {
     tipo: "plano",
     antes: achado.antes,
@@ -245,6 +254,7 @@ export function lerResposta(texto: string, agora = new Date()): LeituraDaRespost
       titulo: lido.data.titulo,
       resumo: lido.data.resumo,
       ...(quando ? { quando } : {}),
+      ...(gatilho ? { gatilho } : {}),
       ...(agendamento ? { agendamento } : {}),
       etapas: etapas.map((e, i) => {
         // Sem o campo: depois da anterior. Números (1, 2...) ou ids ("e1"); só as que vêm antes.
@@ -650,10 +660,16 @@ export function instrucoesDaSessao(e: EntradaDaConversa): string {
     "- depois_de: os números (1, 2…) das etapas que precisam terminar antes desta. [] para começar junto com outras independentes. Sem o campo: depois da anterior.",
     ...(e.comeca
       ? [
-          `- Este plano vai começar sozinho ${e.comeca}: a pessoa já escolheu isso e o hub vigia. Deixe "quando" vazio, não planeje etapa para esperar nem vigiar, e escreva as etapas para o que acontece a cada vez (o nome do arquivo novo chega junto com o pedido de cada execução).`,
+          `- Este plano vai começar sozinho ${e.comeca}: a pessoa já escolheu isso e o hub vigia. Deixe "quando" vazio, não escreva "gatilho", não planeje etapa para esperar nem vigiar, e escreva as etapas para o que acontece a cada vez (o nome do arquivo novo chega junto com o pedido de cada execução).`,
+          `- ${SALVAR_FORA_DO_GATILHO}`,
         ]
       : []),
     '- quando: se o pedido diz que repete ou tem horário ("toda segunda às 8h", "amanhã às 14h"), escreva como a pessoa disse; senão, "".',
+    ...(e.comeca
+      ? []
+      : [
+          `- gatilho: só se o pedido diz para fazer toda vez que um arquivo chegar ou mudar numa pasta ("quando chegar um .csv em Downloads"). Escreva "gatilho": {"pasta": "a pasta como a pessoa disse, ou \"\" para a pasta desta conversa", "padrao": "*.csv"} ("*" para qualquer arquivo) e deixe "quando" vazio. As subpastas também contam. Não planeje etapa para esperar nem vigiar: o hub vigia, e o nome do arquivo novo chega junto com o pedido de cada execução. ${SALVAR_FORA_DO_GATILHO} Sem isso no pedido, não escreva o campo.`,
+        ]),
     "- resumo: uma frase com o que você vai entregar, na primeira pessoa.",
     "- Se a pessoa pede para mudar um plano que você propôs, mande o plano inteiro de novo, já mudado.",
     "- Se ela pede para continuar ou consertar algo que não foi concluído, o plano tem só o que falta, com a causa do erro resolvida.",
@@ -766,6 +782,9 @@ export const viaDaEscolha = (provedor: Provedor, modelo: string) => viaDoMotor(p
 
 // ───────────────────────────── os gatilhos ─────────────────────────────
 
+/** D122: o que a IA ouve num plano que começa quando chega um arquivo. */
+const SALVAR_FORA_DO_GATILHO = "Salve o que você cria com um nome que não combine com o padrão vigiado (ou fora da pasta vigiada): senão a própria tarefa a faz começar de novo.";
+
 /**
  * D114: o que faz uma conversa agendada rodar sozinha, além do horário. O hub confere sem IA; quando
  * acontece, roda o plano guardado da conversa com o que aconteceu.
@@ -791,6 +810,11 @@ export interface Gatilho {
   ultimo?: { em: string; texto: string; erro?: boolean | undefined } | undefined;
   /** O fim da última execução cujas mudanças na pasta o hub já absorveu (não disparam de novo). */
   absorvido?: string | undefined;
+  /**
+   * D122: quantas vezes seguidas disparou por um arquivo que mudou durante a execução anterior. Na
+   * segunda, o hub não começa de novo: pode ser a própria tarefa salvando o arquivo que a dispara.
+   */
+  seguidas?: number | undefined;
 }
 
 /** "*.csv", "pedido-*.xlsx; *.pdf": o nome combina com algum dos padrões (vazio: qualquer). */

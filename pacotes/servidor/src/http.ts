@@ -321,7 +321,18 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     aoMudar: (id) => avisar(id),
   });
   sessoes.retomarAoIniciar();
-  const gatilhos = criarGatilhos({ banco, permissoes, rodar: (id, motivo, detalhe) => sessoes.rodarPlanoGuardado(id, motivo, detalhe) });
+  const gatilhos = criarGatilhos({
+    banco,
+    permissoes,
+    rodar: (id, motivo, detalhe) => sessoes.rodarPlanoGuardado(id, motivo, detalhe),
+    pastaDaConversa: (id) => {
+      try {
+        return sessoes.pastaDaConversa(id);
+      } catch {
+        return undefined;
+      }
+    },
+  });
 
   const hostsPermitidos = () => new Set([`localhost:${porta}`, `127.0.0.1:${porta}`, `[::1]:${porta}`]);
   const origemPermitida = (origem: string) => [...hostsPermitidos()].some((h) => origem === `http://${h}`);

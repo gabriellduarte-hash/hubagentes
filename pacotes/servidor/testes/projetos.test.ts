@@ -2,7 +2,7 @@
  * D120: os projetos. O nome, as instruções e os arquivos de consulta de uma pasta chegam a toda IA, na
  * conversa e em cada etapa; e o trabalho programado num projeto começa pelo gatilho escolhido.
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AnexoDaConversa, execucoesDaSessao, type Gatilho, type PlanoDaSessao, type Projeto, type Sessao } from "@hubagentes/nucleo";
 import { afterEach, describe, expect, it } from "vitest";
@@ -28,7 +28,7 @@ function montar(roteiro: RoteiroFalso = (e) => (e.pedido.includes("## A mensagem
   const a = ambienteDeTeste({ ollama: ia }, { projeto: (p) => projetos.contexto(p), criarGatilho: (id, g) => void gatilhos.criar(id, g) });
   const permissoes = criarPermissoes(a.dados, a.casa);
   projetos = criarProjetos({ banco: a.banco, permissoes, pastaSaidas: a.saidas });
-  gatilhos = criarGatilhos({ banco: a.banco, permissoes, rodar: a.sessoes.rodarPlanoGuardado });
+  gatilhos = criarGatilhos({ banco: a.banco, permissoes, rodar: a.sessoes.rodarPlanoGuardado, pastaDaConversa: a.sessoes.pastaDaConversa });
   abertos.push({
     fechar() {
       a.sessoes.fechar();
@@ -127,9 +127,28 @@ describe("D120: os projetos", () => {
 
     expect(await a.gatilhos.conferir()).toEqual([]);
     writeFileSync(join(pasta, "semana.csv"), "caneca;10");
+    // Copiado de outro lugar: a data de mudança é a do original, então já terminou de chegar.
+    const ontem = new Date(Date.now() - 86_400_000);
+    utimesSync(join(pasta, "semana.csv"), ontem, ontem);
     expect(await a.gatilhos.conferir()).toHaveLength(1);
     await ate(() => execucoesDaSessao(a.banco.eventos(s.id))[0]?.fim?.estado, (e) => e === "feita");
     expect(a.ia.pedidos.at(-1)!.pedido).toContain("semana.csv");
+  });
+
+  it("D122: \"quando chegar um .csv\" escrito na conversa vira o gatilho do plano, na pasta da conversa", async () => {
+    const comGatilho = PLANO.replace('"quando":""', '"quando":"","gatilho":{"pasta":"entrada","padrao":"*.csv"}');
+    const a = montar((e) => (e.pedido.includes("## A mensagem nova") ? comGatilho : "Pronto."));
+    const s = a.sessoes.criar({});
+    a.sessoes.falar(s.id, { texto: "Quando chegar um csv na pasta entrada, compare as vendas" });
+    const plano = (await ate(() => planoDe(a, s.id), Boolean))!;
+    const entrada = join(a.sessoes.pastaDaConversa(s.id), "entrada");
+    expect(plano.gatilho).toEqual({ tipo: "arquivo", pasta: entrada, padrao: "*.csv" });
+    expect(a.ia.pedidos[0]!.instrucoes).toContain('- gatilho: só se o pedido diz para fazer toda vez que um arquivo chegar');
+    expect(existsSync(entrada)).toBe(false);
+    a.sessoes.agendar(s.id, plano.id);
+    // A pasta vigiada nasce, para a pessoa pôr os arquivos.
+    expect(existsSync(entrada)).toBe(true);
+    expect(a.gatilhos.lista()).toMatchObject([{ sessao: s.id, gatilho: { pasta: entrada } }]);
   });
 
   it("programado num horário: o que a IA leu na conversa vale mais que o escolhido antes", async () => {

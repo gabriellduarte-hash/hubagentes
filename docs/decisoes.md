@@ -5738,7 +5738,7 @@ arquivos em `contexto:<pasta>`, lido só na hora de falar com uma IA.
 **Testado:** os testes dos três pacotes (366), e a tela num hub de teste com IAs de mentira: escuro, claro
 e estreita. Ainda não testado com as IAs de verdade.
 
-## D121. O Agendado fica no hub; Duet e dots, só como ponte (2026-12-20, proposta)
+## D121. O Agendado fica no hub; Duet e dots, só como ponte (2026-12-20)
 
 **O pedido.** Mapear se o Agendado pode ser feito com agentes como o Duet e os dots, ou somente pelo CLI,
 com as ações automáticas quando chega um arquivo.
@@ -5750,4 +5750,35 @@ projeto. O mapeamento, os caminhos e as fontes estão em [agendado-e-agentes.md]
 **Achado no caminho, ainda não corrigido:** um arquivo que chega durante uma execução não dispara a
 próxima.
 
-**Espera a decisão do Gabriel** entre os caminhos A, B e C do documento.
+**Decidido pelo Gabriel no mesmo dia: o caminho A,** só o hub, mais confiável. A primeira parte é a D122.
+O e-mail e o webhook esperam o OK dele para as regras de segurança, propostas no mesmo documento.
+
+## D122. O "quando chegar um arquivo" confiável (2026-12-20)
+
+**O pedido.** O caminho A da D121: o Agendado fica no hub, e o que ele já faz precisa ser confiável antes de
+ganhar coisas novas.
+
+**O que mudou** (`pacotes/servidor/src/gatilhos.ts`):
+- **As subpastas contam,** até 3 níveis. As ocultas, `node_modules`, `__pycache__` e `venv` ficam de fora, e
+  o hub olha no máximo 5.000 arquivos por pasta. Passando disso, o gatilho avisa.
+- **Um arquivo que ainda está chegando espera.** O gatilho só dispara quando o arquivo não mudou desde a
+  olhada anterior, ou quando a data de mudança dele tem mais de 1 minuto. Uma cópia guarda a data do
+  original, então começa na hora; um download ou um arquivo recém-salvo espera até 30 segundos a mais.
+- **O que chega durante uma execução não se perde.** Antes, no fim da execução, o hub marcava a pasta
+  inteira como vista. Agora, ele só ignora o que a própria conversa escreveu:
+  - o que a IA disse que salvou;
+  - o que mudou na pasta durante uma etapa e aparece citado no que ela fez ou entregou. Um script que salva
+    um arquivo não avisa, mas a entrega costuma dizer o nome. Quem copia um arquivo para a pasta não é
+    citado.
+- **O freio:** se o que dispara mudou durante a execução anterior duas vezes seguidas, o hub não começa de
+  novo. A linha da tarefa, em Agendado e no projeto, mostra o motivo em vermelho: pode ser a própria tarefa
+  salvando o arquivo que a dispara.
+- **O pedido por texto:** "quando chegar um .csv na pasta entrada, compare as vendas" vira um plano com o
+  gatilho e o botão "Agendar". A pasta vazia é a da conversa, e uma pasta relativa fica dentro dela.
+  Agendar cria a pasta vigiada quando ela fica dentro da pasta da conversa.
+- **As IAs ouvem** que devem salvar o que criam com um nome que não combine com o padrão vigiado.
+
+**Os gatilhos de antes continuam.** A marca antiga, só com os arquivos da pasta, vale. O que já estava nas
+subpastas não dispara.
+
+**Testado:** os testes dos três pacotes (373). Ainda não testado com as IAs de verdade.

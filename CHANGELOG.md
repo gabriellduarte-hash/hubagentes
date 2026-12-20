@@ -6,7 +6,7 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
 ## Próxima versão (não publicada)
 
-O novo visual e o novo nome, EQUINOX (D117 a D119), os projetos em cards (D120) e as correções do teste do beta.11 no Windows, com
+O novo visual e o novo nome, EQUINOX (D117 a D119), os projetos em cards (D120), o "quando chegar um arquivo" mais confiável (D122) e as correções do teste do beta.11 no Windows, com
 o Codex (D115 e D116).
 
 - **O app se chama EQUINOX,** com o símbolo ◈. Os seus dados, o instalador e a conexão MCP não mudam
@@ -31,6 +31,13 @@ o Codex (D115 e D116).
   - **Instruções,** que toda IA segue naquele projeto;
   - **Contexto,** com arquivos de consulta que vão junto com todo pedido;
   - **Programado,** para criar ali mesmo uma tarefa que roda num horário ou quando chega um arquivo.
+- **"Quando chegar um arquivo" mais confiável (D122):**
+  - olha também as subpastas, até 3 níveis;
+  - espera o arquivo terminar de chegar;
+  - o que chega enquanto a tarefa roda não se perde mais;
+  - se a própria tarefa salva o arquivo que a dispara, o hub para na segunda vez e mostra o motivo;
+  - dá para pedir por texto: "quando chegar um .csv na pasta entrada, compare as vendas" vira um plano com
+    "Agendar".
 - **O projeto à vista na conversa:** o topo mostra "projeto / conversa", e o campo escolhe o projeto num
   menu.
 - **Conectar virou duas páginas:** IAs e Ferramentas.
