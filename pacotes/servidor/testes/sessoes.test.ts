@@ -149,11 +149,16 @@ describe("D114: a execução do plano", () => {
     const tresEtapas = plano([{ titulo: "Criar a planilha", depois_de: [] }, { titulo: "Pesquisar preços", depois_de: [] }, { titulo: "Escrever o resumo", depois_de: [1, 2] }]);
     const rodando = new Set<string>();
     let juntas = 0;
+    let soltar!: () => void;
+    const asDuas = new Promise<void>((r) => (soltar = r));
     const trabalho = (nome: string) => async (e: Parameters<Parameters<typeof motorFalso>[1]>[0]) => {
       if (e.pedido.includes("## A mensagem nova")) return tresEtapas;
       rodando.add(nome);
       juntas = Math.max(juntas, rodando.size);
-      await new Promise((r) => setTimeout(r, 60));
+      if (rodando.size >= 2) soltar();
+      // Espera a outra etapa começar, sem depender da velocidade do computador (no Windows do CI, 60 ms
+      // não bastavam). Se o hub rodasse uma depois da outra, a espera acabaria sozinha, e `juntas` seria 1.
+      await Promise.race([asDuas, new Promise((r) => setTimeout(r, 3_000))]);
       rodando.delete(nome);
       const titulo = /## A sua etapa \(\d de 3\): (.+)/.exec(e.pedido)![1]!;
       if (titulo === "Criar a planilha") writeFileSync(join(e.cwd!, "vendas.csv"), "mes,valor\njan,10\n");
