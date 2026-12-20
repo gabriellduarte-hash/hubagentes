@@ -596,6 +596,9 @@ a:hover,
   gap: 2px 8px;
   margin: 6px -8px 0 12px;
 }
+.enviar {
+  margin-left: auto;
+}
 .enviar:not(:disabled) {
   color: var(--texto);
 }
@@ -756,23 +759,225 @@ a:hover,
   padding: 8px 0;
   color: var(--fraco);
 }
-.projeto-cab {
+.busca-linha {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  margin-bottom: 8px;
+  gap: 12px;
+  margin-bottom: 18px;
 }
-.projeto-cab h2 {
-  font-size: 15px;
+.busca-linha .busca {
+  margin: 0;
 }
-.projeto-cab .fraco {
-  flex: 1 1 160px;
+
+/* ───────────── os projetos ───────────── */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 10px;
+}
+.card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--alto);
+  text-align: left;
+}
+.card:hover {
+  background: var(--realce);
+}
+.card-icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--realce);
+  color: var(--ap);
+}
+.card:hover .card-icone {
+  background: var(--forte);
+  color: var(--texto);
+}
+.card-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   min-width: 0;
+}
+.card-nome {
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.card-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  color: var(--fraco);
+  font-size: 12.5px;
+}
+/* "Projetos / loja", e o projeto antes do nome da conversa. */
+.trilha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--fraco);
+}
+.cabeca > .trilha {
+  flex: 1 1 240px;
+}
+.cabeca > .trilha h1 {
+  flex: 0 1 auto;
+  color: var(--texto);
+}
+/* Sem espaço, o nome do projeto encolhe antes do nome da conversa. */
+.trilha > button {
+  flex: 0 4 auto;
+  min-width: 4ch;
+  min-height: 34px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--ap);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trilha > button:hover {
+  color: var(--texto);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.trilha > span:last-child {
+  overflow: hidden;
+  color: var(--texto);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pagina.projeto {
+  padding-top: 11px;
+}
+.projeto-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.projeto > :is(h1, .titulo-campo) {
+  margin-top: 40px;
+  font-size: 30px;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.projeto > .titulo-campo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.projeto-pasta {
+  display: block;
+  max-width: 100%;
+  margin: 4px 0 22px;
+  padding: 4px 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--fraco);
+  font-size: 12.5px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.projeto-pasta:hover {
+  color: var(--texto);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.projeto .grupo > .texto-botao {
+  padding: 0;
+}
+.blocos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 32px;
+}
+.bloco {
+  padding: 10px 12px 10px 18px;
+  border-radius: 14px;
+  background: var(--alto);
+}
+.bloco-cab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+}
+.bloco-cab > svg {
+  flex: none;
+  color: var(--ap);
+}
+.bloco-cab h2 {
+  font-size: 14px;
+}
+.bloco-cab .fraco {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.bloco-texto {
+  margin: 0 0 8px 32px;
+  color: var(--fraco);
+  font-size: 12.5px;
+}
+.bloco-corpo {
+  margin: 4px 6px 10px 32px;
+}
+.bloco-corpo.instrucoes {
+  max-height: 130px;
+  overflow-y: auto;
+  color: var(--ap);
+  font: 400 14px/1.6 var(--sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bloco .linha-lista {
+  padding: 8px 0;
+}
+.bloco .botao,
+.bloco .anexo {
+  background: var(--realce);
+}
+.campo-texto {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  outline: 0;
+  background: var(--alto);
+  color: var(--texto);
+  font: 400 14px/1.55 var(--sans);
+  resize: vertical;
+}
+.campo-texto::placeholder {
+  color: var(--fraco);
+  opacity: 1;
+}
+.campo-texto:focus,
+.bloco .campo-texto {
+  background: var(--realce);
+}
+.bloco .acoes {
+  margin-top: 10px;
 }
 .chave {
   position: relative;
@@ -1801,6 +2006,13 @@ button.r-linha:hover {
   flex-wrap: wrap;
   gap: 8px;
 }
+.janela > .campo {
+  flex: none;
+}
+/* O caminho de uma pasta é comprido: ganha uma linha. */
+.campo.largo {
+  flex: 1 1 340px;
+}
 
 /* ───────────── telas estreitas e menos movimento ───────────── */
 
@@ -1853,8 +2065,25 @@ button.r-linha:hover {
     flex: 1 1 120px;
     margin-left: -6px;
   }
-  .inicio h1 {
+  .inicio h1,
+  .projeto > :is(h1, .titulo-campo) {
     font-size: 24px;
+  }
+  .projeto > :is(h1, .titulo-campo) {
+    margin-top: 22px;
+  }
+  .linhas:has(> li > .linha-conversa) {
+    margin: 0 -4px;
+  }
+  .linha-conversa {
+    padding: 12px 4px;
+  }
+  .bloco-cab > svg {
+    display: none;
+  }
+  .bloco-texto,
+  .bloco-corpo {
+    margin-left: 0;
   }
   .etapa-topo > .ia-nome,
   .etapa-topo > .seletor-caixa {

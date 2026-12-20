@@ -2,7 +2,7 @@
  * O painel (D114, D117, D118). As partes puras (a conversa em blocos, o plano, as páginas, a loja) e
  * o terminal, os cards e o plano renderizados em HTML, sem navegador.
  */
-import { type DadosDoEventoDaSessao, type EventoDaSessao, iasDoPlano, type LinhaDoResumo, type PlanoDaSessao, type Sessao } from "@hubagentes/nucleo";
+import { type DadosDoEventoDaSessao, type EventoDaSessao, type Gatilho, iasDoPlano, type LinhaDoResumo, type PlanoDaSessao, type Projeto, type Sessao } from "@hubagentes/nucleo";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -14,12 +14,14 @@ import { faseDaIa } from "../src/componentes/Ias";
 import { pilulasDoInicio } from "../src/componentes/Inicio";
 import { estadoNaLista } from "../src/componentes/Lateral";
 import { Logo } from "../src/componentes/Logo";
-import { buscarConversas, contaDoResumo, projetosDe, unicaDaPasta } from "../src/componentes/Paginas";
+import { buscarConversas, contaDoResumo, quandoComeca } from "../src/componentes/Paginas";
+import { dataCurta, ordenarProjetos } from "../src/componentes/Projetos";
 import { LinhaDoPlano, ListaDoPlano, quandoDoPlano } from "../src/componentes/Plano";
 import { Pedido } from "../src/componentes/Registro";
 import { opcoesDeIa, opcoesDeModelo } from "../src/componentes/Seletor";
 import { ArquivosDaConversa, Markdown } from "../src/componentes/Markdown";
 import { hashDaRota, inicioDoResumo, juntarEventos, lerRota } from "../src/loja";
+import { nomeDoProjeto, projetoDaPasta, projetosDe } from "../src/projetos";
 import type { EstadoDoCli } from "../src/tipos";
 import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, duracao, etapasFinais, juntoCom, linhaDaAcao, ondeResolver, primeiraFrase, quemFez, rotuloCurto, separarVerbo } from "../src/transcricao";
 
@@ -489,12 +491,39 @@ describe("as IAs, os seletores e as páginas", () => {
     expect(buscarConversas(lista, "").map((c) => c.id)).toEqual(["4", "3", "2", "1", "0"]);
   });
 
-  it("D118: a pasta de uma única conversa, com o nome dela, não repete o nome", () => {
-    const s = (titulo: string) => ({ id: titulo, titulo }) as Sessao;
-    expect(unicaDaPasta({ pasta: "/d/Site da padaria", conversas: [s("Site da padaria")] })?.id).toBe("Site da padaria");
-    expect(unicaDaPasta({ pasta: "/d/Site da padaria 2", conversas: [s("Site da padaria")] })?.id).toBe("Site da padaria");
-    expect(unicaDaPasta({ pasta: "/d/loja", conversas: [s("Site da padaria")] })).toBeUndefined();
-    expect(unicaDaPasta({ pasta: "/d/Site", conversas: [s("Site"), s("Textos")] })).toBeUndefined();
+  it("D120: o projeto guardado dá o nome, aparece sem conversas e junta a mesma pasta escrita de outro jeito", () => {
+    const s = (id: string, pasta: string) => ({ id, titulo: id, pasta, criada_em: "", atualizada_em: `2026-12-1${id}T10:00:00Z`, ativa: true, execucoes: 0 }) as Sessao;
+    const g = (pasta: string, em: string, nome?: string): Projeto => ({ pasta, ...(nome ? { nome } : {}), contexto: [], criado_em: em, atualizado_em: em });
+    const guardados = [g("/d/loja", "2026-12-10T00:00:00Z", "Loja virtual"), g("/d/Novo", "2026-12-19T00:00:00Z"), g("C:\\Dados\\Vendas", "2026-12-01T00:00:00Z")];
+    const projetos = projetosDe([s("1", "/d/loja/"), s("5", "/d/loja"), s("3", "c:/dados/vendas")], guardados);
+    expect(projetos.map((p) => [p.nome, p.conversas.map((c) => c.id), p.em])).toEqual([
+      ["Novo", [], "2026-12-19T00:00:00Z"],
+      ["Loja virtual", ["5", "1"], "2026-12-15T10:00:00Z"],
+      ["Vendas", ["3"], "2026-12-13T10:00:00Z"],
+    ]);
+    expect(projetoDaPasta(projetos, "/d/loja/")?.nome).toBe("Loja virtual");
+    expect(nomeDoProjeto(guardados, "/d/loja")).toBe("Loja virtual");
+    expect(nomeDoProjeto(guardados, "/d/outra")).toBe("outra");
+    expect(ordenarProjetos(projetos, "", "nome").map((p) => p.nome)).toEqual(["Loja virtual", "Novo", "Vendas"]);
+    expect(ordenarProjetos(projetos, "lója", "data").map((p) => p.nome)).toEqual(["Loja virtual"]);
+  });
+
+  it("D120: o endereço do projeto guarda a pasta, com espaços e barras do Windows", () => {
+    for (const pasta of ["/d/Site da padaria", "C:\\Dados\\50% de desconto"]) expect(lerRota(hashDaRota({ tela: "projeto", pasta }))).toEqual({ tela: "projeto", pasta });
+    expect(lerRota("#/projetos")).toEqual({ tela: "projetos" });
+  });
+
+  it("D120: a data do card e o que faz uma tarefa começar sozinha", () => {
+    const agora = new Date(2026, 11, 20, 9);
+    expect(dataCurta(new Date(2026, 11, 20, 1).toISOString(), agora)).toBe("hoje");
+    expect(dataCurta(new Date(2026, 11, 19, 23).toISOString(), agora)).toBe("ontem");
+    expect(dataCurta(new Date(2026, 3, 14).toISOString(), agora)).toBe("14 de abr.");
+    expect(dataCurta(new Date(2025, 3, 14).toISOString(), agora)).toContain("2025");
+    const s = { id: "a", agendamento: { tipo: "semanal", dias: ["seg"], hora: "08:00" } } as Sessao;
+    const gatilho = { id: "g", sessao: "a", gatilho: { tipo: "arquivo", pasta: "/d/loja", padrao: "*.csv" }, ativo: true, criado_em: "" } as Gatilho;
+    expect(quandoComeca(s, [gatilho], (x) => x)).toBe("toda segunda às 08:00, ou quando chegar ou mudar um arquivo *.csv em /d/loja");
+    expect(quandoComeca(s, [{ ...gatilho, ativo: false }], (x) => x)).toBe("toda segunda às 08:00");
+    expect(quandoDoPlano({ quando: "quando chegar", gatilho: gatilho.gatilho })).toBe("Quando chegar ou mudar um arquivo *.csv em /d/loja");
   });
 
   it("o resumo de Agendado conta o que rodou sozinho", () => {

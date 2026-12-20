@@ -1,4 +1,4 @@
-# Teste da v1: a conversa como num CLI (D114, visual da D119)
+# Teste da v1: a conversa como num CLI (D114, visual da D119, projetos da D120)
 
 Este roteiro testa o hub novo ([plano-v1.md](plano-v1.md)). Antes dele, tudo foi testado com IAs
 de mentira e conferido na tela num hub de teste. Aqui entram as IAs de verdade.
@@ -119,7 +119,24 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
 - [ ] Depois de agendar, a conversa apareceu na página Agendado, com a próxima data.
 - [ ] Em ⋯ › "Começa sozinha…", pausar, retomar e um gatilho de arquivo numa pasta funcionaram.
 
-## 8. O hub como servidor MCP
+## 8. Projetos
+
+**Painel, Projetos:**
+
+- [ ] Cada pasta usada numa conversa aparece como um card, com a data e quantas conversas tem.
+- [ ] "Novo projeto", só com o nome, criou a pasta em `Documentos/hubagentes` e abriu a página dele.
+- [ ] Em Instruções, escreva algo fácil de notar ("termine toda resposta com a data de hoje"). Uma conversa
+      nova no projeto seguiu a instrução. Uma conversa sem projeto não.
+- [ ] Em Contexto, adicione um arquivo que não está na pasta e pergunte algo que só ele responde. A IA
+      respondeu certo.
+- [ ] Um plano no projeto também seguiu as instruções, em cada IA usada.
+- [ ] Em Programado › Adicionar, escolha "chegar um arquivo" e `*.csv`. A IA montou o plano, e o botão era
+      "Agendar".
+- [ ] Copie um `.csv` para a pasta. Em até 30 segundos, a tarefa começou sozinha.
+- [ ] Na conversa, o topo mostra "projeto / conversa", e clicar no projeto volta para a página dele.
+- [ ] Num projeto sem conversas, ⋯ › "Tirar da lista" tirou o card e não apagou a pasta.
+
+## 9. O hub como servidor MCP
 
 **Terminal:** `claude mcp add -s user -t http hubagentes http://localhost:4321/mcp`.
 

@@ -6,7 +6,7 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
 ## Próxima versão (não publicada)
 
-O novo visual e o novo nome, EQUINOX (D117 a D119), e as correções do teste do beta.11 no Windows, com
+O novo visual e o novo nome, EQUINOX (D117 a D119), os projetos em cards (D120) e as correções do teste do beta.11 no Windows, com
 o Codex (D115 e D116).
 
 - **O app se chama EQUINOX,** com o símbolo ◈. Os seus dados, o instalador e a conexão MCP não mudam
@@ -26,7 +26,13 @@ o Codex (D115 e D116).
   conversa e na pasta. O nome que você escreve vale mais. As conversas antigas ganham um nome curto e
   ficam na mesma pasta.
 - **Agendado** mostra o que rodou sozinho desde a sua última visita, com o que precisa de você em cima.
-- **Projetos** mostra também as pastas que o app cria para as tarefas.
+- **Projetos em cards (D120).** Cada projeto é uma pasta do computador e tem uma página com:
+  - o campo para uma conversa nova e as conversas recentes;
+  - **Instruções,** que toda IA segue naquele projeto;
+  - **Contexto,** com arquivos de consulta que vão junto com todo pedido;
+  - **Programado,** para criar ali mesmo uma tarefa que roda num horário ou quando chega um arquivo.
+- **O projeto à vista na conversa:** o topo mostra "projeto / conversa", e o campo escolhe o projeto num
+  menu.
 - **Conectar virou duas páginas:** IAs e Ferramentas.
 - **Corrigido:** o texto interno do plano aparecia na tela enquanto a IA escrevia, e renomear uma
   conversa depois de uma execução trocava a pasta dela.

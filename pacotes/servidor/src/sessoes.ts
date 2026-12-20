@@ -29,7 +29,9 @@ import {
   type Buscar,
   caminhosDoComando,
   capacidadesDaIa,
+  type ContextoDoProjeto,
   type DadosDoEventoDaSessao,
+  descreverGatilhoDaSessao,
   disparosEntre,
   emailsDoPedido,
   ErroMotor,
@@ -44,6 +46,7 @@ import {
   FERRAMENTAS,
   FERRAMENTAS_DO_ACP,
   FERRAMENTAS_DO_CLAUDE_CODE,
+  type GatilhoDaSessao,
   historicoEmTexto,
   type IaDaEtapa,
   iasDoPlano,
@@ -72,6 +75,7 @@ import {
   separarNome,
   type Sessao,
   tentativaAnterior,
+  textoDosArquivos,
   usoDaPropria,
   viaDoMotor,
 } from "@hubagentes/nucleo";
@@ -149,6 +153,10 @@ export interface OpcoesSessoes {
   novoId?: (() => string) | undefined;
   /** Esperas entre as tentativas automáticas, em ms (os testes usam zero). */
   esperas?: readonly number[] | undefined;
+  /** D120: o projeto de uma pasta: o nome, as instruções e os arquivos de consulta. */
+  projeto?: ((pasta: string) => ContextoDoProjeto | undefined) | undefined;
+  /** D120: liga o gatilho de um plano que começa quando algo acontece. */
+  criarGatilho?: ((sessao: string, gatilho: GatilhoDaSessao) => void) | undefined;
   /** Avisa o painel (a conversa que mudou ao vivo). */
   aoMudar?: ((sessao?: string) => void) | undefined;
 }
@@ -162,7 +170,7 @@ export interface Sessoes {
   estado(): Record<string, AoVivo>;
   lista(): Sessao[];
   abrir(id: string): { sessao: Sessao; eventos: EventoDaSessao[] } | undefined;
-  criar(p?: { pasta?: string | undefined; ia?: Sessao["ia"] }): Sessao;
+  criar(p?: { pasta?: string | undefined; ia?: Sessao["ia"]; programar?: Sessao["programar"] }): Sessao;
   /** Uma mensagem: resposta ou plano; com uma execução aberta, vira recado. */
   falar(id: string, m: NovaMensagem): { recado: boolean };
   mudar(id: string, p: { titulo?: string | undefined; pasta?: string | null | undefined; ia?: Sessao["ia"] | null | undefined; ativa?: boolean | undefined; liberada?: boolean | undefined }): Sessao;
@@ -211,6 +219,27 @@ const dormir = (ms: number, sinal: AbortSignal) =>
 const mensagemDe = (erro: unknown) => (erro instanceof Error ? erro.message : String(erro));
 const expandir = (caminho: string, casa: string) => (caminho === "~" ? casa : caminho.startsWith("~/") || caminho.startsWith("~\\") ? join(casa, caminho.slice(2)) : caminho);
 
+/** Uma pasta de trabalho que existe e não é protegida (o caminho de verdade dela). */
+export function pastaDeTrabalho(permissoes: Permissoes, bruto: string): string {
+  const caminho = real(resolve(expandir(bruto.trim(), permissoes.casa)));
+  if (!existsSync(caminho) || !statSync(caminho).isDirectory()) throw new Error(`"${bruto}" não é uma pasta que existe.`);
+  if (caminho === real(homedir()) || caminho === resolve("/")) throw new Error("Escolha uma pasta de trabalho, não a pasta pessoal inteira nem o sistema.");
+  const d = permissoes.decidir("listar", caminho);
+  if (d.tipo === "negar") throw new Error(`Essa pasta não pode: ${d.motivo}.`);
+  return caminho;
+}
+
+/** "Planilha de vendas" em `pai`; se `usada` diz que já tem dono, "Planilha de vendas 2". */
+export function pastaLivreEm(pai: string, nome: string, usada: (caminho: string) => boolean): string {
+  // O Windows não aceita ponto no fim, nem estes nomes.
+  const limpo = nomeDeArquivo(nome).replace(/[. ]+$/, "") || "resultado";
+  const base = /^(?:con|prn|aux|nul|com\d|lpt\d)$/i.test(limpo) ? `${limpo} 1` : limpo;
+  for (let n = 1; ; n++) {
+    const caminho = join(pai, n === 1 ? base : `${base} ${n}`);
+    if (!existsSync(caminho) && !usada(caminho)) return caminho;
+  }
+}
+
 /** Os tipos que abrem no programa do computador com um clique. Programas e scripts nunca: só a pasta deles. */
 const ABREM = new Set(
   ".pdf .docx .xlsx .pptx .odt .ods .odp .rtf .csv .tsv .txt .md .json .html .htm .svg .png .jpg .jpeg .gif .webp .bmp .xml .yaml .yml .log .eml .ics .mp3 .wav .mp4 .webm".split(" "),
@@ -236,6 +265,19 @@ function formasDoCaminho(bruto: string): string[] {
 /** Os provedores com pouco espaço para o histórico (os modelos do computador e as chaves grátis). */
 const ESPACO_CURTO = new Set<Provedor>(["ollama", "groq", "github", "mistral"]);
 const espacoDoHistorico = (p: Provedor) => (ESPACO_CURTO.has(p) ? LIMITES_DA_SESSAO.historicoCurto : LIMITES_DA_SESSAO.historico);
+
+/** D120: o texto dos arquivos do projeto, no espaço que a IA tem. */
+const arquivosDoProjeto = (projeto: ContextoDoProjeto | undefined, provedor: Provedor) => textoDosArquivos(projeto?.arquivos, Math.min(LIMITES_DA_SESSAO.arquivos, espacoDoHistorico(provedor)));
+
+/**
+ * D120: o horário ou o gatilho escolhido antes do plano ("Programar", no projeto). O horário que a IA
+ * leu na conversa vale mais: a pessoa pode ter mudado de ideia.
+ */
+function comOProgramado<P extends Pick<PlanoDaSessao, "agendamento" | "quando" | "gatilho">>(plano: P, programar: Sessao["programar"]): P {
+  if (!programar || (plano.agendamento && plano.agendamento.tipo !== "manual")) return plano;
+  const { quando: _, agendamento: _a, ...resto } = plano;
+  return { ...resto, ...programar } as P;
+}
 
 /** As IAs de terminal: trazem as ferramentas delas e trabalham sozinhas na pasta. */
 const comLacoProprio = (p: Provedor) => capacidadesDaIa(p).lacoProprio;
@@ -366,14 +408,8 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
 
   /** "Planilha de vendas"; se outra conversa já usa, "Planilha de vendas 2". */
   function pastaLivre(s: Sessao): string {
-    // O Windows não aceita ponto no fim, nem estes nomes.
-    const limpo = nomeDeArquivo(s.titulo).replace(/[. ]+$/, "") || "resultado";
-    const nome = /^(?:con|prn|aux|nul|com\d|lpt\d)$/i.test(limpo) ? `${limpo} 1` : limpo;
     const usadas = new Set(banco.sessoes(1_000).flatMap((x) => (x.id !== s.id && x.pasta_do_hub ? [x.pasta_do_hub] : [])));
-    for (let n = 1; ; n++) {
-      const caminho = join(op.pastaSaidas, n === 1 ? nome : `${nome} ${n}`);
-      if (!existsSync(caminho) && !usadas.has(caminho)) return caminho;
-    }
+    return pastaLivreEm(op.pastaSaidas, s.titulo, (c) => usadas.has(c));
   }
 
   /** Cria a pasta da conversa. Lê a conversa de novo: etapas que começam juntas ficam na mesma pasta. */
@@ -526,8 +562,19 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     const eventos = banco.eventos(sessaoId);
     // A última mensagem já está nos eventos: o histórico vai sem ela.
     const historico = historicoEmTexto(eventos.slice(0, -1), espacoDoHistorico(ia.provedor));
-    const instrucoes = instrucoesDaSessao({ pasta: pasta.caminho, pastaEscolhida: pasta.escolhida, ias: op.ias.conectadas(), agora: agora(), podeLer: existe, email: temEmail(), semNome: !s.nome_de });
-    const pedido = pedidoDaSessao({ historico, mensagem: mensagem.texto, arquivos: mensagem.arquivos });
+    const projeto = op.projeto?.(pasta.caminho);
+    const instrucoes = instrucoesDaSessao({
+      pasta: pasta.caminho,
+      pastaEscolhida: pasta.escolhida,
+      ias: op.ias.conectadas(),
+      agora: agora(),
+      podeLer: existe,
+      email: temEmail(),
+      semNome: !s.nome_de,
+      projeto,
+      ...(s.programar?.gatilho ? { comeca: descreverGatilhoDaSessao(s.programar.gatilho, (id) => banco.sessao(id)?.titulo ?? id) } : {}),
+    });
+    const pedido = pedidoDaSessao({ historico, mensagem: mensagem.texto, arquivos: mensagem.arquivos, doProjeto: arquivosDoProjeto(projeto, ia.provedor) });
     let ultimoAviso = 0;
     /** O texto como a IA escreve; a tela recebe sem a marca do nome e sem o JSON do plano. */
     let inteiro = "";
@@ -598,7 +645,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
           if (ev.tipo === "plano" && ev.plano.estado === "proposto") banco.trocarEvento(ev.id, { tipo: "plano", via: ev.via, plano: { ...ev.plano, estado: "trocado" } });
         }
         if (lida.antes) acrescentar(sessaoId, { tipo: "ia", texto: lida.antes, via, provedor: ia.provedor, modelo: r.modelo });
-        acrescentar(sessaoId, { tipo: "plano", via, plano: { ...lida.plano, id: novoId(), estado: "proposto" } });
+        acrescentar(sessaoId, { tipo: "plano", via, plano: { ...comOProgramado(lida.plano, sessaoOuErro(sessaoId).programar), id: novoId(), estado: "proposto" } });
         // D115: avisa antes de começar, em vez de a última etapa parar por falta da conta.
         if (!temEmail() && lida.plano.etapas.some((e) => /\b(?:envi|mand|encaminh)\w*\b[^.]*\be-?mails?\b|\be-?mails?\b[^.]*\b(?:envi|mand|encaminh)\w*\b/i.test(`${e.titulo}. ${e.descricao}`))) {
           acrescentar(sessaoId, { tipo: "nota", texto: "Este plano envia um e-mail, e nenhuma conta está conectada. Conecte antes de chegar nessa etapa, ou ela vai parar esperando você.", ir: "ferramentas" });
@@ -739,7 +786,8 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       const doHub = [...ferramentasDoHub(provedor, extras), ...(op.google?.ferramentas() ?? []), ...(await op.mcp?.ferramentas().catch(() => []) ?? []).map((f) => f.ferramenta)];
       // O agy trabalha na pasta da pessoa sem as ferramentas do hub (elas iriam num arquivo dentro dela).
       const oferecidas = adaptadorDaIa(provedor) === "antigravity" ? [] : doHub;
-      const instrucoes = instrucoesDaEtapa({ pasta, ferramentasDoHub: oferecidas.map((f) => f.id), propriasFerramentas: comLacoProprio(provedor), agora: agora(), pdf: !!op.caixa?.gerarPdf, email: temEmail() });
+      const projeto = op.projeto?.(pasta);
+      const instrucoes = instrucoesDaEtapa({ pasta, ferramentasDoHub: oferecidas.map((f) => f.id), propriasFerramentas: comLacoProprio(provedor), agora: agora(), pdf: !!op.caixa?.gerarPdf, email: temEmail(), projeto });
       // Começou sozinha (um gatilho): o que aconteceu vai junto com o pedido.
       const inicioDaExecucao = eventos.find((e) => e.tipo === "execucao" && e.execucao === execucaoId);
       const disparo = inicioDaExecucao?.tipo === "execucao" && inicioDaExecucao.motivo !== "voce" && inicioDaExecucao.detalhe ? inicioDaExecucao : undefined;
@@ -747,6 +795,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       let pedido = pedidoDaEtapa({
         pedido: disparo ? `${base}\n\n(Esta execução começou sozinha, ${disparo.motivo === "agenda" ? "pelo horário" : "por um gatilho"}: ${disparo.detalhe})` : base,
         arquivos: origem.arquivos,
+        doProjeto: arquivosDoProjeto(projeto, provedor),
         historico: historicoEmTexto(origem.antes, espacoDoHistorico(provedor) / 2),
         plano,
         etapa,
@@ -773,7 +822,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         acrescentar(sessaoId, { tipo: "acao", execucao: execucaoId, etapa: etapa.id, ...dados });
         avisar(sessaoId);
       };
-      const anexos = (origem.arquivos ?? []).flatMap((a) => {
+      const anexos = [...(origem.arquivos ?? []), ...(projeto?.arquivos ?? [])].flatMap((a) => {
         const caminho = a.original ? caminhoDoAnexo(banco.pasta, a.original.id, a.nome) : undefined;
         return caminho ? [{ nome: a.nome, caminho }] : [];
       });
@@ -1175,8 +1224,8 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     criar(p = {}) {
       const em = agora().toISOString();
       let pasta: string | undefined;
-      if (p.pasta?.trim()) pasta = pastaValida(p.pasta);
-      const s: Sessao = { id: novoId(), titulo: SEM_NOME, criada_em: em, atualizada_em: em, ativa: true, execucoes: 0, ...(pasta ? { pasta } : {}), ...(p.ia ? { ia: p.ia } : {}) };
+      if (p.pasta?.trim()) pasta = pastaDeTrabalho(op.permissoes, p.pasta);
+      const s: Sessao = { id: novoId(), titulo: SEM_NOME, criada_em: em, atualizada_em: em, ativa: true, execucoes: 0, ...(pasta ? { pasta } : {}), ...(p.ia ? { ia: p.ia } : {}), ...(p.programar ? { programar: p.programar } : {}) };
       banco.gravarSessao(s);
       return s;
     },
@@ -1223,7 +1272,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         const titulo = p.titulo?.trim().slice(0, 120);
         const nova: Sessao = titulo ? comNome(s, titulo, "pessoa") : { ...s };
         if (p.pasta === null) delete nova.pasta;
-        else if (p.pasta !== undefined) nova.pasta = pastaValida(p.pasta);
+        else if (p.pasta !== undefined) nova.pasta = pastaDeTrabalho(op.permissoes, p.pasta);
         if (p.ia === null) delete nova.ia;
         else if (p.ia !== undefined) nova.ia = p.ia;
         if (p.ativa !== undefined) nova.ativa = p.ativa;
@@ -1254,6 +1303,14 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     agendar(id, planoId, agendamento, fuso) {
       const { plano } = planoDe(id, planoId);
       const quando = agendamento ?? plano.agendamento;
+      if (!agendamento && plano.gatilho) {
+        // D120: começa quando algo acontece, sem horário.
+        banco.mudarSessao(id, (s) => ({ ...s, plano: planoId, ativa: true }));
+        op.criarGatilho?.(id, plano.gatilho);
+        marcarAprovado(id, planoId);
+        avisar(id);
+        return sessaoOuErro(id);
+      }
       if (!quando || quando.tipo === "manual") throw new Error('Diga quando: "toda segunda às 8h", "amanhã às 14h"...');
       marcarAprovado(id, planoId);
       const s = banco.mudarSessao(id, (s) => ({ ...s, agendamento: quando, plano: planoId, ativa: true, ultima_agenda: agora().toISOString(), ...(fuso ? { fuso } : {}) }));
@@ -1377,15 +1434,4 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       for (const p of pedidos.values()) p.resolver(false);
     },
   };
-
-  /** Uma pasta de trabalho que existe e não é protegida. */
-  function pastaValida(bruto: string): string {
-    const caminho = real(resolve(expandir(bruto.trim(), op.permissoes.casa)));
-    if (!existsSync(caminho) || !statSync(caminho).isDirectory()) throw new Error(`"${bruto}" não é uma pasta que existe.`);
-    if (caminho === real(homedir()) || caminho === resolve("/")) throw new Error("Escolha uma pasta de trabalho, não a pasta pessoal inteira nem o sistema.");
-    const d = op.permissoes.decidir("listar", caminho);
-    if (d.tipo === "negar") throw new Error(`Essa pasta não pode: ${d.motivo}.`);
-    return caminho;
-  }
 }
-

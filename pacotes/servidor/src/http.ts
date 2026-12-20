@@ -10,6 +10,8 @@
  *   /api/pedidos/<id>  POST {permitir, tudo?}: a resposta da pessoa a um pedido de confirmação
  *   /api/resumo       GET (?desde=<ISO>): o que rodou sozinho (horário ou gatilho), sem chamar IA
  *   /api/gatilhos      GET; POST {sessao, gatilho}; POST /<id>/ativar, /pausar, /remover
+ *   /api/projetos      POST {nome, pasta?}: cria; POST /mudar, /juntar, /tirar, /esquecer e /abrir
+ *                      {pasta, …} (D120). A lista vem com a das conversas, em /api/sessoes
  *   /api/pastas        GET ?caminho=: as pastas dentro de uma pasta (o seletor de pasta);
  *                      POST /criar {pai, nome}
  *   /api/ia            as IAs: GET (conexões e a principal), /modelos, /detectar, /clis;
@@ -32,7 +34,25 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
-import { type Buscar, canalDaVersao, ErroMotor, lerArquivo, linhaDoResumo, logDaSessao, NOME_DO_APP, nomeDeArquivo, ordenarResumo, PROVEDORES, type Provedor, VERSAO } from "@hubagentes/nucleo";
+import {
+  Agendamento,
+  type Buscar,
+  canalDaVersao,
+  chaveDaPasta,
+  ErroMotor,
+  GatilhoDaSessao,
+  lerArquivo,
+  linhaDoResumo,
+  logDaSessao,
+  NOME_DO_APP,
+  nomeDeArquivo,
+  ordenarResumo,
+  type Projeto,
+  PROVEDORES,
+  type Provedor,
+  type Sessao,
+  VERSAO,
+} from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { type AbrirNoComputador, abrirNoComputador } from "./abrir";
@@ -56,6 +76,7 @@ import { criarServidorMcp, type HubParaMcp } from "./mcp";
 import { criarClientesMcp, type ServidorMcp } from "./mcp-cliente";
 import { criarOAuthMcp, SERVIDORES_PRONTOS } from "./mcp-oauth";
 import { criarPermissoes, type Permissoes, real } from "./permissoes";
+import { criarProjetos } from "./projetos";
 import { criarSessoes } from "./sessoes";
 import { buscarNaTavily, buscarNaWeb } from "./web";
 
@@ -274,6 +295,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     const senha = cofre.chave("email");
     return conta && senha ? { conta, senha } : undefined;
   };
+  const projetos = criarProjetos({ banco, permissoes, pastaSaidas });
   const sessoes = criarSessoes({
     banco,
     ias,
@@ -294,6 +316,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       web: { chaveBusca: () => cofre.chave("tavily"), ...(op.buscar ? { buscar: op.buscar } : {}) },
       ...(op.gerarPdf ? { gerarPdf: op.gerarPdf } : {}),
     },
+    projeto: (pasta) => projetos.contexto(pasta),
+    criarGatilho: (id, gatilho) => void gatilhos.criar(id, gatilho),
     aoMudar: (id) => avisar(id),
   });
   sessoes.retomarAoIniciar();
@@ -370,13 +394,23 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     }
   };
 
+  /** D120: o horário ou o gatilho escolhido antes do plano. */
+  const programarDe = (v: unknown): Sessao["programar"] => {
+    const o = objeto(v);
+    if (!o.agendamento && !o.gatilho) return undefined;
+    const lido = o.gatilho ? GatilhoDaSessao.safeParse(o.gatilho) : Agendamento.safeParse(o.agendamento);
+    if (!lido.success) throw new ErroHttp(400, lido.error.issues[0]?.message ?? "Não entendi quando começar.");
+    return o.gatilho ? { gatilho: lido.data as GatilhoDaSessao } : { agendamento: lido.data as Agendamento };
+  };
+
   async function tratarSessoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
     const partes = caminho.slice("/api/sessoes".length).split("/").filter(Boolean).map(decodeURIComponent);
     if (partes.length === 0) {
-      if (req.method === "GET") return enviarJson(res, 200, { sessoes: sessoes.lista(), aoVivo: sessoes.estado(), rev: banco.revisao });
+      if (req.method === "GET") return enviarJson(res, 200, { sessoes: sessoes.lista(), projetos: projetos.lista(), aoVivo: sessoes.estado(), rev: banco.revisao });
       if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
       const corpo = objeto(await lerCorpo(req));
-      const sessao = await comErro400(() => sessoes.criar({ ...(textoDe(corpo.pasta) ? { pasta: textoDe(corpo.pasta) } : {}), ia: iaDe(corpo.ia) }));
+      const programar = programarDe(corpo.programar);
+      const sessao = await comErro400(() => sessoes.criar({ ...(textoDe(corpo.pasta) ? { pasta: textoDe(corpo.pasta) } : {}), ia: iaDe(corpo.ia), ...(programar ? { programar } : {}) }));
       return enviarJson(res, 200, { sessao });
     }
     const id = partes[0]!;
@@ -479,6 +513,38 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       return enviarJson(res, 200, { ok: true });
     }
     throw new ErroHttp(404, "Não encontrado.");
+  }
+
+  /** D120: os projetos (o nome, as instruções e os arquivos de consulta de uma pasta). */
+  async function tratarProjetos(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+    const corpo = objeto(await lerCorpo(req));
+    const pasta = textoDe(corpo.pasta);
+    const responder = async (fazer: () => Projeto) => enviarJson(res, 200, { projeto: await comErro400(fazer) });
+    const acao = caminho.slice("/api/projetos".length);
+    if (acao === "") return responder(() => projetos.criar({ nome: textoDe(corpo.nome), ...(pasta ? { pasta } : {}) }));
+    if (!pasta) throw new ErroHttp(400, "Diga a pasta do projeto.");
+    switch (acao) {
+      case "/mudar":
+        return responder(() => projetos.mudar(pasta, { ...(typeof corpo.nome === "string" ? { nome: corpo.nome } : {}), ...(typeof corpo.instrucoes === "string" ? { instrucoes: corpo.instrucoes } : {}) }));
+      case "/juntar":
+        return responder(() => projetos.juntar(pasta, corpo.arquivos));
+      case "/tirar":
+        return responder(() => projetos.tirar(pasta, textoDe(corpo.arquivo)));
+      case "/esquecer":
+        projetos.esquecer(pasta);
+        return enviarJson(res, 200, { ok: true });
+      case "/abrir": {
+        // Só a pasta de um projeto (guardado, ou a de uma conversa), não qualquer uma do computador.
+        const conhecidas = [...projetos.lista().map((p) => p.pasta), ...sessoes.lista().flatMap((s) => [s.pasta, s.pasta_do_hub])].flatMap((p) => (p ? [chaveDaPasta(p)] : []));
+        if (!conhecidas.includes(chaveDaPasta(pasta))) throw new ErroHttp(403, "Essa pasta não é de um projeto.");
+        if (!existsSync(pasta)) throw new ErroHttp(404, "Essa pasta não existe mais no computador.");
+        await comErro400(() => (op.abrirArquivo ?? abrirNoComputador)(pasta, { mostrar: false }));
+        return enviarJson(res, 200, { ok: true });
+      }
+      default:
+        throw new ErroHttp(404, "Não encontrado.");
+    }
   }
 
   /** O seletor de pasta: as pastas dentro de uma pasta (sem as ocultas e as protegidas). */
@@ -951,6 +1017,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         return enviarJson(res, 200, { linhas: ordenarResumo(linhas) });
       }
       if (em("/api/gatilhos")) return await tratarGatilhos(pathname, req, res);
+      if (em("/api/projetos")) return await tratarProjetos(pathname, req, res);
       if (em("/api/pastas")) return await tratarPastas(pathname, req, res);
       if (em("/api/ia")) return await tratarIa(pathname, req, res);
       if (em("/api/conexoes")) return await tratarConexoes(pathname, req, res);

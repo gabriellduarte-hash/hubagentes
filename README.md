@@ -12,7 +12,7 @@ O nome do app é EQUINOX desde a D118. O nome técnico continua `hubagentes`: o 
 pacotes `@hubagentes/*`, o comando, as variáveis
 `HUBAGENTES_*` e a pasta de dados. A direção atual é a D114, em
 [`docs/plano-v1.md`](docs/plano-v1.md). Desde ela, o hub não tem mais agentes, receitas, caderno da
-empresa, projetos, extensões nem SDK.
+empresa, extensões nem SDK. Os projetos voltaram na D120, de um jeito mais simples.
 
 ## Como usar
 
@@ -33,7 +33,9 @@ o claro está no pé do menu.
 |---|---|
 | Nova conversa | "O que faremos hoje?", poucas pílulas (o que espera você, as últimas conversas, o próximo horário, o projeto que mudou) e, na base, o campo com a IA, o projeto e os anexos |
 | Conversa | Tudo na ordem, com o mais novo perto do campo, preso na base. No topo ficam as etapas e a troca "Terminal \| Etapas"; no menu ⋯, "Começa sozinha…", Renomear, Abrir a pasta, Baixar o log e Apagar |
-| Conversas, Projetos, Agendado | A lista com busca; as conversas por pasta; e o que começa sozinho, com o resumo do que rodou desde a última visita |
+| Conversas | A lista, com busca |
+| Projetos | Um card por projeto. Dentro: uma conversa nova, as recentes, Instruções, Contexto e Programado |
+| Agendado | O que começa sozinho, com o resumo do que rodou desde a última visita |
 | IAs | Uma linha por IA, com o logo: instalar, entrar, testar, tornar principal |
 | Ferramentas | O que as IAs usam além da pasta: busca na web, e-mail, GitHub, Google, Notion, Slack e servidores MCP |
 
@@ -76,6 +78,12 @@ O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o nav
 (muda com `HUBAGENTES_SAIDAS`). Renomear a conversa depois não troca a pasta. Também dá para
 trabalhar numa pasta sua.
 
+**O projeto (D120).** É uma pasta com um nome, instruções e arquivos de consulta:
+- **as instruções** vão em todo pedido e em toda etapa das conversas do projeto;
+- **o contexto** aceita até 20 arquivos. Os da própria pasta a IA já lê;
+- **"Tirar da lista",** num projeto sem conversas, esquece o nome, as instruções e o contexto. A pasta
+  fica.
+
 ## Os limites (só o essencial)
 
 - **Na pasta da conversa, a IA usa as próprias ferramentas livremente:** ler, criar, editar e
@@ -96,7 +104,7 @@ trabalhar numa pasta sua.
 
 ## Começa sozinha
 
-No menu ⋯ da conversa, o plano guardado roda sozinho:
+No menu ⋯ da conversa, ou em Programado na página do projeto, o plano guardado roda sozinho:
 - **num horário:** "toda segunda às 8h", pedido em texto e confirmado com "Agendar";
 - **por um gatilho:**
   - um arquivo novo numa pasta;
@@ -202,6 +210,8 @@ npm run app          # o app desktop (Electron)
 - [`docs/windows.md`](docs/windows.md): o app no Windows: gerar o instalador, testar do zero,
   desenvolver numa máquina nova.
 - [`docs/acp.md`](docs/acp.md): conectar um agente pelo ACP.
+- [`docs/agendado-e-agentes.md`](docs/agendado-e-agentes.md): o Agendado pelo hub ou por agentes como o
+  Duet e os dots (D121, espera decisão).
 - [`LICENSE`](LICENSE): todos os direitos reservados (beta fechado, D47). Quem participa do beta
   usa os instaladores nos [termos do beta](docs/termos-do-beta.md). A
   [política de privacidade](docs/privacidade.md) diz o que fica no computador e o que sai. As duas

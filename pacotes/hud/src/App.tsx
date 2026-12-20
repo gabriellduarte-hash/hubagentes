@@ -10,10 +10,11 @@ import { concluirOpenRouter, Ias } from "./componentes/Ias";
 import { Desenho, Simbolo } from "./componentes/icones";
 import { Inicio } from "./componentes/Inicio";
 import { Lateral } from "./componentes/Lateral";
-import { Agendado, Conversas, Projetos } from "./componentes/Paginas";
+import { Agendado, Conversas } from "./componentes/Paginas";
+import { Projeto, Projetos } from "./componentes/Projetos";
 import { type Rota, useLoja } from "./loja";
 
-const TELAS: Record<Rota["tela"], () => React.ReactNode> = { nova: Inicio, conversa: Conversa, conversas: Conversas, projetos: Projetos, agendado: Agendado, ias: Ias, ferramentas: Ferramentas };
+const TELAS: Record<Rota["tela"], () => React.ReactNode> = { nova: Inicio, conversa: Conversa, conversas: Conversas, projetos: Projetos, projeto: Projeto, agendado: Agendado, ias: Ias, ferramentas: Ferramentas };
 
 export function App() {
   const ligado = useLoja((s) => s.ligado);

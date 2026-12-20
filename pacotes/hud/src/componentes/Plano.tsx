@@ -3,7 +3,7 @@
  * (a pessoa troca ali mesmo). Depois do "Começar", o terminal da execução entra no lugar. A vista
  * Etapas (Etapas.tsx) mostra o mesmo plano e usa os mesmos botões.
  */
-import { iasDoPlano, type PlanoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
+import { descreverGatilhoDaSessao, iasDoPlano, type PlanoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
 import { useState } from "react";
 import { useLoja } from "../loja";
 import { juntoCom } from "../transcricao";
@@ -11,9 +11,10 @@ import { SeletorDeIa, useBaseDasIas } from "./Seletor";
 
 const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "Toda segunda às 08:00", ou o que a pessoa disse quando o hub não entendeu. */
-export function quandoDoPlano(plano: Pick<PlanoDaSessao, "agendamento" | "quando">): string | undefined {
+/** "Toda segunda às 08:00", o gatilho (D120), ou o que a pessoa disse quando o hub não entendeu. */
+export function quandoDoPlano(plano: Pick<PlanoDaSessao, "agendamento" | "quando" | "gatilho">): string | undefined {
   if (plano.agendamento && plano.agendamento.tipo !== "manual") return maiuscula(quandoEmPalavras(plano.agendamento));
+  if (plano.gatilho) return maiuscula(descreverGatilhoDaSessao(plano.gatilho));
   return plano.quando ? maiuscula(plano.quando) : undefined;
 }
 
@@ -54,12 +55,12 @@ export function ListaDoPlano(props: { plano: PlanoDaSessao }) {
   );
 }
 
-/** "Mudar o plano" e "Começar" (ou "Agendar", quando o pedido tem horário). */
+/** "Mudar o plano" e "Começar" (ou "Agendar", quando o pedido tem horário ou gatilho). */
 export function BotoesDoPlano(props: { plano: PlanoDaSessao }) {
   const { plano } = props;
   const loja = useLoja.getState;
   const [ocupado, setOcupado] = useState(false);
-  const agendavel = !!plano.agendamento && plano.agendamento.tipo !== "manual";
+  const agendavel = !!plano.gatilho || (!!plano.agendamento && plano.agendamento.tipo !== "manual");
   const fazer = async (acao: () => Promise<void>) => {
     if (ocupado) return;
     setOcupado(true);

@@ -9,6 +9,7 @@ export * from "./esquema";
 export * from "./agendamento";
 export * from "./quando";
 export * from "./sessao";
+export * from "./projeto";
 export * from "./ia";
 export * from "./motor";
 export * from "./agente";

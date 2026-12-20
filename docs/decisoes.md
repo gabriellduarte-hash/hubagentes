@@ -5704,3 +5704,50 @@ verde voltam.
 
 **Testado:** os testes dos três pacotes, e a tela num hub de teste com IAs de mentira: escuro, claro e
 estreita.
+
+## D120. Projetos em cards, com instruções, contexto e o que está programado (2026-12-20)
+
+**O pedido.** O Gabriel quer a parte de projetos parecida com a do Claude: os projetos em cards e, dentro
+de cada um, as conversas, as instruções, o contexto e o que está programado, com as nossas regras e o
+nosso visual.
+
+**O que muda em decisões antigas.** A D114 tirou os projetos, e a D117 trouxe de volta só a pasta com as
+conversas dela. Agora, a pedido dele, um projeto volta a ter contexto próprio. O que não volta: o caderno
+da empresa, as receitas e as perguntas antes de começar.
+
+**Decisão.**
+- **Um projeto continua sendo uma pasta do computador.** Por cima dela, o hub guarda só o nome, as
+  instruções e os arquivos de consulta. Uma pasta já usada por uma conversa vira card sozinha.
+- **A lista:** cards em duas colunas, com busca, a ordem (mais recentes ou por nome) e "Novo projeto".
+- **A página do projeto,** nesta ordem: o nome, a pasta, o campo para uma conversa nova, as recentes e
+  três blocos:
+  - **Instruções:** o que toda IA segue no projeto. Vão em todo pedido e em toda etapa.
+  - **Contexto:** até 20 arquivos de consulta. Os da pasta a IA já lê, sem precisar adicionar.
+  - **Programado:** o que começa sozinho. "Adicionar" pede o que fazer e quando: num horário ou quando
+    chegar um arquivo. A IA monta o plano, e ele só roda sozinho depois do "Agendar".
+- **Na conversa,** o topo mostra "projeto / conversa", e o campo escolhe o projeto num menu.
+- **"Tirar da lista",** no ⋯ de um projeto sem conversas, esquece o nome, as instruções e o contexto. A
+  pasta fica. Com conversas, o projeto continua na lista, porque a pasta está em uso.
+
+**O que não veio do modelo dele:** o microfone, o modo de voz e o "Privado" (aqui tudo já fica só no
+computador).
+
+**Como fica guardado.** Nas configurações do banco, sem migração: a lista em `projetos` e o texto dos
+arquivos em `contexto:<pasta>`, lido só na hora de falar com uma IA.
+
+**Testado:** os testes dos três pacotes (366), e a tela num hub de teste com IAs de mentira: escuro, claro
+e estreita. Ainda não testado com as IAs de verdade.
+
+## D121. O Agendado fica no hub; Duet e dots, só como ponte (2026-12-20, proposta)
+
+**O pedido.** Mapear se o Agendado pode ser feito com agentes como o Duet e os dots, ou somente pelo CLI,
+com as ações automáticas quando chega um arquivo.
+
+**A proposta.** O Agendado continua no hub. Não foi achado, na documentação do Duet nem na dos dots, um
+jeito de outro programa mandar uma tarefa e ler o resultado, e os dois trabalham longe da pasta do
+projeto. O mapeamento, os caminhos e as fontes estão em [agendado-e-agentes.md](agendado-e-agentes.md).
+
+**Achado no caminho, ainda não corrigido:** um arquivo que chega durante uma execução não dispara a
+próxima.
+
+**Espera a decisão do Gabriel** entre os caminhos A, B e C do documento.

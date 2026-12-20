@@ -108,6 +108,3 @@ export function EscolherPasta(props: { inicial?: string | undefined; aoEscolher:
     </div>
   );
 }
-
-/** O nome de um projeto: a última parte do caminho da pasta. */
-export const nomeDaPasta = (caminho: string): string => caminho.split(/[\\/]/).filter(Boolean).at(-1) ?? caminho;

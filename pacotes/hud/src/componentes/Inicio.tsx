@@ -3,15 +3,14 @@
  * que está em andamento (o que espera a pessoa, as últimas conversas, o que vai começar sozinho e os
  * projetos que mudaram). O campo fica na base, como nas conversas.
  */
-import { formatarQuando, type LinhaDoResumo, proximosDisparos, type Sessao } from "@hubagentes/nucleo";
+import { formatarQuando, type LinhaDoResumo, type Projeto, proximosDisparos, type Sessao } from "@hubagentes/nucleo";
 import { useState } from "react";
 import { useLoja } from "../loja";
+import { projetosDe } from "../projetos";
 import type { AoVivo } from "../tipos";
 import { Entrada } from "./Entrada";
 import { Desenho, Simbolo } from "./icones";
 import { estadoNaLista } from "./Lateral";
-import { projetosDe } from "./Paginas";
-import { nomeDaPasta } from "./Pastas";
 
 export interface Pilula {
   tipo: "conversa" | "agendado" | "projeto";
@@ -27,7 +26,7 @@ const PILULAS = 6;
 const SEMANA = 7 * 24 * 60 * 60_000;
 
 /** Poucas pílulas, sem repetir: o que espera a pessoa, as últimas conversas, as próximas tarefas e os projetos com mudança na semana. */
-export function pilulasDoInicio(p: { sessoes: readonly Sessao[]; aoVivo: Record<string, AoVivo>; resumo: readonly LinhaDoResumo[]; agora?: Date }): Pilula[] {
+export function pilulasDoInicio(p: { sessoes: readonly Sessao[]; projetos?: readonly Projeto[]; aoVivo: Record<string, AoVivo>; resumo: readonly LinhaDoResumo[]; agora?: Date }): Pilula[] {
   const agora = p.agora ?? new Date();
   const usadas = new Set<string>();
   const pegar = (lista: readonly Pilula[], quantas: number) =>
@@ -58,9 +57,9 @@ export function pilulasDoInicio(p: { sessoes: readonly Sessao[]; aoVivo: Record<
   );
   // Um projeto com uma conversa só é a própria conversa.
   const projetos = pegar(
-    projetosDe(p.sessoes)
+    projetosDe(p.sessoes, p.projetos)
       .filter((x) => x.conversas.length > 1 && agora.getTime() - Date.parse(x.conversas[0]!.atualizada_em) < SEMANA)
-      .map((x) => ({ tipo: "projeto" as const, id: x.pasta, nome: nomeDaPasta(x.pasta), detalhe: `${x.conversas.length} conversas` })),
+      .map((x) => ({ tipo: "projeto" as const, id: x.pasta, nome: x.nome, detalhe: `${x.conversas.length} conversas` })),
     1,
   );
   const conversas = pegar(
@@ -84,17 +83,14 @@ const DESENHO = { conversa: "conversa", agendado: "agendado", projeto: "projetos
 export function Inicio() {
   const semIa = useLoja((s) => s.ias.conexoes.length === 0);
   const sessoes = useLoja((s) => s.sessoes);
+  const projetos = useLoja((s) => s.projetos);
   const aoVivo = useLoja((s) => s.aoVivo);
   const resumo = useLoja((s) => s.resumo);
   const irPara = useLoja((s) => s.irPara);
   const [exemplo, setExemplo] = useState<string | undefined>();
-  const pilulas = pilulasDoInicio({ sessoes, aoVivo, resumo: resumo?.linhas ?? [] });
+  const pilulas = pilulasDoInicio({ sessoes, projetos, aoVivo, resumo: resumo?.linhas ?? [] });
 
-  const abrir = (p: Pilula) => {
-    if (p.tipo !== "projeto") return irPara({ tela: "conversa", id: p.id });
-    irPara({ tela: "projetos" });
-    requestAnimationFrame(() => document.querySelector(`[data-pasta="${CSS.escape(p.id)}"]`)?.scrollIntoView({ block: "start" }));
-  };
+  const abrir = (p: Pilula) => irPara(p.tipo === "projeto" ? { tela: "projeto", pasta: p.id } : { tela: "conversa", id: p.id });
 
   return (
     <>

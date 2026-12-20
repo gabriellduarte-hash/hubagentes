@@ -3,7 +3,7 @@
  * conectadas e a rota. Os avisos do hub chegam por SSE (/api/eventos): a conversa aberta busca só
  * os eventos novos (?desde=), a lista se refaz quando a revisão muda.
  */
-import type { Agendamento, AnexoDaConversa, EventoDaSessao, GatilhoDaSessao, LinhaDoResumo, ModeloIa, Provedor, Sessao } from "@hubagentes/nucleo";
+import type { Agendamento, AnexoDaConversa, EventoDaSessao, GatilhoDaSessao, LinhaDoResumo, ModeloIa, Projeto, Provedor, Sessao } from "@hubagentes/nucleo";
 import { create } from "zustand";
 import { mensagemDe, pedir } from "./api";
 import type { AoVivo, ConversaAberta, EstadoDasIas, ListaDeSessoes } from "./tipos";
@@ -11,7 +11,7 @@ import type { AoVivo, ConversaAberta, EstadoDasIas, ListaDeSessoes } from "./tip
 /** As páginas do menu (o endereço de cada uma é o nome dela). */
 const PAGINAS = ["conversas", "projetos", "agendado", "ias", "ferramentas"] as const;
 export type Pagina = (typeof PAGINAS)[number];
-export type Rota = { tela: "nova" } | { tela: "conversa"; id: string } | { tela: Pagina };
+export type Rota = { tela: "nova" } | { tela: "conversa"; id: string } | { tela: "projeto"; pasta: string } | { tela: Pagina };
 
 export function lerRota(hash: string): Rota {
   const h = hash.replace(/^#\/?/, "");
@@ -19,12 +19,16 @@ export function lerRota(hash: string): Rota {
   if (h === "conectar") return { tela: "ias" };
   const pagina = PAGINAS.find((p) => p === h);
   if (pagina) return { tela: pagina };
-  const m = /^c\/(.+)$/.exec(h);
-  if (m) return { tela: "conversa", id: decodeURIComponent(m[1]!) };
+  const m = /^(c|projeto)\/(.+)$/.exec(h);
+  if (m) {
+    const alvo = decodeURIComponent(m[2]!);
+    return m[1] === "c" ? { tela: "conversa", id: alvo } : { tela: "projeto", pasta: alvo };
+  }
   return { tela: "nova" };
 }
 
-export const hashDaRota = (r: Rota) => (r.tela === "conversa" ? `#/c/${encodeURIComponent(r.id)}` : r.tela === "nova" ? "#/" : `#/${r.tela}`);
+export const hashDaRota = (r: Rota) =>
+  r.tela === "conversa" ? `#/c/${encodeURIComponent(r.id)}` : r.tela === "projeto" ? `#/projeto/${encodeURIComponent(r.pasta)}` : r.tela === "nova" ? "#/" : `#/${r.tela}`;
 
 export type Tema = "escuro" | "claro";
 
@@ -60,6 +64,8 @@ export interface Loja {
   versao: string;
   rota: Rota;
   sessoes: Sessao[];
+  /** O que o hub guarda dos projetos: nome, instruções e arquivos de consulta (D120). */
+  projetos: Projeto[];
   aoVivo: Record<string, AoVivo>;
   rev: number;
   aberta: ConversaAberta | undefined;
@@ -91,7 +97,13 @@ export interface Loja {
   fixarMenu(): void;
   /** Muda uma conversa que não está aberta (a chave da página Agendado). */
   mudarSessao(id: string, p: { ativa?: boolean }): Promise<void>;
-  enviar(texto: string, arquivos?: AnexoDaConversa[]): Promise<boolean>;
+  /** Manda para a conversa aberta, ou cria uma (na página de um projeto, dentro dele). */
+  enviar(texto: string, arquivos?: AnexoDaConversa[], programar?: Sessao["programar"]): Promise<boolean>;
+  /** Cria o projeto e abre a página dele. */
+  criarProjeto(nome: string, pasta?: string): Promise<boolean>;
+  /** Muda um projeto (as rotas /api/projetos/<acao>). */
+  noProjeto(acao: "mudar" | "juntar" | "tirar" | "esquecer" | "abrir", corpo: { pasta: string } & Record<string, unknown>): Promise<boolean>;
+  copiarPasta(caminho: string): void;
   mudar(p: { titulo?: string; pasta?: string | null; ia?: { provedor: Provedor; modelo: string } | null; ativa?: boolean; liberada?: boolean }): Promise<void>;
   ajustar(plano: string, etapa: string | undefined, ia: Provedor | "auto", modelo: string): Promise<void>;
   comecar(plano: string): Promise<void>;
@@ -191,6 +203,7 @@ export const useLoja = create<Loja>()((set, get) => {
     versao: "",
     rota: typeof location === "undefined" ? { tela: "nova" } : lerRota(location.hash),
     sessoes: [],
+    projetos: [],
     aoVivo: {},
     rev: 0,
     aberta: undefined,
@@ -239,7 +252,7 @@ export const useLoja = create<Loja>()((set, get) => {
     async carregarSessoes() {
       try {
         const lista = await pedir<ListaDeSessoes>("/api/sessoes");
-        set({ sessoes: lista.sessoes, aoVivo: lista.aoVivo, rev: lista.rev, ligado: true });
+        set({ sessoes: lista.sessoes, projetos: lista.projetos, aoVivo: lista.aoVivo, rev: lista.rev, ligado: true });
       } catch (erro) {
         if ((erro as { status?: number }).status === 0) set({ ligado: false });
         throw erro;
@@ -326,13 +339,14 @@ export const useLoja = create<Loja>()((set, get) => {
       }
     },
 
-    async enviar(texto, arquivos) {
+    async enviar(texto, arquivos, programar) {
       const rota = get().rota;
       try {
         let id = rota.tela === "conversa" ? rota.id : undefined;
         if (!id) {
           const { rascunho } = get();
-          const { sessao } = await pedir<{ sessao: Sessao }>("/api/sessoes", { ...(rascunho.pasta ? { pasta: rascunho.pasta } : {}), ...(rascunho.ia ? { ia: rascunho.ia } : {}) });
+          const pasta = rota.tela === "projeto" ? rota.pasta : rascunho.pasta;
+          const { sessao } = await pedir<{ sessao: Sessao }>("/api/sessoes", { ...(pasta ? { pasta } : {}), ...(rascunho.ia ? { ia: rascunho.ia } : {}), ...(programar ? { programar } : {}) });
           id = sessao.id;
           set({ rascunho: {}, sessoes: [sessao, ...get().sessoes] });
           get().irPara({ tela: "conversa", id });
@@ -344,6 +358,32 @@ export const useLoja = create<Loja>()((set, get) => {
         get().avisar(mensagemDe(erro));
         return false;
       }
+    },
+
+    async criarProjeto(nome, pasta) {
+      try {
+        const { projeto } = await pedir<{ projeto: Projeto }>("/api/projetos", { nome, ...(pasta ? { pasta } : {}) });
+        await get().carregarSessoes();
+        get().irPara({ tela: "projeto", pasta: projeto.pasta });
+        return true;
+      } catch (erro) {
+        get().avisar(mensagemDe(erro));
+        return false;
+      }
+    },
+    async noProjeto(acao, corpo) {
+      try {
+        await pedir(`/api/projetos/${acao}`, corpo);
+        if (acao !== "abrir") await get().carregarSessoes();
+        return true;
+      } catch (erro) {
+        get().avisar(mensagemDe(erro));
+        return false;
+      }
+    },
+    copiarPasta(caminho) {
+      void navigator.clipboard?.writeText(caminho).catch(() => undefined);
+      get().avisar(`A pasta: ${caminho} (copiada).`);
     },
 
     mudar: (p) => naAberta((id) => pedir(rotaSessao(id, "mudar"), p)),

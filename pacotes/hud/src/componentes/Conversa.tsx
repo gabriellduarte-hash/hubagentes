@@ -4,18 +4,21 @@
  * uma execução rodando, ele manda um recado). Os pedidos de confirmação ficam logo em cima do campo,
  * para não se perderem no texto.
  */
-import { type EstadoDaExecucao, type EventoDaSessao, type EventoDaSessaoDe, execucaoAberta, type PlanoDaSessao, planoProposto, planosDaSessao, type Provedor, quandoEmPalavras } from "@hubagentes/nucleo";
+import { type EstadoDaExecucao, type EventoDaSessao, type EventoDaSessaoDe, execucaoAberta, type PlanoDaSessao, planoProposto, planosDaSessao, type Provedor, type Sessao } from "@hubagentes/nucleo";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { nomeDaIa } from "../ias";
 import { useLoja } from "../loja";
+import { nomeDoProjeto } from "../projetos";
 import type { AoVivo } from "../tipos";
 import { arquivosDaConversa, type BlocoDaConversa, blocosDaConversa, copiasDesfeitas, duracao, rotuloCurto, ultimaExecucao } from "../transcricao";
 import { Entrada } from "./Entrada";
 import { Etapas } from "./Etapas";
 import { Execucao, Sinal, useAgora } from "./Execucao";
 import { ComecaSozinha } from "./Gatilhos";
-import { Reticencias, Simbolo } from "./icones";
+import { Simbolo } from "./icones";
 import { ArquivosDaConversa, Markdown } from "./Markdown";
+import { Menu, NomeNoTitulo, Opcao } from "./Menu";
+import { quandoComeca } from "./Paginas";
 import { LinhaDoPlano, ListaDoPlano } from "./Plano";
 import { IrPara, Pedido, PedidoNoRegistro } from "./Registro";
 import { NomeDaIa } from "./Seletor";
@@ -112,6 +115,8 @@ export function Conversa() {
   const ultimaDoPlano = new Map(blocos.flatMap((b) => (b.tipo === "execucao" && b.execucao.plano ? [[b.execucao.plano.id, b.id] as const] : [])));
   const proposto = blocos.some((b) => b.tipo === "plano" && b.ativo);
 
+  const quando = quandoComeca(s, carregada.gatilhos, (x) => useLoja.getState().sessoes.find((o) => o.id === x)?.titulo ?? x);
+
   const emEtapas = vista === "etapas" && cab.etapas.length > 0;
   const irParaEtapa = (etapa: string) => {
     setVista("terminal");
@@ -166,10 +171,10 @@ export function Conversa() {
   return (
     <ArquivosDaConversa.Provider value={arquivos}>
       <header className="cabeca">
-        <Titulo titulo={s.titulo} />
-        {s.agendamento ? (
+        <Titulo sessao={s} />
+        {quando ? (
           <span className="cabeca-quando">
-            {quandoEmPalavras(s.agendamento).replace(/^./, (c) => c.toLowerCase())}
+            {quando}
             {s.ativa ? "" : ", pausada"}
           </span>
         ) : null}
@@ -288,101 +293,75 @@ function RespostaAoVivo(props: { resposta: NonNullable<AoVivo["resposta"]> }) {
   );
 }
 
-/** O nome da conversa; "Renomear" troca ele por um campo. */
-function Titulo(props: { titulo: string }) {
+/** O nome da conversa, com o do projeto antes (D120: volta para a página dele). */
+function Titulo(props: { sessao: Sessao }) {
+  const { titulo, pasta } = props.sessao;
   const renomeando = useLoja((s) => s.renomeando);
-  const [texto, setTexto] = useState(props.titulo);
-  useEffect(() => setTexto(props.titulo), [props.titulo]);
-  if (!renomeando) return <h1>{props.titulo}</h1>;
-  const fechar = () => useLoja.setState({ renomeando: false });
-  const salvar = () => {
-    fechar();
-    const novo = texto.trim();
-    if (novo && novo !== props.titulo) void useLoja.getState().mudar({ titulo: novo });
-    else setTexto(props.titulo);
-  };
+  const projetos = useLoja((s) => s.projetos);
+  const loja = useLoja.getState;
   return (
-    <input
-      className="titulo-campo"
-      aria-label="Nome da conversa"
-      value={texto}
-      autoFocus
-      onFocus={(e) => e.target.select()}
-      onChange={(e) => setTexto(e.target.value)}
-      onBlur={salvar}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") salvar();
-        if (e.key === "Escape") {
-          e.preventDefault();
-          setTexto(props.titulo);
-          fechar();
-        }
-      }}
-    />
+    <div className="trilha">
+      {pasta && !renomeando ? (
+        <>
+          <button type="button" title={`Projeto: ${pasta}`} onClick={() => loja().irPara({ tela: "projeto", pasta })}>
+            {nomeDoProjeto(projetos, pasta)}
+          </button>
+          <span aria-hidden="true">/</span>
+        </>
+      ) : null}
+      <NomeNoTitulo nome={titulo} rotulo="Nome da conversa" editando={renomeando} aoSalvar={(novo) => void loja().mudar({ titulo: novo })} aoFechar={() => useLoja.setState({ renomeando: false })} />
+    </div>
   );
 }
 
 function MenuDaConversa(props: { aoComecaSozinha: () => void }) {
   const aberta = useLoja((s) => s.aberta);
-  const [aberto, setAberto] = useState(false);
-  const [apagar, setApagar] = useState(false);
-  const caixa = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!aberto) return setApagar(false);
-    const fora = (e: MouseEvent) => {
-      if (!caixa.current?.contains(e.target as Node)) setAberto(false);
-    };
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setAberto(false);
-    };
-    document.addEventListener("mousedown", fora);
-    document.addEventListener("keydown", tecla, true);
-    return () => {
-      document.removeEventListener("mousedown", fora);
-      document.removeEventListener("keydown", tecla, true);
-    };
-  }, [aberto]);
   if (!aberta) return null;
   const s = aberta.sessao;
   const loja = useLoja.getState;
-  const item = (texto: string, nota: string, fazer: () => void, fica = false) => (
-    <li>
-      <button
-        type="button"
-        className="opcao"
-        onClick={() => {
-          if (!fica) setAberto(false);
-          fazer();
-        }}
-      >
-        <span className="opcao-nome">{texto}</span>
-        {nota ? <span className="nota">{nota}</span> : null}
-      </button>
-    </li>
-  );
   return (
-    <div className="menu-caixa" ref={caixa}>
-      <button type="button" className="botao-icone" aria-label="Mais opções da conversa" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-        <Reticencias />
-      </button>
-      {aberto ? (
-        <ul className="menu a-direita" aria-label="Opções da conversa">
-          {item("Começa sozinha…", s.agendamento ? "horário e gatilhos" : "gatilhos", props.aoComecaSozinha)}
-          {item("Renomear", "", () => useLoja.setState({ renomeando: true }))}
-          {item("Abrir a pasta", "", () => void loja().abrirArquivo(""))}
-          {item("Copiar o caminho da pasta", "", () => {
-            void navigator.clipboard?.writeText(aberta.pasta).catch(() => undefined);
-            loja().avisar(`A pasta da conversa: ${aberta.pasta} (copiada).`);
-          })}
-          {item("Baixar o log", "tudo o que aconteceu", () => loja().baixarLog())}
-          {s.liberada
-            ? item("Voltar a pedir confirmação", "agora: tudo permitido", () => void loja().mudar({ liberada: false }))
-            : item("Permitir tudo nesta conversa", "menos enviar", () => void loja().mudar({ liberada: true }))}
-          {apagar ? item("Apagar mesmo", "os arquivos ficam na pasta", () => void loja().apagar(s.id)) : item("Apagar a conversa", "", () => setApagar(true), true)}
-        </ul>
-      ) : null}
-    </div>
+    <Menu rotulo="Mais opções da conversa">
+      {(fechar) => {
+        const item = (nome: string, nota: string, fazer: () => void) => (
+          <Opcao
+            nome={nome}
+            nota={nota}
+            aoEscolher={() => {
+              fechar();
+              fazer();
+            }}
+          />
+        );
+        return (
+          <>
+            {item("Começa sozinha…", s.agendamento ? "horário e gatilhos" : "gatilhos", props.aoComecaSozinha)}
+            {item("Renomear", "", () => useLoja.setState({ renomeando: true }))}
+            {item("Abrir a pasta", "", () => void loja().abrirArquivo(""))}
+            {item("Copiar o caminho da pasta", "", () => loja().copiarPasta(aberta.pasta))}
+            {item("Baixar o log", "tudo o que aconteceu", () => loja().baixarLog())}
+            {s.liberada
+              ? item("Voltar a pedir confirmação", "agora: tudo permitido", () => void loja().mudar({ liberada: false }))
+              : item("Permitir tudo nesta conversa", "menos enviar", () => void loja().mudar({ liberada: true }))}
+            <ApagarConversa id={s.id} aoFechar={fechar} />
+          </>
+        );
+      }}
+    </Menu>
+  );
+}
+
+/** Apagar pede um segundo clique, no mesmo lugar. */
+function ApagarConversa(props: { id: string; aoFechar: () => void }) {
+  const [certeza, setCerteza] = useState(false);
+  if (!certeza) return <Opcao nome="Apagar a conversa" aoEscolher={() => setCerteza(true)} />;
+  return (
+    <Opcao
+      nome="Apagar mesmo"
+      nota="os arquivos ficam na pasta"
+      aoEscolher={() => {
+        props.aoFechar();
+        void useLoja.getState().apagar(props.id);
+      }}
+    />
   );
 }

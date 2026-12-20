@@ -33,6 +33,8 @@ const DESENHOS = {
   busca: "M8.8 3.2a5.6 5.6 0 1 0 .01 0M13 13l4 4",
   comando: "M4 5.5 8.5 10 4 14.5M10.5 14.5H16",
   fechar: "M5 5l10 10M15 5 5 15",
+  instrucoes: "M5 3.5h10v13H5zM7.8 7.2h4.4M7.8 10h4.4M7.8 12.8h2.4",
+  contexto: "M10 3.2 16.8 7 10 10.8 3.2 7zM3.2 10.4 10 14.2l6.8-3.8M3.2 13.6l6.8 3.8 6.8-3.8",
   conversa: "M3.5 5.5h13v8.5H9l-3.5 3v-3h-2z",
 } as const;
 export type NomeDoDesenho = keyof typeof DESENHOS;

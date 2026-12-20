@@ -52,8 +52,8 @@ export function Lateral() {
     loja().irPara(r);
     if (!fixo) abrirEm(0, false);
   };
-  const item = (tela: Exclude<Rota["tela"], "conversa">, nome: string, extra: { conta?: string | undefined; ponto?: "espera" | "rodando" | undefined } = {}) => (
-    <button type="button" className="nav" aria-current={rota.tela === tela ? "page" : undefined} aria-label={extra.ponto === "espera" ? `${nome}: esperando você` : nome} onClick={() => ir({ tela })}>
+  const item = (tela: Exclude<Rota["tela"], "conversa" | "projeto">, nome: string, extra: { conta?: string | undefined; ponto?: "espera" | "rodando" | undefined } = {}) => (
+    <button type="button" className="nav" aria-current={rota.tela === tela || (rota.tela === "projeto" && tela === "projetos") ? "page" : undefined} aria-label={extra.ponto === "espera" ? `${nome}: esperando você` : nome} onClick={() => ir({ tela })}>
       <span className="nav-icone">
         <Desenho nome={tela as NomeDoDesenho} />
         {extra.ponto ? <span className={`ponto ${extra.ponto}`} /> : null}

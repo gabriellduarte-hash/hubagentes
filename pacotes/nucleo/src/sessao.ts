@@ -11,6 +11,7 @@ import { type Agendamento, AnexoDaConversa } from "./esquema";
 import { nomeCurto, ORDEM_PROVEDORES, PROVEDORES, type Provedor, tipoDeIa, viaDoMotor } from "./ia";
 import type { Afazer } from "./motor";
 import { NOME_DO_APP } from "./nome";
+import { instrucoesDoProjeto } from "./projeto";
 import { lerAgendamento } from "./quando";
 
 // ───────────────────────────── os tipos ─────────────────────────────
@@ -40,6 +41,8 @@ export interface PlanoDaSessao {
   /** O horário como a pessoa disse ("toda segunda às 8h"). */
   quando?: string | undefined;
   agendamento?: Agendamento | undefined;
+  /** D120: em vez de um horário, o plano roda quando algo acontece (um arquivo novo, por exemplo). */
+  gatilho?: GatilhoDaSessao | undefined;
   etapas: EtapaDoPlano[];
   /** proposto: espera a pessoa; aprovado: virou execução ou agendamento; trocado: outro plano veio no lugar. */
   estado: "proposto" | "aprovado" | "trocado";
@@ -61,6 +64,8 @@ export interface Sessao {
   /** A tarefa que repete: o plano aprovado roda neste horário. */
   agendamento?: Agendamento | undefined;
   fuso?: string | undefined;
+  /** D120: quando o trabalho começa sozinho, escolhido antes do plano (o "Programar" do projeto). */
+  programar?: { agendamento?: Agendamento | undefined; gatilho?: GatilhoDaSessao | undefined } | undefined;
   /** O plano que o agendamento e os gatilhos rodam. */
   plano?: string | undefined;
   /** Pausada: o agendamento e os gatilhos não disparam. */
@@ -462,9 +467,9 @@ export function linhaDoResumo(sessao: Pick<Sessao, "id" | "titulo">, eventos: re
 const cortar = (texto: string, limite: number) => (texto.length > limite ? `${texto.slice(0, limite)}\n[… cortado: mais ${texto.length - limite} caracteres]` : texto);
 
 /** O texto dos arquivos anexados, para a IA ler. */
-export function textoDosArquivos(arquivos: readonly AnexoDaConversa[] | undefined): string {
+export function textoDosArquivos(arquivos: readonly AnexoDaConversa[] | undefined, limite: number = LIMITES_DA_SESSAO.arquivos): string {
   if (!arquivos?.length) return "";
-  let resto: number = LIMITES_DA_SESSAO.arquivos;
+  let resto = limite;
   const partes: string[] = [];
   for (const a of arquivos) {
     const texto = cortar(a.texto, Math.max(0, resto));
@@ -609,6 +614,10 @@ export interface EntradaDaConversa {
   email?: boolean | undefined;
   /** D118: a conversa ainda não tem um nome dado pela IA: pede um junto com a resposta. */
   semNome?: boolean | undefined;
+  /** D120: o projeto da conversa (o nome e as instruções). */
+  projeto?: { nome: string; instrucoes?: string | undefined } | undefined;
+  /** D120: o que faz o plano começar sozinho, já escolhido ("quando chegar ou mudar um arquivo…"). */
+  comeca?: string | undefined;
 }
 
 /** As instruções da IA da conversa: responder, ou propor o plano (D114). */
@@ -639,6 +648,11 @@ export function instrucoesDaSessao(e: EntradaDaConversa): string {
     '- titulo do plano: o nome do trabalho, de 2 a 5 palavras, simples e direto, sem verbo ("Planilha de vendas", "Site da padaria"). Ele vira o nome da conversa e da pasta.',
     '- titulo de cada etapa: curto, com verbo no infinitivo ("Criar a planilha de vendas"). descricao: uma ou duas frases na primeira pessoa ("Crio…, salvo em…").',
     "- depois_de: os números (1, 2…) das etapas que precisam terminar antes desta. [] para começar junto com outras independentes. Sem o campo: depois da anterior.",
+    ...(e.comeca
+      ? [
+          `- Este plano vai começar sozinho ${e.comeca}: a pessoa já escolheu isso e o hub vigia. Deixe "quando" vazio, não planeje etapa para esperar nem vigiar, e escreva as etapas para o que acontece a cada vez (o nome do arquivo novo chega junto com o pedido de cada execução).`,
+        ]
+      : []),
     '- quando: se o pedido diz que repete ou tem horário ("toda segunda às 8h", "amanhã às 14h"), escreva como a pessoa disse; senão, "".',
     "- resumo: uma frase com o que você vai entregar, na primeira pessoa.",
     "- Se a pessoa pede para mudar um plano que você propôs, mande o plano inteiro de novo, já mudado.",
@@ -647,15 +661,18 @@ export function instrucoesDaSessao(e: EntradaDaConversa): string {
     "Sobre a própria conversa:",
     "- O histórico abaixo traz o que cada execução entregou e o erro de cada etapa que não foi concluída. Responda com esses fatos; não diga que algo foi feito se está como não concluído.",
     '- Se ela pede o log da conversa, diga que está no menu ⋯ da conversa, em "Baixar o log": o hub grava tudo, com os comandos, as saídas e os erros.',
+    ...(e.projeto?.instrucoes?.trim() ? ["", instrucoesDoProjeto(e.projeto)] : []),
   ]
     .filter((l, i, todas) => l !== "" || todas[i - 1] !== "")
     .join("\n");
 }
 
+const TITULO_DO_CONTEXTO = "## Os arquivos do projeto (material de consulta)";
+
 /** O pedido da IA da conversa: a conversa até aqui e a mensagem nova (com os arquivos). */
-export function pedidoDaSessao(p: { historico: string; mensagem: string; arquivos?: readonly AnexoDaConversa[] | undefined }): string {
+export function pedidoDaSessao(p: { historico: string; mensagem: string; arquivos?: readonly AnexoDaConversa[] | undefined; doProjeto?: string | undefined }): string {
   const arquivos = textoDosArquivos(p.arquivos);
-  return [p.historico ? `## A conversa até aqui\n\n${p.historico}` : "", `## A mensagem nova da pessoa\n\n${p.mensagem}`, arquivos ? `## Os arquivos da mensagem\n\n${arquivos}` : ""]
+  return [p.doProjeto ? `${TITULO_DO_CONTEXTO}\n\n${p.doProjeto}` : "", p.historico ? `## A conversa até aqui\n\n${p.historico}` : "", `## A mensagem nova da pessoa\n\n${p.mensagem}`, arquivos ? `## Os arquivos da mensagem\n\n${arquivos}` : ""]
     .filter(Boolean)
     .join("\n\n");
 }
@@ -671,6 +688,8 @@ export interface EntradaDaEtapa {
   pdf?: boolean | undefined;
   /** D115: há uma conta para enviar e-mail (esta IA pode não receber a ferramenta). */
   email?: boolean | undefined;
+  /** D120: o projeto da conversa (o nome e as instruções). */
+  projeto?: { nome: string; instrucoes?: string | undefined } | undefined;
 }
 
 /** As instruções de uma etapa: fazer por inteiro, com liberdade na pasta e cuidado só com o que sai. */
@@ -698,6 +717,7 @@ export function instrucoesDaEtapa(e: EntradaDaEtapa): string {
     "- Um comando deu erro? Leia o erro, corrija e tente de outro jeito. Não pare no primeiro erro.",
     "- No fim, escreva em poucas linhas o que você fez e onde ficou (os caminhos dos arquivos, a partir da pasta de trabalho). Esse texto é a sua entrega.",
     "- Se algo que a pessoa pediu ficou sem fazer, mesmo depois de tentar outro jeito, termine com <nao_concluida>o que faltou e por quê, com o erro exato</nao_concluida>. Nunca diga que fez o que não fez.",
+    e.projeto?.instrucoes?.trim() ? `\n${instrucoesDoProjeto(e.projeto)}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -707,6 +727,8 @@ export function instrucoesDaEtapa(e: EntradaDaEtapa): string {
 export function pedidoDaEtapa(p: {
   pedido: string;
   arquivos?: readonly AnexoDaConversa[] | undefined;
+  /** D120: o texto dos arquivos do projeto. */
+  doProjeto?: string | undefined;
   historico?: string | undefined;
   plano: PlanoDaSessao;
   etapa: EtapaDoPlano;
@@ -725,6 +747,7 @@ export function pedidoDaEtapa(p: {
   return [
     `## O pedido da pessoa\n\n${p.pedido}`,
     arquivos ? `## Os arquivos do pedido\n\n${arquivos}` : "",
+    p.doProjeto ? `${TITULO_DO_CONTEXTO}\n\n${p.doProjeto}` : "",
     p.historico ? `## A conversa antes do pedido\n\n${p.historico}` : "",
     total > 1 ? `## O plano: ${p.plano.titulo}\n\n${planoEmTexto}` : "",
     p.entregas.length ? `## O que as etapas anteriores entregaram\n\n${p.entregas.map((e) => `### ${e.titulo}${e.via ? ` (${e.via})` : ""}\n${cortar(e.texto, LIMITES_DA_SESSAO.entrega)}`).join("\n\n")}` : "",

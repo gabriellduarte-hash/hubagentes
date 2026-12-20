@@ -9,7 +9,7 @@
 import { execFile } from "node:child_process";
 import { type Dirent, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { combinaComPadrao, descreverGatilhoDaSessao, execucoesDaSessao, type Gatilho, GatilhoDaSessao, type MotivoDaExecucao } from "@hubagentes/nucleo";
+import { combinaComPadrao, descreverGatilhoDaSessao, execucoesDaSessao, type Gatilho, GatilhoDaSessao, type MotivoDaExecucao, planosDaSessao } from "@hubagentes/nucleo";
 import type { Banco } from "./banco";
 import type { Permissoes } from "./permissoes";
 
@@ -173,11 +173,17 @@ export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
     criar(sessao, bruto) {
       const s = op.banco.sessao(sessao);
       if (!s) throw new Error("Essa conversa não existe mais.");
-      if (!s.plano) throw new Error("Agende um plano nesta conversa antes: o gatilho roda o plano dela.");
+      // D120: sem horário, vale o último plano que a pessoa aprovou (o que ela já rodou uma vez).
+      const plano = s.plano ?? [...planosDaSessao(op.banco.eventos(sessao)).values()].reverse().find((p) => p.estado === "aprovado")?.id;
+      if (!plano) throw new Error("Comece ou agende um plano nesta conversa antes: o gatilho roda o plano dela.");
       const lido = GatilhoDaSessao.safeParse(bruto);
       if (!lido.success) throw new Error(lido.error.issues[0]?.message ?? "Gatilho inválido.");
       if (lido.data.tipo === "conversa" && lido.data.sessao === sessao) throw new Error("Escolha outra conversa (não a própria).");
+      // O mesmo gatilho de novo (um plano mudado e agendado outra vez): liga o que já existe.
+      const igual = lista().find((g) => g.sessao === sessao && JSON.stringify(g.gatilho) === JSON.stringify(lido.data));
+      if (igual) return igual.ativo ? igual : mudar(igual.id, (g) => ({ ...g, ativo: true }));
       const g: Gatilho = { id: novoId(), sessao, gatilho: lido.data, ativo: true, criado_em: agora().toISOString() };
+      if (!s.plano) op.banco.mudarSessao(sessao, (x) => ({ ...x, plano }));
       gravar([...lista(), g]);
       return g;
     },

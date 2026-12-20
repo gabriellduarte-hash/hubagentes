@@ -2,7 +2,7 @@
  * "Começa sozinha": o horário e os gatilhos de uma conversa. Os dois rodam o plano guardado dela
  * (o último agendado). Pausar para tudo sem apagar.
  */
-import { descreverGatilhoDaSessao, type GatilhoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
+import { descreverGatilhoDaSessao, type GatilhoDaSessao, planosDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
 import { useEffect, useState } from "react";
 import { useLoja } from "../loja";
 import { Desenho } from "./icones";
@@ -30,6 +30,7 @@ export function ComecaSozinha(props: { aoFechar: () => void }) {
   const s = aberta.sessao;
   const nome = (id: string) => sessoes.find((x) => x.id === id)?.titulo ?? id;
   const outras = sessoes.filter((x) => x.id !== s.id);
+  const temPlano = !!s.plano || [...planosDaSessao(aberta.eventos).values()].some((p) => p.estado === "aprovado");
 
   const criar = async () => {
     setErro(undefined);
@@ -61,9 +62,9 @@ export function ComecaSozinha(props: { aoFechar: () => void }) {
           </button>
         </div>
 
-        {!s.plano ? (
+        {!temPlano ? (
           <p className="prosa">
-            Primeiro agende um plano nesta conversa (peça com o horário, como "toda segunda às 8h", e clique em Agendar). O horário e os gatilhos rodam esse plano.
+            Primeiro comece ou agende um plano nesta conversa: é ele que o horário e os gatilhos rodam. Para um horário, peça com ele ("toda segunda às 8h").
           </p>
         ) : (
           <>

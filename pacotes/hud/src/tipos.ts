@@ -2,7 +2,7 @@
  * O que o hub devolve ao painel (as formas das respostas da API). O painel não importa o servidor:
  * os tipos das conversas vêm do núcleo; os das conexões ficam aqui.
  */
-import type { Afazer, Gatilho, ModeloIa, Provedor, Sessao } from "@hubagentes/nucleo";
+import type { Afazer, Gatilho, ModeloIa, Projeto, Provedor, Sessao } from "@hubagentes/nucleo";
 
 export interface TrabalhoAoVivo {
   fase: "pensando" | "ferramenta" | "permissao" | "delegando";
@@ -42,6 +42,7 @@ export interface AoVivo {
 
 export interface ListaDeSessoes {
   sessoes: Sessao[];
+  projetos: Projeto[];
   aoVivo: Record<string, AoVivo>;
   rev: number;
 }

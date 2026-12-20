@@ -9,8 +9,10 @@ import { anexar } from "../anexos";
 import { mensagemDe } from "../api";
 import { baseDasIas } from "../ias";
 import { useLoja } from "../loja";
+import { nomeDoProjeto, projetosDe } from "../projetos";
 import { Desenho } from "./icones";
-import { EscolherPasta, nomeDaPasta } from "./Pastas";
+import { Menu, Opcao } from "./Menu";
+import { EscolherPasta } from "./Pastas";
 import { SeletorDeIa } from "./Seletor";
 
 export function Entrada(props: {
@@ -19,6 +21,8 @@ export function Entrada(props: {
   autoFocus?: boolean | undefined;
   /** Há uma execução aberta: o texto é um recado (sem IA, pasta nem anexo). */
   recado?: boolean | undefined;
+  /** Na página de um projeto (D120): a conversa nasce nesta pasta, sem escolher outra. */
+  projeto?: string | undefined;
   /** O que aparece no lugar dos seletores durante a execução (quem trabalha, há quanto tempo). */
   situacao?: ReactNode;
 }) {
@@ -150,9 +154,7 @@ export function Entrada(props: {
         ) : (
           <>
             <SeletorDeIa provedor={ia?.provedor ?? "auto"} modelo={ia?.modelo ?? ""} aoMudar={mudarIa} rotulo="da conversa" vai={principal} />
-            <button type="button" className="texto-botao" onClick={() => setEscolherPasta(true)} title={pasta ?? "Os arquivos vão para uma pasta da conversa, na pasta do hub"}>
-              {pasta ? `projeto ${nomeDaPasta(pasta)}` : "sem projeto"}
-            </button>
+            {props.projeto ? null : <SeletorDeProjeto pasta={pasta} aoMudar={mudarPasta} aoProcurar={() => setEscolherPasta(true)} />}
             <button type="button" className="texto-botao" onClick={() => arquivo.current?.click()}>
               anexar
             </button>
@@ -176,5 +178,35 @@ export function Entrada(props: {
       </div>
       {escolherPasta ? <EscolherPasta inicial={pasta} aoEscolher={mudarPasta} aoFechar={() => setEscolherPasta(false)} /> : null}
     </div>
+  );
+}
+
+const PROJETOS_NO_MENU = 7;
+
+/** "projeto loja" ou "sem projeto": os projetos mais recentes, ou outra pasta do computador. */
+function SeletorDeProjeto(props: { pasta: string | undefined; aoMudar: (pasta: string | null) => void; aoProcurar: () => void }) {
+  const sessoes = useLoja((s) => s.sessoes);
+  const guardados = useLoja((s) => s.projetos);
+  const { pasta } = props;
+  return (
+    <Menu rotulo="Projeto da conversa" lado="para-cima" botao={{ texto: pasta ? `projeto ${nomeDoProjeto(guardados, pasta)}` : "sem projeto", titulo: pasta ?? "Os arquivos vão para uma pasta da conversa, na pasta do hub" }}>
+      {(fechar) => {
+        const escolher = (fazer: () => void) => () => {
+          fechar();
+          fazer();
+        };
+        return (
+          <>
+            {projetosDe(sessoes, guardados)
+              .slice(0, PROJETOS_NO_MENU)
+              .map((p) => (
+                <Opcao key={p.pasta} nome={p.nome} atual={p.pasta === pasta} aoEscolher={escolher(() => props.aoMudar(p.pasta))} />
+              ))}
+            <Opcao nome="Outra pasta…" aoEscolher={escolher(props.aoProcurar)} />
+            <Opcao nome="Sem projeto" atual={!pasta} aoEscolher={escolher(() => props.aoMudar(null))} />
+          </>
+        );
+      }}
+    </Menu>
   );
 }
