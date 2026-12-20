@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 import { type Agendamento, AnexoDaConversa } from "./esquema";
-import { PROVEDORES, type Provedor, viaDoMotor } from "./ia";
+import { nomeCurto, ORDEM_PROVEDORES, PROVEDORES, type Provedor, tipoDeIa, viaDoMotor } from "./ia";
 import type { Afazer } from "./motor";
 import { lerAgendamento } from "./quando";
 
@@ -257,6 +257,44 @@ export function etapasEmParalelo(plano: Pick<PlanoDaSessao, "etapas">): Set<stri
   for (const [id, n] of nivel) porNivel.set(n, [...(porNivel.get(n) ?? []), id]);
   for (const ids of porNivel.values()) if (ids.length > 1) for (const id of ids) juntas.add(id);
   return juntas;
+}
+
+/** A IA que vai rodar uma etapa. `escolha`: o porquê, quando o "Automático" dividiu as etapas. */
+export interface IaDaEtapa {
+  provedor: Provedor;
+  modelo: string;
+  escolha?: string | undefined;
+}
+
+/**
+ * D116: a IA de cada etapa do plano. A escolhida no cartão vale sempre. No "Automático", é a da
+ * conversa; as etapas que rodam juntas se dividem entre ela e as outras de assinatura ou do
+ * computador. O servidor usa isto para rodar, e o painel para mostrar antes de começar.
+ */
+export function iasDoPlano(plano: Pick<PlanoDaSessao, "etapas">, base: { provedor: Provedor; modelo: string }, conectadas: readonly Provedor[]): Map<string, IaDaEtapa> {
+  const juntas = etapasEmParalelo(plano);
+  const nivel = new Map<string, number>();
+  for (const e of plano.etapas) nivel.set(e.id, e.depois_de.length ? Math.max(...e.depois_de.map((d) => nivel.get(d) ?? 0)) + 1 : 0);
+  // Sempre na mesma ordem: o painel e o servidor recebem as conectadas em ordens diferentes.
+  const pool = [base.provedor, ...ORDEM_PROVEDORES.filter((p) => conectadas.includes(p) && p !== base.provedor && tipoDeIa(p) !== "nuvem")];
+  const vez = new Map<number, number>();
+  const ias = new Map<string, IaDaEtapa>();
+  for (const e of plano.etapas) {
+    if (e.ia !== "auto") ias.set(e.id, { provedor: e.ia, modelo: e.modelo });
+    else if (!juntas.has(e.id)) ias.set(e.id, { provedor: base.provedor, modelo: base.modelo });
+    else {
+      const n = nivel.get(e.id)!;
+      const i = vez.get(n) ?? 0;
+      vez.set(n, i + 1);
+      const provedor = pool[i % pool.length]!;
+      ias.set(e.id, {
+        provedor,
+        modelo: provedor === base.provedor ? base.modelo : "",
+        ...(pool.length > 1 ? { escolha: `Automático: as etapas que rodam juntas foram divididas entre ${pool.map(nomeCurto).join(", ")}` } : {}),
+      });
+    }
+  }
+  return ias;
 }
 
 // ───────────────────────────── a execução, pelos eventos ─────────────────────────────

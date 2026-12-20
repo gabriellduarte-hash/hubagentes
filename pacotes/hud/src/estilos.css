@@ -814,6 +814,7 @@ a:focus-visible {
 }
 .etapa-textos {
   flex: 1;
+  overflow-wrap: anywhere;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -853,6 +854,7 @@ a:focus-visible {
 }
 .canvas-cartao {
   width: 182px;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -915,7 +917,9 @@ a:focus-visible {
 }
 
 /* ───────────── o terminal (Main) ───────────── */
+/* As barras de rolagem de dentro também ficam escuras. */
 .terminal {
+  color-scheme: dark;
   background: var(--t-fundo);
   border: 1px solid var(--t-borda);
   border-radius: 12px;
@@ -966,6 +970,17 @@ a:focus-visible {
 }
 .t-etapa.feita {
   gap: 4px;
+}
+/* D116: a IA da etapa, à vista (não em cinza). */
+.t-ia {
+  display: inline-block;
+  margin: 0 4px;
+  padding: 0 7px;
+  border: 1px solid #4a4843;
+  border-radius: 6px;
+  color: var(--t-texto);
+  background: rgb(255 255 255 / 0.06);
+  white-space: nowrap;
 }
 .t-recuo {
   padding-left: 18px;
@@ -1441,6 +1456,7 @@ button.t-ferramenta-linha:hover .t-fixo.t-mais-apagado {
 }
 .etapa-grande {
   width: 188px;
+  overflow-wrap: anywhere;
   min-height: 156px;
   text-align: left;
   cursor: pointer;

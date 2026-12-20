@@ -3,8 +3,8 @@
  * Claros no plano e na conversa; escuros dentro do terminal (a classe "escuro" num pai).
  */
 import { PROVEDORES, type Provedor, tipoDeIa } from "@hubagentes/nucleo";
-import { useEffect, useRef, useState } from "react";
-import { NOTA_DA_IA, nomeDaIa, notaDoModelo } from "../ias";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { type BaseDasIas, baseDasIas, NOTA_DA_IA, nomeDaIa, notaDoModelo } from "../ias";
 import { useLoja } from "../loja";
 
 export interface OpcaoDoSeletor {
@@ -52,7 +52,7 @@ export function Seletor(props: {
         className="seletor"
         aria-haspopup="true"
         aria-expanded={aberto}
-        aria-label={`${props.rotulo}: ${props.valor}`}
+        aria-label={`${props.rotulo}: ${props.valor}${props.extra ? ` ${props.extra}` : ""}`}
         disabled={props.desativado}
         onClick={() => {
           if (!aberto) props.aoAbrir?.();
@@ -114,6 +114,13 @@ export function opcoesDeModelo(provedor: Provedor | "auto", lista: readonly { id
   ];
 }
 
+/** A base do "Automático" na conversa aberta (muda junto com o seletor dela e com Conectar). */
+export function useBaseDasIas(): BaseDasIas | undefined {
+  const ias = useLoja((s) => s.ias);
+  const daConversa = useLoja((s) => s.aberta?.sessao.ia);
+  return useMemo(() => baseDasIas(daConversa, ias), [daConversa, ias]);
+}
+
 /** O par "IA · modelo" ligado ao hub (as conectadas e os modelos de cada uma). */
 export function SeletoresDeIa(props: {
   provedor: Provedor | "auto";
@@ -123,6 +130,8 @@ export function SeletoresDeIa(props: {
   desativado?: boolean | undefined;
   paraCima?: boolean | undefined;
   rotulo?: string | undefined;
+  /** D116: no Automático, a IA que vai rodar ("Automático · Codex"). */
+  vai?: Provedor | undefined;
 }) {
   const conexoes = useLoja((s) => s.ias.conexoes);
   const modelos = useLoja((s) => (props.provedor === "auto" ? undefined : s.modelos[props.provedor]));
@@ -135,6 +144,7 @@ export function SeletoresDeIa(props: {
       <Seletor
         rotulo={`IA ${rotulo}`}
         valor={nomeDaIa(props.provedor)}
+        extra={props.provedor === "auto" && props.vai ? `· ${nomeDaIa(props.vai)}` : undefined}
         opcoes={opcoesDeIa(conectadas, props.provedor, comAuto)}
         atual={props.provedor}
         aoEscolher={(id) => props.aoMudar(id as Provedor | "auto", "")}

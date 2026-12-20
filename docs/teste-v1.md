@@ -39,7 +39,8 @@ anote onde e tire um print: isso também é resultado do teste.
 por mês."
 
 - [ ] Veio um plano em cartões, e nenhum pedido de arquivo. A planilha fictícia é uma etapa.
-- [ ] Trocar a IA e o modelo de uma etapa funcionou.
+- [ ] No Automático, cada cartão mostra a IA que vai rodar ("Automático · Codex").
+- [ ] Trocar a IA e o modelo de uma etapa funcionou, e só ela mudou de IA.
 - [ ] "Cartões | Canvas" mostra as etapas que rodam juntas na mesma coluna.
 - [ ] "Começar" fechou o cartão do plano ("aprovado") e abriu o terminal.
 
@@ -52,7 +53,7 @@ Com o plano do passo 3 rodando:
 - [ ] A linha de status mostra "Pensando…" ou "Trabalhando…", com "esc para parar".
 - [ ] Um recado ("use valores em reais") chegou à IA. O terminal mostra o recado, e a etapa
       recomeça com ele.
-- [ ] No fim, "■ Pronto em …", com a entrega da última etapa aberta.
+- [ ] No fim, "■ Pronto em …", com as etapas de cada IA e a entrega da última etapa aberta.
 - [ ] O rodapé conta os arquivos mudados uma vez só, mesmo com etapas ao mesmo tempo.
 - [ ] "Terminal | Etapas" troca a vista. Clicar numa etapa volta ao terminal nela.
 - [ ] Cada comando ocupa uma linha, com "Rodou" na horizontal. Um clique abre o comando e a saída

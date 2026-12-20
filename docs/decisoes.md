@@ -5567,3 +5567,32 @@ O fluxo ficou perto do planejado, com quatro problemas:
 - na tela, num hub de teste: o terminal com os comandos longos, a etapa não concluída, "Permitir
   tudo", os cliques nos arquivos, o menu e a tela estreita.
 - **Ainda não testado com o Codex de verdade:** o roteiro está em [teste-v1.md](teste-v1.md).
+
+## D116. Qual IA faz cada etapa, sempre à vista (2026-12-20)
+
+**O teste.** O app rodou direto do código no Linux, com o Codex e o Claude Code de verdade. O pedido do
+teste anterior foi até o fim: planilha, dashboard, análise, PDF e o e-mail, depois da confirmação.
+
+**O que pareceu errado.** Só a etapa 2 foi escolhida para o Claude Code, e a impressão foi de que ele
+fez tudo. Os registros mostram que não: o plano e as etapas 1, 3 e 4 foram do Codex. Conferido em dois
+lugares: nos eventos do hub e no log do próprio Codex, com os mesmos horários. Três motivos
+confundiam:
+- a etapa do Claude Code levou 2 min 49 s dos 4 min 02 s e fez 34 das 40 ações;
+- o nome da IA aparecia em cinza, e o "Automático" do plano não dizia quem ia rodar;
+- o Codex aparecia com dois nomes ("Codex" no painel, "ChatGPT" nas notas e no log).
+
+As conversas do hub também não entram no histórico do Codex: o hub abre threads temporários
+(`ephemeral`). Procurar por elas no terminal do Codex não mostra nada.
+
+**Decisão.**
+- **Uma regra só:** `iasDoPlano` (no núcleo) diz a IA de cada etapa. O servidor usa para rodar, e o
+  painel para mostrar antes de começar. A ordem das IAs é fixa, para os dois darem o mesmo resultado.
+- **No plano:** "Automático · Codex", nos cartões, no canvas, na vista Etapas e no campo da conversa.
+- **No terminal:** o nome da IA em destaque em cada etapa, e na linha do que está acontecendo agora.
+- **No fim:** "Codex: etapas 1, 3 e 4 · Claude Code: etapa 2".
+- **Um nome só:** Codex.
+
+**Também:** um texto longo sem espaços (um e-mail) não sai mais do cartão da etapa, e as barras de
+rolagem dentro do terminal ficam escuras.
+
+**Testado:** testes novos no núcleo e no painel, e a tela num hub de teste com uma cópia da conversa.

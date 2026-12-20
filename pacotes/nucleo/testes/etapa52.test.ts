@@ -13,6 +13,7 @@ import {
   execucoesDaSessao,
   gerarXlsx,
   historicoEmTexto,
+  iasDoPlano,
   instrucoesDaEtapa,
   instrucoesDaSessao,
   leitorDaColuna,
@@ -246,5 +247,30 @@ describe("D115: os números como estão no arquivo", () => {
     expect(textoDoXlsx(xlsx)).toContain("| 2026-01-15 | 1234.56 | a |");
     expect(textoDoXlsx(xlsx, { virgula: true })).toContain("| 2026-01-16 | 12,345 | b |");
     expect(dadosDaTabela("| mês | total |\n|---|---|\n| jan | 1234.56 |\n| fev | 980.1 |").series[0]!.valores).toEqual([1234.56, 980.1]);
+  });
+});
+
+describe("D116: a IA de cada etapa", () => {
+  const etapa = (id: string, depois_de: string[], ia: "auto" | "claude_code" = "auto") => ({ id, titulo: id, descricao: "", depois_de, ia, modelo: "" });
+  const quem = (etapas: ReturnType<typeof etapa>[], conectadas: ("codex" | "claude_code" | "openrouter" | "ollama")[]) =>
+    [...iasDoPlano({ etapas }, { provedor: "codex", modelo: "gpt" }, conectadas)].map(([id, e]) => [id, e.provedor, e.modelo]);
+
+  it("a escolhida no cartão vale só para aquela etapa; as outras ficam com a da conversa", () => {
+    const pedido = [etapa("e1", []), etapa("e2", ["e1"], "claude_code"), etapa("e3", ["e1", "e2"]), etapa("e4", ["e3"])];
+    expect(quem(pedido, ["openrouter", "ollama", "claude_code", "codex"])).toEqual([
+      ["e1", "codex", "gpt"],
+      ["e2", "claude_code", ""],
+      ["e3", "codex", "gpt"],
+      ["e4", "codex", "gpt"],
+    ]);
+  });
+
+  it("as que rodam juntas se dividem, sem usar as IAs da nuvem", () => {
+    const juntas = [etapa("e1", []), etapa("e2", []), etapa("e3", []), etapa("e4", ["e1", "e2", "e3"])];
+    expect(quem(juntas, ["openrouter", "claude_code", "codex"]).map((e) => e[1])).toEqual(["codex", "claude_code", "codex", "codex"]);
+    expect(iasDoPlano({ etapas: juntas }, { provedor: "codex", modelo: "" }, ["claude_code", "codex"]).get("e2")?.escolha).toContain("Codex, Claude Code");
+    expect(quem(juntas, ["codex"]).map((e) => e[1])).toEqual(["codex", "codex", "codex", "codex"]);
+    // O painel e o servidor listam as conectadas em ordens diferentes: o resultado é o mesmo.
+    expect(quem(juntas, ["ollama", "claude_code", "codex"])).toEqual(quem(juntas, ["codex", "claude_code", "ollama"]));
   });
 });

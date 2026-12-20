@@ -23,8 +23,9 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 import {
-  type AnexoDaConversa,
+  adaptadorDaIa,
   type Agendamento,
+  type AnexoDaConversa,
   type Buscar,
   caminhosDoComando,
   capacidadesDaIa,
@@ -33,43 +34,42 @@ import {
   emailsDoPedido,
   ErroMotor,
   type EtapaDoPlano,
+  etapasProntas,
   type EventoDaSessao,
   type EventoDoMotor,
-  etapasEmParalelo,
-  etapasProntas,
   execucaoAberta,
   execucoesDaSessao,
+  type FaseDoTrabalho,
+  type Ferramenta,
   FERRAMENTAS,
   FERRAMENTAS_DO_ACP,
   FERRAMENTAS_DO_CLAUDE_CODE,
-  type Ferramenta,
-  type FaseDoTrabalho,
   historicoEmTexto,
+  type IaDaEtapa,
+  iasDoPlano,
   instrucoesDaEtapa,
   instrucoesDaSessao,
-  LIMITES_DA_SESSAO,
   lerEntrega,
   lerResposta,
+  LIMITES_DA_SESSAO,
   type MotivoDaExecucao,
-  type MudancasDaEtapa,
   mudancaNoTrabalho,
+  type MudancasDaEtapa,
   nomeCurto,
   nomeDeArquivo,
-  PROVEDORES,
-  type PedidoProprio,
   pedidoAoRetomar,
   pedidoDaEtapa,
   pedidoDaPropria,
   pedidoDaSessao,
+  type PedidoProprio,
   type PlanoDaSessao,
   type Provedor,
+  PROVEDORES,
   type Sessao,
   tentativaAnterior,
-  tipoDeIa,
   tituloDaSessao,
   usoDaPropria,
   viaDoMotor,
-  adaptadorDaIa,
 } from "@hubagentes/nucleo";
 
 /** As ferramentas que escrevem na pasta (as do hub e as equivalentes das IAs de terminal). */
@@ -365,7 +365,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
   }
 
   /** A IA de uma etapa: a escolhida no cartão, ou a do "Automático". */
-  function iaDaEtapa(s: Sessao, plano: PlanoDaSessao, etapa: EtapaDoPlano): { provedor: Provedor; modelo: string; escolha?: string } {
+  function iaDaEtapa(s: Sessao, plano: PlanoDaSessao, etapa: EtapaDoPlano): IaDaEtapa {
     const conectadas = op.ias.conectadas();
     if (!conectadas.length) throw new ErroMotor("config", "Nenhuma IA conectada.", undefined, { texto: "Conecte uma IA em Conectar e clique em Tentar de novo." });
     if (etapa.ia !== "auto") {
@@ -373,21 +373,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       return { provedor: etapa.ia, modelo: etapa.modelo };
     }
     const base = iaDaConversa(s) ?? { provedor: conectadas[0]!, modelo: "" };
-    const juntas = etapasEmParalelo(plano);
-    if (!juntas.has(etapa.id)) return { provedor: base.provedor, modelo: base.modelo };
-    // As que rodam juntas: divide entre a da conversa e as de assinatura ou do computador.
-    const nivel = new Map<string, number>();
-    for (const e of plano.etapas) nivel.set(e.id, e.depois_de.length ? Math.max(...e.depois_de.map((d) => nivel.get(d) ?? 0)) + 1 : 0);
-    const grupo = plano.etapas.filter((e) => juntas.has(e.id) && nivel.get(e.id) === nivel.get(etapa.id) && e.ia === "auto");
-    const livres = conectadas.filter((p) => p !== base.provedor && tipoDeIa(p) !== "nuvem");
-    const pool = [base.provedor, ...livres];
-    const i = Math.max(0, grupo.findIndex((e) => e.id === etapa.id));
-    const provedor = pool[i % pool.length]!;
-    return {
-      provedor,
-      modelo: provedor === base.provedor ? base.modelo : "",
-      ...(pool.length > 1 ? { escolha: `Automático: as etapas que rodam juntas foram divididas entre ${pool.map(nomeCurto).join(", ")}` } : {}),
-    };
+    return iasDoPlano(plano, base, conectadas).get(etapa.id) ?? base;
   }
 
   const modeloOuPadrao = async (provedor: Provedor, modelo: string) => (modelo && modelo !== "auto" ? modelo : await op.ias.modeloPadrao(provedor));
@@ -635,7 +621,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       return rodarEtapa(sessaoId, execucaoId, plano, etapa, { ...como, troca: provedor ? { provedor, modelo } : troca, vez: vez + 1, ...mais });
     };
     try {
-      const escolhida: { provedor: Provedor; modelo: string; escolha?: string | undefined } = troca ?? iaDaEtapa(s, plano, etapa);
+      const escolhida: IaDaEtapa = troca ?? iaDaEtapa(s, plano, etapa);
       provedor = escolhida.provedor;
       modelo = await modeloOuPadrao(provedor, escolhida.modelo);
       const via = viaDoMotor(provedor, modelo);

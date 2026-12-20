@@ -3,11 +3,11 @@
  * IA e o modelo, "Ajustar" e "Começar". Mais etapas (ou com horário): os cartões numerados, cada
  * um com a sua IA e o seu modelo, ou o canvas; "Mudar o plano" e "Começar"/"Agendar".
  */
-import { etapasEmParalelo, type PlanoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
+import { etapasEmParalelo, iasDoPlano, type PlanoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
 import { useState } from "react";
 import { iaEModelo } from "../ias";
 import { useLoja } from "../loja";
-import { SeletoresDeIa } from "./Seletor";
+import { SeletoresDeIa, useBaseDasIas } from "./Seletor";
 
 const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -32,6 +32,8 @@ export function CartaoDoPlano(props: { plano: PlanoDaSessao; ativo: boolean; /**
   const [vista, setVista] = useState<"cartoes" | "canvas">("cartoes");
   const [ocupado, setOcupado] = useState(false);
   const quando = quandoDoPlano(plano);
+  const ias = useBaseDasIas();
+  const vai = (etapa: string) => (ias ? iasDoPlano(plano, ias.base, ias.conectadas).get(etapa)?.provedor : undefined);
   const agendavel = !!plano.agendamento && plano.agendamento.tipo !== "manual";
 
   const fazer = async (acao: () => Promise<void>) => {
@@ -72,7 +74,7 @@ export function CartaoDoPlano(props: { plano: PlanoDaSessao; ativo: boolean; /**
         <h2>{plano.titulo}</h2>
         {plano.resumo || e.descricao ? <p>{plano.resumo || e.descricao}</p> : null}
         <div className="acoes">
-          <SeletoresDeIa provedor={e.ia} modelo={e.modelo} aoMudar={(ia, modelo) => ajustar(e.id, ia, modelo)} rotulo="do pedido" />
+          <SeletoresDeIa provedor={e.ia} modelo={e.modelo} aoMudar={(ia, modelo) => ajustar(e.id, ia, modelo)} rotulo="do pedido" vai={vai(e.id)} />
           <span className="mola" />
           <button type="button" className="botao" onClick={() => loja().pedirFoco()}>
             Ajustar
@@ -93,7 +95,7 @@ export function CartaoDoPlano(props: { plano: PlanoDaSessao; ativo: boolean; /**
         <strong>
           {quando ?? "Começa agora"} · {plano.etapas.length} etapas
         </strong>
-        <span>{todasAuto ? "Todas começam no automático. Mude a IA ou o modelo onde quiser." : "Mude a IA ou o modelo onde quiser."}</span>
+        <span>{todasAuto ? "No Automático, o cartão mostra a IA que vai rodar. Mude onde quiser." : "Mude a IA ou o modelo onde quiser."}</span>
         <span className="mola" />
         <div className="alternador pequeno" role="group" aria-label="Como ver o plano">
           <button type="button" aria-pressed={vista === "cartoes"} onClick={() => setVista("cartoes")}>
@@ -116,7 +118,7 @@ export function CartaoDoPlano(props: { plano: PlanoDaSessao; ativo: boolean; /**
                 {e.descricao ? <span>{e.descricao}</span> : null}
                 {juntas.has(e.id) ? <span className="junto">roda ao mesmo tempo que outra etapa</span> : null}
               </div>
-              <SeletoresDeIa provedor={e.ia} modelo={e.modelo} aoMudar={(ia, modelo) => ajustar(e.id, ia, modelo)} rotulo={`da etapa ${i + 1}`} />
+              <SeletoresDeIa provedor={e.ia} modelo={e.modelo} aoMudar={(ia, modelo) => ajustar(e.id, ia, modelo)} rotulo={`da etapa ${i + 1}`} vai={vai(e.id)} />
             </li>
           ))}
         </ol>
@@ -130,7 +132,7 @@ export function CartaoDoPlano(props: { plano: PlanoDaSessao; ativo: boolean; /**
                     <div key={e.id} className="canvas-cartao cartao-entra">
                       <span className="n">Etapa {plano.etapas.indexOf(e) + 1}</span>
                       <strong>{e.titulo}</strong>
-                      <span className="chip-mono">{iaEModelo(e.ia, e.modelo)}</span>
+                      <span className="chip-mono">{iaEModelo(e.ia, e.modelo, vai(e.id))}</span>
                     </div>
                   ))}
                 </div>

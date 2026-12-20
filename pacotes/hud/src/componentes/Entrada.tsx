@@ -9,6 +9,7 @@ import { mensagemDe } from "../api";
 import { useLoja } from "../loja";
 import { Clipe, Fechar, Pasta } from "./icones";
 import { EscolherPasta, pastaCurta } from "./Pastas";
+import { baseDasIas } from "../ias";
 import { SeletoresDeIa } from "./Seletor";
 
 export function Entrada(props: { placeholder?: string | undefined; inicial?: string | undefined; autoFocus?: boolean | undefined }) {
@@ -48,6 +49,7 @@ export function Entrada(props: { placeholder?: string | undefined; inicial?: str
 
   const sessao = aberta?.sessao;
   const ia = sessao ? sessao.ia : rascunho.ia;
+  const principal = useLoja((s) => baseDasIas(undefined, s.ias)?.base.provedor);
   const pasta = sessao ? sessao.pasta : rascunho.pasta;
 
   const lerArquivos = async (lista: FileList | File[]) => {
@@ -135,7 +137,7 @@ export function Entrada(props: { placeholder?: string | undefined; inicial?: str
         </div>
       ) : null}
       <div className="entrada-barra">
-        <SeletoresDeIa provedor={ia?.provedor ?? "auto"} modelo={ia?.modelo ?? ""} aoMudar={mudarIa} paraCima rotulo="da conversa" />
+        <SeletoresDeIa provedor={ia?.provedor ?? "auto"} modelo={ia?.modelo ?? ""} aoMudar={mudarIa} paraCima rotulo="da conversa" vai={principal} />
         <button type="button" className="chip-botao" onClick={() => setEscolherPasta(true)} title={pasta ?? "A pasta da conversa, na pasta do hub"}>
           <Pasta /> <span>{pasta ? pastaCurta(pasta) : "pasta do hub"}</span>
         </button>

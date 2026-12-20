@@ -264,7 +264,7 @@ export function pedidoAoRetomar(pedido: string): string {
 
 /** "continuou a conversa de antes no Codex": a nota na linha da etapa (a conversa é a do Codex, não a do ChatGPT). */
 export function textoDaRetomada(provedor: Provedor): string {
-  return `continuou a conversa de antes no ${provedor === "codex" ? "Codex" : nomeCurto(provedor)}`;
+  return `continuou a conversa de antes no ${nomeCurto(provedor)}`;
 }
 
 /**

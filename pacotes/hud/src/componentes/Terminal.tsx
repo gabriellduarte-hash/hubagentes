@@ -9,7 +9,7 @@ import { type KeyboardEvent, useEffect, useState } from "react";
 import { iaEModelo, nomeDaIa } from "../ias";
 import { useLoja } from "../loja";
 import type { AoVivo, TrabalhoAoVivo } from "../tipos";
-import { arquivosDaExecucao, arquivosMudados, type BlocoDaConversa, duracao, type EtapaNaTela, type LinhaDaEtapa, type ParteDaExecucao, primeiraFrase, type Resposta } from "../transcricao";
+import { arquivosDaExecucao, arquivosMudados, type BlocoDaConversa, duracao, type EtapaNaTela, type LinhaDaEtapa, type ParteDaExecucao, primeiraFrase, quemFez, type Resposta } from "../transcricao";
 import { Hexagono } from "./icones";
 import { Arquivo, ComArquivos, Markdown } from "./Markdown";
 import { SeletoresDeIa } from "./Seletor";
@@ -112,12 +112,14 @@ export function Terminal(props: {
           <div className="t-status linha" role="status">
             <Hexagono cor="#4cc38a" />
             <strong>{trabalhos.length > 1 ? `${trabalhos.length} etapas trabalhando…` : fazendo(trabalhos[0]!)}</strong>
-            <span className="t-mais-apagado">{segundos} s · esc para parar</span>
+            <span className="t-mais-apagado">
+              {[...new Set(trabalhos.map((t) => nomeDaIa(t.provedor)))].join(" e ")} · {segundos} s · esc para parar
+            </span>
             <span className="faixa" />
           </div>
         ) : null}
 
-        {x.fim ? <FimDaExecucao estado={x.fim.estado} ms={x.fim.ms} /> : null}
+        {x.fim ? <FimDaExecucao estado={x.fim.estado} ms={x.fim.ms} quem={quemFez(x.etapas)} /> : null}
         {(x.fim || (falhou && !rodando.length)) && mudados ? <ArquivosDoFim arquivos={arquivosDaExecucao(x, props.desfeitas)} /> : null}
 
         {revisar ? <Revisao etapas={x.etapas} desfeitas={props.desfeitas} /> : null}
@@ -155,16 +157,19 @@ export function Terminal(props: {
   );
 }
 
-function FimDaExecucao(props: { estado: "feita" | "falhou" | "parada"; ms: number }) {
+function FimDaExecucao(props: { estado: "feita" | "falhou" | "parada"; ms: number; /** D116: as etapas de cada IA. */ quem: string }) {
+  const quem = props.quem ? <div className="t-recuo">{props.quem}</div> : null;
   if (props.estado === "feita")
     return (
       <div className="linha t-fim">
         <span className="t-verde">■</span> Pronto em {duracao(props.ms)}.
+        {quem}
       </div>
     );
   return (
     <div className="linha t-fim">
       <span className={props.estado === "falhou" ? "t-vermelho" : undefined}>■</span> {props.estado === "parada" ? "Parada" : "Não terminou"} depois de {duracao(props.ms)}.
+      {quem}
     </div>
   );
 }
@@ -239,7 +244,7 @@ function EtapaNoTerminal(props: { parte: EtapaNaTela; bloco: BlocoExecucao; trab
     ) : (
       <span className="t-mais-apagado">○</span>
     );
-  const meta = [parte.provedor ? nomeDaIa(parte.provedor) : undefined, parte.provedor ? parte.modelo || "padrão" : undefined, estado?.ms !== undefined && situacao === "feita" ? duracao(estado.ms) : undefined]
+  const meta = [parte.provedor ? parte.modelo || "padrão" : undefined, estado?.ms !== undefined && situacao === "feita" ? duracao(estado.ms) : undefined]
     .filter(Boolean)
     .join(" · ");
   const afazeres = situacao === "trabalhando" ? (trabalho?.afazeres ?? parte.afazeres) : undefined;
@@ -250,7 +255,13 @@ function EtapaNoTerminal(props: { parte: EtapaNaTela; bloco: BlocoExecucao; trab
     <div className={`t-etapa linha${situacao === "feita" ? " feita" : ""}`} id={`etapa-${x.id}-${parte.etapa}`}>
       <div>
         {marca} Etapa {parte.n} · {parte.titulo}
-        {meta ? <span className="t-mais-apagado"> · {meta}</span> : null}
+        {parte.provedor ? (
+          <>
+            {" "}
+            <span className="t-ia">{nomeDaIa(parte.provedor)}</span>
+          </>
+        ) : null}
+        {meta ? <span className="t-mais-apagado"> {meta}</span> : null}
       </div>
 
       {situacao === "feita" && estado?.entrega ? (

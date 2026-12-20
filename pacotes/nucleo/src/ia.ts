@@ -993,8 +993,8 @@ export function tipoDeIa(provedor: Provedor): TipoDeIa {
   return "nuvem";
 }
 
-/** O nome para usar no meio de uma frase: "Gemini", "Ollama" (sem o parêntese). */
-export const nomeCurto = (provedor: Provedor) => PROVEDORES[provedor].nome.replace(/ \(.*\)$/, "");
+/** O nome para usar no meio de uma frase: "Gemini", "Ollama" (sem o parêntese). O do ChatGPT é "Codex", como no painel. */
+export const nomeCurto = (provedor: Provedor) => (provedor === "codex" ? "Codex" : PROVEDORES[provedor].nome.replace(/ \(.*\)$/, ""));
 
 /** O selo "via" da atividade: "Gemini · gemini-2.5-flash"; sem modelo (o hub escolheu a IA e ela usa o padrão dela), só "Gemini". */
 export const viaDoMotor = (provedor: Provedor, modelo: string) => (modelo.trim() ? `${nomeCurto(provedor)} · ${modelo}` : nomeCurto(provedor));

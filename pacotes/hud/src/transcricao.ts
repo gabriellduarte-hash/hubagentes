@@ -5,6 +5,7 @@
  */
 import {
   comandoLimpo,
+  type EstadoDaEtapa,
   type EstadoDaExecucao,
   type EventoDaSessao,
   type EventoDaSessaoDe,
@@ -271,6 +272,17 @@ const nomeCurto = (p: Provedor) => NOMES[p] ?? p;
 
 /** A última execução (a que o cabeçalho e a vista Etapas mostram). */
 export const ultimaExecucao = (eventos: readonly EventoDaSessao[]) => execucoesDaSessao(eventos).at(-1);
+
+/** D116: quem fez o quê: "Codex: etapas 1, 3 e 4 · Claude Code: etapa 2". Vazio com uma etapa só. */
+export function quemFez(etapas: readonly Pick<EstadoDaEtapa, "provedor">[]): string {
+  if (etapas.length < 2) return "";
+  const porIa = new Map<Provedor, string[]>();
+  etapas.forEach((e, i) => {
+    if (e.provedor) porIa.set(e.provedor, [...(porIa.get(e.provedor) ?? []), String(i + 1)]);
+  });
+  const lista = new Intl.ListFormat("pt-BR", { type: "conjunction" });
+  return [...porIa].map(([p, n]) => `${nomeCurto(p)}: ${n.length === 1 ? "etapa" : "etapas"} ${lista.format(n)}`).join(" · ");
+}
 
 /**
  * Quantos arquivos a execução mudou (o rodapé do terminal), cada um uma vez: etapas que rodam juntas

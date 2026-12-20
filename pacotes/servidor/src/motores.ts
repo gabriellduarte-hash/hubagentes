@@ -375,7 +375,7 @@ export function motorCodex(codex: CodexDoHub | undefined): MotorDeExecucao {
       aoContexto: (c) => e.aoEvento?.({ tipo: "contexto", ...c }),
     });
     if (!r.texto) throw new ErroMotor("resposta", "O Codex terminou sem resposta.");
-    return { texto: r.texto, modelo: e.modelo && e.modelo !== "padrão" ? e.modelo : "Codex", ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 }, sessao };
+    return { texto: r.texto, modelo: e.modelo || "padrão", ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 }, sessao };
   });
 }
 

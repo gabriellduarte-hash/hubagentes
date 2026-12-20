@@ -27,6 +27,11 @@ As correções do teste do beta.11 no Windows, com o Codex (D115).
 - **O log da conversa** em ⋯ › "Baixar o log", com tudo o que foi pedido, rodado e respondido. A IA
   da conversa também passa a ver os erros das execuções.
 - **O e-mail que falta conectar** é avisado já no plano.
+- **Qual IA faz cada etapa, sempre à vista (D116):**
+  - no plano, o Automático mostra a IA que vai rodar ("Automático · Codex");
+  - no terminal, o nome da IA fica em destaque em cada etapa e na linha "Pensando…";
+  - no fim, um resumo: "Codex: etapas 1, 3 e 4 · Claude Code: etapa 2";
+  - o Codex tem um nome só em todo lugar (antes, às vezes aparecia como "ChatGPT").
 
 ## 0.2.0-beta.11 (2026-12-19)
 

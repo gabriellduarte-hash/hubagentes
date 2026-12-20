@@ -3,9 +3,9 @@
  * etapas em pílulas, Terminal | Etapas); embaixo, tudo na ordem: o pedido, a resposta, o plano, e
  * cada execução no terminal. Com uma execução rodando, o campo vira o recado dentro do terminal.
  */
-import { type EstadoDaExecucao, type EventoDaSessao, execucaoAberta, planoProposto, quandoEmPalavras } from "@hubagentes/nucleo";
+import { type EstadoDaExecucao, type EventoDaSessao, execucaoAberta, iasDoPlano, type PlanoDaSessao, planoProposto, type Provedor, quandoEmPalavras } from "@hubagentes/nucleo";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { iaEModelo, nomeDaIa } from "../ias";
+import { type BaseDasIas, iaEModelo, nomeDaIa } from "../ias";
 import { useLoja } from "../loja";
 import type { AoVivo } from "../tipos";
 import { arquivosDaConversa, blocosDaConversa, copiasDesfeitas, rotuloCurto, ultimaExecucao } from "../transcricao";
@@ -14,7 +14,7 @@ import { ComecaSozinha } from "./Gatilhos";
 import { CheckPequeno, Hexagono, Info, Reticencias } from "./icones";
 import { ArquivosDaConversa, Markdown } from "./Markdown";
 import { CartaoDoPlano, colunasDoPlano } from "./Plano";
-import { SeletoresDeIa } from "./Seletor";
+import { SeletoresDeIa, useBaseDasIas } from "./Seletor";
 import { Pedido, Terminal, useAgora } from "./Terminal";
 
 type Vista = "terminal" | "etapas";
@@ -28,20 +28,25 @@ interface EtapaResumo {
   ia: string;
   provedor: EstadoDaExecucao["etapas"][number]["provedor"] | "auto";
   modelo: string;
+  /** D116: no Automático, a IA que vai rodar. */
+  vai?: Provedor | undefined;
   /** As etapas que terminam antes desta (as colunas da vista Etapas). */
   depois_de: string[];
 }
 
-export function etapasDoCabecalho(eventos: readonly EventoDaSessao[]): { etapas: EtapaResumo[]; plano?: string | undefined; execucao?: EstadoDaExecucao | undefined } {
+export function etapasDoCabecalho(eventos: readonly EventoDaSessao[], ias?: BaseDasIas | undefined): { etapas: EtapaResumo[]; plano?: string | undefined; execucao?: EstadoDaExecucao | undefined } {
   const proposto = planoProposto(eventos);
   const x = ultimaExecucao(eventos);
+  const doPlano = (plano: PlanoDaSessao | undefined) => (plano && ias ? iasDoPlano(plano, ias.base, ias.conectadas) : undefined);
   if (proposto && (!x || x.fim)) {
+    const vao = doPlano(proposto);
     return {
       plano: proposto.id,
-      etapas: proposto.etapas.map((e) => ({ id: e.id, titulo: e.titulo, descricao: e.descricao, estado: "na_fila", ia: iaEModelo(e.ia, e.modelo), provedor: e.ia, modelo: e.modelo, depois_de: e.depois_de })),
+      etapas: proposto.etapas.map((e) => ({ id: e.id, titulo: e.titulo, descricao: e.descricao, estado: "na_fila", ia: iaEModelo(e.ia, e.modelo, vao?.get(e.id)?.provedor), provedor: e.ia, modelo: e.modelo, vai: vao?.get(e.id)?.provedor, depois_de: e.depois_de })),
     };
   }
   if (!x) return { etapas: [] };
+  const vao = doPlano(x.plano);
   return {
     execucao: x,
     plano: x.plano?.id,
@@ -49,7 +54,7 @@ export function etapasDoCabecalho(eventos: readonly EventoDaSessao[]): { etapas:
       const p = x.plano?.etapas.find((d) => d.id === e.id);
       const provedor = e.provedor ?? p?.ia ?? "auto";
       const modelo = e.provedor ? e.modelo || "padrão" : (p?.modelo ?? "");
-      return { id: e.id, titulo: e.titulo, descricao: p?.descricao ?? "", estado: e.estado, ia: iaEModelo(provedor, modelo), provedor, modelo, depois_de: p?.depois_de ?? [] };
+      return { id: e.id, titulo: e.titulo, descricao: p?.descricao ?? "", estado: e.estado, ia: iaEModelo(provedor, modelo, vao?.get(e.id)?.provedor), provedor, modelo, vai: vao?.get(e.id)?.provedor, depois_de: p?.depois_de ?? [] };
     }),
   };
 }
@@ -70,7 +75,8 @@ export function Conversa() {
   const eventos = carregada?.eventos ?? [];
   const vivo = carregada?.aoVivo ?? null;
   const blocos = useMemo(() => blocosDaConversa(eventos), [eventos]);
-  const cab = useMemo(() => etapasDoCabecalho(eventos), [eventos]);
+  const ias = useBaseDasIas();
+  const cab = useMemo(() => etapasDoCabecalho(eventos, ias), [eventos, ias]);
   const aberto = useMemo(() => execucaoAberta(eventos), [eventos]);
   const desfeitas = useMemo(() => copiasDesfeitas(eventos), [eventos]);
   const pasta = carregada?.pasta;
@@ -314,6 +320,7 @@ function VistaEtapas(props: { etapas: readonly EtapaResumo[]; plano?: string | u
                         provedor={e.provedor ?? "auto"}
                         modelo={e.modelo}
                         rotulo={`da etapa ${i + 1}`}
+                        vai={e.vai}
                         aoMudar={(provedor, modelo) => void useLoja.getState().ajustar(props.plano!, e.id, provedor, modelo)}
                       />
                     ) : null}

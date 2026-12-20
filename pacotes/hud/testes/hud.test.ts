@@ -6,6 +6,7 @@ import type { DadosDoEventoDaSessao, EventoDaSessao, PlanoDaSessao, Sessao } fro
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { baseDasIas, iaEModelo } from "../src/ias";
 import { faseDoCartao } from "../src/componentes/Conectar";
 import { etapasDoCabecalho } from "../src/componentes/Conversa";
 import { estadoNaLista } from "../src/componentes/Lateral";
@@ -15,7 +16,7 @@ import { ArquivosDaConversa, Markdown } from "../src/componentes/Markdown";
 import { fazendo, Pedido, Terminal } from "../src/componentes/Terminal";
 import { hashDaRota, juntarEventos, lerRota } from "../src/loja";
 import type { EstadoDoCli } from "../src/tipos";
-import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, duracao, linhaDaAcao, primeiraFrase, rotuloCurto, separarVerbo } from "../src/transcricao";
+import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, duracao, linhaDaAcao, primeiraFrase, quemFez, rotuloCurto, separarVerbo } from "../src/transcricao";
 
 // ───────────── uma conversa de exemplo ─────────────
 
@@ -170,6 +171,26 @@ describe("o cabeçalho e o plano", () => {
     expect(depois.etapas[0]!.ia).toBe("Groq · openai/gpt-oss-120b");
   });
 
+  it("D116: no Automático, a IA que vai rodar aparece antes de começar", () => {
+    seq = 0;
+    const conexoes = (["openrouter", "claude_code", "codex"] as const).map((provedor) => ({ provedor, desde: "", onde: "" }));
+    const codex = { provedor: "codex", modelo: "" } as const;
+    const ias = baseDasIas(undefined, { conexoes, principal: codex });
+    expect(ias?.base).toEqual(codex);
+    expect(etapasDoCabecalho([ev({ tipo: "plano", plano: plano(), via: "Codex" })], ias).etapas.map((e) => e.ia)).toEqual(["Automático · Codex", "Groq · openai/gpt-oss-120b", "Automático · Codex"]);
+    // O seletor da conversa vale mais que a principal, se a IA dele ainda está conectada.
+    expect(baseDasIas({ provedor: "claude_code", modelo: "opus" }, { conexoes, principal: codex })?.base.provedor).toBe("claude_code");
+    expect(baseDasIas({ provedor: "groq", modelo: "" }, { conexoes, principal: codex })?.base.provedor).toBe("codex");
+    expect(baseDasIas(undefined, { conexoes: [] })).toBeUndefined();
+    expect(iaEModelo("codex", "padrão", "claude_code")).toBe("Codex · padrão");
+  });
+
+  it("D116: no fim, quem fez cada etapa", () => {
+    expect(quemFez([{ provedor: "codex" }, { provedor: "claude_code" }, { provedor: "codex" }, { provedor: "codex" }])).toBe("Codex: etapas 1, 3 e 4 · Claude Code: etapa 2");
+    expect(quemFez([{ provedor: "codex" }])).toBe("");
+    expect(quemFez([{ provedor: "codex" }, { provedor: undefined }])).toBe("Codex: etapa 1");
+  });
+
   it("as colunas do canvas seguem o depois_de; o horário vira texto", () => {
     expect(colunasDoPlano(plano()).map((c) => c.map((e) => e.id))).toEqual([["e1", "e2"], ["e3"]]);
     expect(quandoDoPlano({ quando: "toda segunda às 8h" })).toBe("Toda segunda às 8h");
@@ -249,6 +270,15 @@ describe("D115: o terminal", () => {
     // Os eventos de antes da D115 ainda têm o PowerShell em volta.
     expect(acao({ resumo: 'Rodou `"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command \'Get-ChildItem vendas\'`' })).toMatchObject({ resto: "Get-ChildItem vendas" });
     expect(acao({ resumo: "Leu vendas.csv\ncom 3 linhas", equivalente: "ler_arquivo", alvo: "vendas.csv" })).toMatchObject({ resto: "vendas.csv", detalhe: "com 3 linhas", arquivo: "vendas.csv" });
+  });
+
+  it("D116: a IA de cada etapa à vista, e quem está trabalhando agora", () => {
+    seq = 0;
+    const bloco = execucao([...inicio()]);
+    const trabalho = { execucao: "x1", etapa: "e1", provedor: "claude_code", modelo: "padrão", via: "Claude Code · padrão", inicio: new Date().toISOString(), fase: "pensando", vez: 1 } as const;
+    const html = renderToStaticMarkup(createElement(Terminal, { bloco, vivo: { trabalhos: { e1: trabalho }, pedidos: [] }, desfeitas: new Set<string>(), aberta: true }));
+    expect(html).toMatch(/<span class="t-ia">[^<]+<\/span>/);
+    expect(html).toMatch(/Claude Code · \d+ s · esc para parar/);
   });
 
   it("o verbo fica fora da parte que encolhe, e a saída longa fecha em três linhas", () => {
