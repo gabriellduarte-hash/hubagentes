@@ -31,14 +31,53 @@
  */
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { type AcaoDoComando, type Afazer, type ContextoOcupado, estadoDoAfazer, linhasDe, linhasDoDiff, pedidoAoRetomar, VERSAO } from "@hubagentes/nucleo";
+import { type AcaoDoComando, type Afazer, comandoLimpo, type ContextoOcupado, ErroMotor, estadoDoAfazer, linhasDe, linhasDoDiff, pedidoAoRetomar, VERSAO } from "@hubagentes/nucleo";
 import { comandoParaRodar, encerrarProcesso } from "./programas";
 
 export interface PedidoDoCodex {
-  tipo: "comando" | "arquivos";
+  /** acesso: ler ou escrever noutras pastas, ou usar a rede (item/permissions/requestApproval). */
+  tipo: "comando" | "arquivos" | "acesso";
   motivo: string;
   detalhe: string;
   cwd: string;
+  /** D115: o comando, já sem o terminal em volta (para o hub decidir pelas regras da conversa). */
+  comando?: string;
+  /** D115: os arquivos que ele quer mudar, ou as pastas que pede. Vazio: o Codex não disse. */
+  caminhos?: { caminho: string; escrever: boolean }[];
+  /** D115: pediu também um lugar sem caminho (o disco inteiro, por exemplo): pergunta. */
+  incompleto?: boolean;
+  /** D115: o Codex exige a resposta de uma pessoa (kind "humanCommand"): o hub nunca responde sozinho. */
+  humano?: boolean;
+}
+
+/**
+ * D115: o erro de um turno que falhou, com o tipo do hub (pelo codexErrorInfo, conferido no
+ * protocolo v2): queda de conexão continua sozinha; limite da conta e login chamam a pessoa.
+ */
+export function erroDoTurno(turno: { status?: string; error?: unknown } | undefined): Error {
+  const e = (turno?.error ?? {}) as { message?: unknown; codexErrorInfo?: unknown; additionalDetails?: unknown };
+  const info = typeof e.codexErrorInfo === "string" ? e.codexErrorInfo : e.codexErrorInfo && typeof e.codexErrorInfo === "object" ? (Object.keys(e.codexErrorInfo)[0] ?? "") : "";
+  const detalhe = typeof e.additionalDetails === "string" && e.additionalDetails.trim() ? ` (${e.additionalDetails.trim().slice(0, 400)})` : "";
+  const mensagem = `${typeof e.message === "string" && e.message.trim() ? e.message.trim() : turno?.status === "interrupted" ? "O Codex parou a tarefa." : "O Codex não conseguiu terminar."}${detalhe}`;
+  if (/usageLimit|sessionBudget|SpendLimit/i.test(info)) return new ErroMotor("cota", mensagem, undefined, { texto: "O limite da conta do ChatGPT acabou por agora: espere ou troque a IA da etapa." });
+  if (/unauthorized/i.test(info)) return new ErroMotor("chave", mensagem, undefined, { texto: "Entre de novo no Codex em Conectar." });
+  if (/overloaded|connection|disconnected|internalServer|tooManyFailed/i.test(info)) return new ErroMotor("resposta", mensagem);
+  return new ErroMotor("config", mensagem);
+}
+
+/** As pastas e arquivos de um pedido de acesso (read, write e, nas versões novas, entries). */
+function caminhosDoAcesso(permissoes: unknown): { caminhos: { caminho: string; escrever: boolean }[]; completo: boolean } {
+  const fs = ((permissoes ?? {}) as { fileSystem?: Record<string, unknown> | null }).fileSystem ?? {};
+  const lista = (v: unknown, escrever: boolean) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []).map((caminho) => ({ caminho, escrever }));
+  const caminhos = [...lista(fs.read, false), ...lista(fs.write, true)];
+  let completo = true;
+  for (const bruto of Array.isArray(fs.entries) ? fs.entries : []) {
+    const x = (bruto ?? {}) as { path?: { type?: unknown; path?: unknown }; access?: unknown };
+    if (x.access === "deny") continue;
+    if (x.path?.type === "path" && typeof x.path.path === "string") caminhos.push({ caminho: x.path.path, escrever: x.access !== "read" });
+    else completo = false;
+  }
+  return { caminhos, completo };
 }
 
 export interface ContaCodex {
@@ -165,7 +204,7 @@ export function itemDoCodex(bruto: unknown, fim: boolean): ItemDoCodex | undefin
   const id = typeof i.id === "string" ? i.id : "";
   const status = String(i.status ?? "").replace(/_/g, "").toLowerCase();
   if (i.type === "commandExecution") {
-    const comando = Array.isArray(i.command) ? i.command.map(String).join(" ") : String(i.command ?? "");
+    const comando = comandoLimpo(Array.isArray(i.command) ? i.command.map(String) : String(i.command ?? ""));
     const codigo = typeof i.exitCode === "number" ? i.exitCode : undefined;
     return {
       tipo: "comando",
@@ -286,7 +325,7 @@ export function criarCodex(qual: string[] | (() => string[]) = comandoPadrao()):
         pronto = null;
         processo = null;
         threads.clear();
-        for (const e of esperando.values()) e.falha(new Error("O Codex fechou."));
+        for (const e of esperando.values()) e.falha(new ErroMotor("resposta", "O Codex fechou no meio."));
         esperando.clear();
       });
       filho.stderr.on("data", () => undefined);
@@ -435,6 +474,8 @@ export function criarCodex(qual: string[] | (() => string[]) = comandoPadrao()):
         threads.set(thread.id, assinatura);
         return thread.id;
       };
+      // D115: os arquivos de cada mudança pedida (item/started vem antes do pedido de aprovação).
+      const mudancasPedidas = new Map<string, string[]>();
       // Etapa 23: continua o thread de antes só se ele é deste Codex e nada mudou na etapa.
       let retomada = !!op.retomar && threads.get(op.retomar) === assinatura;
       let threadId = retomada ? op.retomar! : await novoThread();
@@ -455,11 +496,34 @@ export function criarCodex(qual: string[] | (() => string[]) = comandoPadrao()):
         }
         aprovadores.set(id, async (m, sinal) => {
           const p = m.params ?? {};
-          const comandoTexto = Array.isArray(p.command) ? (p.command as string[]).join(" ") : String(p.command ?? "");
+          const motivo = textoOu(p.reason);
+          if (m.method === "item/permissions/requestApproval") {
+            // D115: o Codex pede acesso a pastas (ou à rede) antes de usar. Vale para o resto do turno.
+            const { caminhos, completo } = caminhosDoAcesso(p.permissions);
+            const ok = await op.perguntar(
+              {
+                tipo: "acesso",
+                motivo: motivo ?? "o Codex pede acesso para continuar",
+                detalhe: caminhos.map((c) => `${c.escrever ? "escrever em" : "ler"} ${c.caminho}`).join("\n"),
+                cwd: textoOu(p.cwd) ?? op.cwd,
+                caminhos,
+                ...(completo ? {} : { incompleto: true }),
+              },
+              sinal,
+            );
+            const { network, fileSystem } = (p.permissions ?? {}) as { network?: unknown; fileSystem?: unknown };
+            return { permissions: ok ? { ...(network ? { network } : {}), ...(fileSystem ? { fileSystem } : {}) } : {}, scope: "turn" };
+          }
+          if (m.method === "item/fileChange/requestApproval") {
+            const raiz = textoOu(p.grantRoot);
+            const caminhos = [...(mudancasPedidas.get(String(p.itemId ?? "")) ?? []), ...(raiz ? [raiz] : [])].map((caminho) => ({ caminho, escrever: true }));
+            const ok = await op.perguntar({ tipo: "arquivos", motivo: motivo ?? "o Codex quer mudar arquivos", detalhe: caminhos.map((c) => c.caminho).join("\n"), cwd: op.cwd, caminhos }, sinal);
+            return { decision: ok ? "accept" : "decline" };
+          }
+          const comando = comandoLimpo(Array.isArray(p.command) ? p.command.map(String) : String(p.command ?? ""));
+          const humano = p.kind === "humanCommand";
           const ok = await op.perguntar(
-            m.method === "item/fileChange/requestApproval"
-              ? { tipo: "arquivos", motivo: String(p.reason ?? "o Codex quer mudar arquivos"), detalhe: String(p.reason ?? ""), cwd: op.cwd }
-              : { tipo: "comando", motivo: String(p.reason ?? "o Codex quer rodar um comando"), detalhe: `$ ${comandoTexto}`, cwd: String(p.cwd ?? op.cwd) },
+            { tipo: "comando", motivo: motivo ?? "o Codex quer rodar um comando", detalhe: `$ ${comando}`, cwd: textoOu(p.cwd) ?? op.cwd, comando, ...(humano ? { humano: true } : {}) },
             sinal,
           );
           return { decision: ok ? "accept" : "decline" };
@@ -490,6 +554,7 @@ export function criarCodex(qual: string[] | (() => string[]) = comandoPadrao()):
             } else if (m.method === "item/started" || m.method === "item/completed") {
               // Etapa 45: os comandos e os arquivos do próprio Codex chegam ao hub (a conversa e o terminal).
               const doCodex = itemDoCodex(p.item, m.method === "item/completed");
+              if (doCodex?.tipo === "arquivos" && !doCodex.fim) mudancasPedidas.set(doCodex.id, doCodex.mudancas.map((x) => x.caminho));
               if (doCodex) op.aoItem?.(doCodex);
               const item = p.item as { type?: string; text?: string; phase?: string } | undefined;
               if (m.method === "item/completed" && item?.type === "agentMessage" && item.text && (item.phase !== "commentary" || !final)) final = item.text;
@@ -500,9 +565,9 @@ export function criarCodex(qual: string[] | (() => string[]) = comandoPadrao()):
               if (c) op.aoContexto?.(c);
             } else if (m.method === "turn/completed") {
               ouvintes.delete(ouvir);
-              const turno = p.turn as { status?: string; error?: { message?: string } | null } | undefined;
+              const turno = p.turn as { status?: string; error?: unknown } | undefined;
               if (turno?.status === "completed") ok({ texto: (final || parcial).trim(), ms: Date.now() - inicio, sessao: threadId, retomada });
-              else falha(new Error(turno?.error?.message ?? (turno?.status === "interrupted" ? "O Codex parou a tarefa." : "O Codex não conseguiu terminar.")));
+              else falha(erroDoTurno(turno));
             }
           };
           ouvintes.add(ouvir);

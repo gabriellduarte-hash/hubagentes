@@ -4,6 +4,30 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## Próxima versão (não publicada)
+
+As correções do teste do beta.11 no Windows, com o Codex (D115).
+
+- **Uma etapa que não terminou nunca aparece como feita:**
+  - a IA diz o que faltou e o hub pede mais uma tentativa sozinho, com a causa do erro;
+  - se não der, a etapa espera você com "Não terminou: …", "Tentar de novo" e o Desfazer dela;
+  - se a conexão cai no meio do trabalho, a IA continua de onde estava.
+- **O Codex e as outras IAs de terminal recebem do hub** o PDF, o Word, o Excel, os gráficos e as
+  contas em planilha. Antes, a etapa do PDF parava por falta de um conversor.
+- **Números:** o hub lê a coluna inteira antes de decidir se o ponto é decimal ou de milhar. Antes,
+  "1234.56" virava texto, e os totais não batiam.
+- **"Permitir tudo nesta conversa":**
+  - um clique para de perguntar sobre pastas e comandos;
+  - enviar e-mail, publicar e pedir administrador continuam perguntando;
+  - o Codex não pergunta mais pelo que faz dentro da pasta da conversa.
+- **Os arquivos abrem da conversa:** nas linhas "Criou" e "Editou", no texto das IAs e numa lista no
+  fim da execução, com "Abrir a pasta". Scripts e programas só aparecem na pasta, sem rodar.
+- **O terminal mais curto:** cada comando numa linha, sem o PowerShell em volta. Um clique abre o
+  comando e a saída inteiros.
+- **O log da conversa** em ⋯ › "Baixar o log", com tudo o que foi pedido, rodado e respondido. A IA
+  da conversa também passa a ver os erros das execuções.
+- **O e-mail que falta conectar** é avisado já no plano.
+
 ## 0.2.0-beta.11 (2026-12-19)
 
 O hub vira a camada que une as suas IAs (D114). Você conversa, a IA responde ou planeja, e o

@@ -106,6 +106,7 @@ CLI": Conectar, Plano e Execução.
   - o guia de teste.
 
 As quatro fases estão feitas e testadas com IAs de mentira (D114, em [decisoes.md](decisoes.md)).
-Falta o teste com as IAs de verdade, pelo roteiro [teste-v1.md](teste-v1.md).
+O beta.11 foi testado com o Codex no Windows em 2026-12-19, e as correções estão na D115. O roteiro
+do próximo teste é o [teste-v1.md](teste-v1.md).
 
 Os commits ficam locais. O push espera o seu OK.

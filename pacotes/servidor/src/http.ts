@@ -6,8 +6,8 @@
  *   /api/sessoes       GET: as conversas e o que roda agora; POST: nova conversa
  *   /api/sessoes/<id>  GET (?desde=<seq>): a conversa e os eventos; DELETE: apaga
  *                      POST /falar, /mudar, /ajustar, /comecar, /agendar, /desagendar, /parar,
- *                      /tentar, /desfazer
- *   /api/pedidos/<id>  POST {permitir}: a resposta da pessoa a um pedido de confirmação
+ *                      /tentar, /desfazer; GET /log: a conversa inteira em Markdown (D115)
+ *   /api/pedidos/<id>  POST {permitir, tudo?}: a resposta da pessoa a um pedido de confirmação
  *   /api/gatilhos      GET; POST {sessao, gatilho}; POST /<id>/ativar, /pausar, /remover
  *   /api/pastas        GET ?caminho=: as pastas dentro de uma pasta (o seletor de pasta);
  *                      POST /criar {pai, nome}
@@ -18,7 +18,8 @@
  *   /api/google, /api/email, /api/github, /api/mcp, /api/busca   as conexões de sempre
  *   /oauth/google, /oauth/google-mcp, /oauth/mcp                  as voltas dos logins
  *   /api/anexos        POST: o original de um arquivo anexado (nome em X-Nome)
- *   /api/arquivo       GET ?caminho=: abrir um arquivo de uma pasta de conversa (o visualizador)
+ *   /api/arquivo       GET ?caminho=: abrir um arquivo de uma pasta de conversa (o visualizador);
+ *                      POST /abrir {sessao, caminho, mostrar?}: abre no programa do computador (D115)
  *   /mcp               MCP por HTTP (Streamable HTTP, com sessão)
  *   /mcp/etapa/<token> Tool Gateway: as ferramentas do hub para as IAs de terminal (sem sessão)
  *
@@ -30,9 +31,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
-import { type Buscar, canalDaVersao, ErroMotor, lerArquivo, PROVEDORES, type Provedor, VERSAO } from "@hubagentes/nucleo";
+import { type Buscar, canalDaVersao, ErroMotor, lerArquivo, logDaSessao, nomeDeArquivo, PROVEDORES, type Provedor, VERSAO } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { type AbrirNoComputador, abrirNoComputador } from "./abrir";
 import { guardarAnexo, LIMITE_ANEXO } from "./anexos";
 import { criarAntigravity } from "./antigravity";
 import { Banco, FORMATO_DO_HUB, pastaDeSaidasPadrao } from "./banco";
@@ -81,6 +83,8 @@ export interface OpcoesHttp {
   atualizacao?: Atualizador;
   /** Imprimir HTML em PDF (o app desktop dá, com o Chromium dele). */
   gerarPdf?: (html: string) => Promise<Uint8Array>;
+  /** D115: abrir um arquivo no programa do computador (o app desktop usa o do Electron). */
+  abrirArquivo?: AbrirNoComputador;
   /** Os endereços dos servidores MCP do Google (nos testes, um servidor de mentira). */
   enderecosGoogle?: Partial<Record<"gmail" | "agenda" | "drive", string>>;
   /** Para os testes: onde procurar as IAs de terminal e os instaladores de mentira. */
@@ -401,6 +405,19 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         gatilhos: gatilhos.lista().filter((g) => g.sessao === id),
       });
     }
+    if (partes[1] === "log" && req.method === "GET") {
+      const aberta = sessoes.abrir(id);
+      if (!aberta) throw new ErroHttp(404, "Essa conversa não existe mais.");
+      const log = logDaSessao(aberta.sessao, aberta.eventos, { versao: VERSAO, pasta: sessoes.pastaDaConversa(id) });
+      res.writeHead(200, {
+        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`${nomeDeArquivo(aberta.sessao.titulo)} - log.md`)}`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(log);
+      return;
+    }
     if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
     const corpo = objeto(await lerCorpo(req));
     const acao = partes[1];
@@ -417,6 +434,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
               ...(corpo.pasta === null ? { pasta: null } : typeof corpo.pasta === "string" ? { pasta: corpo.pasta } : {}),
               ...(corpo.ia === null ? { ia: null } : corpo.ia ? { ia: iaDe(corpo.ia) } : {}),
               ...(typeof corpo.ativa === "boolean" ? { ativa: corpo.ativa } : {}),
+              ...(typeof corpo.liberada === "boolean" ? { liberada: corpo.liberada } : {}),
             }),
           ),
         });
@@ -918,7 +936,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       if (em("/api/sessoes")) return await tratarSessoes(pathname, req, res);
       if (pathname.startsWith("/api/pedidos/") && req.method === "POST") {
         const corpo = objeto(await lerCorpo(req));
-        await comErro400(() => sessoes.responder(decodeURIComponent(pathname.slice("/api/pedidos/".length)), corpo.permitir === true));
+        await comErro400(() => sessoes.responder(decodeURIComponent(pathname.slice("/api/pedidos/".length)), corpo.permitir === true, corpo.tudo === true));
         return enviarJson(res, 200, { ok: true });
       }
       if (em("/api/gatilhos")) return await tratarGatilhos(pathname, req, res);
@@ -957,6 +975,20 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         const bytes = await lerBytes(req, LIMITE_ANEXO);
         if (!bytes.length) throw new ErroHttp(400, "O arquivo está vazio.");
         return enviarJson(res, 200, { ...guardarAnexo(dados, nome, bytes), nome });
+      }
+      if (pathname === "/api/arquivo/abrir" && req.method === "POST") {
+        const corpo = objeto(await lerCorpo(req));
+        return enviarJson(
+          res,
+          200,
+          await comErro400(async () => {
+            const alvo = sessoes.paraAbrir(textoDe(corpo.sessao), textoDe(corpo.caminho));
+            // Um programa ou script feito por uma IA não roda com um clique: aparece na pasta dele.
+            const mostrar = corpo.mostrar === true || !alvo.abre;
+            await (op.abrirArquivo ?? abrirNoComputador)(alvo.caminho, { mostrar });
+            return { ok: true, mostrou: mostrar && !alvo.pasta, nome: basename(alvo.caminho) };
+          }),
+        );
       }
       if ((pathname === "/api/arquivo" || pathname === "/api/arquivo/bruto") && req.method === "GET") {
         const pedido = new URL(req.url ?? "/", "http://localhost").searchParams.get("caminho") ?? "";

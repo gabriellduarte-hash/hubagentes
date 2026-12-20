@@ -55,6 +55,33 @@ export function valorDaCelula(bruto: string): ValorCelula {
   return { tipo: "texto", texto: bruto.trim() };
 }
 
+/** "1234.56", "0.5", "1234.5678": ponto decimal sem dúvida (um milhar com ponto tem sempre 3 casas). */
+const PONTO_DECIMAL = /^-?(?:\d+\.(?:\d{1,2}|\d{4,})|0\d*\.\d+|\d{4,}\.\d+)$/;
+const SO_PONTO = /^-?\d+(?:\.\d+)?$/;
+const AMERICANO = /^-?\d{1,3}(?:,\d{3})*(?:\.\d+)?$/;
+
+/**
+ * D115: como ler os números de uma coluna, olhando a coluna inteira. Um script grava 1234.56 (ponto
+ * decimal); a pessoa, 1.234,56. Um valor sozinho como "12.345" não diz qual é: os vizinhos dizem.
+ * `ambigua`: nenhum vizinho tira a dúvida (fica a leitura brasileira, milhar).
+ */
+export function leitorDaColuna(valores: readonly string[]): { ler: (bruto: string) => ValorCelula; ambigua: boolean } {
+  const cheios = valores.map((v) => v.trim()).filter(Boolean);
+  const ponto = cheios.some((v) => PONTO_DECIMAL.test(v)) && cheios.every((v) => SO_PONTO.test(v));
+  const americano = !ponto && cheios.some((v) => /,\d{3}/.test(v) && /\.\d+$/.test(v)) && cheios.every((v) => AMERICANO.test(v) || SO_PONTO.test(v));
+  if (ponto || americano) {
+    return {
+      ambigua: false,
+      ler: (bruto) => {
+        const t = bruto.trim();
+        return t ? { tipo: "numero", estilo: "geral", numero: Number(t.replaceAll(",", "")) } : { tipo: "texto", texto: "" };
+      },
+    };
+  }
+  const milhares = cheios.filter((v) => /^-?\d{1,3}\.\d{3}$/.test(v));
+  return { ler: valorDaCelula, ambigua: milhares.length > 0 && cheios.every((v) => /^-?\d{1,3}(?:\.\d{3})?$/.test(v)) };
+}
+
 /** Escapa texto para XML e tira caracteres que o XML não aceita. */
 const xml = (s: string) =>
   s
@@ -91,6 +118,7 @@ function folha(aba: Aba): string {
     Math.min(60, Math.max(8, ...linhas.map((l) => (l[c] ?? "").length + 2))),
   );
   const cab = aba.cabecalho === true && linhas.length > 0;
+  const leitores = larguras.map((_, c) => leitorDaColuna(linhas.slice(cab ? 1 : 0).map((l) => l[c] ?? "")).ler);
 
   const dados = linhas
     .map((l, r) => {
@@ -100,7 +128,7 @@ function folha(aba: Aba): string {
           if (cab && r === 0) {
             return `<c r="${ref}" t="inlineStr" s="${ESTILO.cabecalho}"><is><t xml:space="preserve">${xml(bruto.trim())}</t></is></c>`;
           }
-          const v = valorDaCelula(bruto);
+          const v = leitores[c]!(bruto);
           if (v.tipo === "texto") {
             return v.texto ? `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(v.texto)}</t></is></c>` : "";
           }

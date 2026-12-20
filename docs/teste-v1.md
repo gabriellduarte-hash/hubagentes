@@ -55,7 +55,24 @@ Com o plano do passo 3 rodando:
 - [ ] No fim, "■ Pronto em …", com a entrega da última etapa aberta.
 - [ ] O rodapé conta os arquivos mudados uma vez só, mesmo com etapas ao mesmo tempo.
 - [ ] "Terminal | Etapas" troca a vista. Clicar numa etapa volta ao terminal nela.
-- [ ] Os arquivos estão na pasta da conversa (⋯ › Copiar o caminho da pasta).
+- [ ] Cada comando ocupa uma linha, com "Rodou" na horizontal. Um clique abre o comando e a saída
+      inteiros.
+- [ ] Clicar num arquivo abriu o arquivo: na linha "Criou", no texto da entrega e na lista do fim.
+- [ ] Um script (`.py`, `.ps1`, `.bat`) não rodou com o clique: só apareceu na pasta.
+- [ ] "Abrir a pasta", no fim da execução e no menu ⋯, abriu a pasta da conversa.
+- [ ] ⋯ › "Baixar o log" salvou a conversa inteira, com os comandos, as saídas e os erros.
+
+### O pedido do primeiro teste, de novo
+
+**Painel, Nova conversa:** peça uma planilha de vendas com 10 mil linhas e 10 colunas, um dashboard
+em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mail.
+
+- [ ] Sem e-mail conectado, uma nota embaixo do plano avisou, com "Ir para Conectar".
+- [ ] O PDF saiu (no app instalado; pelo `npm run hub`, a IA entrega Word e avisa).
+- [ ] Os totais da análise, do dashboard e da planilha batem.
+- [ ] Se uma etapa não terminou, ela aparece com ✗ e "Não terminou: …", nunca como feita. Antes
+      disso, o hub pediu mais uma tentativa sozinho.
+- [ ] Depois de conectar o e-mail, "Tentar de novo" enviou, com a sua confirmação.
 
 ## 5. Desfazer e falha
 
@@ -69,6 +86,10 @@ Com o plano do passo 3 rodando:
 - [ ] Dentro da pasta da conversa, a IA criou e editou sem perguntar.
 - [ ] "Salve uma cópia em `Documentos`" (fora da pasta) pediu confirmação no cartão. "Negar" não
       travou: a IA seguiu e disse o que faltou.
+- [ ] Dentro da pasta, o Codex não pediu nenhuma permissão.
+- [ ] "Permitir tudo nesta conversa" parou de perguntar sobre pastas e comandos. O rodapé mostrou
+      "tudo permitido nesta conversa", e "voltar a pedir" desfez.
+- [ ] Mesmo com tudo permitido, o e-mail ainda pediu confirmação.
 - [ ] Com o e-mail conectado, "envie o relatório para mim" pediu confirmação com o destinatário,
       o assunto e o anexo, e só saiu depois do "Permitir".
 

@@ -39,7 +39,7 @@ describe("Etapa 34: cada IA com as ferramentas dela", () => {
   });
 
   it("os comandos que sempre perguntam", () => {
-    expect(comandoArriscado("git push origin main")).toBe("mexe no histórico do Git");
+    expect(comandoArriscado("git push origin main")).toBe("manda o código para fora do computador");
     expect(comandoArriscado("git -C /p reset --hard")).toBe("mexe no histórico do Git");
     expect(comandoArriscado("git checkout -- a.md")).toBe("mexe no histórico do Git");
     expect(comandoArriscado("git branch -D velha")).toBe("mexe no histórico do Git");
@@ -68,7 +68,8 @@ describe("Etapa 34: cada IA com as ferramentas dela", () => {
     // No comando, a saída vai junto; num erro, também.
     expect(usoDaPropria("Bash", { command: "npm test\necho fim" }, { ok: true, resultado: "3 passaram" })).toMatchObject({
       equivalente: "terminal",
-      resumo: "Rodou `npm test`",
+      resumo: "Rodou `npm test` (+1 linha)",
+      detalhe: "npm test\necho fim",
       saida: "3 passaram",
     });
     expect(usoDaPropria("Read", { file_path: "/p/x" }, { ok: false, resultado: "não existe" })?.saida).toBe("não existe");

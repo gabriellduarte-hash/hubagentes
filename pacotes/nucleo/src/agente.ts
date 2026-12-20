@@ -60,11 +60,12 @@ export const FERRAMENTAS = {
     id: "salvar_arquivo",
     nome: "Salvar arquivo",
     descricao:
-      "Salva um arquivo no computador. Pela extensão: .docx vira documento do Word e .pdf vira PDF (escreva em Markdown), .xlsx vira planilha (escreva tabelas em Markdown), .md/.txt/.csv/.json ficam como texto. Caminhos relativos ficam na pasta de trabalho da conversa (ex.: relatorio.pdf, dados/vendas.xlsx). No PDF, os gráficos do fazer_grafico entram pela linha ![título](graficos/...svg).",
+      "Salva um arquivo no computador. Pela extensão: .docx vira documento do Word e .pdf vira PDF (escreva em Markdown), .xlsx vira planilha (escreva tabelas em Markdown), .md/.txt/.csv/.json ficam como texto. Caminhos relativos ficam na pasta de trabalho da conversa (ex.: relatorio.pdf, dados/vendas.xlsx). Para uma planilha com muitas linhas, grave um .csv e passe o caminho dele em `de`: ele vira o .xlsx, sem escrever as linhas aqui. No PDF, as imagens da pasta e os gráficos do fazer_grafico entram pela linha ![título](graficos/...svg).",
     acesso: "escrever",
     entrada: z.object({
       caminho,
-      conteudo: z.string().min(1, "o conteúdo está vazio").describe("O conteúdo do arquivo (Markdown para .docx, .pdf e .xlsx)."),
+      conteudo: z.string().min(1, "o conteúdo está vazio").describe("O conteúdo do arquivo (Markdown para .docx, .pdf e .xlsx). Com `de`, só o nome da aba."),
+      de: z.string().trim().optional().describe("Só no .xlsx: o caminho de um .csv que já existe, para virar a planilha."),
       formato: z
         .enum(["documento", "apresentacao"])
         .optional()

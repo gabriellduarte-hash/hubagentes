@@ -48,10 +48,10 @@ afterEach(async () => {
   for (const a of abertos.splice(0)) await a.fechar();
 });
 
-async function hubComIa() {
+async function hubComIa(extra: Partial<Parameters<typeof iniciarServidor>[0]> = {}) {
   const pedidos: string[] = [];
   const casa = pastaTemporaria();
-  const hub = await iniciarServidor({ dados: join(casa, ".hubagentes"), porta: 0, agendar: false, pastaSaidas: join(casa, "Documentos", "hubagentes"), buscar: iaFalsa(pedidos), esperasIa: [0, 0] });
+  const hub = await iniciarServidor({ dados: join(casa, ".hubagentes"), porta: 0, agendar: false, pastaSaidas: join(casa, "Documentos", "hubagentes"), buscar: iaFalsa(pedidos), esperasIa: [0, 0], ...extra });
   abertos.push(hub);
   const post = async (caminho: string, corpo: unknown = {}) => {
     const r = await fetch(`${hub.url}${caminho}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
@@ -130,6 +130,34 @@ describe("D114: o painel (HTTP)", () => {
     expect(await ler(`desde=${ultimo}&rev=${depois.rev + 1000}`)).toMatchObject({ completo: true, trocados: [] });
     expect((await ler(`desde=${ultimo}&rev=${depois.rev + 1000}`)).eventos.length).toBe(antes.eventos.length);
     expect(depois.pasta).toBe(antes.pasta);
+  });
+
+  it("D115: abre um arquivo da conversa no programa do computador, e baixa o log", async () => {
+    const aberto: [string, boolean][] = [];
+    const { hub, post, conversa } = await hubComIa({ abrirArquivo: async (caminho, { mostrar }) => void aberto.push([caminho, mostrar]) });
+    const { sessao } = (await post("/api/sessoes")).corpo as { sessao: Sessao };
+    await post(`/api/sessoes/${sessao.id}/falar`, { texto: "Crie uma planilha de vendas" });
+    const c = await esperar(() => conversa(sessao.id), (x) => x.eventos.some((e) => e.tipo === "plano"));
+    const plano = c.eventos.find((e) => e.tipo === "plano");
+    await post(`/api/sessoes/${sessao.id}/comecar`, { plano: plano?.tipo === "plano" ? plano.plano.id : "" });
+    const { pasta } = await esperar(() => conversa(sessao.id), (x) => x.eventos.some((e) => e.tipo === "fim"));
+    writeFileSync(join(pasta, "vendas.csv"), "mes,valor\n");
+    writeFileSync(join(pasta, "rodar.ps1"), "echo oi");
+    expect((await post("/api/arquivo/abrir", { sessao: sessao.id, caminho: "vendas.csv" })).corpo).toEqual({ ok: true, mostrou: false, nome: "vendas.csv" });
+    expect((await post("/api/arquivo/abrir", { sessao: sessao.id, caminho: "rodar.ps1" })).corpo).toMatchObject({ mostrou: true });
+    await post("/api/arquivo/abrir", { sessao: sessao.id, caminho: "vendas.csv", mostrar: true });
+    await post("/api/arquivo/abrir", { sessao: sessao.id, caminho: "" });
+    expect(aberto.map(([p, m]) => [p.slice(pasta.length + 1), m])).toEqual([
+      ["vendas.csv", false],
+      ["rodar.ps1", true],
+      ["vendas.csv", true],
+      ["", false],
+    ]);
+    expect(await post("/api/arquivo/abrir", { sessao: sessao.id, caminho: "nao-tem.pdf" })).toMatchObject({ status: 400, corpo: { erro: expect.stringContaining("Não achei") } });
+    const log = await fetch(`${hub.url}/api/sessoes/${sessao.id}/log`);
+    expect(log.headers.get("content-disposition")).toContain("attachment");
+    expect(await log.text()).toMatch(/Crie uma planilha de vendas[\s\S]*Execução #1[\s\S]*Criei vendas\.csv/);
+    expect((await post(`/api/sessoes/${sessao.id}/mudar`, { liberada: true })).corpo).toMatchObject({ sessao: { liberada: true } });
   });
 
   it("o seletor de pasta: lista, cria e recusa as protegidas", async () => {

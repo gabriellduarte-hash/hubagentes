@@ -72,26 +72,167 @@ export interface PedidoProprio {
   equivalente: string;
   /** Um comando que sempre pergunta, mesmo numa pasta de código (commit, push, apagar tudo...). */
   semprePergunta?: string | undefined;
+  /** D115: algo sai do computador (push, publicar, um POST) ou pede administrador: nem o "permitir tudo" cobre. */
+  sai?: boolean | undefined;
+  /** D115: o comando inteiro, para achar os caminhos que ele usa. */
+  comando?: string | undefined;
 }
 
 const textoDe = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
 const curtoDe = (t: string, n = 2000) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
-/** Comandos que mexem no histórico do Git, publicam ou apagam muito: pedem sempre, com o comando à vista. */
-const ARRISCADOS: readonly [RegExp, string][] = [
-  [
-    /\bgit\s+(?:-C\s+\S+\s+)?(?:(?:commit|push|reset|rebase|merge|tag|clean|restore|filter-branch)\b|checkout\s+--(?:\s|$)|stash\s+(?:drop|clear)\b|branch\s+-[dD]\b)/,
-    "mexe no histórico do Git",
-  ],
-  [/\brm\s+(-[a-zA-Z]*[rRf][a-zA-Z]*\s+)+/, "apaga arquivos"],
-  [/(?:^\s*|[;&|(]\s*)(?:sudo|doas|su)(?:\s|$)/, "pede acesso de administrador"],
-  [/\b(npm|pnpm|yarn)\s+publish\b|\bgh\s+(pr|release|repo)\s+(create|merge|delete)\b/, "publica fora do computador"],
-  [/\bcurl\b[^|]*\|\s*(ba|z)?sh\b|\bwget\b[^|]*\|\s*(ba|z)?sh\b/, "baixa e roda um programa da internet"],
+/** Um endereço deste computador (um servidor de teste): mandar dados para ele não é enviar para fora. */
+const LOCAL = /\b(?:localhost|127\.0\.0\.1|\[::1\])/i;
+
+/**
+ * Comandos que mexem no histórico do Git, publicam ou apagam muito: pedem sempre, com o comando à
+ * vista. `sai`: algo sai do computador ou pede administrador (D115: nem o "permitir tudo" cobre).
+ */
+const ARRISCADOS: readonly { padrao: RegExp; motivo: string; sai?: boolean; menosLocal?: boolean }[] = [
+  { padrao: /\bgit\s+(?:-C\s+\S+\s+)?push\b/, motivo: "manda o código para fora do computador", sai: true },
+  { padrao: /\b(npm|pnpm|yarn)\s+publish\b|\bgh\s+(pr|release|repo)\s+(create|merge|delete)\b/, motivo: "publica fora do computador", sai: true },
+  { padrao: /(?:^\s*|[;&|(]\s*)(?:sudo|doas|su)(?:\s|$)|-Verb\s+['"]?RunAs\b/i, motivo: "pede acesso de administrador", sai: true },
+  { padrao: /\bcurl\b[^|]*\|\s*(ba|z)?sh\b|\bwget\b[^|]*\|\s*(ba|z)?sh\b|\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[^|\n]*\|\s*(?:iex|Invoke-Expression)\b/i, motivo: "baixa e roda um programa da internet", sai: true },
+  { padrao: /\bSend-MailMessage\b|\bOutlook\.Application\b|\bsmtplib\b|\bsendmail\b|\bmailx?\s+-s\b/i, motivo: "envia uma mensagem para fora", sai: true },
+  {
+    padrao: /\bcurl\b[^\n|;]*\s(?:-d|-F|-T|--data(?:-\w+)?|--form(?:-string)?|--json|--upload-file|-X\s*['"]?(?:POST|PUT|PATCH|DELETE))(?=[\s'"=@]|$)|\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[^\n|;]*-Method\s+['"]?(?:Post|Put|Patch|Delete)\b/i,
+    motivo: "manda dados para fora do computador",
+    sai: true,
+    menosLocal: true,
+  },
+  {
+    padrao: /\bgit\s+(?:-C\s+\S+\s+)?(?:(?:commit|reset|rebase|merge|tag|clean|restore|filter-branch)\b|checkout\s+--(?:\s|$)|stash\s+(?:drop|clear)\b|branch\s+-[dD]\b)/,
+    motivo: "mexe no histórico do Git",
+  },
+  { padrao: /\brm\s+(-[a-zA-Z]*[rRf][a-zA-Z]*\s+)+/, motivo: "apaga arquivos" },
 ];
 
+/** Por que o comando sempre pergunta, e se algo sai do computador (undefined: segue a regra da pasta). */
+export function riscoDoComando(comando: string): { motivo: string; sai: boolean } | undefined {
+  const r = ARRISCADOS.find((x) => x.padrao.test(comando) && !(x.menosLocal && LOCAL.test(comando)));
+  return r ? { motivo: r.motivo, sai: r.sai === true } : undefined;
+}
+
 /** Por que o comando sempre pergunta (undefined: segue a regra da pasta). */
-export function comandoArriscado(comando: string): string | undefined {
-  return ARRISCADOS.find(([padrao]) => padrao.test(comando))?.[1];
+export const comandoArriscado = (comando: string): string | undefined => riscoDoComando(comando)?.motivo;
+
+// ───────────── D115: o comando como a pessoa lê ─────────────
+
+/** As palavras de uma linha de comando (aspas e barras como no terminal). undefined: aspas sem fechar. */
+function palavrasDoComando(texto: string): string[] | undefined {
+  const palavras: string[] = [];
+  let atual = "";
+  let dentro = false;
+  let aspas = "";
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i]!;
+    if (aspas) {
+      if (c === aspas) aspas = "";
+      else if (aspas === '"' && c === "\\" && /["\\$`]/.test(texto[i + 1] ?? "")) atual += texto[++i]!;
+      else atual += c;
+    } else if (/\s/.test(c)) {
+      if (dentro) palavras.push(atual);
+      atual = "";
+      dentro = false;
+    } else {
+      dentro = true;
+      if (c === "'" || c === '"') aspas = c;
+      else if (c === "\\" && i + 1 < texto.length) atual += texto[++i]!;
+      else atual += c;
+    }
+  }
+  if (aspas) return undefined;
+  if (dentro) palavras.push(atual);
+  return palavras;
+}
+
+/** Os terminais que as IAs põem em volta do comando, com a opção que vem antes dele. */
+const TERMINAIS: Record<string, { comando: RegExp; pula: RegExp; comValor?: RegExp }> = {
+  powershell: { comando: /^-c(?:ommand)?$/i, pula: /^-(?:NoProfile|NoLogo|NonInteractive|NoExit|MTA|STA|Login)$/i, comValor: /^-(?:ExecutionPolicy|ep|ex|WindowStyle|OutputFormat|InputFormat)$/i },
+  bash: { comando: /^-[a-z]*c$/i, pula: /^(?:-[lie]+|--login|--noprofile|--norc)$/ },
+  cmd: { comando: /^\/[ck]$/i, pula: /^\/(?:d|s|q|a|u|v:on|e:on)$/i },
+};
+TERMINAIS.pwsh = TERMINAIS.powershell!;
+for (const n of ["sh", "zsh", "dash", "ash", "ksh"]) TERMINAIS[n] = TERMINAIS.bash!;
+
+/**
+ * O comando sem o terminal em volta: `"C:\\WINDOWS\\…\\powershell.exe" -Command 'npm test'` e
+ * `bash -lc "npm test"` viram `npm test`. O que não der para entender fica como veio.
+ */
+export function comandoLimpo(comando: string | readonly string[]): string {
+  const emLista = typeof comando !== "string";
+  const inteiro = emLista ? comando.join(" ") : comando.trim();
+  const m = /^("[^"]*"|'[^']*'|\S+)\s+([\s\S]+)$/.exec(inteiro);
+  const programa = (emLista ? (comando[0] ?? "") : (m?.[1] ?? "")).replace(/^["']|["']$/g, "");
+  const terminal = TERMINAIS[(programa.split(/[\\/]+/).at(-1) ?? "").toLowerCase().replace(/\.exe$/, "")];
+  if (!terminal) return inteiro;
+  let limpo: string | undefined;
+  if (emLista) {
+    const i = comando.findIndex((p, n) => n > 0 && terminal.comando.test(p));
+    if (i > 0) limpo = comando.slice(i + 1).join(" ");
+  } else {
+    let resto = m?.[2] ?? "";
+    for (;;) {
+      const op = /^(\S+)(?:\s+([\s\S]*))?$/.exec(resto);
+      if (!op) break;
+      if (terminal.comando.test(op[1]!)) {
+        const dentro = op[2] ?? "";
+        const palavras = /^["']/.test(dentro.trim()) ? palavrasDoComando(dentro) : undefined;
+        limpo = palavras?.length === 1 ? palavras[0] : dentro;
+        break;
+      }
+      if (terminal.comValor?.test(op[1]!)) resto = (op[2] ?? "").replace(/^\S+\s*/, "");
+      else if (terminal.pula.test(op[1]!)) resto = op[2] ?? "";
+      else break;
+    }
+  }
+  if (!limpo?.trim()) return inteiro;
+  // O Codex põe a codificação na frente do comando, no Windows: não é do trabalho.
+  return limpo.replace(/^\s*(?:\[Console\]::(?:Output|Input)Encoding\s*=\s*\[(?:System\.)?Text\.(?:Encoding\]::UTF8|UTF8Encoding\]::new\([^)]*\))\s*;?\s*)+/i, "").trim() || limpo.trim();
+}
+
+const cortarLinha = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+
+/**
+ * O comando numa linha, e quantas linhas ficaram de fora. Um script passado para um programa
+ * (`@'…'@ | python -`, `python - <<'EOF'`) aparece pelo programa, não pela primeira linha dele.
+ */
+export function resumoDoComando(comando: string, limite = 160): { linha: string; mais: number } {
+  const limpo = comandoLimpo(comando);
+  const linhas = limpo.split("\n").filter((l) => l.trim());
+  const colado = /^@(['"])[^\S\n]*\n([\s\S]*?)\n\1@\s*\|\s*([^\n]+)/.exec(limpo);
+  if (colado) return { linha: cortarLinha(colado[3]!.trim(), limite), mais: linhas.length - 1 };
+  const aqui = /^(.*?)\s*<<-?\s*(['"]?)([A-Za-z_]\w*)\2(.*)$/.exec(linhas[0] ?? "");
+  if (aqui && linhas.length > 1) return { linha: cortarLinha(`${aqui[1]}${aqui[4]}`.trim(), limite), mais: linhas.length - 1 };
+  return { linha: cortarLinha((linhas[0] ?? "").trim(), limite), mais: Math.max(0, linhas.length - 1) };
+}
+
+/** "Rodou `npm test`", "Rodou `python -` (+40 linhas)". */
+function rodou(comando: string): string {
+  const { linha, mais } = resumoDoComando(comando);
+  return `Rodou \`${linha}\`${mais ? ` (+${mais} ${mais === 1 ? "linha" : "linhas"})` : ""}`;
+}
+
+/** Como um caminho começa: C:\, \\servidor\, /, ~, .., $HOME, $env:USERPROFILE. */
+const COMECO_DE_CAMINHO = String.raw`(?:[A-Za-z]:[\\/]|\\\\[\w.-]+\\|~(?=[\\/]|$)|\.\.(?=[\\/]|$)|\/(?=[\w.])|\$(?:HOME|\{HOME\}|env:USERPROFILE)\b|%USERPROFILE%)`;
+
+/**
+ * Os caminhos que um comando cita (entre aspas, com espaços; ou soltos), para o hub ver se ele sai
+ * da pasta da conversa. `~`, `$HOME` e `%USERPROFILE%` voltam como `~`. É uma leitura do texto: um
+ * caminho montado por um script não aparece aqui.
+ */
+export function caminhosDoComando(comando: string): string[] {
+  const achados = new Set<string>();
+  const guardar = (bruto: string) => {
+    const t = bruto.replace(/^(?:\$(?:HOME|\{HOME\}|env:USERPROFILE)\b|%USERPROFILE%)/i, "~").replace(/[.,;:]+$/, (p) => (/^\.\.?$/.test(bruto) ? p : ""));
+    if (t) achados.add(t);
+  };
+  const semAspas = comando.replace(new RegExp(String.raw`(["'])(${COMECO_DE_CAMINHO}[^"'\n]*)\1`, "gi"), (_, _a, c: string) => {
+    guardar(c);
+    return " ";
+  });
+  for (const m of semAspas.matchAll(new RegExp(String.raw`(?:^|[\s=(,;])(${COMECO_DE_CAMINHO}[^\s"'\x60;|&<>(),]*)`, "gi"))) guardar(m[1]!);
+  return [...achados].slice(0, 50);
 }
 
 /** O pedido de uma ferramenta do Claude Code no vocabulário do hub (undefined: o hub não conhece, nega). */
@@ -166,14 +307,18 @@ export function pedidoDaPropria(nome: string, entrada: Record<string, unknown>):
 
 /** Um comando no vocabulário do hub: terminal, ou Git quando mexe no repositório. */
 function pedidoDoComando(comando: string): PedidoProprio {
-  const git = /^\s*git\s/.test(comando) || /[;&|]\s*git\s/.test(comando);
+  const limpo = comandoLimpo(comando);
+  const git = /^\s*git\s/.test(limpo) || /[;&|]\s*git\s/.test(limpo);
+  const risco = riscoDoComando(limpo);
   return {
     servico: git ? "git" : "terminal",
     acao: "executar",
-    detalhe: `$ ${comando}`,
+    detalhe: `$ ${limpo}`,
     verbo: "rodar um comando em",
     equivalente: git ? "git" : "terminal",
-    semprePergunta: comandoArriscado(comando),
+    comando: limpo,
+    semprePergunta: risco?.motivo,
+    ...(risco?.sai ? { sai: true } : {}),
   };
 }
 
@@ -233,7 +378,7 @@ export function usoDaPropria(
   nome: string,
   entrada: Record<string, unknown>,
   fim: { ok: boolean; resultado?: string | undefined },
-): { equivalente: string; resumo: string; alvo?: string | undefined; saida?: string | undefined; mais?: number; menos?: number } | undefined {
+): { equivalente: string; resumo: string; alvo?: string | undefined; saida?: string | undefined; detalhe?: string | undefined; mais?: number; menos?: number } | undefined {
   const p = pedidoDaPropria(nome, entrada);
   if (!p) return undefined;
   const alvo = p.alvo;
@@ -244,7 +389,7 @@ export function usoDaPropria(
         if (p.equivalente === "ler_arquivo") return `Leu ${nomeDoArquivo}`;
         if (p.equivalente === "listar_pasta") return `Listou ${alvo ?? "a pasta"}`;
         if (p.equivalente === "buscar_codigo") return `Buscou "${p.detalhe ?? ""}"`;
-        return `Rodou \`${(textoDe(entrada.command) ?? "").split("\n")[0]!.slice(0, 200)}\``;
+        return rodou(textoDe(entrada.command) ?? "");
       case "codex.arquivo":
         return entrada.tipo === "criado" ? `Criou ${nomeDoArquivo}` : entrada.tipo === "apagado" ? `Apagou ${nomeDoArquivo}` : `Editou ${nomeDoArquivo}`;
       case "Read":
@@ -261,7 +406,7 @@ export function usoDaPropria(
       case "Write":
         return `Salvou ${nomeDoArquivo}`;
       case "Bash":
-        return `Rodou \`${(textoDe(entrada.command) ?? "").split("\n")[0]!.slice(0, 200)}\``;
+        return rodou(textoDe(entrada.command) ?? "");
       case "WebFetch":
         return `Leu a página ${(alvo ?? "").replace(/^https?:\/\//, "").slice(0, 80)}`;
       case "WebSearch":
@@ -277,7 +422,7 @@ export function usoDaPropria(
       case "acp.move":
         return `Moveu ${nomeDoArquivo}`;
       case "acp.execute":
-        return `Rodou \`${(textoDe(entrada.comando) ?? textoDe(entrada.titulo) ?? "").split("\n")[0]!.slice(0, 200)}\``;
+        return rodou(textoDe(entrada.comando) ?? textoDe(entrada.titulo) ?? "");
       case "acp.fetch":
         return `Leu a página ${(alvo ?? "").replace(/^https?:\/\//, "").slice(0, 80)}`;
       default:
@@ -291,5 +436,8 @@ export function usoDaPropria(
   const comando = nome === "Bash" || nome === "acp.execute" || (nome === "codex.comando" && (p.equivalente === "terminal" || p.equivalente === "git"));
   const saida = fim.resultado && (comando || !fim.ok) ? curtoDe(fim.resultado, 3000) : undefined;
   const linhas = linhasDaPropria(nome, entrada);
-  return { equivalente: p.equivalente, resumo: `${resumo}${semPedir}${diff}`, alvo, ...(saida ? { saida } : {}), ...(linhas ? linhas : {}) };
+  // D115: o comando inteiro, quando a linha não mostra tudo (a pessoa abre para ver).
+  const inteiro = comando ? (p.comando ?? "") : "";
+  const detalhe = inteiro && resumoDoComando(inteiro).linha !== inteiro.trim() ? curtoDe(inteiro, 6000) : undefined;
+  return { equivalente: p.equivalente, resumo: `${resumo}${semPedir}${diff}`, alvo, ...(saida ? { saida } : {}), ...(detalhe ? { detalhe } : {}), ...(linhas ? linhas : {}) };
 }

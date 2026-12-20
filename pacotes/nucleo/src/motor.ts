@@ -69,7 +69,7 @@ export type EventoDoMotor =
   /** Etapa 34: a IA usou uma ferramenta dela mesma (editar, rodar um comando): o hub registra na conversa. */
   | { tipo: "ferramenta_propria"; ferramenta: string; argumentos: Record<string, unknown>; ok: boolean; resultado?: string | undefined }
   /** O próprio motor pede aprovação para um comando ou para mudar arquivos (o Codex): vai para a caixa do hub. */
-  | { tipo: "aprovacao"; acao: "comando" | "arquivos"; motivo: string }
+  | { tipo: "aprovacao"; acao: "comando" | "arquivos" | "acesso"; motivo: string }
   /** Etapa 45: a IA atualizou a lista de afazeres dela (a lista inteira, a cada vez). */
   | { tipo: "afazeres"; itens: readonly Afazer[] }
   /** Etapa 45: quanto do contexto a etapa já ocupa. */

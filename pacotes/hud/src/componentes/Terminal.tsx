@@ -1,16 +1,17 @@
 /**
  * D114: uma execução como no terminal (o protótipo Main): cada etapa com ✓/◆, a IA e o modelo, o que
  * ela fez (as ações, os arquivos criados e editados), a lista de afazeres, a linha de status e o
- * campo de recado. Falhou? A etapa espera a pessoa: tentar de novo, noutra IA, ou parar.
+ * campo de recado. Falhou? A etapa espera a pessoa: tentar de novo, noutra IA, ou parar. D115: um
+ * comando ocupa uma linha (o resto abre com um clique) e os arquivos abrem daqui.
  */
-import type { EstadoDaEtapa, MudancasDaEtapa, Provedor } from "@hubagentes/nucleo";
+import { type EstadoDaEtapa, type MudancasDaEtapa, mudancasDaEtapa, type Provedor } from "@hubagentes/nucleo";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { iaEModelo, nomeDaIa } from "../ias";
 import { useLoja } from "../loja";
 import type { AoVivo, TrabalhoAoVivo } from "../tipos";
-import { arquivosMudados, type BlocoDaConversa, duracao, type EtapaNaTela, type LinhaDaEtapa, type ParteDaExecucao, primeiraFrase } from "../transcricao";
+import { arquivosDaExecucao, arquivosMudados, type BlocoDaConversa, duracao, type EtapaNaTela, type LinhaDaEtapa, type ParteDaExecucao, primeiraFrase, type Resposta } from "../transcricao";
 import { Hexagono } from "./icones";
-import { Markdown } from "./Markdown";
+import { Arquivo, ComArquivos, Markdown } from "./Markdown";
 import { SeletoresDeIa } from "./Seletor";
 
 type BlocoExecucao = Extract<BlocoDaConversa, { tipo: "execucao" }>;
@@ -45,6 +46,8 @@ export function Terminal(props: {
   desfeitas: ReadonlySet<string>;
   /** É a execução que ainda está aberta (mostra o recado). */
   aberta: boolean;
+  /** D115: a pessoa permitiu tudo nesta conversa. */
+  liberada?: boolean | undefined;
 }) {
   const { bloco, vivo } = props;
   const x = bloco.execucao;
@@ -115,6 +118,7 @@ export function Terminal(props: {
         ) : null}
 
         {x.fim ? <FimDaExecucao estado={x.fim.estado} ms={x.fim.ms} /> : null}
+        {(x.fim || (falhou && !rodando.length)) && mudados ? <ArquivosDoFim arquivos={arquivosDaExecucao(x, props.desfeitas)} /> : null}
 
         {revisar ? <Revisao etapas={x.etapas} desfeitas={props.desfeitas} /> : null}
       </div>
@@ -125,6 +129,14 @@ export function Terminal(props: {
         <span>
           {atual?.provedor ? iaEModelo(atual.provedor, atual.modelo) : etapaDoPlano ? iaEModelo(etapaDoPlano.ia, etapaDoPlano.modelo) : "—"}
           {contexto !== undefined ? ` · ${contexto}% do contexto` : ""} · {mudados === 1 ? "1 arquivo mudado" : `${mudados} arquivos mudados`}
+          {props.aberta && props.liberada ? (
+            <>
+              {" · "}tudo permitido nesta conversa{" "}
+              <button type="button" className="t-link" onClick={() => void loja().mudar({ liberada: false })}>
+                voltar a pedir
+              </button>
+            </>
+          ) : null}
         </span>
         <span className="mola" />
         <span>
@@ -154,6 +166,38 @@ function FimDaExecucao(props: { estado: "feita" | "falhou" | "parada"; ms: numbe
     <div className="linha t-fim">
       <span className={props.estado === "falhou" ? "t-vermelho" : undefined}>■</span> {props.estado === "parada" ? "Parada" : "Não terminou"} depois de {duracao(props.ms)}.
     </div>
+  );
+}
+
+/** D115: o que a execução deixou na pasta, para abrir com um clique. */
+function ArquivosDoFim(props: { arquivos: readonly string[] }) {
+  const [todos, setTodos] = useState(false);
+  const lista = todos ? props.arquivos : props.arquivos.slice(0, 8);
+  const loja = useLoja.getState;
+  return (
+    <div className="linha t-arquivos-fim">
+      {lista.map((a) => (
+        <Arquivo key={a} caminho={a} />
+      ))}
+      {props.arquivos.length > lista.length ? (
+        <button type="button" className="t-link" onClick={() => setTodos(true)}>
+          mais {props.arquivos.length - lista.length}
+        </button>
+      ) : null}
+      <button type="button" className="t-botao" onClick={() => void loja().abrirArquivo("")}>
+        Abrir a pasta
+      </button>
+    </div>
+  );
+}
+
+/** Leva aonde a pessoa resolve (hoje, só Conectar). */
+function IrPara(props: { ir: "conectar" | undefined }) {
+  if (!props.ir) return null;
+  return (
+    <button type="button" className="t-link" onClick={() => useLoja.getState().irPara({ tela: "conectar" })}>
+      Ir para Conectar
+    </button>
   );
 }
 
@@ -211,7 +255,7 @@ function EtapaNoTerminal(props: { parte: EtapaNaTela; bloco: BlocoExecucao; trab
 
       {situacao === "feita" && estado?.entrega ? (
         <div className="t-recuo t-apagado">
-          {primeiraFrase(estado.entrega)}{" "}
+          <ComArquivos texto={primeiraFrase(estado.entrega)} />{" "}
           <button type="button" className="t-link" aria-expanded={mostrarEntrega} onClick={() => setAberta(!mostrarEntrega)}>
             {mostrarEntrega ? "esconder" : "ver a entrega"}
           </button>
@@ -219,7 +263,7 @@ function EtapaNoTerminal(props: { parte: EtapaNaTela; bloco: BlocoExecucao; trab
       ) : null}
 
       {parte.linhas.map((l) => (
-        <Linha key={l.id} linha={l} pendentes={props.pendentes} />
+        <Linha key={l.id} linha={l} pendentes={props.pendentes} desfeitas={props.desfeitas} />
       ))}
 
       {parcial ? <div className="t-texto">● {parcial.length > 600 ? `…${parcial.slice(-600)}` : parcial}</div> : null}
@@ -227,8 +271,8 @@ function EtapaNoTerminal(props: { parte: EtapaNaTela; bloco: BlocoExecucao; trab
       {situacao === "trabalhando" && trabalho?.fase === "ferramenta" && trabalho.ferramenta ? (
         <div className="t-ferramenta">
           <div className="t-ferramenta-linha">
-            <span className="t-apagado">{trabalho.ferramenta}</span>
-            <span>{trabalho.alvo ?? ""}</span>
+            <span className="t-verbo">{trabalho.ferramenta}</span>
+            <span className="t-resto">{trabalho.alvo ?? ""}</span>
             <span className="mola" />
             <span className="t-mais-apagado vez">…</span>
           </div>
@@ -259,7 +303,6 @@ function EtapaNoTerminal(props: { parte: EtapaNaTela; bloco: BlocoExecucao; trab
 
       {situacao === "falhou" ? (
         <>
-          <div className="t-falha">{estado?.falha ?? "A etapa não terminou."}</div>
           {!x.fim ? (
             <div className="t-recuo t-acoes">
               <button type="button" className="t-botao p" onClick={() => void loja().tentar(parte.etapa)}>
@@ -286,48 +329,100 @@ function EtapaNoTerminal(props: { parte: EtapaNaTela; bloco: BlocoExecucao; trab
   );
 }
 
-function Linha(props: { linha: LinhaDaEtapa; pendentes: readonly string[] }) {
+/**
+ * Uma ação da IA: o verbo e uma linha. Um comando longo, ou uma saída com mais de três linhas, abre
+ * e fecha com um clique (o comando inteiro e a saída inteira).
+ */
+function Acao(props: { linha: Extract<LinhaDaEtapa, { tipo: "acao" }> }) {
+  const l = props.linha;
+  const [aberta, setAberta] = useState(false);
+  const saida = l.saida?.trimEnd().split("\n") ?? [];
+  // Deu erro: o motivo costuma estar no fim da saída.
+  const visiveis = aberta ? saida : l.ok ? saida.slice(0, 3) : saida.slice(-5);
+  const escondidas = saida.length - visiveis.length;
+  const abre = !!l.detalhe || saida.length > (l.ok ? 3 : 5) || l.resto.length > 70;
+  const conteudo = (
+    <>
+      <span className="t-verbo">{l.verbo}</span>
+      <span className={`t-resto${aberta ? " aberto" : ""}`}>{aberta && l.detalhe ? l.detalhe : l.arquivo ? <Arquivo caminho={l.arquivo}>{l.resto}</Arquivo> : l.resto}</span>
+      {!aberta && l.mais ? <span className="t-mais-apagado t-fixo">+{l.mais} {l.mais === 1 ? "linha" : "linhas"}</span> : null}
+      <span className="mola" />
+      {abre ? <span className="t-mais-apagado t-fixo">{aberta ? "fechar" : "ver"}</span> : null}
+      {l.ok ? <span className="t-verde t-fixo">✓</span> : <span className="t-vermelho t-fixo">✗</span>}
+    </>
+  );
+  return (
+    <div className="t-ferramenta">
+      {abre && !l.arquivo ? (
+        <button type="button" className="t-ferramenta-linha" aria-expanded={aberta} title={aberta ? "Fechar" : "Ver o comando e a saída inteiros"} onClick={() => setAberta(!aberta)}>
+          {conteudo}
+        </button>
+      ) : (
+        <div className="t-ferramenta-linha">{conteudo}</div>
+      )}
+      {visiveis.length && visiveis.some((s) => s.trim()) ? (
+        <div className={`t-saida${aberta ? " aberta" : ""}`}>
+          {escondidas && !l.ok ? <div className="t-mais-apagado">… {escondidas} antes</div> : null}
+          {visiveis.map((s, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: linhas fixas de uma saída
+            <div key={i}>{s || " "}</div>
+          ))}
+          {escondidas && l.ok ? <div className="t-mais-apagado">… mais {escondidas}</div> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Linha(props: { linha: LinhaDaEtapa; pendentes: readonly string[]; desfeitas: ReadonlySet<string> }) {
   const l = props.linha;
   switch (l.tipo) {
     case "arquivo":
       return (
         <div className="t-arquivo">
-          <span className="t-apagado">{l.verbo}</span>
-          <span>{l.caminho}</span>
+          <span className="t-verbo">{l.verbo}</span>
+          <span>{l.verbo === "Apagou" ? l.caminho : <Arquivo caminho={l.caminho} />}</span>
           {l.mais !== undefined ? <span className="t-verde">+{l.mais}</span> : null}
           {l.menos ? <span className="t-vermelho">−{l.menos}</span> : null}
         </div>
       );
-    case "acao": {
-      const saida = l.saida?.trim().split("\n").slice(0, 6) ?? [];
-      return (
-        <div className="t-ferramenta">
-          <div className="t-ferramenta-linha">
-            <span className="t-apagado">{l.verbo}</span>
-            <span>{l.resto}</span>
-            <span className="mola" />
-            {l.ok ? <span className="t-verde">✓</span> : <span className="t-vermelho">✗</span>}
-          </div>
-          {saida.map((s, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: linhas fixas de uma saída
-            <div key={i} className="t-saida">
-              {s || " "}
-            </div>
-          ))}
-        </div>
-      );
-    }
+    case "acao":
+      return <Acao linha={l} />;
     case "pedido":
       return <Pedido evento={l.pedido} resposta={l.resposta} pendente={props.pendentes.includes(l.pedido.pedido)} />;
     case "nota":
-      return <div className="t-recuo t-mais-apagado">{l.texto}</div>;
+      return (
+        <>
+          <div className="t-recuo t-mais-apagado">
+            {l.texto} <IrPara ir={l.ir} />
+          </div>
+          {l.mudancas ? <Mudancas mudancas={l.mudancas} desfeita={props.desfeitas.has(l.mudancas.copia)} /> : null}
+        </>
+      );
+    case "falha":
+      return (
+        <>
+          {l.parcial ? (
+            <div className="t-entrega">
+              <Markdown texto={l.parcial} />
+            </div>
+          ) : null}
+          <div className="t-falha">
+            Não terminou: <ComArquivos texto={l.texto} /> <IrPara ir={l.ir} />
+          </div>
+          {l.mudancas ? <Mudancas mudancas={l.mudancas} desfeita={props.desfeitas.has(l.mudancas.copia)} /> : null}
+        </>
+      );
     case "de_novo":
       return <div className="t-recuo t-mais-apagado">↻ {l.texto}</div>;
   }
 }
 
-/** Um pedido de confirmação (enviar, mexer fora da pasta): Permitir ou Negar. */
-export function Pedido(props: { evento: Extract<LinhaDaEtapa, { tipo: "pedido" }>["pedido"]; resposta: boolean | undefined; pendente: boolean }) {
+/**
+ * Um pedido de confirmação (enviar, mexer fora da pasta): Permitir, Permitir tudo nesta conversa, ou
+ * Negar. O que sai do computador (enviar, publicar) se responde um por um (D115).
+ */
+export function Pedido(props: { evento: Extract<LinhaDaEtapa, { tipo: "pedido" }>["pedido"]; resposta: Resposta; pendente: boolean }) {
   const e = props.evento;
   const loja = useLoja.getState;
   const respondido = props.resposta !== undefined || !props.pendente;
@@ -340,15 +435,21 @@ export function Pedido(props: { evento: Extract<LinhaDaEtapa, { tipo: "pedido" }
       {e.detalhe ? <pre>{e.detalhe}</pre> : null}
       {e.alerta ? <div style={{ color: "#e3b35c" }}>{e.alerta}</div> : null}
       {respondido ? (
-        <div className="t-mais-apagado">{props.resposta === true ? "✓ Você permitiu." : props.resposta === false ? "✗ Você negou." : "Não vale mais."}</div>
+        <div className="t-mais-apagado">{props.resposta === "tudo" ? "✓ Você permitiu tudo nesta conversa." : props.resposta === true ? "✓ Permitido." : props.resposta === false ? "✗ Você negou." : "Não vale mais."}</div>
       ) : (
         <div className="t-acoes">
           <button type="button" className="t-botao p" onClick={() => void loja().responder(e.pedido, true)}>
             Permitir
           </button>
+          {e.sai ? null : (
+            <button type="button" className="t-botao" onClick={() => void loja().responder(e.pedido, true, true)}>
+              Permitir tudo nesta conversa
+            </button>
+          )}
           <button type="button" className="t-botao" onClick={() => void loja().responder(e.pedido, false)}>
             Negar
           </button>
+          <span className="t-mais-apagado t-nota">{e.sai ? "Isto sai do computador: pergunto sempre." : "Enviar algo para fora continua perguntando."}</span>
         </div>
       )}
     </div>
@@ -382,8 +483,8 @@ function Mudancas(props: { mudancas: MudancasDaEtapa; desfeita: boolean }) {
       {ver
         ? m.arquivos.map((a) => (
             <div key={a.caminho} className="t-arquivo" style={{ paddingLeft: 0 }}>
-              <span className="t-apagado">{VERBO_DA_MUDANCA[a.tipo]}</span>
-              <span>{a.caminho}</span>
+              <span className="t-verbo">{VERBO_DA_MUDANCA[a.tipo]}</span>
+              <span>{a.tipo === "apagado" || props.desfeita ? a.caminho : <Arquivo caminho={a.caminho} />}</span>
               {a.mais !== undefined ? <span className="t-verde">+{a.mais}</span> : null}
               {a.menos ? <span className="t-vermelho">−{a.menos}</span> : null}
             </div>
@@ -395,14 +496,16 @@ function Mudancas(props: { mudancas: MudancasDaEtapa; desfeita: boolean }) {
 
 /** "↓ revisar mudanças": tudo o que a execução mudou, etapa por etapa, com o Desfazer. */
 function Revisao(props: { etapas: readonly EstadoDaEtapa[]; desfeitas: ReadonlySet<string> }) {
-  const com = props.etapas.filter((e) => e.mudancas && e.mudancas.total > 0);
+  const com = props.etapas.map((e) => ({ e, mudancas: mudancasDaEtapa(e) })).filter((x) => x.mudancas.length);
   return (
     <div className="linha" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div className="t-apagado">As mudanças desta execução</div>
-      {com.map((e) => (
+      {com.map(({ e, mudancas }) => (
         <div key={e.id}>
           <div>{e.titulo}</div>
-          <Mudancas mudancas={e.mudancas!} desfeita={props.desfeitas.has(e.mudancas!.copia)} />
+          {mudancas.map((m) => (
+            <Mudancas key={m.copia} mudancas={m} desfeita={props.desfeitas.has(m.copia)} />
+          ))}
         </div>
       ))}
     </div>

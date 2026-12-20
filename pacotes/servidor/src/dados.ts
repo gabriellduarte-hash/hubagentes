@@ -8,7 +8,7 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import { extname } from "node:path";
-import { extrairTabelas, type Tabela, textoDoXlsx, valorDaCelula } from "@hubagentes/nucleo";
+import { extrairTabelas, type Tabela, textoDoXlsx, leitorDaColuna } from "@hubagentes/nucleo";
 
 const LIMITE_LINHAS = 200;
 
@@ -38,7 +38,7 @@ export function tabelasDoArquivo(nome: string, bytes: Uint8Array): Tabela[] {
     const colunas = [...new Set(objetos.flatMap((o) => Object.keys(o)))];
     return colunas.length ? [{ titulo: "dados", colunas, linhas: objetos.map((o) => colunas.map((c) => (o[c] == null ? "" : String(o[c])))) }] : [];
   }
-  const texto = ext === ".xlsx" ? textoDoXlsx(bytes) : new TextDecoder().decode(bytes).replace(/^\uFEFF/, "");
+  const texto = ext === ".xlsx" ? textoDoXlsx(bytes, { virgula: true }) : new TextDecoder().decode(bytes).replace(/^\uFEFF/, "");
   return extrairTabelas(texto).tabelas;
 }
 
@@ -56,9 +56,11 @@ export function montarBanco(tabelas: Tabela[]): BancoDeDados {
     const tabela = nomeSql(t.titulo ?? "", nomesTabela, tabelas.length === 1 ? "dados" : `tabela_${i + 1}`);
     const nomesColuna = new Set<string>();
     const colunas = t.colunas.map((c, j) => nomeSql(c, nomesColuna, `coluna_${j + 1}`));
+    // D115: a coluna inteira diz se 12.345 é doze mil (no Brasil) ou doze e pouco (de um script).
+    const leitores = colunas.map((_, j) => leitorDaColuna(t.linhas.map((l) => l[j] ?? "")));
     const numericas = colunas.map((_, j) => {
       const valores = t.linhas.map((l) => (l[j] ?? "").trim()).filter(Boolean);
-      return valores.length > 0 && valores.every((v) => valorDaCelula(v).tipo === "numero");
+      return valores.length > 0 && valores.every((v) => leitores[j]!.ler(v).tipo === "numero");
     });
     db.exec(`CREATE TABLE "${tabela}" (${colunas.map((c, j) => `"${c}" ${numericas[j] ? "REAL" : "TEXT"}`).join(", ")})`);
     const inserir = db.prepare(`INSERT INTO "${tabela}" VALUES (${colunas.map(() => "?").join(", ")})`);
@@ -68,7 +70,7 @@ export function montarBanco(tabelas: Tabela[]): BancoDeDados {
           const bruto = (linha[j] ?? "").trim();
           if (!bruto) return null;
           if (numericas[j]) {
-            const v = valorDaCelula(bruto);
+            const v = leitores[j]!.ler(bruto);
             return v.tipo === "numero" ? v.numero : null;
           }
           return bruto;
@@ -78,7 +80,7 @@ export function montarBanco(tabelas: Tabela[]): BancoDeDados {
     const exemplos = db.prepare(`SELECT * FROM "${tabela}" LIMIT 5`).all() as Record<string, unknown>[];
     partes.push(
       `Tabela "${tabela}"${t.titulo ? ` (aba ${t.titulo})` : ""}: ${t.linhas.length} linhas.\n` +
-        `Colunas: ${colunas.map((c, j) => `${c} (${numericas[j] ? "número" : "texto"}${c !== t.colunas[j] ? `, era "${t.colunas[j]}"` : ""})`).join(", ")}.\n` +
+        `Colunas: ${colunas.map((c, j) => `${c} (${numericas[j] ? `número${leitores[j]!.ambigua ? ", lido como milhar: 12.345 vale 12345; confira" : ""}` : "texto"}${c !== t.colunas[j] ? `, era "${t.colunas[j]}"` : ""})`).join(", ")}.\n` +
         `Primeiras linhas:\n${tabelaMarkdown(exemplos)}`,
     );
   }

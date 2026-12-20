@@ -5511,3 +5511,59 @@ extensões (D77 a D80).
   - o terminal rodando, feito e com falha;
   - a vista Etapas, o menu e "Começa sozinha".
 - **Ainda não testado com as IAs de verdade:** o roteiro está em [teste-v1.md](teste-v1.md).
+
+## D115. As correções do teste do beta.11 com o Codex no Windows (2026-12-20)
+
+**O teste.** Um pedido real: planilha de 10 mil linhas, dashboard em HTML, análise e PDF por e-mail.
+O fluxo ficou perto do planejado, com quatro problemas:
+- o Codex parou sem terminar, e a execução apareceu como feita;
+- a palavra "Rodou" quebrava na vertical e esticava os blocos;
+- foram muitas permissões de pasta seguidas;
+- os arquivos criados não abriam da conversa.
+
+**As causas.**
+- **O PDF:** o Codex nunca recebia o `salvar_arquivo` do hub. Ele procurou um conversor no
+  computador e não achou.
+- **"Feita" sem estar:** qualquer texto da IA contava como entrega, até "não consegui".
+- **"Não sei por que falhou":** o histórico da IA não levava os erros e cortava em 8 mensagens.
+- **Os totais que não batiam:** a leitura de planilhas decidia célula a célula. "1234.56" virava
+  texto, e "12.345" virava 12345.
+- **As permissões:** o hub mostrava todo pedido do Codex, mesmo dentro da pasta da conversa.
+- **"Rodou" na vertical:** o verbo encolhia junto com o comando, que vinha com o PowerShell inteiro.
+
+**O que muda.**
+- **A etapa não concluída:**
+  - a IA marca o que faltou em `<nao_concluida>`;
+  - o hub pede mais uma tentativa, uma vez só, com a causa e os últimos erros;
+  - ele não insiste se a pessoa negou algo ou se falta conectar o e-mail;
+  - depois disso a etapa vira falha, com o que a IA escreveu e o Desfazer do que ela mudou;
+  - uma queda de conexão no meio do trabalho continua a mesma conversa da IA, também uma vez.
+- **As ferramentas do hub nas IAs de terminal:** `salvar_arquivo`, `consultar_dados` e
+  `fazer_grafico`. O `salvar_arquivo` também transforma um .csv grande em .xlsx (`de`), e o PDF
+  aceita imagens .png e .jpg da pasta. O Antigravity continua sem as ferramentas do hub.
+- **"Permitir tudo nesta conversa":**
+  - vale para a conversa, até a pessoa voltar atrás;
+  - cobre pastas, arquivos e comandos neste computador;
+  - não cobre o que sai dele (e-mail, mensagem, push, publicar, um POST, o Google e os servidores
+    MCP que não são confiáveis), nem um comando de administrador: esses perguntam um por um;
+  - as pastas protegidas (`.ssh`, o cofre do hub...) continuam proibidas.
+- **Os pedidos do Codex** seguem as mesmas regras das outras IAs:
+  - na pasta da conversa, na temporária e nos programas do sistema, passam sem perguntar;
+  - fora disso, perguntam; nas protegidas, o hub nega;
+  - o que o Codex marca como "precisa de uma pessoa" pergunta sempre;
+  - o pedido de acesso a pastas é respondido no formato do protocolo dele.
+- **Os arquivos clicáveis:**
+  - o servidor só abre o que está na pasta da conversa ou o que a própria conversa escreveu;
+  - só documentos abrem; scripts e programas aparecem na pasta, sem rodar.
+- **O log:** a conversa inteira em Markdown, sem cortes.
+
+**Os limites.**
+- O hub lê o texto do comando. Um caminho montado dentro de um script não aparece para ele: aceitar
+  um script dentro da pasta é confiar no que ele faz. É a mesma regra das outras IAs desde a D114.
+- O PDF depende do app desktop, que tem o Chromium. Pelo `npm run hub`, a IA entrega Word e avisa.
+
+**Testado:**
+- com IAs de mentira, nos testes: cada item acima, e os três tipos de pedido do protocolo do Codex;
+- na tela, num hub de teste: o terminal com os comandos longos, a etapa não concluída, "Permitir
+  tudo", os cliques nos arquivos, o menu e a tela estreita.
+- **Ainda não testado com o Codex de verdade:** o roteiro está em [teste-v1.md](teste-v1.md).

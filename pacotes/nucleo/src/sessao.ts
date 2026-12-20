@@ -60,6 +60,8 @@ export interface Sessao {
   plano?: string | undefined;
   /** Pausada: o agendamento e os gatilhos não disparam. */
   ativa: boolean;
+  /** D115: "Permitir tudo nesta conversa": as pastas e os comandos passam sem perguntar (enviar ainda pergunta). */
+  liberada?: boolean | undefined;
   /** Quantas execuções já começaram (o "execução #4"). */
   execucoes: number;
   /** Até quando o agendamento já foi conferido (os horários depois disso ainda vão rodar). */
@@ -101,6 +103,8 @@ export type DadosDoEventoDaSessao =
       menos?: number | undefined;
       ok: boolean;
       sem_pedir?: boolean | undefined;
+      /** D115: o comando inteiro, quando o resumo não mostra tudo. */
+      detalhe?: string | undefined;
     }
   | { tipo: "afazeres"; execucao: string; etapa: string; itens: Afazer[] }
   | {
@@ -113,14 +117,22 @@ export type DadosDoEventoDaSessao =
       motivo: string;
       detalhe?: string | undefined;
       alerta?: string | undefined;
+      /** D115: algo sai do computador: responde um por um (sem o "Permitir tudo nesta conversa"). */
+      sai?: boolean | undefined;
     }
-  | { tipo: "decisao"; pedido: string; permitiu: boolean }
+  /** `tudo`: a pessoa liberou a conversa inteira ("Permitir tudo nesta conversa"). */
+  | { tipo: "decisao"; pedido: string; permitiu: boolean; tudo?: boolean | undefined }
   | { tipo: "recado"; execucao: string; texto: string }
   | { tipo: "entrega"; execucao: string; etapa: string; texto: string; ms: number; mudancas?: MudancasDaEtapa | undefined }
-  | { tipo: "falha"; execucao: string; etapa: string; mensagem: string; erro?: string | undefined }
+  /**
+   * A etapa parou e espera a pessoa. D115: também quando a IA disse que não concluiu (`texto`: o que
+   * ela escreveu). `ir`: onde resolver ("conectar": falta uma conta).
+   */
+  | { tipo: "falha"; execucao: string; etapa: string; mensagem: string; erro?: string | undefined; texto?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: "conectar" | undefined }
   | { tipo: "fim"; execucao: string; estado: FimDaExecucao; ms: number }
   | { tipo: "desfeito"; copia: string; texto: string }
-  | { tipo: "nota"; texto: string; execucao?: string | undefined; etapa?: string | undefined };
+  /** `mudancas`: o que uma tentativa interrompida já tinha mudado (com o "Desfazer" dela). */
+  | { tipo: "nota"; texto: string; execucao?: string | undefined; etapa?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: "conectar" | undefined };
 
 export type TipoDeEventoDaSessao = DadosDoEventoDaSessao["tipo"];
 export type EventoDaSessao = DadosDoEventoDaSessao & { id: string; seq: number; em: string };
@@ -133,12 +145,37 @@ export const LIMITES_DA_SESSAO = {
   mensagem: 20_000,
   /** O texto dos arquivos de uma mensagem. */
   arquivos: 60_000,
-  /** Quantos eventos de conversa vão para a IA (os de antes viram resumo). */
-  historico: 24,
+  /** Quanto da conversa vai para a IA, em caracteres (do fim para o começo). */
+  historico: 60_000,
+  /** O mesmo, para os modelos com pouco espaço (os do computador e as chaves grátis). */
+  historicoCurto: 16_000,
   /** O texto de cada entrega anterior que vai para a próxima etapa. */
   entrega: 6_000,
   etapas: 8,
 } as const;
+
+// ───────────────────────────── a entrega de uma etapa ─────────────────────────────
+
+/**
+ * D115: o texto de uma etapa. A IA que não conseguiu terminar diz o que faltou entre
+ * <nao_concluida> e </nao_concluida>: a etapa espera a pessoa, em vez de aparecer como feita.
+ */
+export function lerEntrega(texto: string): { texto: string; faltou?: string | undefined } {
+  const semMotivo = "A IA disse que não terminou, sem dizer o motivo.";
+  const marcada = /<n[aã]o_conclu[ií]d[ao]>\s*([\s\S]*?)\s*(?:<\/n[aã]o_conclu[ií]d[ao]>|$)/i.exec(texto);
+  if (marcada) {
+    const faltou = marcada[1]!.trim() || semMotivo;
+    const resto = `${texto.slice(0, marcada.index)}${texto.slice(marcada.index + marcada[0].length)}`.trim();
+    return { texto: resto, faltou };
+  }
+  // Sem a marca, mas começando por "Etapa não concluída: …".
+  const escrita = /^[\s#*_>]*(?:a\s+)?etapa\s+n[ãa]o\s+(?:foi\s+)?conclu[íi]da\b[\s*_:.—–-]*([^\n]*)/i.exec(texto);
+  if (escrita) {
+    const depois = texto.slice(escrita[0].length).split("\n").find((l) => l.trim());
+    return { texto: texto.trim(), faltou: escrita[1]!.trim() || depois?.trim() || semMotivo };
+  }
+  return { texto: texto.trim() };
+}
 
 // ───────────────────────────── o plano ─────────────────────────────
 
@@ -235,9 +272,18 @@ export interface EstadoDaEtapa {
   fim?: string | undefined;
   entrega?: string | undefined;
   falha?: string | undefined;
+  /** D115: o que a IA escreveu quando não concluiu. */
+  parcial?: string | undefined;
+  /** D115: onde resolver a falha ("conectar": falta uma conta). */
+  ir?: "conectar" | undefined;
   mudancas?: MudancasDaEtapa | undefined;
+  /** D115: o que as tentativas de antes mudaram (cada uma com o "Desfazer" dela). */
+  antes?: MudancasDaEtapa[] | undefined;
   ms?: number | undefined;
 }
+
+/** Todas as mudanças de uma etapa: as das tentativas de antes e a da entrega. */
+export const mudancasDaEtapa = (e: Pick<EstadoDaEtapa, "antes" | "mudancas">): MudancasDaEtapa[] => [...(e.antes ?? []), ...(e.mudancas ? [e.mudancas] : [])].filter((m) => m.total > 0);
 
 export interface EstadoDaExecucao {
   id: string;
@@ -296,7 +342,7 @@ export function execucoesDaSessao(eventos: readonly EventoDaSessao[]): EstadoDaE
     switch (ev.tipo) {
       case "etapa": {
         const e = etapa(x, ev.etapa);
-        Object.assign(e, { estado: "trabalhando", provedor: ev.provedor, modelo: ev.modelo, via: ev.via, falha: undefined });
+        Object.assign(e, { estado: "trabalhando", provedor: ev.provedor, modelo: ev.modelo, via: ev.via, falha: undefined, parcial: undefined, ir: undefined });
         e.inicio ??= ev.em;
         break;
       }
@@ -304,7 +350,17 @@ export function execucoesDaSessao(eventos: readonly EventoDaSessao[]): EstadoDaE
         Object.assign(etapa(x, ev.etapa), { estado: "feita", entrega: ev.texto, fim: ev.em, ms: ev.ms, mudancas: ev.mudancas });
         break;
       case "falha":
-        Object.assign(etapa(x, ev.etapa), { estado: "falhou", falha: ev.mensagem, fim: ev.em });
+        {
+          const e = etapa(x, ev.etapa);
+          Object.assign(e, { estado: "falhou", falha: ev.mensagem, parcial: ev.texto, ir: ev.ir, fim: ev.em });
+          if (ev.mudancas) e.antes = [...(e.antes ?? []), ev.mudancas];
+        }
+        break;
+      case "nota":
+        if (ev.etapa && ev.mudancas) {
+          const e = etapa(x, ev.etapa);
+          e.antes = [...(e.antes ?? []), ev.mudancas];
+        }
         break;
       case "fim":
         x.fim = { estado: ev.estado, em: ev.em, ms: ev.ms };
@@ -344,24 +400,124 @@ export function textoDosArquivos(arquivos: readonly AnexoDaConversa[] | undefine
   return partes.join("\n\n");
 }
 
-/** A conversa até aqui, em texto, para a IA (as falas, os planos e o que as execuções entregaram). */
+/** Os erros das ações de uma etapa (os últimos), para a IA saber a causa e não repetir. */
+function errosDaEtapa(eventos: readonly EventoDaSessao[], execucao: string, etapa: string, quantos = 4): string[] {
+  return eventos
+    .flatMap((e) => (e.tipo === "acao" && !e.ok && e.execucao === execucao && e.etapa === etapa ? [`${e.resumo.split("\n")[0]}${e.saida ? ` → ${cortar(e.saida.trim().split("\n").slice(-6).join(" / "), 500)}` : ""}`] : []))
+    .slice(-quantos);
+}
+
+/** Por que a última tentativa de uma etapa não deu certo (a mensagem e os comandos com erro). */
+export function tentativaAnterior(eventos: readonly EventoDaSessao[], execucao: string, etapa: string, motivo?: string): { motivo: string; erros: string[] } | undefined {
+  const falha = [...eventos].reverse().find((e) => e.tipo === "falha" && e.execucao === execucao && e.etapa === etapa);
+  const porque = motivo ?? (falha?.tipo === "falha" ? falha.mensagem : undefined);
+  return porque ? { motivo: porque, erros: errosDaEtapa(eventos, execucao, etapa) } : undefined;
+}
+
+/**
+ * A conversa até aqui, em texto, para a IA: as falas, os planos e o que cada execução entregou. As
+ * falhas vão com a causa (D115): quem pergunta "por que falhou?" recebe o erro de verdade.
+ */
 export function historicoEmTexto(eventos: readonly EventoDaSessao[], limite: number = LIMITES_DA_SESSAO.historico): string {
   const execucoes = new Map(execucoesDaSessao(eventos).map((x) => [x.id, x]));
+  const negados = new Set(eventos.flatMap((e) => (e.tipo === "decisao" && !e.permitiu ? [e.pedido] : [])));
+  const maximo = Math.max(1_000, Math.floor(limite / 4));
   const linhas: string[] = [];
   for (const e of eventos) {
-    if (e.tipo === "voce") linhas.push(`**Pessoa:** ${cortar(e.texto, 4_000)}${e.arquivos?.length ? `\n(anexou: ${e.arquivos.map((a) => a.nome).join(", ")})` : ""}`);
-    else if (e.tipo === "ia" && !e.erro) linhas.push(`**IA (${e.via}):** ${cortar(e.texto, 4_000)}`);
+    if (e.tipo === "voce") linhas.push(`**Pessoa:** ${cortar(e.texto, maximo)}${e.arquivos?.length ? `\n(anexou: ${e.arquivos.map((a) => a.nome).join(", ")})` : ""}`);
+    else if (e.tipo === "ia") linhas.push(e.erro ? `**A IA não respondeu:** ${e.erro}` : `**IA (${e.via}):** ${cortar(e.texto, maximo)}`);
     else if (e.tipo === "plano" && e.plano.estado !== "trocado") linhas.push(`**IA propôs o plano "${e.plano.titulo}":** ${e.plano.etapas.map((t, i) => `${i + 1}. ${t.titulo}`).join("; ")}`);
     else if (e.tipo === "recado") linhas.push(`**Pessoa (recado durante a execução):** ${e.texto}`);
     else if (e.tipo === "fim") {
       const x = execucoes.get(e.execucao);
       if (!x) continue;
-      const entregue = x.etapas.filter((t) => t.entrega).map((t) => `- ${t.titulo}: ${cortar(t.entrega!, 1_500)}`);
-      linhas.push(`**Execução #${x.n} (${e.estado}):**\n${entregue.join("\n") || "(nada entregue)"}`);
+      const partes = x.etapas.map((t) => {
+        if (t.estado === "feita") return `- ${t.titulo}: ${cortar(t.entrega ?? "", Math.min(2_500, maximo))}`;
+        if (t.estado !== "falhou") return `- ${t.titulo} (${t.estado === "parada" ? "parou no meio" : "não rodou"})`;
+        const erros = errosDaEtapa(eventos, x.id, t.id);
+        return [`- ${t.titulo} (NÃO CONCLUÍDA): ${t.falha ?? "sem detalhe"}`, ...erros.map((r) => `  - erro: ${r}`), t.parcial ? `  - o que a IA escreveu: ${cortar(t.parcial, 1_500)}` : ""].filter(Boolean).join("\n");
+      });
+      const recusados = eventos.flatMap((p) => (p.tipo === "pedido" && p.execucao === x.id && negados.has(p.pedido) ? [`- A pessoa não permitiu: ${p.verbo} ${p.caminho}`] : []));
+      linhas.push(`**Execução #${x.n} (${e.estado}):**\n${[...partes, ...recusados].join("\n") || "(nada entregue)"}`);
     }
   }
-  const ultimas = linhas.slice(-limite);
-  return (linhas.length > ultimas.length ? `(${linhas.length - ultimas.length} mensagens antes desta parte ficaram de fora)\n\n` : "") + ultimas.join("\n\n");
+  // Do fim para o começo, até encher o espaço (a última sempre vai).
+  let inicio = linhas.length;
+  for (let usado = 0; inicio > 0; inicio--) {
+    usado += linhas[inicio - 1]!.length + 2;
+    if (usado > limite && inicio < linhas.length) break;
+  }
+  return (inicio > 0 ? `(${inicio} mensagens antes desta parte ficaram de fora)\n\n` : "") + linhas.slice(inicio).join("\n\n");
+}
+
+/**
+ * D115: o log da conversa inteira, em Markdown, sem cortar nada: o que a pessoa pediu, o que cada IA
+ * fez, rodou e respondeu, os pedidos de confirmação e os erros. É o arquivo do "Baixar o log".
+ */
+export function logDaSessao(sessao: Pick<Sessao, "titulo">, eventos: readonly EventoDaSessao[], extra: { versao?: string; pasta?: string; fuso?: string } = {}): string {
+  const hora = (em: string) => new Date(em).toLocaleString("pt-BR", { ...(extra.fuso ? { timeZone: extra.fuso } : {}) });
+  const respostas = new Map(eventos.flatMap((e) => (e.tipo === "decisao" ? [[e.pedido, e] as const] : [])));
+  const planos = planosDaSessao(eventos);
+  const nomeDaEtapa = (execucao: string, id: string) => {
+    const ev = eventos.find((e) => e.tipo === "execucao" && e.execucao === execucao);
+    const etapas = ev?.tipo === "execucao" ? (planos.get(ev.plano)?.etapas ?? []) : [];
+    const i = etapas.findIndex((e) => e.id === id);
+    return i >= 0 ? `Etapa ${i + 1} (${etapas[i]!.titulo})` : id;
+  };
+  const bloco = (t: string) => {
+    const cerca = "`".repeat(Math.max(3, ...[...t.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+    return `\n${cerca}\n${t.trimEnd()}\n${cerca}`;
+  };
+  const mudou = (m: MudancasDaEtapa | undefined) =>
+    m?.total ? `\nArquivos mudados (${m.total}): ${m.arquivos.map((a) => `${a.caminho} (${a.tipo}${a.mais !== undefined ? `, +${a.mais} −${a.menos ?? 0}` : ""})`).join("; ")}${m.total > m.arquivos.length ? "; …" : ""}` : "";
+  const linhas = [`# ${sessao.titulo}`, "", `Log da conversa no HUD de Criação${extra.versao ? ` ${extra.versao}` : ""}.${extra.pasta ? ` Pasta: ${extra.pasta}` : ""}`];
+  for (const e of eventos) {
+    const h = hora(e.em);
+    switch (e.tipo) {
+      case "voce":
+        linhas.push(`\n## Você · ${h}\n\n${e.texto}${e.arquivos?.length ? `\n\nAnexos: ${e.arquivos.map((a) => a.nome).join(", ")}` : ""}`);
+        break;
+      case "ia":
+        linhas.push(`\n## ${e.via || "IA"} · ${h}\n\n${e.erro ? `Não respondeu: ${e.erro}` : e.texto}`);
+        break;
+      case "plano":
+        linhas.push(`\n## Plano: ${e.plano.titulo} (${e.plano.estado}) · ${h}\n\n${e.plano.resumo}\n\n${e.plano.etapas.map((t, i) => `${i + 1}. ${t.titulo} [${t.ia === "auto" ? "automático" : viaDoMotor(t.ia, t.modelo)}]: ${t.descricao}`).join("\n")}`);
+        break;
+      case "execucao":
+        linhas.push(`\n## Execução #${e.n} · ${h}${e.detalhe ? ` (${e.detalhe})` : ""}`);
+        break;
+      case "etapa":
+        linhas.push(`\n### ${nomeDaEtapa(e.execucao, e.etapa)} · ${e.via}${e.retomada ? " (continuou)" : ""} · ${h}`);
+        break;
+      case "acao":
+        linhas.push(`- ${e.ok ? "✓" : "✗"} ${e.resumo.split("\n")[0]}${e.alvo ? ` [${e.alvo}]` : ""}${e.detalhe ? bloco(e.detalhe) : ""}${e.saida ? bloco(e.saida) : ""}`);
+        break;
+      case "pedido": {
+        const r = respostas.get(e.pedido);
+        linhas.push(`- ? Pediu para ${e.verbo} ${e.caminho} (${e.motivo}): ${r ? (r.permitiu ? `permitido${r.tudo ? ", tudo nesta conversa" : ""}` : "negado") : "sem resposta"}${e.detalhe ? bloco(e.detalhe) : ""}`);
+        break;
+      }
+      case "recado":
+        linhas.push(`- → Seu recado: ${e.texto}`);
+        break;
+      case "entrega":
+        linhas.push(`\n**${nomeDaEtapa(e.execucao, e.etapa)}: feita** (${Math.round(e.ms / 1000)} s)\n\n${e.texto}${mudou(e.mudancas)}`);
+        break;
+      case "falha":
+        linhas.push(`\n**${nomeDaEtapa(e.execucao, e.etapa)}: não concluída** · ${h}\n\n${e.mensagem}${e.texto ? `\n\n${e.texto}` : ""}${mudou(e.mudancas)}`);
+        break;
+      case "fim":
+        linhas.push(`\n**Fim da execução: ${e.estado}** (${Math.round(e.ms / 1000)} s) · ${h}`);
+        break;
+      case "nota":
+        linhas.push(`- · ${e.texto}${mudou(e.mudancas)}`);
+        break;
+      case "desfeito":
+        linhas.push(`- ↶ ${e.texto}`);
+        break;
+    }
+  }
+  return `${linhas.join("\n")}\n`;
 }
 
 /** As IAs conectadas, numa linha, para a IA da conversa saber com quem o trabalho pode ser dividido. */
@@ -375,6 +531,8 @@ export interface EntradaDaConversa {
   agora: Date;
   /** A IA pode olhar a pasta (as de terminal, em leitura; as de chat, com as ferramentas de leitura). */
   podeLer: boolean;
+  /** D115: há uma conta para enviar e-mail. */
+  email?: boolean | undefined;
 }
 
 /** As instruções da IA da conversa: responder, ou propor o plano (D114). */
@@ -395,11 +553,18 @@ export function instrucoesDaSessao(e: EntradaDaConversa): string {
     "Como montar o plano:",
     "- Interprete o pedido como um assistente competente. Se a pessoa pede para criar algo, inclusive dados fictícios ou de exemplo, a etapa cria. Nunca peça um arquivo que ela mandou criar, e nunca trave por falta de um dado que dá para criar, estimar ou supor.",
     "- Pedido simples: uma etapa só. Divida só o que é longo ou tem partes independentes (no máximo 8 etapas).",
+    "- O hub dá às IAs as ferramentas para gerar PDF, Word e Excel, fazer gráficos e consultar planilhas. Não planeje instalar programas para isso.",
+    `- Enviar por e-mail: numa etapa só dela, no fim, depois que os arquivos existem. ${e.email ? "Há uma conta de e-mail conectada." : "Nenhuma conta de e-mail está conectada: se o pedido inclui enviar, mantenha a etapa no plano e diga no resumo que falta conectar o e-mail em Conectar."}`,
     '- titulo: curto, com verbo no infinitivo ("Criar a planilha de vendas"). descricao: uma ou duas frases na primeira pessoa ("Crio…, salvo em…").',
     "- depois_de: os números (1, 2…) das etapas que precisam terminar antes desta. [] para começar junto com outras independentes. Sem o campo: depois da anterior.",
     '- quando: se o pedido diz que repete ou tem horário ("toda segunda às 8h", "amanhã às 14h"), escreva como a pessoa disse; senão, "".',
     "- resumo: uma frase com o que você vai entregar, na primeira pessoa.",
     "- Se a pessoa pede para mudar um plano que você propôs, mande o plano inteiro de novo, já mudado.",
+    "- Se ela pede para continuar ou consertar algo que não foi concluído, o plano tem só o que falta, com a causa do erro resolvida.",
+    "",
+    "Sobre a própria conversa:",
+    "- O histórico abaixo traz o que cada execução entregou e o erro de cada etapa que não foi concluída. Responda com esses fatos; não diga que algo foi feito se está como não concluído.",
+    '- Se ela pede o log da conversa, diga que está no menu ⋯ da conversa, em "Baixar o log": o hub grava tudo, com os comandos, as saídas e os erros.',
   ]
     .filter((l, i, todas) => l !== "" || todas[i - 1] !== "")
     .join("\n");
@@ -420,19 +585,37 @@ export interface EntradaDaEtapa {
   /** A IA usa as próprias ferramentas (as de terminal) ou as do hub (as de chat). */
   propriasFerramentas: boolean;
   agora: Date;
+  /** D115: este hub gera PDF (o app desktop; pelo terminal, não). */
+  pdf?: boolean | undefined;
+  /** D115: há uma conta para enviar e-mail (esta IA pode não receber a ferramenta). */
+  email?: boolean | undefined;
 }
 
 /** As instruções de uma etapa: fazer por inteiro, com liberdade na pasta e cuidado só com o que sai. */
 export function instrucoesDaEtapa(e: EntradaDaEtapa): string {
+  const tem = (id: string) => e.ferramentasDoHub.includes(id);
+  const envio = tem("enviar_email") ? "enviar_email" : e.ferramentasDoHub.find((id) => /^google__\w+__send_message$/.test(id));
   return [
     "Você é uma IA trabalhando pelo HUD de Criação, numa tarefa que a pessoa pediu e aprovou. Faça a sua etapa por inteiro, sem parar para perguntar.",
     `Hoje é ${e.agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`,
     `- Pasta de trabalho: ${e.pasta}. Leia, crie e mude arquivos aqui à vontade${e.propriasFerramentas ? ", com as suas próprias ferramentas" : ""}: o hub guarda uma cópia antes, e a pessoa pode desfazer.`,
     "- Fora dessa pasta, e para enviar algo para fora (e-mail, mensagem, push, publicar), o hub pede a confirmação da pessoa antes.",
     e.ferramentasDoHub.length ? `- Ferramentas do hub disponíveis: ${e.ferramentasDoHub.join(", ")}.` : "",
+    tem("salvar_arquivo")
+      ? `- ${e.pdf === false ? "Word e Excel" : "PDF, Word e Excel"}: use salvar_arquivo, escrevendo em Markdown; o hub gera o arquivo de verdade. Não procure nem instale conversores. Planilha com muitas linhas: grave um .csv por script e passe o caminho dele em "de", que vira .xlsx.${e.pdf === false ? " PDF só sai no app do HUD de Criação: aqui, entregue .docx e diga isso." : ""}`
+      : "",
+    tem("consultar_dados") ? "- Números de planilha: calcule com consultar_dados (SQL) e faça os gráficos com fazer_grafico, em vez de somar por conta própria." : "",
+    "- Formato dos números: 1.234,56 é brasileiro e 1234.56 é de programa. Confira como o arquivo está antes de ler, e confira um total contra a fonte antes de escrever. Se dois arquivos não baterem, ache a causa e corrija.",
+    envio
+      ? `- E-mail: use ${envio}, com os arquivos em anexo. O hub mostra a mensagem à pessoa antes de sair.`
+      : e.email
+      ? '- Você não recebe a ferramenta de e-mail do hub. Se ela pede para enviar, deixe os arquivos e o texto do e-mail prontos e termine como não concluída, dizendo que esta IA não envia e que dá para trocar a IA da etapa em "Tentar em outra IA".'
+      : "- Nenhuma conta de e-mail está ligada a esta etapa. Se ela pede para enviar, deixe os arquivos e o texto do e-mail prontos e termine como não concluída, dizendo que falta conectar o e-mail em Conectar.",
     "- Se faltar um dado, use o bom senso: crie, estime ou use um exemplo, e diga no fim o que supôs. Se a pessoa pediu dados fictícios, invente dados plausíveis.",
     "- Responda em português do Brasil.",
-    "- No fim, escreva em poucas linhas o que você fez e onde ficou (os caminhos dos arquivos). Esse texto é a sua entrega.",
+    "- Um comando deu erro? Leia o erro, corrija e tente de outro jeito. Não pare no primeiro erro.",
+    "- No fim, escreva em poucas linhas o que você fez e onde ficou (os caminhos dos arquivos, a partir da pasta de trabalho). Esse texto é a sua entrega.",
+    "- Se algo que a pessoa pediu ficou sem fazer, mesmo depois de tentar outro jeito, termine com <nao_concluida>o que faltou e por quê, com o erro exato</nao_concluida>. Nunca diga que fez o que não fez.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -447,6 +630,8 @@ export function pedidoDaEtapa(p: {
   etapa: EtapaDoPlano;
   entregas: readonly { titulo: string; via?: string | undefined; texto: string }[];
   recados: readonly string[];
+  /** D115: por que a tentativa de antes não deu certo. */
+  tentativa?: { motivo: string; erros: readonly string[] } | undefined;
 }): string {
   const n = p.plano.etapas.findIndex((e) => e.id === p.etapa.id) + 1;
   const total = p.plano.etapas.length;
@@ -463,6 +648,9 @@ export function pedidoDaEtapa(p: {
     p.entregas.length ? `## O que as etapas anteriores entregaram\n\n${p.entregas.map((e) => `### ${e.titulo}${e.via ? ` (${e.via})` : ""}\n${cortar(e.texto, LIMITES_DA_SESSAO.entrega)}`).join("\n\n")}` : "",
     p.recados.length ? `## Recados da pessoa durante a execução (valem mais que o pedido)\n\n${p.recados.map((r, i) => `${i + 1}. ${r}`).join("\n")}` : "",
     `## ${total > 1 ? `A sua etapa (${n} de ${total}): ` : "O que fazer: "}${p.etapa.titulo}\n\n${p.etapa.descricao || p.etapa.titulo}`,
+    p.tentativa
+      ? `## A tentativa anterior desta etapa não deu certo\n\n${p.tentativa.motivo}${p.tentativa.erros.length ? `\n\nOs erros:\n${p.tentativa.erros.map((x) => `- ${x}`).join("\n")}` : ""}\n\nResolva a causa e vá por outro caminho. Aproveite o que já está pronto na pasta.`
+      : "",
   ]
     .filter(Boolean)
     .join("\n\n");

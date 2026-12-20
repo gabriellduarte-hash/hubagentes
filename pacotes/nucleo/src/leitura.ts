@@ -102,8 +102,30 @@ function coluna(ref: string): number {
   return n - 1;
 }
 
-/** Excel: cada aba vira uma tabela em Markdown (o formato que os agentes já entendem). */
-export function textoDoXlsx(bytes: Uint8Array): string {
+/** Os estilos da planilha que mostram uma data (pelo formato do número). */
+function estilosDeData(xml: string): Set<number> {
+  const formatos = new Map([...xml.matchAll(/<numFmt\b([^>]*)>/g)].map((m) => [Number(/\bnumFmtId="(\d+)"/.exec(m[1]!)?.[1]), decodificar(/\bformatCode="([^"]*)"/.exec(m[1]!)?.[1] ?? "")]));
+  const deData = (id: number) => {
+    if ((id >= 14 && id <= 17) || id === 22 || (id >= 27 && id <= 31) || (id >= 50 && id <= 58)) return true;
+    // Sem os textos entre aspas, as cores e a moeda entre colchetes: sobram as letras do formato.
+    return /[dy]/i.test((formatos.get(id) ?? "").replace(/"[^"]*"|\\.|\[[^\]]*\]/g, ""));
+  };
+  const usados = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml)?.[1] ?? "";
+  return new Set([...usados.matchAll(/<xf\b([^>]*)>/g)].flatMap((m, i) => (deData(Number(/\bnumFmtId="(\d+)"/.exec(m[1]!)?.[1] ?? 0)) ? [i] : [])));
+}
+
+/** O dia da planilha (dias desde 30/12/1899) como 2026-12-19, com a hora se houver. */
+function dataDaPlanilha(serial: number): string {
+  const iso = new Date(Math.round((Date.UTC(1899, 11, 30) / 86_400_000 + serial) * 86_400) * 1000).toISOString();
+  return Number.isInteger(serial) ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+}
+
+/**
+ * Excel: cada aba vira uma tabela em Markdown (o formato que os agentes já entendem). D115: datas
+ * saem como 2026-12-19 (antes, o número de dias). `virgula`: os números saem com vírgula decimal,
+ * para ninguém ler 12.345 (doze e pouco) como doze mil.
+ */
+export function textoDoXlsx(bytes: Uint8Array, opcoes: { virgula?: boolean } = {}): string {
   const arquivos = unzipSync(bytes, { filter: (f) => f.name.startsWith("xl/") });
   const ler = (nome: string) => (arquivos[nome] ? strFromU8(arquivos[nome]!) : "");
   const compartilhados = [...ler("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((si) =>
@@ -116,6 +138,14 @@ export function textoDoXlsx(bytes: Uint8Array): string {
       `xl/${r[2]!.replace(/^\/?xl\//, "")}`,
     ]),
   );
+  const datas = estilosDeData(ler("xl/styles.xml"));
+  const numero = (v: string, estilo: number) => {
+    const n = Number(v);
+    if (!v.trim() || !Number.isFinite(n)) return v;
+    if (datas.has(estilo) && n > 0 && n < 2_958_466) return dataDaPlanilha(n);
+    const t = /e/i.test(v) ? n.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 15 }) : v;
+    return opcoes.virgula ? t.replace(".", ",") : t;
+  };
   const partes: string[] = [];
   for (const [, nome, id] of nomesDasAbas) {
     const xml = ler(alvos.get(id!) ?? "");
@@ -130,7 +160,13 @@ export function textoDoXlsx(bytes: Uint8Array): string {
         const v = /<v>([^<]*)<\/v>/.exec(dentro)?.[1];
         const inline = [...dentro.matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((t) => t[1]).join("");
         const valor =
-          tipo === "s" ? (compartilhados[Number(v)] ?? "") : tipo === "inlineStr" ? decodificar(inline) : decodificar(v ?? "");
+          tipo === "s"
+            ? (compartilhados[Number(v)] ?? "")
+            : tipo === "inlineStr"
+              ? decodificar(inline)
+              : !tipo || tipo === "n"
+                ? numero(v ?? "", Number(/\bs="(\d+)"/.exec(attrs)?.[1] ?? 0))
+                : decodificar(v ?? "");
         valores[ref ? coluna(ref) : valores.length] = valor;
       }
       if (valores.some((x) => x?.trim())) linhas.push(Array.from(valores, (x) => (x ?? "").replace(/\|/g, "/")));

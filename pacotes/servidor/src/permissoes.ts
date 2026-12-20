@@ -19,7 +19,7 @@
  * arquivo exportado (caminhos de uma máquina não servem em outra).
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 export interface PastaAutorizada {
@@ -70,6 +70,58 @@ export function real(caminho: string): string {
     base = atual;
   }
   return resto.length ? join(base, ...resto) : base;
+}
+
+/** As pastas do sistema no Windows: os programas ficam nelas, e só o administrador muda. */
+const SISTEMA = (
+  process.platform === "win32" ? [process.env.SystemRoot, process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramData] : ["/dev", "/proc", "/sys"]
+).filter((p): p is string => typeof p === "string" && p !== "");
+
+/** Na pasta pessoal, o que é dos programas: as IAs usam a toda hora (o Python, o Node, os pacotes). */
+const PROGRAMAS = [
+  ...[".nvm", ".local/bin", ".local/lib", ".local/share/uv", ".local/share/pnpm", ".cargo/bin", ".cargo/registry", ".rustup", ".pyenv", ".volta", ".bun", ".deno", ".asdf"],
+  ...[".codex/skills", ".claude/skills", ".claude/plugins", ".agents/skills"],
+  ...["AppData/Local/Programs", "AppData/Local/Microsoft/WindowsApps", "AppData/Local/Python", "AppData/Local/nvm", "AppData/Local/pnpm", "AppData/Roaming/npm", "AppData/Roaming/nvm", "AppData/Roaming/Python"],
+];
+/** As pastas de rascunho dos programas. */
+const CACHES = [".cache", ".npm", "AppData/Local/pip", "AppData/Local/npm-cache", "AppData/Local/uv", "Library/Caches"];
+/** Onde ficam os arquivos das pessoas fora da pasta pessoal (fora do Windows). */
+const DE_PESSOAS = ["/home", "/Users", "/root", "/mnt", "/media", "/run/media", "/Volumes"];
+
+/**
+ * D115: que lugar é este para uma IA trabalhando na pasta da conversa (os comandos e os arquivos das
+ * ferramentas dela). `livre`: rascunho ou programa do sistema, não é dado da pessoa. `fora`: pergunta.
+ * `protegido`: nunca (credenciais e o cofre do hub).
+ */
+export function lugarDe(base: Permissoes, pasta: string, caminho: string, escrever = false): "dentro" | "livre" | "fora" | "protegido" {
+  const raiz = real(resolve(pasta));
+  const alvo = real(resolve(caminho));
+  const casa = base.casa;
+  const tmp = real(tmpdir());
+  const em = (lista: readonly string[]) => lista.some((p) => dentroDe(real(join(casa, p)), alvo));
+  if (!dentroDe(raiz, alvo) && SISTEMA.some((p) => dentroDe(real(p), alvo))) return escrever ? "fora" : "livre";
+  if (base.decidir("ler", alvo).tipo === "negar") return "protegido";
+  if (dentroDe(raiz, alvo)) return "dentro";
+  // A pasta temporária (no Windows, ela fica dentro da pessoal).
+  if (dentroDe(tmp, alvo) && !dentroDe(tmp, casa)) return "livre";
+  if (dentroDe(casa, alvo)) return em(CACHES) || (!escrever && em(PROGRAMAS)) ? "livre" : "fora";
+  if (dentroDe(alvo, casa) || dentroDe(alvo, raiz) || dentroDe(tmp, alvo) || process.platform === "win32") return "fora";
+  return escrever || DE_PESSOAS.some((p) => dentroDe(p, alvo)) ? "fora" : "livre";
+}
+
+/**
+ * O caminho que um comando cita, a partir da pasta em que ele roda. undefined: não é um caminho
+ * deste computador (no Windows, "/s" é uma opção; "/c/Users" é o C: no Git Bash).
+ */
+export function caminhoDoComando(bruto: string, cwd: string, casa: string): string | undefined {
+  const t = bruto.trim();
+  if (process.platform === "win32") {
+    const gitBash = /^\/([a-zA-Z])(\/.*)?$/.exec(t);
+    if (gitBash && gitBash[2]) return resolve(`${gitBash[1]}:${gitBash[2]}`);
+    if (t.startsWith("/")) return undefined;
+  } else if (/^[a-zA-Z]:[\\/]/.test(t) || t.startsWith("\\\\")) return undefined;
+  if (t === "~" || t.startsWith("~/") || t.startsWith("~\\")) return join(casa, t.slice(2));
+  return isAbsolute(t) ? resolve(t) : resolve(cwd, t);
 }
 
 export function criarPermissoes(pastaDados: string, casa = homedir()): Permissoes {

@@ -11,10 +11,11 @@ import { etapasDoCabecalho } from "../src/componentes/Conversa";
 import { estadoNaLista } from "../src/componentes/Lateral";
 import { CartaoDoPlano, colunasDoPlano, quandoDoPlano } from "../src/componentes/Plano";
 import { opcoesDeIa, opcoesDeModelo } from "../src/componentes/Seletor";
-import { fazendo, Terminal } from "../src/componentes/Terminal";
+import { ArquivosDaConversa, Markdown } from "../src/componentes/Markdown";
+import { fazendo, Pedido, Terminal } from "../src/componentes/Terminal";
 import { hashDaRota, juntarEventos, lerRota } from "../src/loja";
 import type { EstadoDoCli } from "../src/tipos";
-import { arquivosMudados, blocosDaConversa, duracao, primeiraFrase, rotuloCurto, separarVerbo } from "../src/transcricao";
+import { arquivosDaConversa, arquivosDaExecucao, arquivosMudados, blocosDaConversa, duracao, linhaDaAcao, primeiraFrase, rotuloCurto, separarVerbo } from "../src/transcricao";
 
 // ───────────── uma conversa de exemplo ─────────────
 
@@ -123,6 +124,7 @@ describe("a conversa como num CLI (transcricao)", () => {
     if (e1?.tipo !== "etapa") throw new Error("sem etapa");
     expect(e1.linhas.map((l) => (l.tipo === "pedido" ? `pedido:${l.resposta}` : l.tipo === "de_novo" ? l.texto : l.tipo))).toEqual([
       "pedido:false",
+      "falha",
       "De novo, em Claude Code · sonnet",
       "Continuou com o seu recado",
     ]);
@@ -214,6 +216,113 @@ describe("o terminal da execução", () => {
     expect(fazendo({ fase: "pensando" })).toBe("Pensando…");
     expect(fazendo({ fase: "ferramenta", ferramenta: "salvar_arquivo" })).toBe("Trabalhando…");
     expect(fazendo({ fase: "permissao" })).toBe("Esperando você…");
+  });
+});
+
+// ───────────── D115: o que o teste do beta.11 mostrou ─────────────
+
+describe("D115: o terminal", () => {
+  const acao = (dados: Partial<Extract<DadosDoEventoDaSessao, { tipo: "acao" }>>) => {
+    const e = ev({ tipo: "acao", execucao: "x1", etapa: "e1", resumo: "", equivalente: "terminal", ok: true, ...dados });
+    if (e.tipo !== "acao") throw new Error("não é ação");
+    return linhaDaAcao(e);
+  };
+  const execucao = (evs: EventoDaSessao[]) => {
+    const x = blocosDaConversa(evs).find((b) => b.tipo === "execucao");
+    if (x?.tipo !== "execucao") throw new Error("sem execução");
+    return x;
+  };
+  const inicio = () => [
+    ev({ tipo: "plano", plano: plano({ estado: "aprovado", etapas: [plano().etapas[0]!] }), via: "codex" }),
+    ev({ tipo: "execucao", execucao: "x1", n: 1, plano: "p1", motivo: "voce" }),
+    ev({ tipo: "etapa", execucao: "x1", etapa: "e1", provedor: "codex", modelo: "", via: "Codex" }),
+  ];
+
+  it("um comando ocupa uma linha: o resto vai para o detalhe, e o 'código 0' some", () => {
+    expect(acao({ resumo: "Rodou `python -` (+40 linhas)", detalhe: "python - <<'EOF'\nprint(1)\nEOF", saida: "saiu com o código 0" })).toMatchObject({
+      verbo: "Rodou",
+      resto: "python -",
+      mais: 40,
+      detalhe: expect.stringContaining("print(1)"),
+      saida: undefined,
+    });
+    // Os eventos de antes da D115 ainda têm o PowerShell em volta.
+    expect(acao({ resumo: 'Rodou `"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command \'Get-ChildItem vendas\'`' })).toMatchObject({ resto: "Get-ChildItem vendas" });
+    expect(acao({ resumo: "Leu vendas.csv\ncom 3 linhas", equivalente: "ler_arquivo", alvo: "vendas.csv" })).toMatchObject({ resto: "vendas.csv", detalhe: "com 3 linhas", arquivo: "vendas.csv" });
+  });
+
+  it("o verbo fica fora da parte que encolhe, e a saída longa fecha em três linhas", () => {
+    seq = 0;
+    const html = renderToStaticMarkup(
+      createElement(Terminal, {
+        bloco: execucao([...inicio(), ev({ tipo: "acao", execucao: "x1", etapa: "e1", resumo: `Rodou \`${"comando ".repeat(30)}\``, equivalente: "terminal", ok: true, saida: ["um", "dois", "três", "quatro", "cinco"].join("\n") })]),
+        vivo: null,
+        desfeitas: new Set<string>(),
+        aberta: true,
+      }),
+    );
+    expect(html).toContain('<span class="t-verbo">Rodou</span><span class="t-resto">comando');
+    expect(html).toContain("três");
+    expect(html).not.toContain("quatro");
+    expect(html).toContain("… mais 2");
+    expect(html).toContain('aria-expanded="false"');
+  });
+
+  it("a etapa que não terminou mostra o que faltou, o Desfazer dela e aonde ir", () => {
+    seq = 0;
+    const bloco = execucao([
+      ...inicio(),
+      ev({ tipo: "falha", execucao: "x1", etapa: "e1", mensagem: "Falta conectar o e-mail.", texto: "O PDF **está pronto**.", mudancas: mudancas("c9", ["relatorio.pdf", "gerar.py"]), ir: "conectar" }),
+    ]);
+    const html = renderToStaticMarkup(createElement(Terminal, { bloco, vivo: null, desfeitas: new Set<string>(), aberta: true, liberada: true }));
+    expect(html).toContain("Não terminou: Falta conectar o e-mail.");
+    expect(html).toContain("<strong>está pronto</strong>");
+    expect(html).toContain("Ir para Conectar");
+    expect(html).toContain("Desfazer");
+    expect(html).toContain("Tentar de novo");
+    expect(html).toContain("Abrir a pasta");
+    expect(html).toContain("tudo permitido nesta conversa");
+    expect(html).not.toContain("Pronto em");
+    expect(arquivosDaExecucao(bloco.execucao)).toEqual(["relatorio.pdf", "gerar.py"]);
+    expect(arquivosDaExecucao(bloco.execucao, new Set(["c9"]))).toEqual([]);
+  });
+
+  it("'Permitir tudo nesta conversa' aparece nas pastas e nos comandos, não no que sai do computador", () => {
+    const pedido = (sai?: boolean) => {
+      const e = ev({ tipo: "pedido", pedido: "q", verbo: "rodar um comando em", caminho: "~/x", motivo: "m", ...(sai ? { sai } : {}) });
+      return renderToStaticMarkup(createElement(Pedido, { evento: e as Parameters<typeof Pedido>[0]["evento"], resposta: undefined, pendente: true }));
+    };
+    expect(pedido()).toContain("Permitir tudo nesta conversa");
+    expect(pedido(true)).not.toContain("Permitir tudo");
+    expect(pedido(true)).toContain("pergunto sempre");
+  });
+
+  it("os arquivos da conversa abrem de qualquer texto: pelo nome, pelo caminho, sem os desfeitos", () => {
+    seq = 0;
+    const pasta = String.raw`C:\Users\ana\Documents\hubagentes\Vendas (b9757f)`;
+    const evs = [
+      ...inicio(),
+      ev({ tipo: "acao", execucao: "x1", etapa: "e1", resumo: "Criou copia.md", equivalente: "salvar_arquivo", alvo: String.raw`~\Desktop\copia.md`, ok: true }),
+      ev({ tipo: "nota", execucao: "x1", etapa: "e1", texto: "tentou", mudancas: mudancas("c1", ["rascunho.md"]) }),
+      ev({ tipo: "desfeito", copia: "c1", texto: "Desfez 1 mudança(s)." }),
+      ev({ tipo: "entrega", execucao: "x1", etapa: "e1", ms: 1, texto: "ok", mudancas: mudancas("c2", ["dashboard_vendas.html", "a/total.csv", "b/total.csv"]) }),
+    ];
+    const m = arquivosDaConversa(evs, pasta);
+    expect(m.get("dashboard_vendas.html")).toBe("dashboard_vendas.html");
+    expect(m.get(`${pasta}\\dashboard_vendas.html`)).toBe("dashboard_vendas.html");
+    expect(m.get("copia.md")).toContain("copia.md");
+    expect(m.has("rascunho.md")).toBe(false);
+    // Dois com o mesmo nome: só o caminho diz qual.
+    expect([m.has("total.csv"), m.get("a/total.csv"), m.get(String.raw`b\total.csv`)]).toEqual([false, "a/total.csv", "b/total.csv"]);
+    const html = renderToStaticMarkup(
+      createElement(ArquivosDaConversa.Provider, { value: m }, createElement(Markdown, { texto: `Criei dashboard_vendas.html. [Abrir](${pasta}\\dashboard_vendas.html)` })),
+    );
+    expect((html.match(/class="link-arquivo"/g) ?? []).length).toBe(2);
+  });
+
+  it("a frase da entrega mantém o nome do arquivo inteiro e troca o link pelo rótulo", () => {
+    expect(primeiraFrase("Criei `dashboard_vendas_2025.html` e __conferi__ os totais. Mais.")).toBe("Criei dashboard_vendas_2025.html e conferi os totais.");
+    expect(primeiraFrase(String.raw`O painel está em [o painel](C:\Vendas (b9757f)\dashboard_vendas.html), com filtros.`)).toBe("O painel está em o painel, com filtros.");
   });
 });
 

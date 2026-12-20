@@ -393,7 +393,7 @@ export function eventosDoItem(item: ItemDoCodex): EventoDoMotor[] {
     }
     return [
       { tipo: "ferramenta_feita", ferramenta: equivalente, ok: item.ok },
-      { tipo: "ferramenta_propria", ferramenta: "codex.comando", argumentos, ok: item.ok, resultado: item.saida ?? (item.codigo !== undefined ? `saiu com o código ${item.codigo}` : "") },
+      { tipo: "ferramenta_propria", ferramenta: "codex.comando", argumentos, ok: item.ok, resultado: item.saida ?? (item.codigo ? `saiu com o código ${item.codigo}` : "") },
     ];
   }
   if (!item.fim) return [{ tipo: "ferramenta_pedida", ferramenta: "editar_codigo", argumentos: { caminho: item.mudancas[0]!.caminho } }];

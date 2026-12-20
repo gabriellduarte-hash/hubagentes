@@ -8,11 +8,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { iaEModelo, nomeDaIa } from "../ias";
 import { useLoja } from "../loja";
 import type { AoVivo } from "../tipos";
-import { blocosDaConversa, rotuloCurto, ultimaExecucao } from "../transcricao";
+import { arquivosDaConversa, blocosDaConversa, copiasDesfeitas, rotuloCurto, ultimaExecucao } from "../transcricao";
 import { Entrada } from "./Entrada";
 import { ComecaSozinha } from "./Gatilhos";
 import { CheckPequeno, Hexagono, Info, Reticencias } from "./icones";
-import { Markdown } from "./Markdown";
+import { ArquivosDaConversa, Markdown } from "./Markdown";
 import { CartaoDoPlano, colunasDoPlano } from "./Plano";
 import { SeletoresDeIa } from "./Seletor";
 import { Pedido, Terminal, useAgora } from "./Terminal";
@@ -72,9 +72,15 @@ export function Conversa() {
   const blocos = useMemo(() => blocosDaConversa(eventos), [eventos]);
   const cab = useMemo(() => etapasDoCabecalho(eventos), [eventos]);
   const aberto = useMemo(() => execucaoAberta(eventos), [eventos]);
-  const desfeitas = useMemo(() => new Set(eventos.flatMap((e) => (e.tipo === "desfeito" ? [e.copia] : []))), [eventos]);
+  const desfeitas = useMemo(() => copiasDesfeitas(eventos), [eventos]);
+  const pasta = carregada?.pasta;
+  const arquivos = useMemo(() => arquivosDaConversa(eventos, pasta), [eventos, pasta]);
 
-  useEffect(() => setVista("terminal"), [id]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: outra conversa começa no terminal, com o menu fechado
+  useEffect(() => {
+    setVista("terminal");
+    setMenu(false);
+  }, [id]);
 
   // Rola junto com a conversa, se a pessoa já estava lá embaixo.
   useEffect(() => {
@@ -124,7 +130,7 @@ export function Conversa() {
     : "Conversa nova";
 
   return (
-    <>
+    <ArquivosDaConversa.Provider value={arquivos}>
       <header className="cabeca">
         <div className="cabeca-titulo">
           <span>{subtitulo}</span>
@@ -214,7 +220,7 @@ export function Conversa() {
               case "plano":
                 return <CartaoDoPlano key={b.id} plano={b.plano} ativo={b.ativo} guardado={s?.plano === b.plano.id && !!s?.agendamento} />;
               case "execucao":
-                return <Terminal key={b.id} bloco={b} vivo={vivo} desfeitas={desfeitas} aberta={aberto?.id === b.id} />;
+                return <Terminal key={b.id} bloco={b} vivo={vivo} desfeitas={desfeitas} aberta={aberto?.id === b.id} liberada={s?.liberada} />;
               case "pedido":
                 return (
                   <div key={b.id} className="terminal escuro coluna" style={{ padding: "12px 0" }}>
@@ -226,6 +232,14 @@ export function Conversa() {
                   <div key={b.id} className="nota-conversa coluna linha">
                     {b.desfeito ? "↶ " : ""}
                     {b.texto}
+                    {b.ir ? (
+                      <>
+                        {" "}
+                        <button type="button" className="link" onClick={() => useLoja.getState().irPara({ tela: "conectar" })}>
+                          Ir para Conectar
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 );
             }
@@ -253,7 +267,7 @@ export function Conversa() {
         </main>
       )}
       {sozinha ? <ComecaSozinha aoFechar={() => setSozinha(false)} /> : null}
-    </>
+    </ArquivosDaConversa.Provider>
   );
 }
 
@@ -379,6 +393,11 @@ function MenuDaConversa(props: { aoFechar: () => void; aoComecaSozinha: () => vo
         const novo = window.prompt("Novo nome da conversa", s.titulo);
         if (novo?.trim()) void loja().mudar({ titulo: novo.trim() });
       })}
+      {item("Abrir a pasta", "", () => void loja().abrirArquivo(""))}
+      {item("Baixar o log", "tudo o que aconteceu", () => loja().baixarLog())}
+      {s.liberada
+        ? item("Voltar a pedir confirmação", "agora: tudo permitido", () => void loja().mudar({ liberada: false }))
+        : item("Permitir tudo nesta conversa", "menos enviar", () => void loja().mudar({ liberada: true }))}
       {item("Copiar o caminho da pasta", "", () => {
         void navigator.clipboard?.writeText(aberta.pasta).catch(() => undefined);
         loja().avisar(`A pasta da conversa: ${aberta.pasta} (copiada).`);

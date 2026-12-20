@@ -15,6 +15,7 @@ import {
   dadosDaTabela,
   dadosDasLinhas,
   emailsNoTexto,
+  gerarXlsx,
   graficoSvg,
   htmlParaImprimir,
   LIMITE_DE_TEXTO,
@@ -57,6 +58,8 @@ export interface PedidoDePermissao {
   aoLembrar?: () => void;
   /** Etapa 33: os rótulos dos botões, quando "Permitir" e "Negar" não dizem o que acontece. */
   rotulos?: { sim: string; nao: string };
+  /** D115: algo sai do computador, ou precisa de uma pessoa: o "Permitir tudo nesta conversa" não cobre. */
+  sai?: boolean;
 }
 
 export interface ContextoCaixa {
@@ -124,7 +127,7 @@ export interface Feito {
 }
 
 const LIMITE_LEITURA = 20 * 1024 * 1024;
-const LIMITE_ESCRITA = 5 * 1024 * 1024;
+const LIMITE_ESCRITA = 10 * 1024 * 1024;
 const LIMITE_ITENS = 200;
 
 /** "~/Documentos/x.docx": mais curto para a tela e para o modelo. */
@@ -195,10 +198,19 @@ const naPasta = (ctx: ContextoCaixa, caminho: string) => {
   return base && caminho.startsWith(base + sep) ? caminho.slice(base.length + 1).replace(/\\/g, "/") : curto(caminho, ctx.permissoes.casa);
 };
 
-/** O SVG de um gráfico da pasta de trabalho (só os .svg de lá: o PDF não abre outros arquivos). */
-function svgDaPasta(ctx: ContextoCaixa, caminho: string): string | undefined {
+const IMAGENS: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+
+/**
+ * Uma imagem da pasta de trabalho para o PDF: o SVG de um gráfico ou, desde a D115, uma foto ou um
+ * gráfico que a IA fez (.png, .jpg), embutido. Só arquivos de lá: o PDF não abre outros.
+ */
+function imagemDaPasta(ctx: ContextoCaixa, caminho: string): string | undefined {
   try {
-    return lerSvg(caminhoNaPasta(ctx, caminho.replace(/^<|>$/g, "")));
+    const alvo = caminhoNaPasta(ctx, caminho.replace(/^<|>$/g, ""));
+    const tipo = alvo && IMAGENS[extname(alvo).toLowerCase()];
+    if (!alvo || !tipo) return lerSvg(alvo);
+    if (statSync(alvo).size > 4 * 1024 * 1024) return undefined;
+    return `<img alt="" src="data:${tipo};base64,${readFileSync(alvo).toString("base64")}">`;
   } catch {
     return undefined;
   }
@@ -354,13 +366,24 @@ async function listarPasta(ctx: ContextoCaixa, args: { caminho?: string | undefi
 
 const TEXTO = new Set([".md", ".txt", ".csv", ".json", ".html", ".htm", ".xml", ".yaml", ".yml", ".eml", ".tsv"]);
 
-async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteudo: string; formato?: "documento" | "apresentacao" | undefined }): Promise<Feito> {
+async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteudo: string; formato?: "documento" | "apresentacao" | undefined; de?: string | undefined }): Promise<Feito> {
   // D114: relativo à pasta de trabalho (o hub guarda uma cópia antes, para o "Desfazer").
   const caminho = caminhoNaPasta(ctx, args.caminho) ?? ctx.permissoes.resolver(args.caminho);
   const ext = extname(caminho).toLowerCase();
   let dados: Uint8Array;
   let pdf: InfoDoPdf | undefined;
-  if (ext === ".docx" || ext === ".xlsx") {
+  if (args.de?.trim()) {
+    // D115: um .csv (que a IA gravou por script) vira a planilha, sem as linhas passarem pelo modelo.
+    if (ext !== ".xlsx") throw new Error('O "de" só vale para .xlsx (um .csv que vira planilha).');
+    const origem = caminhoNaPasta(ctx, args.de) ?? ctx.permissoes.resolver(args.de);
+    await liberar(ctx, "salvar_arquivo", "ler", origem);
+    if (!existsSync(origem)) throw new Error(`Não achei ${args.de}.`);
+    if (statSync(origem).size > LIMITE_LEITURA) throw new Error("O .csv passa de 20 MB.");
+    const tabelas = tabelasDoArquivo(basename(origem), new Uint8Array(readFileSync(origem)));
+    if (!tabelas.length) throw new Error(`${args.de} não tem uma tabela que dê para ler.`);
+    const aba = args.conteudo.split("\n")[0]!.replace(/^#+\s*/, "").trim().slice(0, 31) || "Dados";
+    dados = gerarXlsx(tabelas.map((t, i) => ({ nome: t.titulo ?? (i ? `${aba} ${i + 1}` : aba), cabecalho: true, linhas: [t.colunas, ...t.linhas] })));
+  } else if (ext === ".docx" || ext === ".xlsx") {
     const formato = ext === ".docx" ? "documento" : "planilha";
     const gerado = arquivosDaSaida({ rotulo: basename(caminho, ext), formato, conteudo: args.conteudo }).find((a) => a.nome.endsWith(ext));
     if (!gerado) throw new Error(`Não deu para montar o ${ext}: confira se o conteúdo está em Markdown.`);
@@ -373,7 +396,7 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
     pdf = { graficos: 0, faltando: [], ...(args.formato === "apresentacao" ? { slides: slidesDoMarkdown(args.conteudo).length } : {}) };
     const contar = pdf;
     const figura = (c: string, nome: string) => {
-      const svg = svgDaPasta(ctx, c);
+      const svg = imagemDaPasta(ctx, c);
       if (svg) contar.graficos++;
       else contar.faltando.push(nome || basename(c));
       return svg;
@@ -384,7 +407,7 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
   } else {
     throw new Error(`Ainda não sei salvar ${ext || "arquivo sem extensão"}. Use .docx, .pdf, .xlsx, .md, .txt, .csv ou .json.`);
   }
-  if (dados.length > LIMITE_ESCRITA) throw new Error("O arquivo passa de 5 MB.");
+  if (dados.length > LIMITE_ESCRITA) throw new Error(`O arquivo passa de ${LIMITE_ESCRITA / 1024 / 1024} MB.`);
   await liberar(ctx, "salvar_arquivo", "escrever", caminho);
   mkdirSync(dirname(caminho), { recursive: true });
   const tmp = `${caminho}.${process.pid}.tmp`;
@@ -505,7 +528,7 @@ async function abrirPagina(ctx: ContextoCaixa, args: { url: string }): Promise<F
 
 async function mandarEmail(ctx: ContextoCaixa, a: { para: string; assunto: string; corpo: string; anexos?: string[] }): Promise<Feito> {
   const conta = ctx.integracoes?.contaEmail();
-  if (!conta) throw new Error("O e-mail não está conectado: a pessoa conecta a conta em Ferramentas. Enquanto isso, entregue o texto do e-mail como rascunho.");
+  if (!conta) throw new Error("O e-mail não está conectado: a pessoa conecta a conta em Conectar. Enquanto isso, entregue o texto do e-mail como rascunho.");
   const anexos: { nome: string; dados: Uint8Array }[] = [];
   let total = 0;
   for (const bruto of a.anexos ?? []) {
@@ -545,6 +568,7 @@ async function mandarEmail(ctx: ContextoCaixa, a: { para: string; assunto: strin
       acao: "enviar",
       caminho: a.para,
       motivo: "um e-mail sai em seu nome",
+      sai: true,
       detalhe: previaDoEmail(mensagem),
       ...(alerta ? { alerta } : {}),
     }));
@@ -599,14 +623,14 @@ interface ArgsGithub {
 
 async function usarGithub(ctx: ContextoCaixa, a: ArgsGithub): Promise<Feito> {
   const token = ctx.integracoes?.tokenGithub();
-  if (!token) throw new Error("O GitHub não está conectado: a pessoa conecta o token em Ferramentas.");
+  if (!token) throw new Error("O GitHub não está conectado: a pessoa conecta o token em Conectar.");
   const gh = (metodo: "GET" | "POST", caminho: string, corpo?: unknown) => chamarGithub(token, metodo, caminho, corpo, ctx.integracoes?.buscar);
   const repo = a.repo?.trim() ?? "";
   const precisaRepo = () => {
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Diga o repositório como dono/nome.");
   };
   const aprovar = async (motivo: string, detalhe: string) => {
-    const ok = await ctx.perguntar({ ferramenta: "github", acao: "enviar", caminho: repo, motivo, detalhe });
+    const ok = await ctx.perguntar({ ferramenta: "github", acao: "enviar", caminho: repo, motivo, detalhe, sai: true });
     if (!ok) throw new Error("A pessoa não aprovou: nada foi publicado no GitHub.");
   };
   type Item = { number: number; title: string; state?: string; html_url?: string; full_name?: string; description?: string | null; body?: string | null; user?: { login?: string }; pull_request?: unknown };

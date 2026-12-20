@@ -115,6 +115,14 @@ async function gerarPdf(html: string): Promise<Uint8Array> {
   }
 }
 
+/** D115: os arquivos da conversa abrem no programa do sistema (ou aparecem selecionados na pasta). */
+async function abrirArquivo(caminho: string, como: { mostrar: boolean }): Promise<void> {
+  if (como.mostrar) return shell.showItemInFolder(caminho);
+  const erro = await shell.openPath(caminho);
+  // Sem um programa para esse tipo de arquivo: mostra onde ele está.
+  if (erro) shell.showItemInFolder(caminho);
+}
+
 async function subirHub(): Promise<string> {
   capturarRegistros(); // D49: as últimas linhas de erro e aviso, para o diagnóstico
   const pastaHud = join(recursos, "hud");
@@ -127,6 +135,7 @@ async function subirHub(): Promise<string> {
       pastaSaidas: process.env.HUBAGENTES_SAIDAS ?? join(app.getPath("documents"), "hubagentes"),
       atualizacao: criarAtualizador(),
       gerarPdf,
+      abrirArquivo,
     });
     return hub.url;
   } catch (erro) {
@@ -213,7 +222,7 @@ function montarBandeja(url: string) {
 async function iniciar() {
   const url = await subirHub();
   if (verificar) {
-    const resposta = await fetch(`${url}/api/espaco`, { headers: { Accept: "application/json" } });
+    const resposta = await fetch(`${url}/api/versao`, { headers: { Accept: "application/json" } });
     const painel = await fetch(url);
     const html = await painel.text();
     console.log(

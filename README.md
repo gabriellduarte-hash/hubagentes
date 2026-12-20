@@ -75,7 +75,10 @@ O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o nav
 - **O hub pede a sua confirmação só para:**
   - enviar algo para fora: e-mail, mensagem, push, publicar;
   - mexer fora da pasta da conversa.
-  O cartão mostra Permitir e Negar. Negar não trava: a IA recebe o motivo e segue.
+  Negar não trava: a IA recebe o motivo e segue.
+- **"Permitir tudo nesta conversa"** (no cartão ou no menu ⋯) para de perguntar sobre pastas e
+  comandos. O que sai do computador continua perguntando, um por um, e dá para voltar atrás no
+  rodapé do terminal ou no menu.
 - **Nunca:** o cofre, os dados do hub, as chaves do sistema (.ssh, .gnupg, .aws...) e os arquivos
   do sistema.
 - **O "Desfazer":** antes de cada etapa, o hub guarda uma cópia da pasta, em

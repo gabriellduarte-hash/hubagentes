@@ -44,7 +44,7 @@ export interface Loja {
   carregarIas(): Promise<void>;
   carregarModelos(provedor: Provedor): Promise<void>;
   enviar(texto: string, arquivos?: AnexoDaConversa[]): Promise<boolean>;
-  mudar(p: { titulo?: string; pasta?: string | null; ia?: { provedor: Provedor; modelo: string } | null; ativa?: boolean }): Promise<void>;
+  mudar(p: { titulo?: string; pasta?: string | null; ia?: { provedor: Provedor; modelo: string } | null; ativa?: boolean; liberada?: boolean }): Promise<void>;
   ajustar(plano: string, etapa: string | undefined, ia: Provedor | "auto", modelo: string): Promise<void>;
   comecar(plano: string): Promise<void>;
   agendar(plano: string, agendamento?: Agendamento): Promise<void>;
@@ -52,7 +52,12 @@ export interface Loja {
   parar(): Promise<void>;
   tentar(etapa: string, ia?: { provedor: Provedor; modelo: string }): Promise<void>;
   desfazer(copia: string): Promise<void>;
-  responder(pedido: string, permitir: boolean): Promise<void>;
+  /** `tudo`: Permitir tudo nesta conversa (o que sai do computador continua perguntando). */
+  responder(pedido: string, permitir: boolean, tudo?: boolean): Promise<void>;
+  /** Abre um arquivo da conversa no programa do computador (vazio: a pasta dela). */
+  abrirArquivo(caminho: string, mostrar?: boolean): Promise<void>;
+  /** Baixa a conversa inteira em Markdown, com os comandos, as saídas e os erros. */
+  baixarLog(): void;
   apagar(id: string): Promise<void>;
   criarGatilho(gatilho: GatilhoDaSessao): Promise<void>;
   mudarGatilho(id: string, acao: "ativar" | "pausar" | "remover"): Promise<void>;
@@ -259,7 +264,29 @@ export const useLoja = create<Loja>()((set, get) => {
         const r = await pedir<{ desfeitos: number; mantidos: number }>(rotaSessao(id, "desfazer"), { copia });
         if (r.mantidos) get().avisar(`${r.mantidos} arquivo(s) mudaram depois e ficaram como estão.`);
       }),
-    responder: (pedido, permitir) => naAberta(() => pedir(`/api/pedidos/${encodeURIComponent(pedido)}`, { permitir })),
+    responder: (pedido, permitir, tudo) => naAberta(() => pedir(`/api/pedidos/${encodeURIComponent(pedido)}`, { permitir, ...(tudo ? { tudo } : {}) })),
+
+    async abrirArquivo(caminho, mostrar) {
+      const sessao = get().aberta?.sessao.id;
+      if (!sessao) return;
+      try {
+        const r = await pedir<{ mostrou: boolean; nome: string }>("/api/arquivo/abrir", { sessao, caminho, ...(mostrar ? { mostrar } : {}) });
+        if (r.mostrou && !mostrar) get().avisar(`${r.nome} é um programa ou script: ele apareceu na pasta, sem rodar.`);
+      } catch (erro) {
+        get().avisar(mensagemDe(erro));
+      }
+    },
+
+    baixarLog() {
+      const id = get().aberta?.sessao.id;
+      if (!id) return;
+      const a = document.createElement("a");
+      a.href = rotaSessao(id, "log");
+      a.download = "";
+      document.body.append(a);
+      a.click();
+      a.remove();
+    },
 
     async apagar(id) {
       try {

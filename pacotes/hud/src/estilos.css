@@ -965,7 +965,7 @@ a:focus-visible {
   scroll-margin-top: 90px;
 }
 .t-etapa.feita {
-  gap: 0;
+  gap: 4px;
 }
 .t-recuo {
   padding-left: 18px;
@@ -978,30 +978,117 @@ a:focus-visible {
   margin-left: 18px;
   border: 1px solid var(--t-borda);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 6px 12px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-width: 620px;
+  max-width: 680px;
 }
 .t-ferramenta-linha {
   display: flex;
   gap: 10px;
+  align-items: baseline;
+}
+button.t-ferramenta-linha {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.t-ferramenta-linha:hover .t-fixo.t-mais-apagado {
+  color: var(--t-texto);
 }
 .t-ferramenta-linha .mola {
-  flex: 1;
+  flex: 1 1 0;
+}
+/* D115: o verbo e as contas nunca quebram; quem encolhe é o comando, numa linha só. */
+.t-verbo,
+.t-fixo {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.t-verbo {
+  color: var(--t-apagado);
+}
+.t-resto {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-resto.aberto {
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow: auto;
+}
+.t-resto .link-arquivo {
+  display: inline;
 }
 .t-saida {
   color: var(--t-apagado);
   padding-left: 12px;
   border-left: 1px solid #3a3936;
+}
+.t-saida > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.t-saida.aberta {
+  max-height: 320px;
+  overflow: auto;
+}
+.t-saida.aberta > div {
   white-space: pre-wrap;
+}
+/* Um arquivo da conversa, em qualquer texto: abre no programa do computador. */
+.link-arquivo {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--link);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.link-arquivo:hover {
+  text-decoration-color: currentColor;
+}
+.terminal .link-arquivo {
+  color: #8fb4ff;
+}
+.terminal .link-arquivo:hover {
+  color: #b5cdff;
+}
+.t-arquivos-fim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.t-nota {
+  font-family: var(--sans);
+  font-size: 12.5px;
 }
 .t-arquivo {
   padding-left: 18px;
   display: flex;
   gap: 10px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.t-arquivo > .t-verde,
+.t-arquivo > .t-vermelho {
+  flex: none;
 }
 .t-afazeres {
   display: flex;
@@ -1809,7 +1896,8 @@ a:focus-visible {
   position: relative;
 }
 .menu-cab .menu {
-  min-width: 240px;
+  min-width: min(330px, calc(100vw - 32px));
+  max-height: none;
 }
 
 /* o aviso de baixo */

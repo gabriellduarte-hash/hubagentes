@@ -9,28 +9,109 @@
 
 const escapar = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** D115: o alvo de um link, com espaços e um nível de parênteses (`C:\\Vendas (b9757f)\\log.txt`). */
+const ALVO = String.raw`((?:[^()\n]|\([^()\n]*\))+)`;
+const IMAGEM = new RegExp(String.raw`!\[([^\]]*)\]\(${ALVO}\)`, "g");
+const LINK = new RegExp(String.raw`\[([^\]]+)\]\(${ALVO}\)`, "g");
+
+/** O caminho de um link para um arquivo, sem o `<…>`, o título e o file:// (undefined: não é um arquivo). */
+function arquivoDoLink(alvo: string): string | undefined {
+  let t = alvo.trim().replace(/\s+"[^"]*"$/, "").replace(/^<|>$/g, "").trim();
+  if (/^file:\/\//i.test(t)) t = t.replace(/^file:\/\/(?:localhost)?/i, "").replace(/^\/(?=[A-Za-z]:)/, "");
+  else if (/^[a-z][a-z0-9+.-]+:/i.test(t) || t.startsWith("#") || t.startsWith("//")) return undefined;
+  if (/%[0-9a-f]{2}/i.test(t)) {
+    try {
+      t = decodeURIComponent(t);
+    } catch {
+      // Um % de verdade no nome: fica como veio.
+    }
+  }
+  // "arquivo.ts#L12" e "arquivo.ts:12": o arquivo é o mesmo.
+  return t.replace(/#L?\d+(?:-L?\d+)?$/i, "").replace(/(\.\w+):\d+(?::\d+)?$/, "$1") || undefined;
+}
+
+/** D115: os arquivos da conversa, pelo nome escrito (para o painel abrir com um clique). */
+export type ArquivosConhecidos = ReadonlyMap<string, string>;
+let arquivos: ArquivosConhecidos | undefined;
+let nomes: RegExp | undefined;
+
+/** Acha os nomes conhecidos num texto: inteiros (não "vendas.csv" dentro de "novas_vendas.csv"). */
+function padraoDosNomes(conhecidos: ArquivosConhecidos | undefined): RegExp | undefined {
+  const lista = [...(conhecidos?.keys() ?? [])].filter((n) => /\.\w{1,8}$/.test(n)).sort((a, b) => b.length - a.length).slice(0, 400);
+  if (!lista.length) return undefined;
+  return new RegExp(String.raw`(?<![\p{L}\p{N}_./\\-])(?:${lista.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\p{L}\p{N}_-]|[.\\/][\p{L}\p{N}])`, "gu");
+}
+
+/** Um texto simples em pedaços: os nomes de arquivos da conversa vêm com o caminho. */
+export function separarArquivos(texto: string, conhecidos: ArquivosConhecidos): { texto: string; arquivo?: string | undefined }[] {
+  const padrao = padraoDosNomes(conhecidos);
+  if (!padrao) return [{ texto }];
+  const partes: { texto: string; arquivo?: string | undefined }[] = [];
+  let fim = 0;
+  for (const m of texto.matchAll(padrao)) {
+    if (m.index > fim) partes.push({ texto: texto.slice(fim, m.index) });
+    partes.push({ texto: m[0], arquivo: conhecidos.get(m[0]) });
+    fim = m.index + m[0].length;
+  }
+  if (fim < texto.length) partes.push({ texto: texto.slice(fim) });
+  return partes;
+}
+
+/** Os links e as imagens de um trecho só com o rótulo ("[o painel](C:\\...)" → "o painel"). */
+export const soOsRotulos = (s: string) => s.replace(IMAGEM, "$1").replace(LINK, "$1");
+
 /**
  * Negrito, itálico, código e links numa linha, já escapada. D53: no painel (sem estilo de e-mail),
  * também imagens (![texto](https://…)), endereços soltos viram link e os links abrem em outra aba.
+ * D115: no painel, um link para um arquivo vira um botão (`data-arquivo`), que o painel abre; no
+ * e-mail, fica só o nome (um caminho do computador não serve para quem recebe).
  */
 function emLinha(s: string): string {
   const alvo = comEstilo ? "" : ' target="_blank" rel="noopener noreferrer"';
-  let html = escapar(s.trim());
-  if (!comEstilo) {
-    html = html.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" loading="lazy" referrerpolicy="no-referrer">');
-  }
-  html = html.replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, `<a href="$2"${alvo}>$1</a>`);
-  if (!comEstilo) html = html.replace(/(^|[\s(])(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, `$1<a href="$2"${alvo}>$2</a>`);
-  return html
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
+  // O que já está pronto (código, links) sai do caminho do negrito e do itálico: um arquivo
+  // chamado log__final__.txt não perde os sublinhados.
+  const prontos: string[] = [];
+  const guardar = (html: string) => `\u0001${prontos.push(html) - 1}\u0002`;
+  const botao = (caminho: string, rotulo: string) => `<button type="button" class="link-arquivo" data-arquivo="${escapar(caminho)}" title="Abrir ${escapar(caminho)}">${rotulo}</button>`;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: são as marcas de "pronto", que não existem no texto
+  let t = s.trim().replace(/[\u0001\u0002]/g, "");
+  t = t.replace(/`([^`]+)`/g, (_, c: string) => {
+    const arquivo = arquivos?.get(c.trim());
+    return guardar(arquivo ? `<code>${botao(arquivo, escapar(c))}</code>` : `<code>${escapar(c)}</code>`);
+  });
+  t = t.replace(IMAGEM, (todo, nome: string, para: string) => {
+    if (comEstilo) return todo;
+    if (/^https?:\/\/\S+$/.test(para)) return guardar(`<img src="${escapar(para)}" alt="${escapar(nome)}" loading="lazy" referrerpolicy="no-referrer">`);
+    const arquivo = arquivoDoLink(para);
+    return arquivo ? guardar(botao(arquivo, escapar(nome || arquivo))) : todo;
+  });
+  t = t.replace(LINK, (todo, rotulo: string, para: string) => {
+    if (/^(?:https?:\/\/|mailto:)\S+$/.test(para)) return `${guardar(`<a href="${escapar(para)}"${alvo}>`)}${rotulo}${guardar("</a>")}`;
+    const arquivo = arquivoDoLink(para);
+    if (!arquivo) return todo;
+    if (comEstilo) return rotulo;
+    // Um código dentro do rótulo entra só com o texto (um botão não pode ter outro dentro).
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: idem
+    const dentro = escapar(rotulo.replace(/\*\*/g, "")).replace(/\u0001(\d+)\u0002/g, (_, n: string) => `<code>${(prontos[Number(n)] ?? "").replace(/<[^>]+>/g, "")}</code>`);
+    return guardar(botao(arquivo, dentro));
+  });
+  if (!comEstilo) t = t.replace(/(^|[\s(])(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, (_, antes: string, url: string) => `${antes}${guardar(`<a href="${escapar(url)}"${alvo}>${escapar(url)}</a>`)}`);
+  // D115: um arquivo da conversa citado pelo nome, sem marca nenhuma.
+  if (arquivos && nomes) t = t.replace(nomes, (nome) => guardar(botao(arquivos?.get(nome) ?? nome, escapar(nome))));
+  let html = escapar(t)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/(^|[^\w])__([^_]+(?:_[^_]+)*)__(?![\w])/g, "$1<strong>$2</strong>")
     .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
+  // De trás para a frente: o rótulo de um link pode ter um código dentro.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: idem
+  for (let i = 0; i < 3 && html.includes("\u0001"); i++) html = html.replace(/\u0001(\d+)\u0002/g, (_, n: string) => prontos[Number(n)] ?? "");
+  return html;
 }
 
 /** O mesmo, sem marcação nenhuma: para o texto puro. */
 const limparLinha = (s: string) =>
   s
+    .replace(LINK, (todo, rotulo: string, para: string) => (/\s/.test(para) && arquivoDoLink(para) ? rotulo : todo))
     .replace(/!\[([^\]]*)\]\(([^\s)]+)\)/g, "$1 ($2)")
     .replace(/\[([^\]]+)\]\(([^\s)]+)\)/g, "$1 ($2)")
     .replace(/`([^`]+)`/g, "$1")
@@ -90,10 +171,13 @@ function tabelaHtml(linhas: readonly string[]): string {
 
 /**
  * O HTML a partir do Markdown da entrega. Para e-mail (padrão), com estilos embutidos; com
- * `{ email: false }`, só as marcas, para o painel estilizar no tema dele.
+ * `{ email: false }`, só as marcas, para o painel estilizar no tema dele. `arquivos`: os da conversa,
+ * pelo nome: citados no texto ou em `código`, viram um botão que abre (D115).
  */
-export function markdownParaHtml(md: string, opcoes: { email?: boolean } = {}): string {
+export function markdownParaHtml(md: string, opcoes: { email?: boolean; arquivos?: ArquivosConhecidos | undefined } = {}): string {
   comEstilo = opcoes.email !== false;
+  arquivos = comEstilo ? undefined : opcoes.arquivos;
+  nomes = padraoDosNomes(arquivos);
   const linhas = md.replace(/\r\n/g, "\n").split("\n");
   const partes: string[] = [];
   let i = 0;
@@ -237,8 +321,8 @@ export interface OpcoesDeImpressao {
   /** "apresentacao": A4 deitado, um slide por título (# ou ##) ou por linha "---". */
   formato?: "documento" | "apresentacao" | undefined;
   /**
-   * O SVG de uma imagem do texto (`![nome](caminho)`): o hub devolve só os gráficos que ele mesmo
-   * fez. Sem SVG, fica o nome da imagem.
+   * A imagem do texto (`![nome](caminho)`), pronta: o SVG de um gráfico ou, desde a D115, um <img>
+   * com os dados. O hub devolve só as da pasta da conversa. Sem nada, fica o nome da imagem.
    */
   figura?: ((caminho: string, nome: string) => string | undefined) | undefined;
 }
@@ -248,8 +332,9 @@ const MARCA_DE_FIGURA = (n: number) => `§§FIGURA${n}§§`;
 /** Troca as imagens do texto por marcas (cada uma num parágrafo só dela) e guarda os SVGs. */
 function separarFiguras(md: string, figura: OpcoesDeImpressao["figura"]): { md: string; svgs: { svg: string; nome: string }[] } {
   const svgs: { svg: string; nome: string }[] = [];
-  const trocado = md.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (todo, nome: string, caminho: string) => {
-    if (/^https?:\/\//i.test(caminho)) return todo;
+  const trocado = md.replace(IMAGEM, (todo, nome: string, bruto: string) => {
+    if (/^https?:\/\//i.test(bruto)) return todo;
+    const caminho = arquivoDoLink(bruto) ?? bruto;
     const svg = figura?.(caminho, nome);
     if (!svg) return nome ? `*${nome}*` : "";
     svgs.push({ svg, nome });
@@ -309,13 +394,14 @@ export function htmlParaImprimir(md: string, titulo: string, opcoes: OpcoesDeImp
   .slide h3 { font-size: 24pt; margin: 0 0 5mm; line-height: 1.2; }
   .slide h4 { font-size: 18pt; margin: 4mm 0 3mm; }
   figure.grafico { margin: 2mm 0; break-inside: avoid; text-align: center; }
-  figure.grafico svg { width: auto; max-width: 100%; height: 128mm; }
+  figure.grafico svg, figure.grafico img { width: auto; max-width: 100%; height: 128mm; object-fit: contain; }
   table { font-size: 12pt; }`
     : `
   @page { size: A4; margin: 18mm 16mm; }
   body { margin: 0; color: #1d1d1b; font: 11pt/1.55 "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif; }
   figure.grafico { margin: 10px 0 14px; break-inside: avoid; page-break-inside: avoid; }
-  figure.grafico svg { width: 100%; height: auto; max-height: 120mm; }`;
+  figure.grafico svg { width: 100%; height: auto; max-height: 120mm; }
+  figure.grafico img { display: block; margin: 0 auto; max-width: 100%; max-height: 150mm; }`;
   return `<!doctype html>
 <html lang="pt-BR">
 <head>

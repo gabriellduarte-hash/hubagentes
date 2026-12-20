@@ -8,7 +8,7 @@
  * coluna numa série só, no fim de cada linha). A tabela com todos os números vai junto no relatório.
  */
 import { extrairTabelas } from "./formatos";
-import { valorDaCelula } from "./xlsx";
+import { leitorDaColuna } from "./xlsx";
 
 export type TipoDeGrafico = "barras" | "linhas" | "pizza";
 
@@ -55,12 +55,12 @@ const larguraDoTexto = (t: string, tamanho: number) => t.length * tamanho * 0.56
 
 const cortar = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
 
-/** O número de uma célula (aceita "R$ 1.234,56", "12%", 3.5) ou null. */
-function numeroDe(v: unknown): number | null {
+/** O número de uma célula (aceita "R$ 1.234,56", "12%", 3.5) ou null. `ler`: como ler os textos da coluna. */
+function numeroDe(v: unknown, ler: ReturnType<typeof leitorDaColuna>["ler"]): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   if (typeof v === "bigint") return Number(v);
   if (typeof v !== "string" || !v.trim()) return null;
-  const c = valorDaCelula(v.trim());
+  const c = ler(v.trim());
   return c.tipo === "numero" ? c.numero : null;
 }
 
@@ -77,7 +77,8 @@ export function dadosDasLinhas(colunas: readonly string[], linhas: readonly (rea
   });
   const series: SerieDoGrafico[] = [];
   for (let j = 1; j < colunas.length; j++) {
-    const valores = linhas.map((l) => numeroDe(l[j]));
+    const { ler } = leitorDaColuna(linhas.flatMap((l) => (typeof l[j] === "string" ? [l[j] as string] : [])));
+    const valores = linhas.map((l) => numeroDe(l[j], ler));
     const preenchidos = linhas.filter((l) => l[j] !== null && l[j] !== undefined && String(l[j]).trim() !== "");
     // Uma coluna é de números quando todo valor preenchido é número.
     if (preenchidos.length && valores.filter((v) => v !== null).length === preenchidos.length) series.push({ nome: colunas[j]!, valores });

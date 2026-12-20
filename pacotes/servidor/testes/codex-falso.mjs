@@ -110,6 +110,25 @@ createInterface({ input: process.stdin }).on("line", (linha) => {
         });
         enviar(plano(3));
       }
+      // D115: com CODEX_FALSO_PEDIDOS (JSON: [{antes?, method, params}]), o "Codex" pede uma aprovação
+      // por vez e termina com as respostas do hub; com CODEX_FALSO_ERRO (JSON), o turno falha assim.
+      if (process.env.CODEX_FALSO_PEDIDOS || process.env.CODEX_FALSO_ERRO) {
+        const respostas = [];
+        const pedidos = JSON.parse(process.env.CODEX_FALSO_PEDIDOS || "[]");
+        const proximo = () => {
+          const p = pedidos.shift();
+          if (!p) {
+            const error = process.env.CODEX_FALSO_ERRO ? JSON.parse(process.env.CODEX_FALSO_ERRO) : null;
+            if (!error) enviar({ method: "item/completed", params: { ...base, item: { type: "agentMessage", id: "a1", text: JSON.stringify(respostas), phase: "final_answer" } } });
+            return enviar({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: "turn_1", status: error ? "failed" : "completed", error, items: [] } } });
+          }
+          if (p.antes) enviar({ method: "item/started", params: { ...base, item: p.antes } });
+          const id = `pedido_${m.params.threadId}_${respostas.length}`;
+          esperando.set(id, (r) => (respostas.push(r), proximo()));
+          enviar({ id, method: p.method, params: { ...base, ...p.params } });
+        };
+        return proximo();
+      }
       enviar({ method: "item/agentMessage/delta", params: { ...base, itemId: "a1", delta: "Olá" } });
       enviar({ method: "item/agentMessage/delta", params: { ...base, itemId: "a1", delta: " mundo" } });
       const pedido = `srv_${m.params.threadId}`;
