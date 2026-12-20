@@ -7,7 +7,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { DadosDoEventoDaSessao, EventoDaSessao, Provedor, Sessao } from "@hubagentes/nucleo";
+import { type DadosDoEventoDaSessao, type EventoDaSessao, NOME_DO_APP, type Provedor, type Sessao } from "@hubagentes/nucleo";
 
 /** Onde ficam os dados do hub (o banco, as cópias, os anexos). */
 export const PASTA_PADRAO = process.env.HUBAGENTES_DADOS ?? join(homedir(), ".hubagentes");
@@ -90,7 +90,7 @@ export class Banco {
     const formato = (this.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
     if (formato > FORMATO_DO_HUB) {
       this.db.close();
-      throw new Error(`Os dados em ${pasta} são de uma versão mais nova do HUD de Criação. Atualize o app. Nada foi mexido.`);
+      throw new Error(`Os dados em ${pasta} são de uma versão mais nova do ${NOME_DO_APP}. Atualize o app. Nada foi mexido.`);
     }
     for (const m of MIGRACOES) if (m.para > formato) this.db.exec(m.sql);
     if (formato < FORMATO_DO_HUB) this.db.exec(`PRAGMA user_version = ${FORMATO_DO_HUB}`);

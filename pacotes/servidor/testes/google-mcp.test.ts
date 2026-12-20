@@ -196,7 +196,7 @@ describe("as rotas do Google", () => {
     const login = new URL(url);
     expect(login.searchParams.get("redirect_uri")).toBe(`http://127.0.0.1:${new URL(hub.url).port}/oauth/google-mcp`);
     const volta = await fetch(`${login.searchParams.get("redirect_uri")}?state=${login.searchParams.get("state")}&code=abc`);
-    expect(await volta.text()).toContain("ana@gmail.com estão ligados ao HUD de Criação");
+    expect(await volta.text()).toContain("ana@gmail.com estão ligados ao Prisma Labs");
     estado = (await (await fetch(`${hub.url}/api/google`)).json()) as typeof estado;
     expect(estado.conectado).toBe(true);
     const conexoes = (await (await fetch(`${hub.url}/api/conexoes`)).json()) as { google: { conectado: boolean; conta?: { email: string } } };

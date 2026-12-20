@@ -1,5 +1,5 @@
 /**
- * App desktop do HUD de Criação (etapa 9, D23; nome visível desde a D82): o hub roda aqui dentro e o
+ * App desktop do Prisma Labs (etapa 9, D23; nome visível desde a D82): o hub roda aqui dentro e o
  * painel abre numa janela. O nome técnico (appId, pasta de dados, instaladores) continua "hubagentes".
  *
  * - Fechar a janela não desliga: o app fica na bandeja, e as conversas agendadas e as IAs seguem
@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, Menu, nativeImage, shell, Tray } from "electron";
 import electronUpdater from "electron-updater";
+import { NOME_DO_APP } from "@hubagentes/nucleo";
 import { capturarRegistros } from "../../servidor/src/diagnostico";
 import { type Atualizador, type EstadoAtualizacao, iniciarServidor, type ServidorHub } from "../../servidor/src/http";
 
@@ -32,17 +33,26 @@ let bandeja: Tray | null = null;
 let hub: ServidorHub | null = null;
 let saindo = false;
 
-/** Ícone da bandeja desenhado aqui mesmo (o Loop: um quadrado de tinta com dois olhos), sem arquivo. */
+/** O ícone da bandeja desenhado aqui mesmo, sem arquivo: o ◈ num quadrado preto (como o simbolo.svg). */
 function iconeDaBandeja() {
   const lado = 32;
+  const amostras = 4; // por lado de cada ponto: as bordas saem lisas
   const pixels = Buffer.alloc(lado * lado * 4);
   for (let y = 0; y < lado; y++) {
     for (let x = 0; x < lado; x++) {
-      const i = (y * lado + x) * 4;
-      const dentro = x >= 3 && x < 29 && y >= 8 && y < 24;
-      const olho = (x >= 10 && x < 13 && y >= 13 && y < 19) || (x >= 19 && x < 22 && y >= 13 && y < 19);
-      const [b, g, r, a] = !dentro ? [0, 0, 0, 0] : olho ? [255, 255, 255, 255] : [10, 10, 10, 255];
-      pixels.set([b, g, r, a], i);
+      const soma = [0, 0, 0, 0]; // azul, verde, vermelho, opacidade
+      for (let s = 0; s < amostras * amostras; s++) {
+        // Do centro, na medida do desenho (20 × 20).
+        const dx = Math.abs(((x + ((s % amostras) + 0.5) / amostras) * 20) / lado - 10);
+        const dy = Math.abs(((y + (Math.floor(s / amostras) + 0.5) / amostras) * 20) / lado - 10);
+        const canto = Math.hypot(Math.max(0, dx - 5.5), Math.max(0, dy - 5.5));
+        if (canto > 4.5) continue;
+        const contorno = Math.abs(dx + dy - 7.2) / Math.SQRT2 <= 0.8;
+        const cor = dx + dy <= 3.4 ? [138, 195, 76] : contorno ? [255, 255, 255] : [0, 0, 0];
+        cor.forEach((c, i) => (soma[i]! += c));
+        soma[3]! += 255;
+      }
+      pixels.set(soma.map((v) => Math.round(v / amostras ** 2)), (y * lado + x) * 4);
     }
   }
   return nativeImage.createFromBitmap(pixels, { width: lado, height: lado });
@@ -156,8 +166,8 @@ function abrirJanela(url: string) {
     width: 1400,
     height: 900,
     minWidth: 380,
-    title: "HUD de Criação",
-    backgroundColor: "#f7f6f3",
+    title: NOME_DO_APP,
+    backgroundColor: "#0a0a0a",
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -196,9 +206,9 @@ function montarBandeja(url: string) {
   const menu = () =>
     Menu.buildFromTemplate([
       // D46: a versão (e o canal) à vista, para relatar problemas.
-      { label: `HUD de Criação ${app.getVersion()}${/-beta\b/.test(app.getVersion()) ? " (beta)" : ""}`, enabled: false },
+      { label: `${NOME_DO_APP} ${app.getVersion()}${/-beta\b/.test(app.getVersion()) ? " (beta)" : ""}`, enabled: false },
       { type: "separator" },
-      { label: "Abrir o HUD de Criação", click: () => abrirJanela(url) },
+      { label: `Abrir o ${NOME_DO_APP}`, click: () => abrirJanela(url) },
       {
         label: "Abrir junto com o computador",
         type: "checkbox",
@@ -214,7 +224,7 @@ function montarBandeja(url: string) {
         },
       },
     ]);
-  bandeja.setToolTip("HUD de Criação: as execuções e os horários seguem aqui");
+  bandeja.setToolTip(`${NOME_DO_APP}: as execuções e os horários seguem aqui`);
   bandeja.setContextMenu(menu());
   bandeja.on("click", () => abrirJanela(url));
 }

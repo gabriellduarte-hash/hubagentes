@@ -12,12 +12,21 @@ import {
   execucoesDaSessao,
   type MudancasDaEtapa,
   mudancasDaEtapa,
+  type OndeResolver,
   type PlanoDaSessao,
   planosDaSessao,
   type Provedor,
   resumoDoComando,
   soOsRotulos,
 } from "@hubagentes/nucleo";
+import { nomeDaIa } from "./ias";
+
+/**
+ * Aonde a pessoa vai resolver: as IAs ou as ferramentas. As conversas de antes da D117 só conhecem
+ * "conectar": a falta de um conector (e-mail, GitHub, Google, MCP) aparece no texto.
+ */
+export const ondeResolver = (ir: OndeResolver | undefined, texto: string): OndeResolver | undefined =>
+  ir === "conectar" && !/\bem IAs\b/.test(texto) && /e-?mail|github(?! models)|google|\bmcp\b/i.test(texto) ? "ferramentas" : ir;
 
 /** A resposta da pessoa a um pedido ("tudo": Permitir tudo nesta conversa). */
 export type Resposta = boolean | "tudo" | undefined;
@@ -38,9 +47,9 @@ export type LinhaDaEtapa =
     }
   | { tipo: "arquivo"; id: string; verbo: string; caminho: string; mais?: number | undefined; menos?: number | undefined }
   | { tipo: "pedido"; id: string; pedido: EventoDaSessaoDe<"pedido">; resposta?: Resposta }
-  | { tipo: "nota"; id: string; texto: string; mudancas?: MudancasDaEtapa | undefined; ir?: "conectar" | undefined }
+  | { tipo: "nota"; id: string; texto: string; mudancas?: MudancasDaEtapa | undefined; ir?: OndeResolver | undefined }
   /** A etapa não terminou: o que faltou, o que a IA escreveu e o que ela já tinha mudado. */
-  | { tipo: "falha"; id: string; texto: string; parcial?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: "conectar" | undefined }
+  | { tipo: "falha"; id: string; texto: string; parcial?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: OndeResolver | undefined }
   | { tipo: "de_novo"; id: string; texto: string };
 
 export interface EtapaNaTela {
@@ -67,7 +76,7 @@ export type BlocoDaConversa =
   | { tipo: "plano"; id: string; plano: PlanoDaSessao; ativo: boolean }
   | { tipo: "execucao"; id: string; execucao: EstadoDaExecucao; partes: ParteDaExecucao[] }
   | { tipo: "pedido"; id: string; pedido: EventoDaSessaoDe<"pedido">; resposta?: Resposta }
-  | { tipo: "nota"; id: string; texto: string; desfeito?: boolean | undefined; ir?: "conectar" | undefined };
+  | { tipo: "nota"; id: string; texto: string; desfeito?: boolean | undefined; ir?: OndeResolver | undefined };
 
 /** As ferramentas que mudam um arquivo: viram a linha "Criou/Editou caminho +n −m". */
 const DE_ARQUIVO = new Set(["salvar_arquivo", "editar_codigo", "editar_arquivo", "apagar_arquivo"]);
@@ -219,7 +228,7 @@ export function blocosDaConversa(eventos: readonly EventoDaSessao[]): BlocoDaCon
     const b = "execucao" in e && e.execucao ? blocoDaExecucao.get(e.execucao) : undefined;
     if (!b) {
       if (e.tipo === "pedido") blocos.push({ tipo: "pedido", id: e.id, pedido: e, resposta: respostas.get(e.pedido) });
-      else if (e.tipo === "nota") blocos.push({ tipo: "nota", id: e.id, texto: e.texto, ir: e.ir });
+      else if (e.tipo === "nota") blocos.push({ tipo: "nota", id: e.id, texto: e.texto, ir: ondeResolver(e.ir, e.texto) });
       continue;
     }
     switch (e.tipo) {
@@ -230,7 +239,7 @@ export function blocosDaConversa(eventos: readonly EventoDaSessao[]): BlocoDaCon
           p.linhas.push({
             tipo: "de_novo",
             id: e.id,
-            texto: e.retomada ? (recados.has(e.execucao) ? "Continuou com o seu recado" : "Continuou de onde estava") : `De novo, em ${nomeCurto(e.provedor)}${e.modelo ? ` · ${e.modelo}` : ""}`,
+            texto: e.retomada ? (recados.has(e.execucao) ? "Continuou com o seu recado" : "Continuou de onde estava") : `De novo, em ${nomeDaIa(e.provedor)}${e.modelo ? ` · ${e.modelo}` : ""}`,
           });
         }
         recados.delete(e.execucao);
@@ -253,25 +262,46 @@ export function blocosDaConversa(eventos: readonly EventoDaSessao[]): BlocoDaCon
         b.partes.push({ tipo: "recado", id: e.id, texto: e.texto });
         break;
       case "nota":
-        if (e.etapa) parteDaEtapa(b, e.etapa).linhas.push({ tipo: "nota", id: e.id, texto: e.texto, mudancas: e.mudancas, ir: e.ir });
+        if (e.etapa) parteDaEtapa(b, e.etapa).linhas.push({ tipo: "nota", id: e.id, texto: e.texto, mudancas: e.mudancas, ir: ondeResolver(e.ir, e.texto) });
         else b.partes.push({ tipo: "nota", id: e.id, texto: e.texto });
         break;
       case "entrega":
         parteDaEtapa(b, e.etapa);
         break;
       case "falha":
-        parteDaEtapa(b, e.etapa).linhas.push({ tipo: "falha", id: e.id, texto: e.mensagem, parcial: e.texto, mudancas: e.mudancas, ir: e.ir });
+        parteDaEtapa(b, e.etapa).linhas.push({ tipo: "falha", id: e.id, texto: e.mensagem, parcial: e.texto, mudancas: e.mudancas, ir: ondeResolver(e.ir, e.mensagem) });
         break;
     }
   }
   return blocos;
 }
 
-const NOMES: Partial<Record<Provedor, string>> = { codex: "Codex", claude_code: "Claude Code", antigravity: "Antigravity", acp: "Agente ACP", ollama: "Ollama" };
-const nomeCurto = (p: Provedor) => NOMES[p] ?? p;
-
-/** A última execução (a que o cabeçalho e a vista Etapas mostram). */
+/** A última execução (a que o cabeçalho mostra). */
 export const ultimaExecucao = (eventos: readonly EventoDaSessao[]) => execucoesDaSessao(eventos).at(-1);
+
+/**
+ * D117: "junto com a 3", "junto com a 2 e a 4": as etapas que rodam ao mesmo tempo que esta (as do
+ * mesmo nível). Vazio quando ela roda sozinha.
+ */
+export function juntoCom(etapas: readonly { id: string; depois_de: readonly string[] }[], id: string): string {
+  const nivel = niveisDasEtapas(etapas);
+  const outras = etapas.flatMap((e, i) => (e.id !== id && nivel.get(e.id) === nivel.get(id) ? [`a ${i + 1}`] : []));
+  return outras.length ? `junto com ${new Intl.ListFormat("pt-BR", { type: "conjunction" }).format(outras)}` : "";
+}
+
+/** O nível de cada etapa: 0 começa logo; as do mesmo nível rodam juntas. */
+function niveisDasEtapas(etapas: readonly { id: string; depois_de: readonly string[] }[]): Map<string, number> {
+  const nivel = new Map<string, number>();
+  for (const e of etapas) nivel.set(e.id, e.depois_de.length ? Math.max(...e.depois_de.map((d) => nivel.get(d) ?? 0)) + 1 : 0);
+  return nivel;
+}
+
+/** D117: as etapas que dão o resultado (nenhuma outra depende delas): a entrega delas fecha a conversa. */
+export function etapasFinais(x: EstadoDaExecucao): EstadoDaEtapa[] {
+  const usadas = new Set((x.plano?.etapas ?? []).flatMap((e) => e.depois_de));
+  const finais = x.etapas.filter((e) => !usadas.has(e.id));
+  return (x.plano ? finais : x.etapas.slice(-1)).filter((e) => e.entrega);
+}
 
 /** D116: quem fez o quê: "Codex: etapas 1, 3 e 4 · Claude Code: etapa 2". Vazio com uma etapa só. */
 export function quemFez(etapas: readonly Pick<EstadoDaEtapa, "provedor">[]): string {
@@ -281,7 +311,7 @@ export function quemFez(etapas: readonly Pick<EstadoDaEtapa, "provedor">[]): str
     if (e.provedor) porIa.set(e.provedor, [...(porIa.get(e.provedor) ?? []), String(i + 1)]);
   });
   const lista = new Intl.ListFormat("pt-BR", { type: "conjunction" });
-  return [...porIa].map(([p, n]) => `${nomeCurto(p)}: ${n.length === 1 ? "etapa" : "etapas"} ${lista.format(n)}`).join(" · ");
+  return [...porIa].map(([p, n]) => `${nomeDaIa(p)}: ${n.length === 1 ? "etapa" : "etapas"} ${lista.format(n)}`).join(" · ");
 }
 
 /**
@@ -330,10 +360,12 @@ export function rotuloCurto(titulo: string): string {
   const palavras = titulo.trim().split(/\s+/);
   let saida = "";
   for (const p of palavras) {
-    if ((saida + " " + p).trim().length > 20) break;
+    if ((saida + " " + p).trim().length > 24) break;
     saida = (saida + " " + p).trim();
   }
-  return saida || titulo.slice(0, 20);
+  // Cortado no meio, não termina numa palavra de ligação ("Comparar preços e").
+  if (saida.length < titulo.trim().length) saida = saida.replace(/(?:\s+(?:a|à|ao|aos|as|às|o|os|e|ou|um|uma|de|do|da|dos|das|em|no|na|nos|nas|para|pra|por|pelo|pela|com|sem|que))+$/i, "");
+  return saida || titulo.slice(0, 24);
 }
 
 /** A primeira frase (ou linha) de um texto, sem marcas de Markdown (os nomes de arquivo ficam inteiros). */

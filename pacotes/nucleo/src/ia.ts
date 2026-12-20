@@ -8,6 +8,7 @@
  * dentro do que existe hoje.
  */
 import type { ProvedorMotor } from "./esquema";
+import { NOME_DO_APP } from "./nome";
 
 export type Provedor = ProvedorMotor;
 
@@ -139,7 +140,7 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     passos: [
       "Clique em Conectar com o OpenRouter.",
       "Entre ou crie a conta (Google, GitHub ou e-mail).",
-      "Autorize o HUD de Criação. Você volta para cá já conectado e testado.",
+      `Autorize o ${NOME_DO_APP}. Você volta para cá já conectado e testado.`,
     ],
     prefixo: "sk-or-",
     limites: "Grátis: 20 pedidos por minuto e 50 por dia (1.000 por dia depois de comprar 10 créditos uma vez). Números de nov/2026.",
@@ -183,7 +184,7 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     resumo: "Modelos abertos muito rápidos, com cota grátis por modelo.",
     passos: [
       "Abra o console do Groq e entre (Google, GitHub ou e-mail).",
-      'Clique em "Create API Key", dê um nome (por exemplo, HUD de Criação) e confirme.',
+      `Clique em "Create API Key", dê um nome (por exemplo, ${NOME_DO_APP}) e confirme.`,
       "Copie a chave (começa com gsk_) e cole aqui. Ela só aparece uma vez.",
     ],
     prefixo: "gsk_",
@@ -201,7 +202,7 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     resumo: "Modelos da OpenAI, Meta e outros, grátis com a sua conta do GitHub (com limite diário baixo).",
     passos: [
       "Abra a página de tokens do GitHub e entre na sua conta.",
-      "Dê um nome (por exemplo, HUD de Criação) e escolha a validade.",
+      `Dê um nome (por exemplo, ${NOME_DO_APP}) e escolha a validade.`,
       'Em "Permissions", adicione "Models" com acesso "Read-only".',
       'Clique em "Generate token", copie (começa com github_pat_) e cole aqui.',
     ],
@@ -238,7 +239,7 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     resumo: "Roda o modelo no seu próprio computador: nada sai da máquina e não tem cota. Precisa de bastante memória.",
     passos: [
       "Instale o Ollama e abra o programa.",
-      "Em Conectar outra IA → Ollama, o hub sugere o modelo certo para o seu computador e baixa com um clique.",
+      "Em IAs, no Ollama, o hub sugere o modelo certo para o seu computador e baixa com um clique.",
       "Escolha o modelo e clique em Conectar.",
     ],
     limites: "Sem cota: o limite é o seu computador. Modelos pequenos erram mais.",
@@ -877,7 +878,7 @@ export async function testarIa(
       "modelo",
       `Nenhum modelo disponível no ${PROVEDORES[provedor].nome}.`,
       undefined,
-      provedor === "ollama" ? { texto: "Baixe um modelo em IAs (Conectar outra IA → Ollama), ou no terminal: ollama pull qwen3:4b" } : undefined,
+      provedor === "ollama" ? { texto: "Baixe um modelo em IAs, no Ollama, ou no terminal: ollama pull qwen3:4b" } : undefined,
     );
   }
   let ultimo: unknown;

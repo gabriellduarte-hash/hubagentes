@@ -16,7 +16,7 @@
  */
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { type Ferramenta, paraOModelo } from "@hubagentes/nucleo";
+import { type Ferramenta, NOME_DO_APP, paraOModelo } from "@hubagentes/nucleo";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -70,7 +70,7 @@ export function criarGateway(base: () => string): Gateway {
           ? [
               {
                 name: PERMISSAO_NO_GATEWAY,
-                description: "Uso interno do HUD de Criação: os pedidos de permissão chegam por aqui. Não chame esta ferramenta.",
+                description: `Uso interno do ${NOME_DO_APP}: os pedidos de permissão chegam por aqui. Não chame esta ferramenta.`,
                 inputSchema: { type: "object" as const, properties: { tool_name: { type: "string" }, input: { type: "object" } }, additionalProperties: true },
               },
             ]

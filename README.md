@@ -1,4 +1,4 @@
-# HUD de Criação
+# ◈ Prisma Labs
 
 Uma camada que une as suas IAs. Você conecta as IAs e os serviços que já usa e trabalha como num
 CLI ou num chat de IA:
@@ -8,14 +8,14 @@ CLI ou num chat de IA:
 
 O hub não limita o modelo. Cada IA trabalha com as próprias ferramentas, na pasta da conversa.
 
-O nome técnico continua `hubagentes`: a pasta, os pacotes `@hubagentes/*`, o comando, as variáveis
+O nome do app é Prisma Labs desde a D117. O nome técnico continua `hubagentes`: o instalador, a pasta, os pacotes `@hubagentes/*`, o comando, as variáveis
 `HUBAGENTES_*` e a pasta de dados. A direção atual é a D114, em
 [`docs/plano-v1.md`](docs/plano-v1.md). Desde ela, o hub não tem mais agentes, receitas, caderno da
 empresa, projetos, extensões nem SDK.
 
 ## Como usar
 
-**App desktop:** `npm run app` abre o HUD de Criação numa janela, com o hub dentro. Fechar a
+**App desktop:** `npm run app` abre o Prisma Labs numa janela, com o hub dentro. Fechar a
 janela deixa o app na bandeja, e o que está agendado segue rodando. Os instaladores (Windows,
 Linux, macOS) saem com `npm run empacotar -w @hubagentes/desktop` ou pelo CI.
 
@@ -25,13 +25,16 @@ Linux, macOS) saem com `npm run empacotar -w @hubagentes/desktop` ou pelo CI.
 npm run hub          # gera o HUD e liga o hub: painel em http://localhost:4321
 ```
 
-São três telas:
+O menu fica recolhido à esquerda e abre ao passar o mouse ("fixar" deixa aberto). O tema é escuro;
+o claro está no pé do menu.
 
 | Tela | O que tem |
 |---|---|
-| Nova conversa | O campo escuro, como um terminal. Nele você escolhe a IA e o modelo da conversa (ou "Automático"), a pasta de trabalho e os anexos |
-| Conversa | Tudo na ordem: o que você pediu, a resposta da IA, o plano e cada execução num terminal. No topo ficam as etapas e a troca "Terminal \| Etapas"; no menu ⋯, "Começa sozinha…", Renomear, Copiar o caminho da pasta e Apagar |
-| Conectar | As IAs (Codex, Claude Code, Antigravity e "Outros jeitos de conectar"), "As suas IAs" e as ferramentas (e-mail, Google, GitHub, busca na web, servidores MCP) |
+| Nova conversa | "O que faremos hoje?", o campo com a IA, o projeto e os anexos, e o resumo do que rodou sozinho desde a última visita |
+| Conversa | Tudo na ordem, com o mais novo perto do campo, preso na base. No topo ficam as etapas; no menu ⋯, "Começa sozinha…", Renomear, Abrir a pasta, Baixar o log e Apagar |
+| Conversas, Projetos, Agendado | A lista com busca; as conversas por pasta; e o que começa sozinho, com o que precisa de você em cima |
+| IAs | Uma linha por IA, com o logo: instalar, entrar, testar, tornar principal |
+| Ferramentas | O que as IAs usam além da pasta: busca na web, e-mail, GitHub, Google, Notion, Slack e servidores MCP |
 
 Os dados ficam em `~/.hubagentes/hub.db`, um banco SQLite. A pasta muda com `HUBAGENTES_DADOS`.
 O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o navegador fechado.
@@ -44,20 +47,20 @@ O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o nav
    - para um trabalho, propõe um plano com uma ou mais etapas.
    Quem interpreta o pedido é a IA: "crie uma planilha fictícia" vira uma etapa que cria a
    planilha, não um pedido de arquivo.
-3. **O plano.** Um pedido simples vira um cartão; um longo vira cartões numerados, com "Cartões |
-   Canvas". Cada etapa tem a IA e o modelo, começando no "Automático". Você troca, pede "Mudar o
-   plano" ou clica em "Começar" ("Agendar", quando o pedido tem horário).
-4. **A execução, como no terminal.**
+3. **O plano.** Uma lista de etapas, e em cada uma a IA que vai fazer. As que rodam ao mesmo tempo
+   dizem "junto com a 2". Você troca a IA, pede "Mudar o plano" ou clica em "Começar" ("Agendar",
+   quando o pedido tem horário).
+4. **A execução.** A mesma lista, agora com ✓ no que terminou, o tempo de cada etapa e:
    - **Cada etapa:** o texto ao vivo, o que a IA leu, criou, editou e rodou (com +/−), e a lista
      de afazeres.
    - **Etapas independentes** rodam ao mesmo tempo, em IAs diferentes quando há mais de uma
      conectada.
    - **O recado:** o que você escreve durante a execução vai para as IAs que estão trabalhando.
    - **Esc** para.
-   - **Rodapé:** a IA, o modelo, o contexto ocupado e os arquivos mudados.
+   - **"+"** numa etapa abre o registro inteiro dela.
 5. **Quando uma etapa falha,** ela espera você: "Tentar de novo", tentar noutra IA, ou um recado
    com o ajuste.
-6. **No fim,** a entrega aparece no terminal, e a conversa continua: você pergunta, pede um ajuste
+6. **No fim,** a entrega aparece embaixo da lista, e a conversa continua: você pergunta, pede um ajuste
    ou outra coisa.
 
 **No "Automático":**
@@ -123,7 +126,7 @@ cada pessoa usa a própria conta.
 
 ## Os serviços
 
-Em Conectar, depois das IAs:
+Na página Ferramentas:
 - **E-mail:**
   - pela sua conta Google (o cliente OAuth é criado uma vez,
     [`docs/google-oauth.md`](docs/google-oauth.md)) ou por SMTP;
@@ -181,7 +184,7 @@ npm run app          # o app desktop (Electron)
 |---|---|
 | `pacotes/nucleo` | As conversas e os eventos, o plano, o agendamento, os textos para as IAs, os adaptadores das IAs. Sem tela e sem rede |
 | `pacotes/servidor` | O hub: o banco, as conversas, as etapas nas IAs, as cópias, as conexões, o MCP e o HTTP |
-| `pacotes/hud` | O painel (React): Nova conversa, Conversa e Conectar |
+| `pacotes/hud` | O painel (React): a conversa, as listas, as IAs e as ferramentas |
 | `pacotes/desktop` | O app (Electron), com o hub dentro |
 
 ## Documentação

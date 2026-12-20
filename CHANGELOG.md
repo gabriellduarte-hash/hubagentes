@@ -6,7 +6,22 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
 ## Próxima versão (não publicada)
 
-As correções do teste do beta.11 no Windows, com o Codex (D115).
+O novo visual e o novo nome, Prisma Labs (D117), e as correções do teste do beta.11 no Windows, com o
+Codex (D115 e D116).
+
+- **O app se chama Prisma Labs,** com o símbolo ◈. Os seus dados, o instalador e a conexão MCP não
+  mudam de nome.
+- **Visual novo, de terminal:** preto e branco com mais contraste, verde só no que está vivo, e os
+  logos das IAs e dos serviços em cores. O tema claro está no pé do menu.
+- **Menu recolhido:** abre ao passar o mouse, com conversas, projetos e agendado. "fixar" deixa
+  aberto.
+- **"O que faremos hoje?":** a tela inicial resume o que rodou sozinho desde a sua última visita, com
+  o que precisa de você em cima.
+- **A conversa sobe da base:** o campo fica preso embaixo, e os pedidos de confirmação aparecem logo
+  em cima dele.
+- **O plano e a execução viram uma lista:** ✓ no que terminou, o sinal girando no que trabalha, o
+  tempo e a IA de cada etapa, com o logo. Saíram os cartões, o canvas e a troca "Terminal | Etapas".
+- **Conectar virou duas páginas:** IAs e Ferramentas.
 
 - **Uma etapa que não terminou nunca aparece como feita:**
   - a IA diz o que faltou e o hub pede mais uma tentativa sozinho, com a causa do erro;
@@ -22,14 +37,14 @@ As correções do teste do beta.11 no Windows, com o Codex (D115).
   - o Codex não pergunta mais pelo que faz dentro da pasta da conversa.
 - **Os arquivos abrem da conversa:** nas linhas "Criou" e "Editou", no texto das IAs e numa lista no
   fim da execução, com "Abrir a pasta". Scripts e programas só aparecem na pasta, sem rodar.
-- **O terminal mais curto:** cada comando numa linha, sem o PowerShell em volta. Um clique abre o
+- **O registro mais curto:** cada comando numa linha, sem o PowerShell em volta. Um clique abre o
   comando e a saída inteiros.
 - **O log da conversa** em ⋯ › "Baixar o log", com tudo o que foi pedido, rodado e respondido. A IA
   da conversa também passa a ver os erros das execuções.
 - **O e-mail que falta conectar** é avisado já no plano.
 - **Qual IA faz cada etapa, sempre à vista (D116):**
-  - no plano, o Automático mostra a IA que vai rodar ("Automático · Codex");
-  - no terminal, o nome da IA fica em destaque em cada etapa e na linha "Pensando…";
+  - no plano, o Automático mostra a IA que vai rodar ("Codex auto");
+  - na execução, o logo e o nome da IA ficam em cada etapa, e embaixo, quem trabalha agora;
   - no fim, um resumo: "Codex: etapas 1, 3 e 4 · Claude Code: etapa 2";
   - o Codex tem um nome só em todo lugar (antes, às vezes aparecia como "ChatGPT").
 

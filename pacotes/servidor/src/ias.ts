@@ -186,7 +186,7 @@ export function criarIas(op: OpcoesIas): IasDoHub {
 
   async function testarClaudeCode(modelo?: string): Promise<ResultadoTeste> {
     if (!op.claudeCode) throw new ErroMotor("config", "O Claude Code não está disponível neste hub.");
-    const ajuda = { texto: "Em Conectar, no Claude Code, clique em Entrar no navegador. Depois clique em Verificar.", link: PROVEDORES.claude_code.criarChave, rotulo: PROVEDORES.claude_code.rotuloCriar };
+    const ajuda = { texto: "Em IAs, no Claude Code, clique em Entrar no navegador. Depois clique em Verificar.", link: PROVEDORES.claude_code.criarChave, rotulo: PROVEDORES.claude_code.rotuloCriar };
     const { instalado } = await op.claudeCode.detectar();
     if (!instalado) throw new ErroMotor("config", "O Claude Code não está instalado neste computador.", undefined, ajuda);
     const conta = await op.claudeCode.conta();
@@ -207,8 +207,8 @@ export function criarIas(op: OpcoesIas): IasDoHub {
   async function testarAntigravity(modelo?: string): Promise<ResultadoTeste> {
     if (!op.antigravity) throw new ErroMotor("config", "O Antigravity não está disponível neste hub.");
     const d = await op.antigravity.detectar();
-    if (!d.instalado) throw new ErroMotor("config", "O Antigravity (agy) não está instalado neste computador.", undefined, { texto: "Em Conectar, no Antigravity, clique em Instalar." });
-    if (!d.logado) throw new ErroMotor("chave", "O Antigravity está instalado, mas ninguém entrou nele.", undefined, { texto: "Em Conectar, no Antigravity, clique em Entrar no navegador." });
+    if (!d.instalado) throw new ErroMotor("config", "O Antigravity (agy) não está instalado neste computador.", undefined, { texto: "Em IAs, no Antigravity, clique em Instalar." });
+    if (!d.logado) throw new ErroMotor("chave", "O Antigravity está instalado, mas ninguém entrou nele.", undefined, { texto: "Em IAs, no Antigravity, clique em Entrar no navegador." });
     let pedacos = 0;
     const r = await op.antigravity.rodar({
       instrucoes: "Você testa uma conexão.",
@@ -371,7 +371,7 @@ export function criarIas(op: OpcoesIas): IasDoHub {
       const { instalado } = await op.codex.detectar();
       if (!instalado) {
         throw new ErroMotor("config", "O Codex não está instalado.", undefined, {
-          texto: "Em Conectar, clique em Instalar no Codex: o hub baixa o instalador oficial. Depois, clique em Entrar no navegador.",
+          texto: "Em IAs, clique em Instalar no Codex: o hub baixa o instalador oficial. Depois, clique em Entrar no navegador.",
           link: PROVEDORES.codex.criarChave,
           rotulo: PROVEDORES.codex.rotuloCriar,
         });

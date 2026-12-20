@@ -1,18 +1,25 @@
 /**
- * D114: o HUD de Criação como uma camada que une as IAs da pessoa. À esquerda, as conversas; no
- * meio, a conversa (como num CLI) ou Conectar. Sem o hub ligado, não há o que mostrar.
+ * D117: o Prisma Labs, uma camada que une as IAs da pessoa. À esquerda, o menu recolhido; no meio, a
+ * entrada, a conversa (como num CLI) ou uma das páginas. Sem o hub ligado, não há o que mostrar.
  */
+import { NOME_DO_APP } from "@hubagentes/nucleo";
 import { useEffect } from "react";
-import { Conectar, concluirOpenRouter } from "./componentes/Conectar";
 import { Conversa } from "./componentes/Conversa";
-import { Fechar } from "./componentes/icones";
+import { Ferramentas } from "./componentes/Ferramentas";
+import { concluirOpenRouter, Ias } from "./componentes/Ias";
+import { Desenho, Simbolo } from "./componentes/icones";
+import { Inicio } from "./componentes/Inicio";
 import { Lateral } from "./componentes/Lateral";
-import { useLoja } from "./loja";
+import { Agendado, Conversas, Projetos } from "./componentes/Paginas";
+import { type Rota, useLoja } from "./loja";
+
+const TELAS: Record<Rota["tela"], () => React.ReactNode> = { nova: Inicio, conversa: Conversa, conversas: Conversas, projetos: Projetos, agendado: Agendado, ias: Ias, ferramentas: Ferramentas };
 
 export function App() {
   const ligado = useLoja((s) => s.ligado);
-  const rota = useLoja((s) => s.rota);
+  const tela = useLoja((s) => s.rota.tela);
   const aviso = useLoja((s) => s.aviso);
+  const fixo = useLoja((s) => s.fixo);
 
   useEffect(() => {
     void useLoja
@@ -31,31 +38,31 @@ export function App() {
   if (ligado === false) {
     return (
       <div className="tela-cheia">
-        <section className="cartao-plano">
-          <span className="rotulo">HUD de Criação</span>
-          <h2>O hub não está ligado</h2>
-          <p>Abra o app do HUD de Criação (ou rode npm run hub no terminal) e recarregue esta página.</p>
-          <div className="acoes">
-            <span className="mola" />
-            <button type="button" className="botao-p" onClick={() => location.reload()}>
-              Tentar de novo
-            </button>
-          </div>
+        <section>
+          <Simbolo tam={28} />
+          <h1>O hub não está ligado</h1>
+          <p className="prosa">Abra o app {NOME_DO_APP} (ou rode npm run hub no terminal) e tente de novo.</p>
+          <button type="button" className="botao-p" onClick={() => location.reload()}>
+            Tentar de novo
+          </button>
         </section>
       </div>
     );
   }
   if (ligado === undefined) return <div className="tela-cheia" aria-busy="true" />;
 
+  const Tela = TELAS[tela];
   return (
-    <div className="app">
+    <div className={`app${fixo ? " menu-fixo" : ""}`}>
       <Lateral />
-      <div className="principal">{rota.tela === "conectar" ? <Conectar /> : <Conversa />}</div>
+      <main className="principal">
+        <Tela />
+      </main>
       {aviso ? (
         <div className="aviso" role="status">
           <span>{aviso}</span>
-          <button type="button" aria-label="Fechar o aviso" onClick={() => useLoja.getState().avisar(undefined)}>
-            <Fechar />
+          <button type="button" className="botao-icone" aria-label="Fechar o aviso" onClick={() => useLoja.getState().avisar(undefined)}>
+            <Desenho nome="fechar" tam={16} />
           </button>
         </div>
       ) : null}

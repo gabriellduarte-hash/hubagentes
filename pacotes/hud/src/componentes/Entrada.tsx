@@ -1,19 +1,29 @@
 /**
- * O campo do pedido, escuro como um prompt de terminal: o texto, os anexos, a IA e o modelo da
- * conversa e a pasta de trabalho. Enter envia; Shift+Enter quebra a linha.
+ * O campo do pedido, como um prompt de terminal: o texto, os anexos, a IA e a pasta. Na entrada, é um
+ * cartão; na conversa, fica preso embaixo. Com uma execução rodando, o que se escreve vira um recado
+ * para a IA que trabalha. Enter envia; Shift+Enter quebra a linha.
  */
 import type { AnexoDaConversa } from "@hubagentes/nucleo";
-import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { anexar } from "../anexos";
 import { mensagemDe } from "../api";
-import { useLoja } from "../loja";
-import { Clipe, Fechar, Pasta } from "./icones";
-import { EscolherPasta, pastaCurta } from "./Pastas";
 import { baseDasIas } from "../ias";
-import { SeletoresDeIa } from "./Seletor";
+import { useLoja } from "../loja";
+import { Desenho } from "./icones";
+import { EscolherPasta, nomeDaPasta } from "./Pastas";
+import { SeletorDeIa } from "./Seletor";
 
-export function Entrada(props: { placeholder?: string | undefined; inicial?: string | undefined; autoFocus?: boolean | undefined }) {
-  const aberta = useLoja((s) => s.aberta);
+export function Entrada(props: {
+  variante: "cartao" | "base";
+  placeholder?: string | undefined;
+  inicial?: string | undefined;
+  autoFocus?: boolean | undefined;
+  /** Há uma execução aberta: o texto é um recado (sem IA, pasta nem anexo). */
+  recado?: boolean | undefined;
+  /** O que aparece no lugar dos seletores durante a execução (quem trabalha, há quanto tempo). */
+  situacao?: ReactNode;
+}) {
+  const sessao = useLoja((s) => s.aberta?.sessao);
   const rascunho = useLoja((s) => s.rascunho);
   const focarCampo = useLoja((s) => s.focarCampo);
   const enviar = useLoja((s) => s.enviar);
@@ -22,32 +32,30 @@ export function Entrada(props: { placeholder?: string | undefined; inicial?: str
   const [lendo, setLendo] = useState(0);
   const [enviando, setEnviando] = useState(false);
   const [escolherPasta, setEscolherPasta] = useState(false);
-  const [ajustando, setAjustando] = useState(false);
   const campo = useRef<HTMLTextAreaElement>(null);
   const arquivo = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (props.inicial !== undefined) setTexto(props.inicial);
+    if (props.inicial === undefined) return;
+    setTexto(props.inicial);
+    campo.current?.focus();
   }, [props.inicial]);
 
-  // "Ajustar" / "Mudar o plano": o campo ganha foco e diz o que fazer.
+  // "Mudar o plano": o campo ganha foco.
   const focoInicial = useRef(focarCampo);
   useEffect(() => {
-    if (focarCampo === focoInicial.current) return;
-    setAjustando(true);
-    campo.current?.focus();
-    campo.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (focarCampo !== focoInicial.current) campo.current?.focus();
   }, [focarCampo]);
 
   // O campo cresce com o texto.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a altura segue o texto
   useEffect(() => {
     const c = campo.current;
     if (!c) return;
     c.style.height = "auto";
-    c.style.height = `${Math.min(c.scrollHeight, 260)}px`;
+    c.style.height = `${Math.min(c.scrollHeight, 240)}px`;
   }, [texto]);
 
-  const sessao = aberta?.sessao;
   const ia = sessao ? sessao.ia : rascunho.ia;
   const principal = useLoja((s) => baseDasIas(undefined, s.ias)?.base.provedor);
   const pasta = sessao ? sessao.pasta : rascunho.pasta;
@@ -68,16 +76,16 @@ export function Entrada(props: { placeholder?: string | undefined; inicial?: str
     }
   };
 
+  const vazio = !texto.trim() && (props.recado || !anexos.length);
   const mandar = async () => {
     const t = texto.trim();
-    if ((!t && !anexos.length) || enviando || lendo) return;
+    if (vazio || enviando || lendo) return;
     setEnviando(true);
-    const ok = await enviar(t || "Veja os arquivos anexados.", anexos);
+    const ok = await enviar(t || "Veja os arquivos anexados.", props.recado ? undefined : anexos);
     setEnviando(false);
     if (ok) {
       setTexto("");
-      setAnexos([]);
-      setAjustando(false);
+      if (!props.recado) setAnexos([]);
     }
   };
 
@@ -91,10 +99,11 @@ export function Entrada(props: { placeholder?: string | undefined; inicial?: str
   const soltar = (e: DragEvent) => {
     if (!e.dataTransfer.files.length) return;
     e.preventDefault();
+    if (props.recado) return useLoja.getState().avisar("Anexe depois que a execução terminar.");
     void lerArquivos(e.dataTransfer.files);
   };
 
-  const mudarIa = (provedor: Parameters<Parameters<typeof SeletoresDeIa>[0]["aoMudar"]>[0], modelo: string) => {
+  const mudarIa = (provedor: Parameters<Parameters<typeof SeletorDeIa>[0]["aoMudar"]>[0], modelo: string) => {
     const nova = provedor === "auto" ? undefined : { provedor, modelo };
     if (sessao) void useLoja.getState().mudar({ ia: nova ?? null });
     else useLoja.setState({ rascunho: { ...rascunho, ia: nova } });
@@ -107,43 +116,50 @@ export function Entrada(props: { placeholder?: string | undefined; inicial?: str
   };
 
   return (
-    <div className="entrada escuro coluna" onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
+    <div className={`entrada ${props.variante}`} onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
       <label className="entrada-texto">
         <span className="prompt" aria-hidden="true">
           ›
         </span>
-        <span className="sr">Seu pedido</span>
+        <span className="sr">{props.recado ? "Recado para a IA" : "Seu pedido"}</span>
         <textarea
           ref={campo}
-          rows={1}
+          rows={props.variante === "cartao" ? 3 : 1}
           value={texto}
           autoFocus={props.autoFocus}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={tecla}
-          placeholder={ajustando ? "Diga o que mudar no plano" : (props.placeholder ?? "Peça alguma coisa ou descreva uma tarefa")}
+          placeholder={props.placeholder ?? "Peça alguma coisa ou descreva uma tarefa"}
         />
       </label>
-      {anexos.length || lendo ? (
-        <div className="entrada-anexos">
+      {!props.recado && (anexos.length || lendo) ? (
+        <div className="anexos">
           {anexos.map((a) => (
-            <span key={a.nome} className="chip-escuro">
+            <span key={a.nome} className="anexo">
               {a.nome}
               <button type="button" aria-label={`Tirar ${a.nome}`} onClick={() => setAnexos(anexos.filter((x) => x !== a))}>
-                <Fechar />
+                <Desenho nome="fechar" tam={12} />
               </button>
             </span>
           ))}
-          {lendo ? <span className="chip-escuro">lendo {lendo === 1 ? "1 arquivo" : `${lendo} arquivos`}…</span> : null}
+          {lendo ? <span className="anexo">lendo {lendo === 1 ? "1 arquivo" : `${lendo} arquivos`}…</span> : null}
         </div>
       ) : null}
       <div className="entrada-barra">
-        <SeletoresDeIa provedor={ia?.provedor ?? "auto"} modelo={ia?.modelo ?? ""} aoMudar={mudarIa} paraCima rotulo="da conversa" vai={principal} />
-        <button type="button" className="chip-botao" onClick={() => setEscolherPasta(true)} title={pasta ?? "A pasta da conversa, na pasta do hub"}>
-          <Pasta /> <span>{pasta ? pastaCurta(pasta) : "pasta do hub"}</span>
-        </button>
-        <button type="button" className="chip-botao" aria-label="Anexar arquivos" onClick={() => arquivo.current?.click()}>
-          <Clipe />
-        </button>
+        {props.recado ? (
+          props.situacao
+        ) : (
+          <>
+            <SeletorDeIa provedor={ia?.provedor ?? "auto"} modelo={ia?.modelo ?? ""} aoMudar={mudarIa} rotulo="da conversa" vai={principal} />
+            <button type="button" className="texto-botao" onClick={() => setEscolherPasta(true)} title={pasta ?? "Os arquivos vão para uma pasta da conversa, na pasta do hub"}>
+              {pasta ? `projeto ${nomeDaPasta(pasta)}` : "sem projeto"}
+            </button>
+            <button type="button" className="texto-botao" onClick={() => arquivo.current?.click()}>
+              anexar
+            </button>
+            {props.situacao}
+          </>
+        )}
         <input
           ref={arquivo}
           type="file"
@@ -155,9 +171,8 @@ export function Entrada(props: { placeholder?: string | undefined; inicial?: str
           }}
         />
         <span className="mola" />
-        <span>↵ enviar · ⇧↵ nova linha</span>
-        <button type="button" className="enviar" disabled={(!texto.trim() && !anexos.length) || enviando || lendo > 0} onClick={() => void mandar()}>
-          {enviando ? "Enviando…" : "Enviar"}
+        <button type="button" className={props.variante === "cartao" ? "botao-p" : "texto-botao enviar"} disabled={vazio || enviando || lendo > 0} onClick={() => void mandar()}>
+          {enviando ? "Enviando…" : "Enviar ↵"}
         </button>
       </div>
       {escolherPasta ? <EscolherPasta inicial={pasta} aoEscolher={mudarPasta} aoFechar={() => setEscolherPasta(false)} /> : null}

@@ -367,9 +367,9 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
   /** A IA de uma etapa: a escolhida no cartão, ou a do "Automático". */
   function iaDaEtapa(s: Sessao, plano: PlanoDaSessao, etapa: EtapaDoPlano): IaDaEtapa {
     const conectadas = op.ias.conectadas();
-    if (!conectadas.length) throw new ErroMotor("config", "Nenhuma IA conectada.", undefined, { texto: "Conecte uma IA em Conectar e clique em Tentar de novo." });
+    if (!conectadas.length) throw new ErroMotor("config", "Nenhuma IA conectada.", undefined, { texto: "Conecte uma IA em IAs e clique em Tentar de novo." });
     if (etapa.ia !== "auto") {
-      if (!conectadas.includes(etapa.ia)) throw new ErroMotor("config", `${PROVEDORES[etapa.ia].nome} não está conectada.`, undefined, { texto: "Conecte em Conectar, ou troque a IA da etapa." });
+      if (!conectadas.includes(etapa.ia)) throw new ErroMotor("config", `${PROVEDORES[etapa.ia].nome} não está conectada.`, undefined, { texto: "Conecte em IAs, ou troque a IA da etapa." });
       return { provedor: etapa.ia, modelo: etapa.modelo };
     }
     const base = iaDaConversa(s) ?? { provedor: conectadas[0]!, modelo: "" };
@@ -445,7 +445,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         via: "",
         provedor: "ollama",
         modelo: "",
-        erro: "Nenhuma IA conectada. Conecte uma em Conectar e mande de novo.",
+        erro: "Nenhuma IA conectada. Conecte uma em IAs e mande de novo.",
       });
       return;
     }
@@ -527,7 +527,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         acrescentar(sessaoId, { tipo: "plano", via, plano: { ...lida.plano, id: novoId(), estado: "proposto" } });
         // D115: avisa antes de começar, em vez de a última etapa parar por falta da conta.
         if (!temEmail() && lida.plano.etapas.some((e) => /\b(?:envi|mand|encaminh)\w*\b[^.]*\be-?mails?\b|\be-?mails?\b[^.]*\b(?:envi|mand|encaminh)\w*\b/i.test(`${e.titulo}. ${e.descricao}`))) {
-          acrescentar(sessaoId, { tipo: "nota", texto: "Este plano envia um e-mail, e nenhuma conta está conectada. Conecte antes de chegar nessa etapa, ou ela vai parar esperando você.", ir: "conectar" });
+          acrescentar(sessaoId, { tipo: "nota", texto: "Este plano envia um e-mail, e nenhuma conta está conectada. Conecte antes de chegar nessa etapa, ou ela vai parar esperando você.", ir: "ferramentas" });
         }
       }
     } catch (erro) {
@@ -892,7 +892,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
             mensagem: faltou,
             ...(texto ? { texto } : {}),
             ...(mudancas ? { mudancas } : {}),
-            ...(semConta ? { ir: "conectar" as const } : {}),
+            ...(semConta ? { ir: "ferramentas" as const } : {}),
           });
         }
       }
@@ -921,7 +921,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
           mensagem,
           ...(erro instanceof ErroMotor ? { erro: erro.tipo } : {}),
           ...(mudancas ? { mudancas } : {}),
-          ...(/\bem Conectar\b/.test(mensagem) ? { ir: "conectar" as const } : {}),
+          ...(/\bem Ferramentas\b/.test(mensagem) ? { ir: "ferramentas" as const } : /\bem IAs\b/.test(mensagem) ? { ir: "conectar" as const } : {}),
         });
       }
     } finally {
@@ -969,7 +969,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         ferramenta: id,
         acao: "executar",
         caminho: `servidor MCP ${alvo.servidor.nome}`,
-        motivo: `usar "${alvo.nomeOriginal}" de um servidor MCP (marque o servidor como confiável em Conectar para não perguntar)`,
+        motivo: `usar "${alvo.nomeOriginal}" de um servidor MCP (marque o servidor como confiável em Ferramentas para não perguntar)`,
         verbo: `usar "${alvo.nomeOriginal}" em`,
         sai: true,
         detalhe: JSON.stringify(argumentos, null, 2).slice(0, 4_000),
@@ -983,7 +983,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
   /** O Google: ler é livre; mudar e enviar perguntam antes (é fora da pasta e em nome da pessoa). */
   async function usarGoogle(id: string, argumentos: Record<string, unknown>, perguntarAqui: Perguntar) {
     const f = op.google?.ferramenta(id);
-    if (!f || !op.google) throw new Error(`A ferramenta ${id} do Google não está disponível agora: confira em Conectar.`);
+    if (!f || !op.google) throw new Error(`A ferramenta ${id} do Google não está disponível agora: confira em Ferramentas.`);
     const lista = (x: unknown) => (Array.isArray(x) ? x : typeof x === "string" ? [x] : []).filter((v): v is string => typeof v === "string");
     const para = [...lista(argumentos.to), ...lista(argumentos.cc), ...lista(argumentos.bcc)].join(", ");
     let aprovado = false;

@@ -8,6 +8,11 @@ pode ser dividida entre vários modelos. O hub não limita o modelo.
 A referência visual são as três telas aprovadas no protótipo "HUD de Criação: execução como no
 CLI": Conectar, Plano e Execução.
 
+**Desde a D117 (2026-12-20),** o app se chama Prisma Labs e o visual mudou: o plano e a execução são
+uma lista de etapas (saíram os cartões, o canvas e a troca "Terminal | Etapas"), e Conectar virou
+duas páginas, IAs e Ferramentas. Projetos voltou só como a pasta com as conversas dela. O que está
+escrito abaixo é o plano original da D114.
+
 ## 1. O que fica
 
 - **Conectar as IAs:**

@@ -63,6 +63,34 @@ async function hubComIa(extra: Partial<Parameters<typeof iniciarServidor>[0]> = 
 }
 
 describe("D114: o painel (HTTP)", () => {
+  it("D117: /api/resumo conta o que rodou sozinho, sem chamar nenhuma IA", async () => {
+    const casa = pastaTemporaria();
+    const dados = join(casa, ".hubagentes");
+    const banco = new Banco(dados);
+    const em = (minuto: number) => `2026-12-20T08:${String(minuto).padStart(2, "0")}:00.000Z`;
+    const tarefa = (id: string, motivo: "agenda" | "voce", minuto: number) => {
+      const sessao: Sessao = { id, titulo: `Tarefa ${id}`, criada_em: em(0), atualizada_em: em(minuto + 1), ativa: true, execucoes: 1, plano: "p1" };
+      banco.gravarSessao(sessao);
+      banco.acrescentar(id, { tipo: "execucao", execucao: `x-${id}`, n: 1, plano: "p1", motivo }, `${id}-1`, em(minuto));
+      banco.acrescentar(id, { tipo: "fim", execucao: `x-${id}`, estado: "feita", ms: 60_000 }, `${id}-2`, em(minuto + 1));
+    };
+    tarefa("a", "agenda", 10);
+    tarefa("b", "voce", 20);
+    tarefa("c", "agenda", 30);
+    banco.fechar();
+    const { hub, pedidos } = await hubComIa({ dados });
+    const antes = pedidos.length;
+    const resumo = async (desde = "") => ((await (await fetch(`${hub.url}/api/resumo${desde ? `?desde=${encodeURIComponent(desde)}` : ""}`)).json()) as { linhas: { sessao: string; situacao: string }[] }).linhas;
+    // A mais nova primeiro; a que a pessoa começou não conta.
+    expect((await resumo()).map((l) => [l.sessao, l.situacao])).toEqual([
+      ["c", "feita"],
+      ["a", "feita"],
+    ]);
+    expect((await resumo(em(20))).map((l) => l.sessao)).toEqual(["c"]);
+    expect(await resumo(em(40))).toEqual([]);
+    expect(pedidos.length).toBe(antes);
+  });
+
   it("conversa → plano → começar → feita, com o aviso ao vivo pelo SSE", async () => {
     const { hub, post, conversa } = await hubComIa();
     const avisos: string[] = [];

@@ -16,6 +16,7 @@
  * abre o navegador: o painel abre a URL que `entrar` devolve.
  */
 import { randomBytes } from "node:crypto";
+import { NOME_DO_APP } from "@hubagentes/nucleo";
 import { auth, type OAuthClientProvider, type OAuthDiscoveryState } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { Cofre, IdCofre } from "./cofre";
@@ -254,7 +255,7 @@ export function criarOAuthMcp(op: { cofre: Cofre; retorno: () => string }): OAut
     async voltar(estado, codigo, iss) {
       const login = logins.get(estado);
       logins.delete(estado);
-      if (!login || Date.now() - login.criado > VALIDADE_DO_LOGIN) throw new Error("Este login não vale mais: volte ao HUD de Criação e clique em Entrar de novo.");
+      if (!login || Date.now() - login.criado > VALIDADE_DO_LOGIN) throw new Error(`Este login não vale mais: volte ao ${NOME_DO_APP} e clique em Entrar de novo.`);
       if (!codigo) throw new Error("O serviço não mandou o código do login.");
       // RFC 9207: a volta diz quem emitiu; tem de ser o servidor de autorização que o hub descobriu.
       const emissor = descobertas.get(login.nome)?.authorizationServerMetadata?.issuer;

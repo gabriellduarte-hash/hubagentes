@@ -3,22 +3,56 @@
  * conectadas e a rota. Os avisos do hub chegam por SSE (/api/eventos): a conversa aberta busca só
  * os eventos novos (?desde=), a lista se refaz quando a revisão muda.
  */
-import type { Agendamento, AnexoDaConversa, EventoDaSessao, GatilhoDaSessao, ModeloIa, Provedor, Sessao } from "@hubagentes/nucleo";
+import type { Agendamento, AnexoDaConversa, EventoDaSessao, GatilhoDaSessao, LinhaDoResumo, ModeloIa, Provedor, Sessao } from "@hubagentes/nucleo";
 import { create } from "zustand";
 import { mensagemDe, pedir } from "./api";
 import type { AoVivo, ConversaAberta, EstadoDasIas, ListaDeSessoes } from "./tipos";
 
-export type Rota = { tela: "nova" } | { tela: "conversa"; id: string } | { tela: "conectar" };
+/** As páginas do menu (o endereço de cada uma é o nome dela). */
+const PAGINAS = ["conversas", "projetos", "agendado", "ias", "ferramentas"] as const;
+export type Pagina = (typeof PAGINAS)[number];
+export type Rota = { tela: "nova" } | { tela: "conversa"; id: string } | { tela: Pagina };
 
 export function lerRota(hash: string): Rota {
   const h = hash.replace(/^#\/?/, "");
-  if (h === "conectar") return { tela: "conectar" };
+  // O endereço de antes da D117 (a volta do login do OpenRouter também cai nele).
+  if (h === "conectar") return { tela: "ias" };
+  const pagina = PAGINAS.find((p) => p === h);
+  if (pagina) return { tela: pagina };
   const m = /^c\/(.+)$/.exec(h);
   if (m) return { tela: "conversa", id: decodeURIComponent(m[1]!) };
   return { tela: "nova" };
 }
 
-export const hashDaRota = (r: Rota) => (r.tela === "conversa" ? `#/c/${encodeURIComponent(r.id)}` : r.tela === "conectar" ? "#/conectar" : "#/");
+export const hashDaRota = (r: Rota) => (r.tela === "conversa" ? `#/c/${encodeURIComponent(r.id)}` : r.tela === "nova" ? "#/" : `#/${r.tela}`);
+
+export type Tema = "escuro" | "claro";
+
+/** O que o painel lembra neste computador (o tema, o menu fixo, até onde o resumo foi visto). */
+const lembrado = (chave: string): string | null => {
+  try {
+    return localStorage.getItem(`hubagentes:${chave}`);
+  } catch {
+    return null;
+  }
+};
+const lembrar = (chave: string, valor: string) => {
+  try {
+    localStorage.setItem(`hubagentes:${chave}`, valor);
+  } catch {
+    // Sem armazenamento: vale só até fechar.
+  }
+};
+export const usarTema = (tema: Tema) => {
+  if (typeof document !== "undefined") document.documentElement.dataset.tema = tema;
+};
+
+const SEMANA = 7 * 24 * 60 * 60_000;
+/** Desde quando o resumo conta: o último "dispensar", ou os últimos 7 dias. */
+export const inicioDoResumo = (visto: string | null, agora = Date.now()): string => {
+  const limite = new Date(agora - SEMANA).toISOString();
+  return visto && visto > limite ? visto : limite;
+};
 
 export interface Loja {
   /** undefined: ainda conferindo; false: o hub não respondeu. */
@@ -34,7 +68,14 @@ export interface Loja {
   /** A pasta e a IA escolhidas antes de a conversa existir. */
   rascunho: { pasta?: string | undefined; ia?: { provedor: Provedor; modelo: string } | undefined };
   aviso: string | undefined;
-  /** Um pedido para o campo de texto ganhar foco (o "Ajustar" do plano). */
+  tema: Tema;
+  /** O menu da esquerda fica aberto (sem precisar do mouse em cima). */
+  fixo: boolean;
+  /** O que rodou sozinho desde `desde` (a entrada mostra). */
+  resumo: { linhas: LinhaDoResumo[]; desde: string; visto: boolean } | undefined;
+  /** O nome da conversa aberta virou um campo. */
+  renomeando: boolean;
+  /** Um pedido para o campo de texto ganhar foco (o "Mudar o plano"). */
   focarCampo: number;
 
   iniciar(): Promise<void>;
@@ -43,6 +84,13 @@ export interface Loja {
   carregarAberta(completa?: boolean): Promise<void>;
   carregarIas(): Promise<void>;
   carregarModelos(provedor: Provedor): Promise<void>;
+  carregarResumo(): Promise<void>;
+  /** "Dispensar": o resumo só volta com o que rodar depois. */
+  dispensarResumo(): void;
+  mudarTema(): void;
+  fixarMenu(): void;
+  /** Muda uma conversa que não está aberta (a chave da página Agendado). */
+  mudarSessao(id: string, p: { ativa?: boolean }): Promise<void>;
   enviar(texto: string, arquivos?: AnexoDaConversa[]): Promise<boolean>;
   mudar(p: { titulo?: string; pasta?: string | null; ia?: { provedor: Provedor; modelo: string } | null; ativa?: boolean; liberada?: boolean }): Promise<void>;
   ajustar(plano: string, etapa: string | undefined, ia: Provedor | "auto", modelo: string): Promise<void>;
@@ -109,7 +157,10 @@ export const useLoja = create<Loja>()((set, get) => {
       if (aberta && aviso.sessoes.includes(aberta.sessao.id)) void get().carregarAberta();
       if (aviso.rev !== get().rev) {
         clearTimeout(esperaLista);
-        esperaLista = setTimeout(() => void get().carregarSessoes(), 150);
+        esperaLista = setTimeout(() => {
+          void get().carregarSessoes().catch(() => undefined);
+          if (get().rota.tela === "nova") void get().carregarResumo();
+        }, 150);
       }
       if (get().ligado === false) set({ ligado: true });
     });
@@ -144,13 +195,17 @@ export const useLoja = create<Loja>()((set, get) => {
     modelos: {},
     rascunho: {},
     aviso: undefined,
+    tema: lembrado("tema") === "claro" ? "claro" : "escuro",
+    fixo: lembrado("menu") === "fixo",
+    resumo: undefined,
+    renomeando: false,
     focarCampo: 0,
 
     async iniciar() {
       try {
         const v = await pedir<{ versao: string }>("/api/versao");
         set({ versao: v.versao });
-        await Promise.all([get().carregarSessoes(), get().carregarIas()]);
+        await Promise.all([get().carregarSessoes(), get().carregarIas(), get().carregarResumo()]);
         set({ ligado: true });
       } catch {
         set({ ligado: false });
@@ -162,18 +217,20 @@ export const useLoja = create<Loja>()((set, get) => {
           const rota = lerRota(location.hash);
           set({ rota });
           if (rota.tela === "conversa") void get().carregarAberta(true);
+          if (rota.tela === "nova") void get().carregarResumo();
         });
       }
       const rota = get().rota;
       if (rota.tela === "conversa") await get().carregarAberta(true);
-      else if (rota.tela === "nova" && !get().ias.conexoes.length) get().irPara({ tela: "conectar" });
+      else if (rota.tela === "nova" && !get().ias.conexoes.length) get().irPara({ tela: "ias" });
     },
 
     irPara(rota) {
       const mudou = JSON.stringify(rota) !== JSON.stringify(get().rota);
-      set({ rota, ...(rota.tela !== "conversa" ? { aberta: undefined } : get().aberta?.sessao.id !== rota.id ? { aberta: undefined } : {}) });
+      set({ rota, renomeando: false, ...(rota.tela !== "conversa" ? { aberta: undefined } : get().aberta?.sessao.id !== rota.id ? { aberta: undefined } : {}) });
       if (typeof location !== "undefined" && location.hash !== hashDaRota(rota)) history.pushState(null, "", hashDaRota(rota));
       if (rota.tela === "conversa" && mudou) void get().carregarAberta(true);
+      if (rota.tela === "nova" && mudou) void get().carregarResumo();
     },
 
     async carregarSessoes() {
@@ -228,6 +285,41 @@ export const useLoja = create<Loja>()((set, get) => {
         set({ modelos: { ...get().modelos, [provedor]: modelos } });
       } catch {
         set({ modelos: { ...get().modelos, [provedor]: [] } });
+      }
+    },
+
+    async carregarResumo() {
+      const visto = lembrado("resumo-visto");
+      const desde = inicioDoResumo(visto);
+      try {
+        const { linhas } = await pedir<{ linhas: LinhaDoResumo[] }>(`/api/resumo?desde=${encodeURIComponent(desde)}`);
+        set({ resumo: { linhas, desde, visto: desde === visto } });
+      } catch {
+        // Sem o resumo, a entrada funciona igual.
+      }
+    },
+    dispensarResumo() {
+      lembrar("resumo-visto", new Date().toISOString());
+      // O que espera a pessoa volta: dispensar não responde por ela.
+      void get().carregarResumo();
+    },
+    mudarTema() {
+      const tema = get().tema === "escuro" ? "claro" : "escuro";
+      lembrar("tema", tema);
+      usarTema(tema);
+      set({ tema });
+    },
+    fixarMenu() {
+      const fixo = !get().fixo;
+      lembrar("menu", fixo ? "fixo" : "solto");
+      set({ fixo });
+    },
+    async mudarSessao(id, p) {
+      try {
+        await pedir(rotaSessao(id, "mudar"), p);
+        await get().carregarSessoes();
+      } catch (erro) {
+        get().avisar(mensagemDe(erro));
       }
     },
 

@@ -4,7 +4,7 @@
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
-  "description": "HUD de Criação (D114): as conversas, os planos e as execuções como num CLI, e Conectar.",
+  "description": "O painel do Prisma Labs (D117): as conversas, os planos e as execuções como num CLI, as IAs e as ferramentas.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

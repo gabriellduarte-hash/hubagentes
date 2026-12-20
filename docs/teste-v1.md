@@ -1,4 +1,4 @@
-# Teste da v1: a conversa como num CLI (D114)
+# Teste da v1: a conversa como num CLI (D114, visual da D117)
 
 Este roteiro testa o hub novo ([plano-v1.md](plano-v1.md)). Antes dele, tudo foi testado com IAs
 de mentira e conferido na tela num hub de teste. Aqui entram as IAs de verdade.
@@ -14,17 +14,26 @@ anote onde e tire um print: isso também é resultado do teste.
 2. **Contas:** tenha à mão o login de pelo menos uma IA: ChatGPT (Codex), Claude (Claude Code) ou
    Google (Antigravity). Uma chave grátis (Groq ou Gemini) também serve.
 
-## 1. Conectar
+## 1. As IAs e as ferramentas
 
-**Painel:** sem nenhuma IA, o painel abre em Conectar.
+**Painel:** sem nenhuma IA, o painel abre na página IAs.
 
-- [ ] Os cartões do Codex, do Claude Code e do Antigravity mostram um botão só por vez:
-      "Instalar", "Entrar no navegador" ou "Conectado".
-- [ ] "Entrar no navegador" abriu o login da própria IA e terminou em "Conectado", com a versão e
-      o caminho.
-- [ ] Em "Outros jeitos de conectar", uma chave grátis conectou.
-- [ ] "As suas IAs" lista as conectadas, com "Testar".
+- [ ] As linhas do Codex, do Claude Code e do Antigravity mostram um botão só por vez: "Instalar" ou
+      "Entrar no navegador". Quem já entrou aparece em "Conectadas".
+- [ ] "Entrar no navegador" abriu o login da própria IA e terminou em "Conectadas", com a versão.
+- [ ] Uma chave grátis (Gemini ou Groq) conectou.
+- [ ] "Testar" mostrou em quanto tempo a IA respondeu, e "Tornar principal" mudou a principal.
+- [ ] Ferramentas é outra página, com e-mail, GitHub, Google, Notion, Slack e servidores MCP.
 - [ ] "Fazer o primeiro pedido" leva à conversa nova.
+
+### O visual
+
+- [ ] O menu recolhido abre ao passar o mouse e fecha ao sair. "fixar" deixa aberto.
+- [ ] As mensagens sobem da base, com o campo preso embaixo. É um teste: diga se prefere de cima para
+      baixo.
+- [ ] Os logos aparecem em cores, e os links na cor do texto, sublinhados, sem azul.
+- [ ] O tema claro, no pé do menu, fica legível em todas as telas.
+- [ ] Depois que uma tarefa agendada roda, a tela inicial mostra o resumo, e "dispensar" some com ele.
 
 ## 2. Uma pergunta
 
@@ -38,24 +47,24 @@ anote onde e tire um print: isso também é resultado do teste.
 **Painel, Nova conversa:** "Crie uma planilha de vendas fictícia e monte um relatório com os totais
 por mês."
 
-- [ ] Veio um plano em cartões, e nenhum pedido de arquivo. A planilha fictícia é uma etapa.
-- [ ] No Automático, cada cartão mostra a IA que vai rodar ("Automático · Codex").
+- [ ] Veio um plano em lista, e nenhum pedido de arquivo. A planilha fictícia é uma etapa.
+- [ ] No Automático, cada etapa mostra o logo e o nome da IA que vai rodar ("Codex auto").
 - [ ] Trocar a IA e o modelo de uma etapa funcionou, e só ela mudou de IA.
-- [ ] "Cartões | Canvas" mostra as etapas que rodam juntas na mesma coluna.
-- [ ] "Começar" fechou o cartão do plano ("aprovado") e abriu o terminal.
+- [ ] As etapas que rodam ao mesmo tempo dizem "junto com a 2".
+- [ ] "Começar" trocou a lista do plano pela lista da execução, no mesmo lugar.
 
-## 4. A execução no terminal
+## 4. A execução
 
 Com o plano do passo 3 rodando:
 
-- [ ] O topo mostra "Etapa n de N" e as etapas em pílulas, que mudam sozinhas.
-- [ ] Cada etapa mostra a IA, o modelo, o tempo e o que fez ("Salvou vendas.csv", "Rodou ...").
-- [ ] A linha de status mostra "Pensando…" ou "Trabalhando…", com "esc para parar".
-- [ ] Um recado ("use valores em reais") chegou à IA. O terminal mostra o recado, e a etapa
-      recomeça com ele.
-- [ ] No fim, "■ Pronto em …", com as etapas de cada IA e a entrega da última etapa aberta.
-- [ ] O rodapé conta os arquivos mudados uma vez só, mesmo com etapas ao mesmo tempo.
-- [ ] "Terminal | Etapas" troca a vista. Clicar numa etapa volta ao terminal nela.
+- [ ] O topo mostra as etapas com ✓, o sinal girando ou ○, que mudam sozinhas. Clicar numa leva a ela.
+- [ ] Cada etapa mostra a IA, o modelo e o tempo. A que trabalha mostra o que faz ("Salvou
+      vendas.csv", "Rodou ..."), e "+" abre o registro inteiro de qualquer uma.
+- [ ] Embaixo, "Codex trabalhando · 41 s", com "Parar". Esc também para.
+- [ ] Um recado ("use valores em reais") chegou à IA. A conversa mostra o recado, e a etapa recomeça
+      com ele.
+- [ ] No fim, a entrega aparece embaixo da lista, com "Pronto em …" e as etapas de cada IA.
+- [ ] "n arquivos mudados: revisar" conta cada arquivo uma vez só, mesmo com etapas ao mesmo tempo.
 - [ ] Cada comando ocupa uma linha, com "Rodou" na horizontal. Um clique abre o comando e a saída
       inteiros.
 - [ ] Clicar num arquivo abriu o arquivo: na linha "Criou", no texto da entrega e na lista do fim.
@@ -68,10 +77,10 @@ Com o plano do passo 3 rodando:
 **Painel, Nova conversa:** peça uma planilha de vendas com 10 mil linhas e 10 colunas, um dashboard
 em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mail.
 
-- [ ] Sem e-mail conectado, uma nota embaixo do plano avisou, com "Ir para Conectar".
+- [ ] Sem e-mail conectado, uma nota embaixo do plano avisou, com "Abrir Ferramentas".
 - [ ] O PDF saiu (no app instalado; pelo `npm run hub`, a IA entrega Word e avisa).
 - [ ] Os totais da análise, do dashboard e da planilha batem.
-- [ ] Se uma etapa não terminou, ela aparece com ✗ e "Não terminou: …", nunca como feita. Antes
+- [ ] Se uma etapa não terminou, ela aparece com ! e "Não terminou: …", nunca como feita. Antes
       disso, o hub pediu mais uma tentativa sozinho.
 - [ ] Depois de conectar o e-mail, "Tentar de novo" enviou, com a sua confirmação.
 
@@ -80,15 +89,15 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
 - [ ] "Desfazer" numa etapa voltou os arquivos dela e só os dela, sem levar os da etapa que rodou
       junto.
 - [ ] Desligue a internet no meio de uma etapa. A etapa falhou e esperou: "Tentar de novo" e
-      "ou noutra IA" funcionaram.
+      "ou com" (outra IA) funcionaram.
 
 ## 6. Os limites
 
 - [ ] Dentro da pasta da conversa, a IA criou e editou sem perguntar.
-- [ ] "Salve uma cópia em `Documentos`" (fora da pasta) pediu confirmação no cartão. "Negar" não
+- [ ] "Salve uma cópia em `Documentos`" (fora da pasta) pediu confirmação em cima do campo. "Negar" não
       travou: a IA seguiu e disse o que faltou.
 - [ ] Dentro da pasta, o Codex não pediu nenhuma permissão.
-- [ ] "Permitir tudo nesta conversa" parou de perguntar sobre pastas e comandos. O rodapé mostrou
+- [ ] "Permitir tudo nesta conversa" parou de perguntar sobre pastas e comandos. Embaixo do campo apareceu
       "tudo permitido nesta conversa", e "voltar a pedir" desfez.
 - [ ] Mesmo com tudo permitido, o e-mail ainda pediu confirmação.
 - [ ] Com o e-mail conectado, "envie o relatório para mim" pediu confirmação com o destinatário,
@@ -97,7 +106,7 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
 ## 7. Começa sozinha
 
 - [ ] "Todo dia às 9h, resuma a planilha" virou um plano com "Agendar".
-- [ ] Depois de agendar, a conversa apareceu em "Agendadas" na lateral.
+- [ ] Depois de agendar, a conversa apareceu na página Agendado, com a próxima data.
 - [ ] Em ⋯ › "Começa sozinha…", pausar, retomar e um gatilho de arquivo numa pasta funcionaram.
 
 ## 8. O hub como servidor MCP

@@ -5,7 +5,7 @@
 import { descreverGatilhoDaSessao, type GatilhoDaSessao, quandoEmPalavras } from "@hubagentes/nucleo";
 import { useEffect, useState } from "react";
 import { useLoja } from "../loja";
-import { Fechar } from "./icones";
+import { Desenho } from "./icones";
 
 type Tipo = GatilhoDaSessao["tipo"];
 
@@ -57,62 +57,60 @@ export function ComecaSozinha(props: { aoFechar: () => void }) {
         <div className="janela-cab">
           <h2>Começa sozinha</h2>
           <button type="button" className="botao-icone" aria-label="Fechar" onClick={props.aoFechar}>
-            <Fechar />
+            <Desenho nome="fechar" tam={16} />
           </button>
         </div>
 
         {!s.plano ? (
-          <p className="nota-conversa" style={{ margin: 0 }}>
+          <p className="prosa">
             Primeiro agende um plano nesta conversa (peça com o horário, como "toda segunda às 8h", e clique em Agendar). O horário e os gatilhos rodam esse plano.
           </p>
         ) : (
           <>
-            <div className="lista-linha">
-              <div className="nome">
-                <strong>{s.agendamento ? quandoEmPalavras(s.agendamento) : "Sem horário"}</strong>
-                <span>{s.ativa ? "Ligada: roda sozinha no horário e nos gatilhos." : "Pausada: nada começa sozinho."}</span>
+            <div className="linha-lista">
+              <div className="linha-nome">
+                {s.agendamento ? quandoEmPalavras(s.agendamento) : "Sem horário"}
+                <div className="linha-sub">{s.ativa ? "Ligada: roda sozinha no horário e nos gatilhos." : "Pausada: nada começa sozinho."}</div>
               </div>
-              <button type="button" className="botao pequeno" onClick={() => void loja().mudar({ ativa: !s.ativa })}>
+              <button type="button" className="botao" onClick={() => void loja().mudar({ ativa: !s.ativa })}>
                 {s.ativa ? "Pausar" : "Retomar"}
               </button>
               {s.agendamento ? (
-                <button type="button" className="botao pequeno" onClick={() => void loja().desagendar()}>
+                <button type="button" className="botao" onClick={() => void loja().desagendar()}>
                   Tirar o horário
                 </button>
               ) : null}
             </div>
 
-            <div className="secao">
-              <h2 style={{ fontSize: 15 }}>Gatilhos</h2>
+            <section>
+              <h3>Gatilhos</h3>
               {aberta.gatilhos.length ? (
-                <ul className="lista-simples">
+                <ul className="linhas">
                   {aberta.gatilhos.map((g) => (
-                    <li key={g.id}>
-                      <div className="lista-linha">
-                        <div className="nome">
-                          <strong style={{ fontSize: 13.5, fontWeight: 500 }}>{descreverGatilhoDaSessao(g.gatilho, nome)}</strong>
-                          <span>
+                    <li key={g.id} className="linha-lista">
+                        <div className="linha-nome">
+                          {descreverGatilhoDaSessao(g.gatilho, nome)}
+                          <div className="linha-sub">
                             {g.ativo ? "ligado" : "pausado"}
-                            {g.ultimo ? ` · ${g.ultimo.texto}` : ""}
-                          </span>
+                            {g.ultimo ? `, ${g.ultimo.texto}` : ""}
+                          </div>
                         </div>
-                        <button type="button" className="botao pequeno" onClick={() => void loja().mudarGatilho(g.id, g.ativo ? "pausar" : "ativar")}>
+                        <button type="button" className="botao" onClick={() => void loja().mudarGatilho(g.id, g.ativo ? "pausar" : "ativar")}>
                           {g.ativo ? "Pausar" : "Ligar"}
                         </button>
-                        <button type="button" className="botao pequeno" onClick={() => void loja().mudarGatilho(g.id, "remover")}>
+                        <button type="button" className="botao" onClick={() => void loja().mudarGatilho(g.id, "remover")}>
                           Tirar
                         </button>
-                      </div>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="nota-conversa" style={{ margin: 0 }}>
+                <p className="prosa">
                   Nenhum gatilho. O plano também pode começar quando algo acontecer:
                 </p>
               )}
-              <div className="linha-form">
-                <label className="campo" style={{ flex: "0 0 auto" }}>
+              <div className="formulario">
+                <label className="campo">
                   Quando
                   <select
                     value={tipo}
@@ -132,22 +130,22 @@ export function ComecaSozinha(props: { aoFechar: () => void }) {
                   <>
                     <label className="campo">
                       Pasta
-                      <input className="mono" value={a} onChange={(e) => setA(e.target.value)} placeholder="~/Downloads" />
+                      <input value={a} onChange={(e) => setA(e.target.value)} placeholder="~/Downloads" />
                     </label>
-                    <label className="campo" style={{ flex: "0 1 140px" }}>
+                    <label className="campo estreito">
                       Arquivos
-                      <input className="mono" value={b} onChange={(e) => setB(e.target.value)} placeholder="*.csv" />
+                      <input value={b} onChange={(e) => setB(e.target.value)} placeholder="*.csv" />
                     </label>
                   </>
                 ) : tipo === "commit" ? (
                   <>
                     <label className="campo">
                       Repositório (pasta)
-                      <input className="mono" value={a} onChange={(e) => setA(e.target.value)} placeholder="~/projetos/site" />
+                      <input value={a} onChange={(e) => setA(e.target.value)} placeholder="~/projetos/site" />
                     </label>
-                    <label className="campo" style={{ flex: "0 1 140px" }}>
+                    <label className="campo estreito">
                       Ramo
-                      <input className="mono" value={b} onChange={(e) => setB(e.target.value)} placeholder="main" />
+                      <input value={b} onChange={(e) => setB(e.target.value)} placeholder="main" />
                     </label>
                   </>
                 ) : tipo === "conversa" ? (
@@ -162,7 +160,7 @@ export function ComecaSozinha(props: { aoFechar: () => void }) {
                         ))}
                       </select>
                     </label>
-                    <label className="campo" style={{ flex: "0 1 150px" }}>
+                    <label className="campo estreito">
                       Quando ela
                       <select value={b || "feita"} onChange={(e) => setB(e.target.value)}>
                         <option value="feita">terminar</option>
@@ -182,7 +180,7 @@ export function ComecaSozinha(props: { aoFechar: () => void }) {
                 </button>
               </div>
               {erro ? <div className="erro-texto">{erro}</div> : null}
-            </div>
+            </section>
           </>
         )}
       </div>

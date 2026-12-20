@@ -22,6 +22,7 @@ import {
   lerArquivo,
   markdownParaHtml,
   markdownParaTexto,
+  NOME_DO_APP,
   nomeDeArquivo,
   slidesDoMarkdown,
   tabelaDoGrafico,
@@ -390,7 +391,7 @@ async function salvarArquivo(ctx: ContextoCaixa, args: { caminho: string; conteu
     dados = gerado.dados;
   } else if (ext === ".pdf") {
     // D53: PDF pelo Chromium do app desktop. Fora dele, o agente sabe o que fazer.
-    if (!ctx.gerarPdf) throw new Error("Gerar PDF só funciona no app do HUD de Criação. Salve em .docx (o Word salva como PDF).");
+    if (!ctx.gerarPdf) throw new Error(`Gerar PDF só funciona no app do ${NOME_DO_APP}. Salve em .docx (o Word salva como PDF).`);
     // Os gráficos da pasta de trabalho entram no PDF; "apresentacao" sai em slides deitados.
     // Etapa 39: conta os gráficos que entraram e os que o texto cita mas não existem (a conferência).
     pdf = { graficos: 0, faltando: [], ...(args.formato === "apresentacao" ? { slides: slidesDoMarkdown(args.conteudo).length } : {}) };
@@ -528,7 +529,7 @@ async function abrirPagina(ctx: ContextoCaixa, args: { url: string }): Promise<F
 
 async function mandarEmail(ctx: ContextoCaixa, a: { para: string; assunto: string; corpo: string; anexos?: string[] }): Promise<Feito> {
   const conta = ctx.integracoes?.contaEmail();
-  if (!conta) throw new Error("O e-mail não está conectado: a pessoa conecta a conta em Conectar. Enquanto isso, entregue o texto do e-mail como rascunho.");
+  if (!conta) throw new Error("O e-mail não está conectado: a pessoa conecta a conta em Ferramentas. Enquanto isso, entregue o texto do e-mail como rascunho.");
   const anexos: { nome: string; dados: Uint8Array }[] = [];
   let total = 0;
   for (const bruto of a.anexos ?? []) {
@@ -623,7 +624,7 @@ interface ArgsGithub {
 
 async function usarGithub(ctx: ContextoCaixa, a: ArgsGithub): Promise<Feito> {
   const token = ctx.integracoes?.tokenGithub();
-  if (!token) throw new Error("O GitHub não está conectado: a pessoa conecta o token em Conectar.");
+  if (!token) throw new Error("O GitHub não está conectado: a pessoa conecta o token em Ferramentas.");
   const gh = (metodo: "GET" | "POST", caminho: string, corpo?: unknown) => chamarGithub(token, metodo, caminho, corpo, ctx.integracoes?.buscar);
   const repo = a.repo?.trim() ?? "";
   const precisaRepo = () => {

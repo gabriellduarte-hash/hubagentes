@@ -1,5 +1,5 @@
 /**
- * D114: o HUD de Criação como servidor MCP. Outra IA (Claude Desktop, um editor...) conversa com o
+ * D114: o Prisma Labs como servidor MCP. Outra IA (Claude Desktop, um editor...) conversa com o
  * hub como a pessoa conversaria: abre conversas, manda mensagens, começa planos e acompanha. As
  * execuções rodam no hub (com as IAs conectadas nele e os limites dele); os pedidos de confirmação
  * vão para a pessoa decidir.
@@ -7,7 +7,7 @@
  * Dentro do hub (/mcp), as ferramentas falam direto com as conversas. Pelo stdio (`hubagentes
  * mcp`), falam com o hub que está aberto, pelo endereço dele.
  */
-import { type EventoDaSessao, execucaoAberta, planoProposto, type Sessao } from "@hubagentes/nucleo";
+import { type EventoDaSessao, execucaoAberta, NOME_DO_APP, planoProposto, type Sessao } from "@hubagentes/nucleo";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AoVivo } from "./sessoes";
@@ -24,7 +24,7 @@ export interface HubParaMcp {
 }
 
 export const INSTRUCOES_DO_MCP = [
-  "O HUD de Criação conecta as IAs da pessoa e trabalha como um CLI: cada conversa tem uma pasta; a IA da conversa responde ou propõe um plano; o plano roda em uma ou mais IAs.",
+  `O ${NOME_DO_APP} conecta as IAs da pessoa e trabalha como um CLI: cada conversa tem uma pasta; a IA da conversa responde ou propõe um plano; o plano roda em uma ou mais IAs.`,
   "Para pedir um trabalho: nova_conversa (ou mandar_mensagem numa que já existe), espere alguns segundos e veja com ver_conversa. Se veio um plano, mostre à pessoa e comece com comecar_plano quando ela quiser.",
   "Durante uma execução, mandar_mensagem vira um recado para as IAs que estão trabalhando.",
   "Pedidos de confirmação (enviar algo, mexer fora da pasta): mostre à pessoa e só responda com responder_pedido depois da decisão dela. Nunca decida sozinho.",
@@ -97,7 +97,7 @@ export function criarServidorMcp(hub: HubParaMcp, urlHud: string): McpServer {
 
   servidor.registerTool(
     "listar_conversas",
-    { title: "Listar conversas", description: "As conversas do HUD de Criação (as mais recentes primeiro), com o que está rodando e o que está agendado.", annotations: { readOnlyHint: true } },
+    { title: "Listar conversas", description: `As conversas do ${NOME_DO_APP} (as mais recentes primeiro), com o que está rodando e o que está agendado.`, annotations: { readOnlyHint: true } },
     () =>
       tentar(async () => {
         const [lista, vivo] = await Promise.all([hub.lista(), hub.aoVivo()]);
@@ -183,7 +183,7 @@ export function criarServidorMcp(hub: HubParaMcp, urlHud: string): McpServer {
     }),
   );
 
-  servidor.registerTool("abrir_hud", { title: "Abrir o HUD", description: "O endereço do HUD de Criação, para a pessoa acompanhar.", annotations: { readOnlyHint: true } }, () =>
+  servidor.registerTool("abrir_hud", { title: "Abrir o HUD", description: `O endereço do ${NOME_DO_APP}, para a pessoa acompanhar.`, annotations: { readOnlyHint: true } }, () =>
     tentar(async () => `Abra no navegador: ${urlHud}`),
   );
 
@@ -197,7 +197,7 @@ export function hubPeloEndereco(url: string, buscar: typeof fetch = fetch): HubP
     try {
       r = await buscar(`${url}${caminho}`, corpo === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
     } catch {
-      throw new Error(`O HUD de Criação não está aberto (${url}). Abra o app e tente de novo.`);
+      throw new Error(`O ${NOME_DO_APP} não está aberto (${url}). Abra o app e tente de novo.`);
     }
     const dados = (await r.json().catch(() => ({}))) as T & { erro?: string };
     if (!r.ok) throw new Error(dados.erro ?? `O hub respondeu ${r.status}.`);

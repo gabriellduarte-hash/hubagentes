@@ -1,4 +1,4 @@
-# O ACP no HUD de Criação (Etapa 49, D113)
+# O ACP no Prisma Labs (Etapa 49, D113)
 
 O ACP (Agent Client Protocol, [agentclientprotocol.com](https://agentclientprotocol.com)) é um
 protocolo aberto entre um programa que usa um agente (o "cliente", como um editor de código) e o
@@ -24,8 +24,7 @@ mesmo jeito:
 
 ## 2. Como conectar
 
-**Onde:** no painel, página **IAs**, em **Avançado › Cada IA, passo a passo**, cartão **Outro
-agente (ACP)** (experimental, no grupo "Com a sua conta"). Precisa do hub ligado.
+**Onde:** no painel, página **IAs**, na linha **Outro agente** (a última). Precisa do hub ligado.
 
 1. **No terminal:** instale o agente e entre na conta dele, como ele ensina. O hub nunca vê essa
    conta.

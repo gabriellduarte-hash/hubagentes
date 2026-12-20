@@ -1,4 +1,4 @@
-# HUD de Criação (hubagentes) no Windows
+# Prisma Labs (hubagentes) no Windows
 
 Este guia tem três partes:
 
@@ -44,13 +44,13 @@ No próprio Windows também dá para gerar, com o projeto instalado (parte 2):
 Na máquina limpa não precisa de Node: o app já traz tudo. O roteiro completo da v1 está em
 [teste-v1.md](teste-v1.md); no Windows, confira também:
 
-1. **Primeiro uso.** Abra o hubagentes pelo menu Iniciar: sem IA, ele abre em Conectar.
+1. **Primeiro uso.** Abra o hubagentes pelo menu Iniciar: sem IA, ele abre na página IAs.
 2. **Uma IA.** Escolha uma destas:
    - o **Codex**, o **Claude Code** ou o **Antigravity**. **No app:** clique em "Instalar" na IA
      da sua conta e espere as linhas do instalador terminarem. Depois, "Entrar no navegador". Se a
      página de login mostrar um código, cole no app. Nada para digitar no PowerShell. O Claude
      Code no Windows precisa do Git for Windows;
-   - em "Outros jeitos de conectar": o **Ollama** (o app sugere o modelo e o download) ou uma
+   - na mesma lista: o **Ollama** (o app sugere o modelo e o download) ou uma
      **chave grátis** do Gemini ou do Groq.
 3. **Pedido simples.** "Resuma este texto: …".
 4. **Pedido com pesquisa.** "Pesquise o preço da resma de papel A4". Confira no terminal por onde

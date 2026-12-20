@@ -1,80 +1,56 @@
-/** Os desenhos do protótipo (o hexágono que gira, o check, o spinner) e uns poucos ícones de linha. */
+/** O símbolo do app (◈), os sinais das etapas e os ícones de linha do menu. */
 
-export function Hexagono(props: { cor?: string; parado?: boolean }) {
+/** ◈: um losango com outro dentro. Enquanto uma IA pensa, o de dentro pulsa. */
+export function Simbolo(props: { tam?: number; vivo?: boolean }) {
+  const tam = props.tam ?? 20;
   return (
-    <svg className={props.parado ? undefined : "hex"} width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style={{ flex: "none" }}>
-      <path d="M7 1l5.2 3v6L7 13 1.8 10V4z" fill={props.cor ?? "#8a857d"} />
+    <svg className={`simbolo${props.vivo ? " vivo" : ""}`} width={tam} height={tam} viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M10 1.6 18.4 10 10 18.4 1.6 10Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path className="miolo" d="M10 6 14 10 10 14 6 10Z" fill="currentColor" />
     </svg>
   );
 }
 
-export function CheckPequeno() {
+export function Girando(props: { tam?: number }) {
+  const tam = props.tam ?? 14;
   return (
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="#1f8a52" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className="gira" width={tam} height={tam} viewBox="0 0 14 14" fill="none" strokeWidth="2" aria-hidden="true">
+      <circle cx="7" cy="7" r="5.5" stroke="var(--linha-forte)" />
+      <path d="M7 1.5A5.5 5.5 0 0 1 12.5 7" stroke="var(--vivo)" strokeLinecap="round" />
     </svg>
   );
 }
 
-export function CheckRedondo() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="8" cy="8" r="7" fill="#1f9d5c" />
-      <path d="M4.8 8.2l2.1 2.1 4.3-4.6" fill="none" stroke="#ffffff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
+const DESENHOS = {
+  nova: "M10 4v12M4 10h12",
+  conversas: "M3.5 5.5h13v8.5H9l-3.5 3v-3h-2z",
+  projetos: "M2.5 5.5h5l1.6 2h8.4v8.5h-15z",
+  agendado: "M10 3a7 7 0 1 0 .01 0M10 6.2V10l2.6 1.8",
+  ias: "M6 6h8v8H6zM8 3v3M12 3v3M8 14v3M12 14v3M3 8h3M3 12h3M14 8h3M14 12h3",
+  ferramentas: "M3.5 3.5h5v5h-5zM3.5 11.5h5v5h-5zM11.5 11.5h5v5h-5zM14 3.2v5.6M11.2 6h5.6",
+  tema: "M10 3a7 7 0 1 0 .01 0M10 3v14",
+  email: "M2.5 4.5h15v11h-15zM2.5 5.5l7.5 6 7.5-6",
+  busca: "M8.8 3.2a5.6 5.6 0 1 0 .01 0M13 13l4 4",
+  comando: "M4 5.5 8.5 10 4 14.5M10.5 14.5H16",
+  fechar: "M5 5l10 10M15 5 5 15",
+} as const;
+export type NomeDoDesenho = keyof typeof DESENHOS;
 
-export function Girando() {
+export function Desenho(props: { nome: NomeDoDesenho; tam?: number }) {
+  const tam = props.tam ?? 20;
   return (
-    <svg className="gira" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-      <circle cx="7" cy="7" r="5.5" fill="none" stroke="#d9d4cb" strokeWidth="2" />
-      <path d="M7 1.5a5.5 5.5 0 0 1 5.5 5.5" fill="none" stroke="#1d1c1a" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-export function Info() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="8" cy="8" r="6.5" fill="none" stroke="#5f5b55" strokeWidth="1.4" />
-      <path d="M8 7v4M8 4.8v.1" stroke="#5f5b55" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-const linha = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-
-export function Clipe() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path {...linha} d="M13 7.5l-5.2 5.2a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.1 2.1 0 0 1 3 3L6.4 11.1a1 1 0 0 1-1.5-1.5L10 4.5" />
-    </svg>
-  );
-}
-
-export function Pasta() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path {...linha} d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.7h4.5A1.5 1.5 0 0 1 14 6.2v5.3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" />
+    <svg width={tam} height={tam} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={DESENHOS[props.nome]} />
     </svg>
   );
 }
 
 export function Reticencias() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="3.5" cy="8" r="1.3" fill="currentColor" />
-      <circle cx="8" cy="8" r="1.3" fill="currentColor" />
-      <circle cx="12.5" cy="8" r="1.3" fill="currentColor" />
-    </svg>
-  );
-}
-
-export function Fechar() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path {...linha} d="M4 4l8 8M12 4l-8 8" />
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <circle cx="3.5" cy="8" r="1.3" />
+      <circle cx="8" cy="8" r="1.3" />
+      <circle cx="12.5" cy="8" r="1.3" />
     </svg>
   );
 }

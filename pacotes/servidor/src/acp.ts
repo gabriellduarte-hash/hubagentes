@@ -20,7 +20,7 @@
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { type Afazer, ErroMotor, VERSAO } from "@hubagentes/nucleo";
+import { type Afazer, ErroMotor, NOME_DO_APP, VERSAO } from "@hubagentes/nucleo";
 import type { DecisaoDoHub, PedidoDoMotor } from "./gateway";
 import { comandoParaRodar, encerrarProcesso } from "./programas";
 
@@ -211,7 +211,7 @@ async function iniciar(conexao: Conexao): Promise<Inicio> {
       protocolVersion: VERSAO_DO_ACP,
       // O hub não empresta os arquivos nem o terminal dele: o agente usa os próprios e pede permissão.
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: "hubagentes", title: "HUD de Criação", version: VERSAO },
+      clientInfo: { name: "hubagentes", title: NOME_DO_APP, version: VERSAO },
     },
     ESPERA_PARA_ABRIR,
   );
@@ -421,7 +421,7 @@ export async function rodarNoAcp(r: RodadaNoAcp): Promise<ResultadoDoAcp> {
   };
 
   const aoPedido = async (metodo: string, params: Record<string, unknown>): Promise<unknown> => {
-    if (metodo !== "session/request_permission") throw new ErroDoAgente(NAO_OFERECIDO, `O HUD de Criação não oferece ${metodo}.`);
+    if (metodo !== "session/request_permission") throw new ErroDoAgente(NAO_OFERECIDO, `O ${NOME_DO_APP} não oferece ${metodo}.`);
     const opcoes = (Array.isArray(params.options) ? params.options : []).map(objeto);
     const escolher = (...tipos: string[]) => {
       for (const t of tipos) {
@@ -487,7 +487,7 @@ export async function rodarNoAcp(r: RodadaNoAcp): Promise<ResultadoDoAcp> {
     }
     if (r.sinal.aborted) throw r.sinal.reason ?? new Error("A etapa foi interrompida.");
     const semFerramentas =
-      r.gateway && !mcpServers.length ? "\n\n(As ferramentas do HUD de Criação não chegaram a este agente: ele não aceita servidores MCP por HTTP. Use as suas.)" : "";
+      r.gateway && !mcpServers.length ? `\n\n(As ferramentas do ${NOME_DO_APP} não chegaram a este agente: ele não aceita servidores MCP por HTTP. Use as suas.)` : "";
     const resposta = await conexao.pedir<{ stopReason?: string }>("session/prompt", {
       sessionId: sessao,
       prompt: [{ type: "text", text: `${r.instrucoes}${semFerramentas}\n\n---\n\n${r.pedido}` }],

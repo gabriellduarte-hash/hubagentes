@@ -27,6 +27,7 @@ import {
   ErroMotor,
   type EventoDoMotor,
   type Ferramenta,
+  NOME_DO_APP,
   PROVEDORES,
   paraOModelo,
   pedidoDaPropria,
@@ -532,7 +533,7 @@ export function motorAcp(gateway: Gateway | undefined, pastaPadrao: () => string
         ferramentasDoHub: e.ferramentas.map((f) => f.id),
         // Sem as próprias liberadas nesta etapa (ou na conversa), o hub nega todo pedido do agente.
         decidir: e.decidirPropria
-          ? (p) => (e.proprias?.ferramentas.includes(p.ferramenta) ? e.decidirPropria!(p) : Promise.resolve({ ok: false, motivo: "O HUD de Criação não liberou isso nesta etapa." }))
+          ? (p) => (e.proprias?.ferramentas.includes(p.ferramenta) ? e.decidirPropria!(p) : Promise.resolve({ ok: false, motivo: `O ${NOME_DO_APP} não liberou isso nesta etapa.` }))
           : undefined,
         aoTexto: (pedaco) => e.aoEvento?.({ tipo: "texto", pedaco }),
         aoAcao: (p, fim) => {

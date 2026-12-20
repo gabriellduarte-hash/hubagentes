@@ -109,13 +109,13 @@ describe("D115: a etapa que não terminou", () => {
 
   it("sem conta de e-mail: avisa já no plano, não insiste e mostra onde conectar", async () => {
     const plano = '<plano>{"titulo":"Relatório","resumo":"Envio.","quando":"","etapas":[{"titulo":"Enviar o relatório por e-mail","descricao":"Envio o PDF."}]}</plano>';
-    const ia = motorFalso("codex", comPlano(() => "O PDF está pronto.\n<nao_concluida>Falta conectar o e-mail em Conectar.</nao_concluida>", plano));
+    const ia = motorFalso("codex", comPlano(() => "O PDF está pronto.\n<nao_concluida>Falta conectar o e-mail em Ferramentas.</nao_concluida>", plano));
     const a = montar({ codex: ia });
     const id = await comecar(a, "Envie o relatório para ana@exemplo.com");
     const e = await esperarEstado(a, id, "falhou");
-    expect(e?.ir).toBe("conectar");
+    expect(e?.ir).toBe("ferramentas");
     expect(ia.pedidos).toHaveLength(2);
-    expect(notas(eventos(a, id))[0]).toMatchObject({ ir: "conectar", texto: expect.stringContaining("nenhuma conta está conectada") });
+    expect(notas(eventos(a, id))[0]).toMatchObject({ ir: "ferramentas", texto: expect.stringContaining("nenhuma conta está conectada") });
     expect(ia.pedidos[0]!.instrucoes).toContain("Nenhuma conta de e-mail está conectada");
   });
 

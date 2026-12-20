@@ -8,6 +8,7 @@
  *                      POST /falar, /mudar, /ajustar, /comecar, /agendar, /desagendar, /parar,
  *                      /tentar, /desfazer; GET /log: a conversa inteira em Markdown (D115)
  *   /api/pedidos/<id>  POST {permitir, tudo?}: a resposta da pessoa a um pedido de confirmação
+ *   /api/resumo       GET (?desde=<ISO>): o que rodou sozinho (horário ou gatilho), sem chamar IA
  *   /api/gatilhos      GET; POST {sessao, gatilho}; POST /<id>/ativar, /pausar, /remover
  *   /api/pastas        GET ?caminho=: as pastas dentro de uma pasta (o seletor de pasta);
  *                      POST /criar {pai, nome}
@@ -31,7 +32,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
-import { type Buscar, canalDaVersao, ErroMotor, lerArquivo, logDaSessao, nomeDeArquivo, PROVEDORES, type Provedor, VERSAO } from "@hubagentes/nucleo";
+import { type Buscar, canalDaVersao, ErroMotor, lerArquivo, linhaDoResumo, logDaSessao, NOME_DO_APP, nomeDeArquivo, ordenarResumo, PROVEDORES, type Provedor, VERSAO } from "@hubagentes/nucleo";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { type AbrirNoComputador, abrirNoComputador } from "./abrir";
@@ -160,7 +161,7 @@ function paginaDeVolta(res: ServerResponse, titulo: string, texto: string, ok: b
   res.writeHead(ok ? 200 : 400, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
   res.end(
-    `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HUD de Criação</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;line-height:1.5;color:#1d1c1a;background:#f7f6f3"><h1 style="font-size:1.3rem">${esc(titulo)}</h1><p>${esc(texto)}</p></body></html>`,
+    `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${NOME_DO_APP}</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 16px;line-height:1.5;color:#fff;background:#0a0a0a"><h1 style="font-size:1.3rem">${esc(titulo)}</h1><p>${esc(texto)}</p></body></html>`,
   );
 }
 
@@ -673,15 +674,15 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
 
   async function voltaDoMcp(url: URL, res: ServerResponse) {
     const pagina = (titulo: string, texto: string, ok: boolean) => paginaDeVolta(res, titulo, texto, ok);
-    if (url.searchParams.get("error")) return pagina("Login cancelado", "O serviço não liberou o acesso. Volte ao HUD de Criação e tente de novo quando quiser.", false);
+    if (url.searchParams.get("error")) return pagina("Login cancelado", `O serviço não liberou o acesso. Volte ao ${NOME_DO_APP} e tente de novo quando quiser.`, false);
     try {
       const nome = await mcpOAuth.voltar(url.searchParams.get("state") ?? "", url.searchParams.get("code") ?? "", url.searchParams.get("iss"));
       const titulo = (SERVIDORES_PRONTOS as Record<string, { titulo: string }>)[nome]?.titulo ?? nome;
       const n = await mcp.depoisDoLogin(nome).catch(() => undefined);
       avisarIa();
       return n === undefined
-        ? pagina("Quase lá", `Você entrou no ${titulo}, mas ele não respondeu com as ferramentas agora. Volte ao HUD de Criação e use Testar em Conectar.`, true)
-        : pagina("Pronto", `O ${titulo} está ligado ao HUD de Criação (${n === 1 ? "1 ferramenta" : `${n} ferramentas`}). Pode fechar esta aba e voltar.`, true);
+        ? pagina("Quase lá", `Você entrou no ${titulo}, mas ele não respondeu com as ferramentas agora. Volte ao ${NOME_DO_APP} e use Testar em Ferramentas.`, true)
+        : pagina("Pronto", `O ${titulo} está ligado ao ${NOME_DO_APP} (${n === 1 ? "1 ferramenta" : `${n} ferramentas`}). Pode fechar esta aba e voltar.`, true);
     } catch (erro) {
       return pagina("Não deu certo", erro instanceof Error ? erro.message : String(erro), false);
     }
@@ -692,13 +693,13 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     const chave = url.searchParams.get("state") ?? "";
     const pendente = loginsGoogleMcp.get(chave);
     loginsGoogleMcp.delete(chave);
-    if (url.searchParams.get("error")) return pagina("Login cancelado", "O Google não liberou o acesso. Volte ao HUD de Criação e tente de novo quando quiser.", false);
-    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", "Volte ao HUD de Criação e clique em Entrar com o Google de novo.", false);
+    if (url.searchParams.get("error")) return pagina("Login cancelado", `O Google não liberou o acesso. Volte ao ${NOME_DO_APP} e tente de novo quando quiser.`, false);
+    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", `Volte ao ${NOME_DO_APP} e clique em Entrar com o Google de novo.`, false);
     try {
       const conta = await google.terminarLogin(pendente, url.searchParams.get("code") ?? "");
       await google.atualizarFerramentas().catch(() => undefined);
       avisarIa();
-      return pagina("Pronto", `O Gmail, a Agenda e o Drive de ${conta.email} estão ligados ao HUD de Criação. Pode fechar esta aba e voltar.`, true);
+      return pagina("Pronto", `O Gmail, a Agenda e o Drive de ${conta.email} estão ligados ao ${NOME_DO_APP}. Pode fechar esta aba e voltar.`, true);
     } catch (erro) {
       return pagina("Não deu certo", erro instanceof Error ? erro.message : String(erro), false);
     }
@@ -709,16 +710,16 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     const estado = url.searchParams.get("state") ?? "";
     const pendente = loginsGoogle.get(estado);
     loginsGoogle.delete(estado);
-    if (url.searchParams.get("error")) return pagina("Login cancelado", "O Google não liberou o acesso. Volte ao HUD de Criação e tente de novo quando quiser.", false);
-    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", "Volte ao HUD de Criação e clique em Entrar com o Google de novo.", false);
+    if (url.searchParams.get("error")) return pagina("Login cancelado", `O Google não liberou o acesso. Volte ao ${NOME_DO_APP} e tente de novo quando quiser.`, false);
+    if (!pendente || Date.now() - pendente.criado > 10 * 60_000) return pagina("Este login não vale mais", `Volte ao ${NOME_DO_APP} e clique em Entrar com o Google de novo.`, false);
     const cliente = clienteGoogle();
-    if (!cliente) return pagina("Falta configurar o Google", "O ID do cliente OAuth sumiu da configuração. Configure de novo em Conectar.", false);
+    if (!cliente) return pagina("Falta configurar o Google", "O ID do cliente OAuth sumiu da configuração. Configure de novo em Ferramentas.", false);
     try {
       const { email, refresh } = await terminarLogin(cliente, pendente, url.searchParams.get("code") ?? "", op.buscar);
       cofre.guardar("email", JSON.stringify({ refresh, ...(cliente.segredo ? { segredo: cliente.segredo } : {}) }));
       mudarConfig(dados, { email: { tipo: "google", cliente_id: cliente.id, host: "gmail.googleapis.com", porta: 443, seguro: true, usuario: email } satisfies ContaEmail });
       avisarIa();
-      return pagina("Pronto", `O HUD de Criação já envia pelo Gmail de ${email}, sempre com a sua confirmação. Pode fechar esta aba e voltar.`, true);
+      return pagina("Pronto", `O ${NOME_DO_APP} já envia pelo Gmail de ${email}, sempre com a sua confirmação. Pode fechar esta aba e voltar.`, true);
     } catch (erro) {
       return pagina("Não deu certo", erro instanceof Error ? erro.message : String(erro), false);
     }
@@ -938,6 +939,16 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         const corpo = objeto(await lerCorpo(req));
         await comErro400(() => sessoes.responder(decodeURIComponent(pathname.slice("/api/pedidos/".length)), corpo.permitir === true, corpo.tudo === true));
         return enviarJson(res, 200, { ok: true });
+      }
+      if (pathname === "/api/resumo" && req.method === "GET") {
+        const desde = new URL(req.url ?? "/", "http://localhost").searchParams.get("desde") ?? "";
+        const vivo = sessoes.estado();
+        // Só as conversas com um plano guardado, que já rodaram e mudaram no período, têm os eventos lidos.
+        const linhas = banco
+          .sessoes(1_000)
+          .filter((s) => s.plano && s.execucoes > 0 && (s.atualizada_em > desde || vivo[s.id]))
+          .flatMap((s) => linhaDoResumo(s, banco.eventos(s.id), desde, !!vivo[s.id]?.pedidos.length) ?? []);
+        return enviarJson(res, 200, { linhas: ordenarResumo(linhas) });
       }
       if (em("/api/gatilhos")) return await tratarGatilhos(pathname, req, res);
       if (em("/api/pastas")) return await tratarPastas(pathname, req, res);

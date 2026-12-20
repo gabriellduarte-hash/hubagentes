@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { mensagemDe, pedir } from "../api";
 import type { PastasDoHub } from "../tipos";
-import { Fechar, Pasta } from "./icones";
+import { Desenho } from "./icones";
 
 export function EscolherPasta(props: { inicial?: string | undefined; aoEscolher: (caminho: string | null) => void; aoFechar: () => void }) {
   const [dados, setDados] = useState<PastasDoHub | null>(null);
@@ -50,10 +50,10 @@ export function EscolherPasta(props: { inicial?: string | undefined; aoEscolher:
         <div className="janela-cab">
           <h2>Pasta de trabalho</h2>
           <button type="button" className="botao-icone" aria-label="Fechar" onClick={props.aoFechar}>
-            <Fechar />
+            <Desenho nome="fechar" tam={16} />
           </button>
         </div>
-        <p className="nota-conversa" style={{ margin: 0 }}>
+        <p className="prosa">
           A IA trabalha à vontade dentro desta pasta. Para mexer fora dela ou enviar algo, o hub pergunta antes.
         </p>
         {dados ? (
@@ -77,13 +77,13 @@ export function EscolherPasta(props: { inicial?: string | undefined; aoEscolher:
               {dados.pastas.map((p) => (
                 <li key={p.caminho}>
                   <button type="button" onClick={() => void abrir(p.caminho)}>
-                    <Pasta /> {p.nome}
+                    <Desenho nome="projetos" tam={16} /> {p.nome}
                   </button>
                 </li>
               ))}
-              {dados.pastas.length === 0 ? <li className="vazio-lateral">Nenhuma pasta aqui dentro.</li> : null}
+              {dados.pastas.length === 0 ? <li className="vazio">Nenhuma pasta aqui dentro.</li> : null}
             </ul>
-            <div className="linha-form">
+            <div className="formulario">
               <label className="campo">
                 Nova pasta aqui
                 <input value={nova} onChange={(e) => setNova(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void criar()} placeholder="Nome da pasta" />
@@ -109,8 +109,5 @@ export function EscolherPasta(props: { inicial?: string | undefined; aoEscolher:
   );
 }
 
-/** O fim de um caminho, para o botão ("Documentos/Vendas"). */
-export function pastaCurta(caminho: string): string {
-  const partes = caminho.split(/[\\/]/).filter(Boolean);
-  return partes.slice(-2).join("/") || caminho;
-}
+/** O nome de um projeto: a última parte do caminho da pasta. */
+export const nomeDaPasta = (caminho: string): string => caminho.split(/[\\/]/).filter(Boolean).at(-1) ?? caminho;

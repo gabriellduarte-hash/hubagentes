@@ -20,5 +20,6 @@ export * from "./leitura";
 export * from "./linhas";
 export * from "./xlsx";
 export * from "./docx";
+export * from "./nome";
 export { ErroHub } from "./erros";
 export { canalDaVersao, VERSAO } from "./versao";

@@ -17,6 +17,8 @@ import {
   instrucoesDaEtapa,
   instrucoesDaSessao,
   lerResposta,
+  linhaDoResumo,
+  ordenarResumo,
   pedidoDaEtapa,
   type PlanoDaSessao,
   planoProposto,
@@ -183,5 +185,39 @@ describe("D114: os gatilhos", () => {
     const g = GatilhoDaSessao.parse({ tipo: "arquivo", pasta: "~/Vendas", padrao: "*.csv" });
     expect(descreverGatilhoDaSessao(g)).toBe("quando chegar ou mudar um arquivo *.csv em ~/Vendas");
     expect(descreverGatilhoDaSessao({ tipo: "conversa", sessao: "s1", quando: "falhou" }, () => "Backup")).toBe('quando "Backup" falhar');
+  });
+});
+
+describe("D117: o resumo do que rodou sozinho", () => {
+  const sessao = { id: "s1", titulo: "Relatório semanal" };
+  const etapa = (execucao: string, id: string) => ({ tipo: "etapa", execucao, etapa: id, provedor: "codex", modelo: "", via: "Codex" }) as const;
+  const rodou = (n: number, motivo: "agenda" | "gatilho" | "voce", fim?: "feita" | "falhou" | "parada"): DadosDoEventoDaSessao[] => [
+    { tipo: "execucao", execucao: `x${n}`, n, plano: "p1", motivo },
+    etapa(`x${n}`, "e1"),
+    ...(fim ? [{ tipo: "fim" as const, execucao: `x${n}`, estado: fim, ms: 1000 }] : []),
+  ];
+
+  it("conta só o que começou sozinho, pela última vez dele", () => {
+    const evs = eventos({ tipo: "plano", plano: PLANO, via: "Codex" }, ...rodou(1, "agenda", "falhou"), ...rodou(2, "gatilho", "feita"), ...rodou(3, "voce", "parada"));
+    expect(linhaDoResumo(sessao, evs)).toMatchObject({ sessao: "s1", titulo: "Relatório semanal", execucao: "x2", motivo: "gatilho", situacao: "feita", vezes: 2 });
+    expect(linhaDoResumo(sessao, eventos(...rodou(1, "voce", "feita")))).toBeUndefined();
+  });
+
+  it("só conta o que terminou depois de `desde`; o que ainda está aberto conta sempre", () => {
+    const evs = eventos({ tipo: "plano", plano: PLANO, via: "Codex" }, ...rodou(1, "agenda", "feita"));
+    expect(linhaDoResumo(sessao, evs, evs.at(-2)!.em)?.vezes).toBe(1);
+    expect(linhaDoResumo(sessao, evs, evs.at(-1)!.em)).toBeUndefined();
+    const aberta = eventos({ tipo: "plano", plano: PLANO, via: "Codex" }, ...rodou(1, "agenda"));
+    const depois = "2099-01-01T00:00:00.000Z";
+    expect(linhaDoResumo(sessao, aberta, depois)?.situacao).toBe("rodando");
+    expect(linhaDoResumo(sessao, aberta, depois, true)?.situacao).toBe("espera");
+    // A etapa que falhou espera a pessoa: não terminou.
+    const falhou = eventos({ tipo: "plano", plano: PLANO, via: "Codex" }, ...rodou(1, "agenda"), { tipo: "falha", execucao: "x1", etapa: "e1", mensagem: "caiu" });
+    expect(linhaDoResumo(sessao, falhou, depois)?.situacao).toBe("falhou");
+  });
+
+  it("o que precisa da pessoa vem primeiro", () => {
+    const l = (situacao: "espera" | "falhou" | "rodando" | "feita" | "parada", em: string) => ({ sessao: situacao, titulo: "", execucao: "", motivo: "agenda" as const, em, situacao, vezes: 1 });
+    expect(ordenarResumo([l("feita", "1"), l("parada", "2"), l("falhou", "1"), l("rodando", "9"), l("espera", "0")]).map((x) => x.situacao)).toEqual(["espera", "falhou", "rodando", "parada", "feita"]);
   });
 });

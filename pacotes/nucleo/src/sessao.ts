@@ -10,6 +10,7 @@ import { z } from "zod";
 import { type Agendamento, AnexoDaConversa } from "./esquema";
 import { nomeCurto, ORDEM_PROVEDORES, PROVEDORES, type Provedor, tipoDeIa, viaDoMotor } from "./ia";
 import type { Afazer } from "./motor";
+import { NOME_DO_APP } from "./nome";
 import { lerAgendamento } from "./quando";
 
 // ───────────────────────────── os tipos ─────────────────────────────
@@ -85,6 +86,9 @@ export interface MudancasDaEtapa {
   sem?: string[] | undefined;
 }
 
+/** Aonde a pessoa vai para resolver: "conectar" é a página IAs; "ferramentas", a dos conectores (D117). */
+export type OndeResolver = "conectar" | "ferramentas";
+
 export type DadosDoEventoDaSessao =
   | { tipo: "voce"; texto: string; arquivos?: AnexoDaConversa[] | undefined }
   | { tipo: "ia"; texto: string; via: string; provedor: Provedor; modelo: string; erro?: string | undefined }
@@ -126,13 +130,13 @@ export type DadosDoEventoDaSessao =
   | { tipo: "entrega"; execucao: string; etapa: string; texto: string; ms: number; mudancas?: MudancasDaEtapa | undefined }
   /**
    * A etapa parou e espera a pessoa. D115: também quando a IA disse que não concluiu (`texto`: o que
-   * ela escreveu). `ir`: onde resolver ("conectar": falta uma conta).
+   * ela escreveu). `ir`: onde resolver ("conectar": falta uma IA; "ferramentas": falta um conector).
    */
-  | { tipo: "falha"; execucao: string; etapa: string; mensagem: string; erro?: string | undefined; texto?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: "conectar" | undefined }
+  | { tipo: "falha"; execucao: string; etapa: string; mensagem: string; erro?: string | undefined; texto?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: OndeResolver | undefined }
   | { tipo: "fim"; execucao: string; estado: FimDaExecucao; ms: number }
   | { tipo: "desfeito"; copia: string; texto: string }
   /** `mudancas`: o que uma tentativa interrompida já tinha mudado (com o "Desfazer" dela). */
-  | { tipo: "nota"; texto: string; execucao?: string | undefined; etapa?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: "conectar" | undefined };
+  | { tipo: "nota"; texto: string; execucao?: string | undefined; etapa?: string | undefined; mudancas?: MudancasDaEtapa | undefined; ir?: OndeResolver | undefined };
 
 export type TipoDeEventoDaSessao = DadosDoEventoDaSessao["tipo"];
 export type EventoDaSessao = DadosDoEventoDaSessao & { id: string; seq: number; em: string };
@@ -312,8 +316,8 @@ export interface EstadoDaEtapa {
   falha?: string | undefined;
   /** D115: o que a IA escreveu quando não concluiu. */
   parcial?: string | undefined;
-  /** D115: onde resolver a falha ("conectar": falta uma conta). */
-  ir?: "conectar" | undefined;
+  /** D115: onde resolver a falha ("conectar": falta uma IA; "ferramentas": falta um conector). */
+  ir?: OndeResolver | undefined;
   mudancas?: MudancasDaEtapa | undefined;
   /** D115: o que as tentativas de antes mudaram (cada uma com o "Desfazer" dela). */
   antes?: MudancasDaEtapa[] | undefined;
@@ -414,6 +418,41 @@ export function execucaoAberta(eventos: readonly EventoDaSessao[]): EstadoDaExec
   return execucoesDaSessao(eventos).find((x) => !x.fim);
 }
 
+// ───────────────────────────── o resumo do que rodou sozinho ─────────────────────────────
+
+/** Uma tarefa no resumo da entrada: a última vez que ela rodou sozinha (D117). */
+export interface LinhaDoResumo {
+  sessao: string;
+  titulo: string;
+  execucao: string;
+  motivo: MotivoDaExecucao;
+  /** Quando terminou (ou começou, se ainda roda). */
+  em: string;
+  /** "espera": um pedido de confirmação; "falhou": uma etapa parou ou a execução não terminou. */
+  situacao: "espera" | "falhou" | "rodando" | "feita" | "parada";
+  /** Quantas vezes rodou sozinha no período. */
+  vezes: number;
+}
+
+/** O que precisa da pessoa vem primeiro; o resto, do mais novo para o mais antigo. */
+const ORDEM_DO_RESUMO: Record<LinhaDoResumo["situacao"], number> = { espera: 0, falhou: 1, rodando: 2, feita: 3, parada: 3 };
+export const ordenarResumo = (linhas: readonly LinhaDoResumo[]): LinhaDoResumo[] =>
+  [...linhas].sort((a, b) => ORDEM_DO_RESUMO[a.situacao] - ORDEM_DO_RESUMO[b.situacao] || b.em.localeCompare(a.em));
+
+/**
+ * O que uma conversa fez sozinha (pelo horário ou por um gatilho) depois de `desde`, pelos eventos
+ * dela: nenhuma IA é chamada para montar o resumo. Sem nada no período, undefined.
+ */
+export function linhaDoResumo(sessao: Pick<Sessao, "id" | "titulo">, eventos: readonly EventoDaSessao[], desde = "", esperando = false): LinhaDoResumo | undefined {
+  const quando = (x: EstadoDaExecucao) => x.fim?.em ?? x.inicio;
+  const sozinhas = execucoesDaSessao(eventos).filter((x) => (x.motivo === "agenda" || x.motivo === "gatilho") && (!x.fim || quando(x) > desde));
+  const x = sozinhas.at(-1);
+  if (!x) return undefined;
+  const parada = !x.fim && x.etapas.some((e) => e.estado === "falhou") && !x.etapas.some((e) => e.estado === "trabalhando");
+  const situacao = x.fim ? x.fim.estado : esperando ? "espera" : parada ? "falhou" : "rodando";
+  return { sessao: sessao.id, titulo: sessao.titulo, execucao: x.id, motivo: x.motivo, em: quando(x), situacao, vezes: sozinhas.length };
+}
+
 // ───────────────────────────── o que vai para a IA ─────────────────────────────
 
 /** Um título curto para a conversa, pela primeira mensagem. */
@@ -508,7 +547,7 @@ export function logDaSessao(sessao: Pick<Sessao, "titulo">, eventos: readonly Ev
   };
   const mudou = (m: MudancasDaEtapa | undefined) =>
     m?.total ? `\nArquivos mudados (${m.total}): ${m.arquivos.map((a) => `${a.caminho} (${a.tipo}${a.mais !== undefined ? `, +${a.mais} −${a.menos ?? 0}` : ""})`).join("; ")}${m.total > m.arquivos.length ? "; …" : ""}` : "";
-  const linhas = [`# ${sessao.titulo}`, "", `Log da conversa no HUD de Criação${extra.versao ? ` ${extra.versao}` : ""}.${extra.pasta ? ` Pasta: ${extra.pasta}` : ""}`];
+  const linhas = [`# ${sessao.titulo}`, "", `Log da conversa no ${NOME_DO_APP}${extra.versao ? ` ${extra.versao}` : ""}.${extra.pasta ? ` Pasta: ${extra.pasta}` : ""}`];
   for (const e of eventos) {
     const h = hora(e.em);
     switch (e.tipo) {
@@ -576,7 +615,7 @@ export interface EntradaDaConversa {
 /** As instruções da IA da conversa: responder, ou propor o plano (D114). */
 export function instrucoesDaSessao(e: EntradaDaConversa): string {
   return [
-    "Você é a IA da pessoa no HUD de Criação, um app que conecta as IAs dela e trabalha como um CLI: ela conversa com você e, quando pede um trabalho, você propõe um plano que o hub executa com uma ou mais IAs.",
+    `Você é a IA da pessoa no ${NOME_DO_APP}, um app que conecta as IAs dela e trabalha como um CLI: ela conversa com você e, quando pede um trabalho, você propõe um plano que o hub executa com uma ou mais IAs.`,
     "Responda em português do Brasil, direto, como num chat. Use Markdown quando ajudar.",
     `Hoje é ${e.agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`,
     `Pasta de trabalho desta conversa: ${e.pasta}${e.pastaEscolhida ? "" : " (uma pasta do hub para esta conversa; a pessoa pode escolher outra)"}.`,
@@ -592,7 +631,7 @@ export function instrucoesDaSessao(e: EntradaDaConversa): string {
     "- Interprete o pedido como um assistente competente. Se a pessoa pede para criar algo, inclusive dados fictícios ou de exemplo, a etapa cria. Nunca peça um arquivo que ela mandou criar, e nunca trave por falta de um dado que dá para criar, estimar ou supor.",
     "- Pedido simples: uma etapa só. Divida só o que é longo ou tem partes independentes (no máximo 8 etapas).",
     "- O hub dá às IAs as ferramentas para gerar PDF, Word e Excel, fazer gráficos e consultar planilhas. Não planeje instalar programas para isso.",
-    `- Enviar por e-mail: numa etapa só dela, no fim, depois que os arquivos existem. ${e.email ? "Há uma conta de e-mail conectada." : "Nenhuma conta de e-mail está conectada: se o pedido inclui enviar, mantenha a etapa no plano e diga no resumo que falta conectar o e-mail em Conectar."}`,
+    `- Enviar por e-mail: numa etapa só dela, no fim, depois que os arquivos existem. ${e.email ? "Há uma conta de e-mail conectada." : "Nenhuma conta de e-mail está conectada: se o pedido inclui enviar, mantenha a etapa no plano e diga no resumo que falta conectar o e-mail em Ferramentas."}`,
     '- titulo: curto, com verbo no infinitivo ("Criar a planilha de vendas"). descricao: uma ou duas frases na primeira pessoa ("Crio…, salvo em…").',
     "- depois_de: os números (1, 2…) das etapas que precisam terminar antes desta. [] para começar junto com outras independentes. Sem o campo: depois da anterior.",
     '- quando: se o pedido diz que repete ou tem horário ("toda segunda às 8h", "amanhã às 14h"), escreva como a pessoa disse; senão, "".',
@@ -634,13 +673,13 @@ export function instrucoesDaEtapa(e: EntradaDaEtapa): string {
   const tem = (id: string) => e.ferramentasDoHub.includes(id);
   const envio = tem("enviar_email") ? "enviar_email" : e.ferramentasDoHub.find((id) => /^google__\w+__send_message$/.test(id));
   return [
-    "Você é uma IA trabalhando pelo HUD de Criação, numa tarefa que a pessoa pediu e aprovou. Faça a sua etapa por inteiro, sem parar para perguntar.",
+    `Você é uma IA trabalhando pelo ${NOME_DO_APP}, numa tarefa que a pessoa pediu e aprovou. Faça a sua etapa por inteiro, sem parar para perguntar.`,
     `Hoje é ${e.agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`,
     `- Pasta de trabalho: ${e.pasta}. Leia, crie e mude arquivos aqui à vontade${e.propriasFerramentas ? ", com as suas próprias ferramentas" : ""}: o hub guarda uma cópia antes, e a pessoa pode desfazer.`,
     "- Fora dessa pasta, e para enviar algo para fora (e-mail, mensagem, push, publicar), o hub pede a confirmação da pessoa antes.",
     e.ferramentasDoHub.length ? `- Ferramentas do hub disponíveis: ${e.ferramentasDoHub.join(", ")}.` : "",
     tem("salvar_arquivo")
-      ? `- ${e.pdf === false ? "Word e Excel" : "PDF, Word e Excel"}: use salvar_arquivo, escrevendo em Markdown; o hub gera o arquivo de verdade. Não procure nem instale conversores. Planilha com muitas linhas: grave um .csv por script e passe o caminho dele em "de", que vira .xlsx.${e.pdf === false ? " PDF só sai no app do HUD de Criação: aqui, entregue .docx e diga isso." : ""}`
+      ? `- ${e.pdf === false ? "Word e Excel" : "PDF, Word e Excel"}: use salvar_arquivo, escrevendo em Markdown; o hub gera o arquivo de verdade. Não procure nem instale conversores. Planilha com muitas linhas: grave um .csv por script e passe o caminho dele em "de", que vira .xlsx.${e.pdf === false ? ` PDF só sai no app do ${NOME_DO_APP}: aqui, entregue .docx e diga isso.` : ""}`
       : "",
     tem("consultar_dados") ? "- Números de planilha: calcule com consultar_dados (SQL) e faça os gráficos com fazer_grafico, em vez de somar por conta própria." : "",
     "- Formato dos números: 1.234,56 é brasileiro e 1234.56 é de programa. Confira como o arquivo está antes de ler, e confira um total contra a fonte antes de escrever. Se dois arquivos não baterem, ache a causa e corrija.",
@@ -648,7 +687,7 @@ export function instrucoesDaEtapa(e: EntradaDaEtapa): string {
       ? `- E-mail: use ${envio}, com os arquivos em anexo. O hub mostra a mensagem à pessoa antes de sair.`
       : e.email
       ? '- Você não recebe a ferramenta de e-mail do hub. Se ela pede para enviar, deixe os arquivos e o texto do e-mail prontos e termine como não concluída, dizendo que esta IA não envia e que dá para trocar a IA da etapa em "Tentar em outra IA".'
-      : "- Nenhuma conta de e-mail está ligada a esta etapa. Se ela pede para enviar, deixe os arquivos e o texto do e-mail prontos e termine como não concluída, dizendo que falta conectar o e-mail em Conectar.",
+      : "- Nenhuma conta de e-mail está ligada a esta etapa. Se ela pede para enviar, deixe os arquivos e o texto do e-mail prontos e termine como não concluída, dizendo que falta conectar o e-mail em Ferramentas.",
     "- Se faltar um dado, use o bom senso: crie, estime ou use um exemplo, e diga no fim o que supôs. Se a pessoa pediu dados fictícios, invente dados plausíveis.",
     "- Responda em português do Brasil.",
     "- Um comando deu erro? Leia o erro, corrija e tente de outro jeito. Não pare no primeiro erro.",

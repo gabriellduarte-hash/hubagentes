@@ -60,7 +60,7 @@ export function erroDoTurno(turno: { status?: string; error?: unknown } | undefi
   const detalhe = typeof e.additionalDetails === "string" && e.additionalDetails.trim() ? ` (${e.additionalDetails.trim().slice(0, 400)})` : "";
   const mensagem = `${typeof e.message === "string" && e.message.trim() ? e.message.trim() : turno?.status === "interrupted" ? "O Codex parou a tarefa." : "O Codex não conseguiu terminar."}${detalhe}`;
   if (/usageLimit|sessionBudget|SpendLimit/i.test(info)) return new ErroMotor("cota", mensagem, undefined, { texto: "O limite da conta do ChatGPT acabou por agora: espere ou troque a IA da etapa." });
-  if (/unauthorized/i.test(info)) return new ErroMotor("chave", mensagem, undefined, { texto: "Entre de novo no Codex em Conectar." });
+  if (/unauthorized/i.test(info)) return new ErroMotor("chave", mensagem, undefined, { texto: "Entre de novo no Codex em IAs." });
   if (/overloaded|connection|disconnected|internalServer|tooManyFailed/i.test(info)) return new ErroMotor("resposta", mensagem);
   return new ErroMotor("config", mensagem);
 }

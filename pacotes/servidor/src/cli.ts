@@ -13,7 +13,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { canalDaVersao, VERSAO } from "@hubagentes/nucleo";
+import { canalDaVersao, NOME_DO_APP, VERSAO } from "@hubagentes/nucleo";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { PASTA_PADRAO, pastaDeSaidasPadrao } from "./banco";
 import { capturarRegistros } from "./diagnostico";
@@ -29,7 +29,7 @@ for (let i = 0; i < argumentos.length; i++) {
 }
 const opcao = (nome: string, padrao: string) => opcoes.get(nome) || padrao;
 
-const AJUDA = `hubagentes ${VERSAO}: o HUD de Criação (uma camada que conecta as suas IAs e trabalha como um CLI)
+const AJUDA = `hubagentes ${VERSAO}: o ${NOME_DO_APP} (uma camada que conecta as suas IAs e trabalha como um CLI)
 
   servir [--porta 4321]    HUD + API + MCP por HTTP + agendador
   mcp                      MCP por stdio (para Claude Desktop, editores...): precisa do hub aberto

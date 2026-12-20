@@ -5596,3 +5596,45 @@ As conversas do hub também não entram no histórico do Codex: o hub abre threa
 rolagem dentro do terminal ficam escuras.
 
 **Testado:** testes novos no núcleo e no painel, e a tela num hub de teste com uma cópia da conversa.
+
+## D117. Prisma Labs: o novo nome e o novo visual (2026-12-20)
+
+**O pedido.** Com as funções passando no teste, o Gabriel quis um visual mais minimalista, de
+terminal, com os menus separados. Ele aprovou um protótipo navegável e pediu quatro mudanças: mais
+contraste (preto e cinzas mais escuros), os logos em cores, o verde como cor de destaque e os links
+na cor do texto. O nome passou a ser **Prisma Labs**, com o símbolo ◈.
+
+**O que entrou.**
+- **O menu recolhido,** que abre ao passar o mouse: nova conversa, conversas, projetos, agendado, IAs,
+  ferramentas e o tema.
+- **A tela inicial** com "O que faremos hoje?" e o resumo do que rodou sozinho. Só conta o que começou
+  por horário, gatilho ou MCP: o que a pessoa começou, ela já viu. O resumo sai dos registros, sem
+  chamar nenhuma IA.
+- **A conversa que sobe da base,** com o campo preso embaixo. É um teste, para comparar com a ordem de
+  cima para baixo.
+- **Uma lista de etapas** no lugar dos cartões, do canvas e da troca "Terminal | Etapas". É a mesma
+  lista no plano e na execução, e o registro de cada etapa abre com "+".
+- **Duas páginas** no lugar de Conectar: IAs (uma linha por IA) e Ferramentas.
+- **Projetos** é só a pasta com as conversas dela: nada a configurar. Os projetos de antes da D114,
+  com contexto próprio, não voltam.
+
+**O que ficou de fora.** A aba de skills, até funcionar de verdade: uma aba vazia seria promessa.
+
+**As cores.** No escuro, fundo `#0a0a0a`, menu e campo `#000000`, cartões `#131313`, texto `#ffffff`.
+O verde `#4cc38a` só marca o que está vivo. As outras cores vêm das marcas. OpenAI, GitHub, Notion,
+Ollama e MCP são pretas na origem: usam a cor do texto.
+
+**O nome.** Está num lugar só, `pacotes/nucleo/src/nome.ts`. O instalador, o repositório, a pasta de
+dados, os pacotes e a conexão MCP continuam `hubagentes`: mudar isso quebraria a atualização de quem
+já instalou, e fica para depois de o nome estar confirmado.
+
+**Pendente: já existe uma Prisma Labs.** A Prisma Labs, Inc., dos Estados Unidos, faz os apps Prisma e
+Lensa, também de IA, e aparece como dona de marcas registradas com "Prisma". Antes de publicar com
+este nome, o Gabriel decide se mantém, muda ou consulta alguém de marcas.
+
+**Corrigido no caminho.** A página IAs dizia "Instalar" ou "Entrar" antes de terminar de procurar os
+programas no computador. Agora diz "procurando…".
+
+**Testado:** os testes dos três pacotes, e a tela num hub de teste com IAs de mentira: escuro, claro e
+estreita, do plano à entrega, com o pedido de confirmação e a etapa que falhou. Ainda não testado com
+as IAs de verdade.

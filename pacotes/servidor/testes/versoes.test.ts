@@ -25,7 +25,7 @@ describe("D114: o banco das conversas (hub.db)", () => {
     const a = new Banco(pasta);
     a.db.exec(`PRAGMA user_version = ${FORMATO_DO_HUB + 1}`);
     a.fechar();
-    expect(() => new Banco(pasta)).toThrow(/versão mais nova do HUD de Criação\. Atualize o app\. Nada foi mexido\./);
+    expect(() => new Banco(pasta)).toThrow(/versão mais nova do Prisma Labs\. Atualize o app\. Nada foi mexido\./);
   });
 });
 
