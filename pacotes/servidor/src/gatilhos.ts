@@ -11,18 +11,20 @@
  * ela rodava (dispara depois, em vez de se perder).
  */
 import { execFile } from "node:child_process";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { type Dirent, existsSync, readdirSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { combinaComPadrao, descreverGatilhoDaSessao, type EventoDaSessao, execucoesDaSessao, type Gatilho, GatilhoDaSessao, type MotivoDaExecucao, planosDaSessao } from "@hubagentes/nucleo";
 import type { Banco } from "./banco";
+import type { Cofre } from "./cofre";
 import { type Permissoes, real } from "./permissoes";
 import { FERRAMENTAS_QUE_ESCREVEM } from "./sessoes";
 
 export interface OpcoesGatilhos {
   banco: Banco;
   permissoes: Permissoes;
-  /** Roda o plano guardado da conversa (sessoes.rodarPlanoGuardado). */
-  rodar: (sessao: string, motivo: MotivoDaExecucao, detalhe: string) => string | undefined;
+  /** Roda o plano guardado da conversa (sessoes.rodarPlanoGuardado). `deFora`: o detalhe veio de fora (D124). */
+  rodar: (sessao: string, motivo: MotivoDaExecucao, detalhe: string, deFora?: boolean) => string | undefined;
   /** O git (nos testes, simulado). */
   git?: ((args: string[], pasta: string) => Promise<string>) | undefined;
   agora?: (() => Date) | undefined;
@@ -31,7 +33,94 @@ export interface OpcoesGatilhos {
   pastaDaConversa?: ((sessao: string) => string | undefined) | undefined;
   /** O relógio dos arquivos (a data de mudança vem do disco, não do relógio do hub). */
   relogioDosArquivos?: (() => number) | undefined;
+  /** D124: a busca no Gmail, pela conexão oficial do Google (undefined: o Google não está conectado). */
+  buscarEmails?: ((consulta: string) => Promise<EmailEncontrado[]>) | undefined;
+  /** D124: onde fica o hash da chave do webhook de cada tarefa. */
+  cofre?: Pick<Cofre, "chave" | "guardar" | "apagar"> | undefined;
 }
+
+/** D124: um e-mail que a busca achou (a conversa do Gmail e o que dá para ver dela). */
+export interface EmailEncontrado {
+  id: string;
+  de?: string | undefined;
+  assunto?: string | undefined;
+  trecho?: string | undefined;
+}
+
+/** D124: os limites do e-mail e do webhook (as regras aprovadas em docs/agendado-e-agentes.md). */
+export const LIMITES_DE_FORA = {
+  /** De quanto em quanto tempo o hub olha o Gmail. */
+  intervaloDoEmail: 120_000,
+  /** Quantos e-mails de uma vez entram numa execução. */
+  emailsPorVez: 5,
+  chamadasPorHora: 30,
+  texto: 20_000,
+  fila: 10,
+};
+
+/** O resultado de uma chamada ao webhook (`status`: o código HTTP de uma recusa). */
+export type ChamadaDoWebhook = { ok: true; estado: "comecou" | "na_fila"; execucao?: string | undefined } | { ok: false; status: number; mensagem: string };
+
+/** A busca do Gmail para o filtro (sem os caracteres que mudariam a busca). */
+export function consultaDoEmail(g: { de: string; assunto: string }): string {
+  const limpo = (x: string) => x.replace(/[()"{}]/g, " ").replace(/\s+/g, " ").trim();
+  return [g.de ? `from:(${limpo(g.de)})` : "", g.assunto ? `subject:(${limpo(g.assunto)})` : "", "newer_than:2d"].filter(Boolean).join(" ");
+}
+
+/**
+ * Os e-mails na resposta da busca do Gmail. O formato do servidor oficial não é documentado aqui:
+ * lê o JSON procurando objetos com `threadId` ou `id` (e o remetente, o assunto e o trecho, onde
+ * houver), e, sem JSON, só os ids.
+ */
+export function emailsDaBusca(texto: string): EmailEncontrado[] {
+  const achados = new Map<string, EmailEncontrado>();
+  const textoDe = (o: Record<string, unknown>, ...chaves: string[]) => {
+    for (const c of chaves) {
+      const v = o[c];
+      if (typeof v === "string" && v.trim()) return v.trim();
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        const r = v as Record<string, unknown>;
+        const dentro = [r.email, r.address, r.name].find((x): x is string => typeof x === "string" && !!x.trim());
+        if (dentro) return dentro.trim();
+      }
+    }
+    return undefined;
+  };
+  const cabecalho = (o: Record<string, unknown>, nome: string) => {
+    const h = Array.isArray(o.headers) ? o.headers : Array.isArray((o.payload as Record<string, unknown> | undefined)?.headers) ? ((o.payload as Record<string, unknown>).headers as unknown[]) : [];
+    const achado = h.find((x) => x && typeof x === "object" && String((x as Record<string, unknown>).name).toLowerCase() === nome) as Record<string, unknown> | undefined;
+    return typeof achado?.value === "string" ? achado.value : undefined;
+  };
+  const andar = (x: unknown, nivel: number) => {
+    if (nivel > 6 || !x || typeof x !== "object") return;
+    if (Array.isArray(x)) {
+      for (const i of x) andar(i, nivel + 1);
+      return;
+    }
+    const o = x as Record<string, unknown>;
+    const id = textoDe(o, "threadId", "thread_id") ?? (typeof o.id === "string" && (o.snippet !== undefined || o.subject !== undefined || o.messages !== undefined || o.from !== undefined) ? o.id : undefined);
+    if (id && !achados.has(id)) {
+      const ultima = Array.isArray(o.messages) ? (o.messages.at(-1) as Record<string, unknown> | undefined) : undefined;
+      const de = textoDe(o, "from", "sender") ?? (ultima ? textoDe(ultima, "from", "sender") ?? cabecalho(ultima, "from") : undefined) ?? cabecalho(o, "from");
+      const assunto = textoDe(o, "subject") ?? (ultima ? textoDe(ultima, "subject") ?? cabecalho(ultima, "subject") : undefined) ?? cabecalho(o, "subject");
+      const trecho = textoDe(o, "snippet") ?? (ultima ? textoDe(ultima, "snippet") : undefined);
+      achados.set(id, { id, ...(de ? { de } : {}), ...(assunto ? { assunto } : {}), ...(trecho ? { trecho } : {}) });
+      return;
+    }
+    for (const v of Object.values(o)) andar(v, nivel + 1);
+  };
+  try {
+    // O hub junta um aviso no fim quando o Google esconde itens (google-mcp.ts): fica fora do JSON.
+    andar(JSON.parse(texto.replace(/\n+\[Aviso do hub:[\s\S]*$/, "")), 0);
+  } catch {
+    for (const m of texto.matchAll(/"?(?:threadId|thread_id)"?\s*[:=]\s*"?([A-Za-z0-9_-]{6,})/g)) if (!achados.has(m[1]!)) achados.set(m[1]!, { id: m[1]! });
+  }
+  return [...achados.values()];
+}
+
+const hashDaChave = (chave: string) => createHash("sha256").update(chave).digest("hex");
+const idNoCofre = (gatilho: string) => `webhook:${gatilho}` as const;
+const detalheDoWebhook = (texto: string) => (texto ? `Chamado pelo webhook, com este texto:\n${texto}` : "Chamado pelo webhook, sem texto.");
 
 /** D122: os limites da olhada numa pasta. */
 export const LIMITES_DA_PASTA_VIGIADA = {
@@ -75,7 +164,12 @@ const gravarMarca = (a: Assinaturas, q: Assinaturas) => JSON.stringify({ v: 2, a
 
 export interface Gatilhos {
   lista(): Gatilho[];
-  criar(sessao: string, gatilho: unknown): Gatilho;
+  /** O webhook volta com a `chave`, mostrada uma vez só (o hub guarda só o hash). */
+  criar(sessao: string, gatilho: unknown): Gatilho & { chave?: string | undefined };
+  /** D124: troca a chave do webhook (a antiga para de valer). */
+  novaChave(id: string): string;
+  /** D124: um programa chamou o endereço da tarefa. */
+  chamar(id: string, chave: string, texto: string): ChamadaDoWebhook;
   ativar(id: string, ativo: boolean): Gatilho;
   remover(id: string): void;
   /** Confere todos os ativos (devolve as execuções que começaram). */
@@ -94,6 +188,10 @@ type Visto = {
   durante?: boolean | undefined;
   /** D122: a pasta passou do limite de arquivos. */
   cheia?: boolean | undefined;
+  /** D124: o disparo traz texto de fora (um e-mail). */
+  deFora?: boolean | undefined;
+  /** D124: não deu para olhar (o Gmail recusou, por exemplo): fica à vista na tarefa. */
+  problema?: string | undefined;
 };
 
 export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
@@ -101,6 +199,9 @@ export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
   const novoId = op.novoId ?? (() => crypto.randomUUID());
   const git = op.git ?? gitDeVerdade;
   let conferindo = false;
+  /** D124: quando cada gatilho de e-mail olhou o Gmail pela última vez, e as chamadas de cada webhook. */
+  const olhadasDoEmail = new Map<string, number>();
+  const chamadas = new Map<string, number[]>();
 
   const lista = (): Gatilho[] => op.banco.config<Gatilho[]>("gatilhos") ?? [];
   const gravar = (todos: Gatilho[]) => op.banco.gravarConfig("gatilhos", todos);
@@ -244,6 +345,39 @@ export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
     };
   }
 
+  /** D124: os e-mails novos que passam no filtro (a primeira olhada só anota os que já estavam lá). */
+  async function olharEmail(g: Gatilho, p: Extract<GatilhoDaSessao, { tipo: "email" }>): Promise<Visto | undefined> {
+    const marcador = g.marcador ?? "";
+    if (!op.buscarEmails) return { marcador, eventos: [], problema: "Conecte o Google em Ferramentas (os servidores oficiais): é por ele que o hub vê os e-mails." };
+    const agoraMs = agora().getTime();
+    if (agoraMs - (olhadasDoEmail.get(g.id) ?? 0) < LIMITES_DE_FORA.intervaloDoEmail) return undefined;
+    olhadasDoEmail.set(g.id, agoraMs);
+    let achados: EmailEncontrado[];
+    try {
+      achados = await op.buscarEmails(consultaDoEmail(p));
+    } catch (erro) {
+      return { marcador, eventos: [], problema: `Não deu para ler o Gmail: ${(erro instanceof Error ? erro.message : String(erro)).slice(0, 200)}. Confira o Google em Ferramentas.` };
+    }
+    let vistos: string[] | undefined;
+    try {
+      const m = JSON.parse(marcador) as { ids?: unknown };
+      vistos = Array.isArray(m.ids) ? m.ids.filter((x): x is string => typeof x === "string") : undefined;
+    } catch {
+      vistos = undefined;
+    }
+    const ids = achados.map((a) => a.id);
+    if (!vistos) return { marcador: JSON.stringify({ ids: ids.slice(0, 500) }), eventos: [] };
+    const ja = new Set(vistos);
+    // A busca vem do mais novo para o mais antigo: a execução recebe na ordem em que chegaram.
+    const novos = achados.filter((a) => !ja.has(a.id)).reverse();
+    const todos = [...new Set([...ids, ...vistos])].slice(0, 500);
+    const linha = (a: EmailEncontrado) =>
+      [`E-mail novo (conversa ${a.id} no Gmail)`, a.de ? `de ${a.de}` : "", a.assunto ? `assunto "${a.assunto.slice(0, 200)}"` : ""].filter(Boolean).join(", ") + (a.trecho ? `:\n${a.trecho.slice(0, 1_000)}` : "");
+    const eventos = novos.slice(0, LIMITES_DE_FORA.emailsPorVez).map(linha);
+    if (novos.length > LIMITES_DE_FORA.emailsPorVez) eventos.push(`(e mais ${novos.length - LIMITES_DE_FORA.emailsPorVez} e-mails: procure no Gmail com o mesmo filtro)`);
+    return { marcador: JSON.stringify({ ids: todos }), eventos, ...(eventos.length ? { deFora: true } : {}) };
+  }
+
   async function olharRepositorio(g: Gatilho, p: Extract<GatilhoDaSessao, { tipo: "commit" }>): Promise<Visto | undefined> {
     const repo = op.permissoes.resolver(p.repositorio);
     if (op.permissoes.decidir("ler", repo).tipo === "negar") return { marcador: "sem-permissao", eventos: [] };
@@ -288,11 +422,31 @@ export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
     return { marcador: agora().toISOString(), eventos: [`${falhas} falhas de IA nas últimas 24 horas (o limite é ${p.falhas_acima_de}).`] };
   }
 
+  /** A conversa pode começar agora: ligada e sem execução aberta. */
+  const livre = (sessao: string) => !!op.banco.sessao(sessao)?.ativa && !execucoesDaSessao(op.banco.eventos(sessao)).some((x) => !x.fim);
+
   async function conferirUm(g: Gatilho): Promise<string | undefined> {
     const p = g.gatilho;
-    const visto = p.tipo === "arquivo" ? olharPasta(g, p) : p.tipo === "commit" ? await olharRepositorio(g, p) : p.tipo === "conversa" ? olharConversa(g, p) : olharLimite(g, p);
-    if (!visto) return undefined;
     const em = agora().toISOString();
+    // D124: o webhook chama na hora; aqui só sai o que esperava na fila.
+    if (p.tipo === "webhook") {
+      const [proximo, ...resto] = g.fila ?? [];
+      if (proximo === undefined || !livre(g.sessao)) return undefined;
+      try {
+        const execucao = op.rodar(g.sessao, "gatilho", detalheDoWebhook(proximo), true);
+        mudar(g.id, (x) => ({ ...x, fila: resto.length ? resto : undefined, ultimo: { em, texto: "Chamado pelo webhook (estava na fila)" } }));
+        return execucao;
+      } catch (erro) {
+        mudar(g.id, (x) => ({ ...x, fila: resto.length ? resto : undefined, ultimo: { em, texto: erro instanceof Error ? erro.message : String(erro), erro: true } }));
+        return undefined;
+      }
+    }
+    const visto = p.tipo === "arquivo" ? olharPasta(g, p) : p.tipo === "commit" ? await olharRepositorio(g, p) : p.tipo === "conversa" ? olharConversa(g, p) : p.tipo === "email" ? await olharEmail(g, p) : olharLimite(g, p);
+    if (!visto) return undefined;
+    if (visto.problema) {
+      if (g.ultimo?.texto !== visto.problema) mudar(g.id, (x) => ({ ...x, ultimo: { em, texto: visto.problema!, erro: true } }));
+      return undefined;
+    }
     if (visto.marcador === "sem-permissao" || visto.marcador === "sem-git") {
       const texto = visto.marcador === "sem-git" ? "Não deu para ler o git dessa pasta: é um repositório?" : "Essa pasta é protegida: o hub não pode olhar.";
       if (g.marcador !== visto.marcador) mudar(g.id, (x) => ({ ...x, marcador: visto.marcador, ultimo: { em, texto, erro: true } }));
@@ -321,7 +475,7 @@ export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
     }
     const detalhe = visto.eventos.slice(0, 10).join("\n") + (visto.eventos.length > 10 ? `\n(e mais ${visto.eventos.length - 10})` : "");
     try {
-      const execucao = op.rodar(g.sessao, "gatilho", detalhe);
+      const execucao = op.rodar(g.sessao, "gatilho", detalhe, visto.deFora);
       mudar(g.id, (x) => {
         const { seguidas: _, ...resto } = visto_(x);
         return { ...resto, ...(visto.durante ? { seguidas: (x.seguidas ?? 0) + 1 } : {}), ultimo: { em, texto: visto.eventos[0]! } };
@@ -331,6 +485,16 @@ export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
       mudar(g.id, (x) => ({ ...visto_(x), ultimo: { em, texto: erro instanceof Error ? erro.message : String(erro), erro: true } }));
       return undefined;
     }
+  }
+
+  /** D124: uma chave nova para o webhook (só o hash fica no cofre). */
+  function novaChave(id: string): string {
+    const g = lista().find((x) => x.id === id);
+    if (!g || g.gatilho.tipo !== "webhook") throw new Error("Esse gatilho não é um webhook.");
+    if (!op.cofre) throw new Error("O webhook precisa do cofre do sistema para guardar a chave.");
+    const chave = randomBytes(24).toString("base64url");
+    op.cofre.guardar(idNoCofre(id), hashDaChave(chave));
+    return chave;
   }
 
   return {
@@ -347,16 +511,54 @@ export function criarGatilhos(op: OpcoesGatilhos): Gatilhos {
       if (lido.data.tipo === "conversa" && lido.data.sessao === sessao) throw new Error("Escolha outra conversa (não a própria).");
       // O mesmo gatilho de novo (um plano mudado e agendado outra vez): liga o que já existe.
       const igual = lista().find((g) => g.sessao === sessao && JSON.stringify(g.gatilho) === JSON.stringify(lido.data));
+      // O webhook não: a chave só aparece ao criar, então dois cliques não podem acabar sem chave nenhuma na tela.
+      if (igual?.gatilho.tipo === "webhook") throw new Error('Esta conversa já tem um webhook. Se perdeu a chave, use "Nova chave" nele.');
       if (igual) return igual.ativo ? igual : mudar(igual.id, (g) => ({ ...g, ativo: true }));
+      if (lido.data.tipo === "webhook" && !op.cofre) throw new Error("O webhook precisa do cofre do sistema para guardar a chave.");
       const g: Gatilho = { id: novoId(), sessao, gatilho: lido.data, ativo: true, criado_em: agora().toISOString() };
       if (!s.plano) op.banco.mudarSessao(sessao, (x) => ({ ...x, plano }));
       gravar([...lista(), g]);
-      return g;
+      return lido.data.tipo === "webhook" ? { ...g, chave: novaChave(g.id) } : g;
+    },
+
+    novaChave,
+
+    chamar(id, chave, texto) {
+      const g = lista().find((x) => x.id === id);
+      if (!g || g.gatilho.tipo !== "webhook") return { ok: false, status: 404, mensagem: "Esse endereço não existe." };
+      const guardado = op.cofre?.chave(idNoCofre(id));
+      const dado = Buffer.from(hashDaChave(chave));
+      if (!chave || !guardado || guardado.length !== dado.length || !timingSafeEqual(Buffer.from(guardado), dado)) return { ok: false, status: 401, mensagem: "Chave errada." };
+      if (!g.ativo || !op.banco.sessao(g.sessao)?.ativa) return { ok: false, status: 409, mensagem: "A tarefa está pausada." };
+      const agoraMs = agora().getTime();
+      const recentes = (chamadas.get(id) ?? []).filter((x) => agoraMs - x < 3_600_000);
+      if (recentes.length >= LIMITES_DE_FORA.chamadasPorHora) return { ok: false, status: 429, mensagem: `No máximo ${LIMITES_DE_FORA.chamadasPorHora} chamadas por hora.` };
+      if (texto.length > LIMITES_DE_FORA.texto) return { ok: false, status: 413, mensagem: `O texto passa de ${LIMITES_DE_FORA.texto.toLocaleString("pt-BR")} caracteres.` };
+      const em = agora().toISOString();
+      if (!livre(g.sessao) || g.fila?.length) {
+        if ((g.fila?.length ?? 0) >= LIMITES_DE_FORA.fila) return { ok: false, status: 429, mensagem: "A fila está cheia: a tarefa ainda está rodando." };
+        chamadas.set(id, [...recentes, agoraMs]);
+        mudar(id, (x) => ({ ...x, fila: [...(x.fila ?? []), texto] }));
+        return { ok: true, estado: "na_fila" };
+      }
+      chamadas.set(id, [...recentes, agoraMs]);
+      try {
+        const execucao = op.rodar(g.sessao, "gatilho", detalheDoWebhook(texto), true);
+        mudar(id, (x) => ({ ...x, ultimo: { em, texto: "Chamado pelo webhook" } }));
+        return { ok: true, estado: "comecou", execucao };
+      } catch (erro) {
+        const mensagem = erro instanceof Error ? erro.message : String(erro);
+        mudar(id, (x) => ({ ...x, ultimo: { em, texto: mensagem, erro: true } }));
+        return { ok: false, status: 409, mensagem };
+      }
     },
 
     ativar: (id, ativo) => mudar(id, (g) => ({ ...g, ativo })),
 
     remover(id) {
+      if (lista().find((g) => g.id === id)?.gatilho.tipo === "webhook") op.cofre?.apagar(idNoCofre(id));
+      olhadasDoEmail.delete(id);
+      chamadas.delete(id);
       gravar(lista().filter((g) => g.id !== id));
     },
 

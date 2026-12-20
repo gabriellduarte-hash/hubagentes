@@ -4,6 +4,18 @@ As versões seguem o formato `maior.menor.correção`. Durante o beta, levam `-b
 (`0.2.0-beta.1`, `0.2.0-beta.2`…) e saem no canal beta. As decisões por trás de cada mudança
 estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
 
+## Próxima versão
+
+- **Um e-mail começa a tarefa (D124).** Em "Começa sozinha…" ou em Programado no projeto, escolha
+  "chegar um e-mail" e diga o remetente, uma palavra do assunto ou os dois. O hub lê o Gmail pela conexão
+  do Google em Ferramentas, só lendo, a cada 2 minutos. Só conta o que chega depois de ligar.
+- **Outro programa começa a tarefa (D124).** "Outro programa chamar (webhook)" cria um endereço e uma
+  chave, que aparece uma vez, com um exemplo pronto para copiar. Só programas deste computador chamam,
+  como um n8n ou um script, até 30 vezes por hora. Com a tarefa ocupada, a chamada espera na fila.
+- **O que vem de fora não manda na IA.** O texto do e-mail ou do webhook chega marcado como texto de fora,
+  e nessas execuções o "Permitir tudo nesta conversa" não vale.
+- **Os anexos do e-mail ainda não** vão para a pasta: as ferramentas oficiais do Gmail não os baixam.
+
 ## 0.2.0-beta.12 (2026-12-20)
 
 O novo visual e o novo nome, EQUINOX (D117 a D119), os projetos em cards (D120), o "quando chegar um arquivo" mais confiável (D122) e as correções do teste do beta.11 no Windows, com

@@ -102,7 +102,8 @@ export type DadosDoEventoDaSessao =
   | { tipo: "voce"; texto: string; arquivos?: AnexoDaConversa[] | undefined }
   | { tipo: "ia"; texto: string; via: string; provedor: Provedor; modelo: string; erro?: string | undefined }
   | { tipo: "plano"; plano: PlanoDaSessao; via: string }
-  | { tipo: "execucao"; execucao: string; n: number; plano: string; motivo: MotivoDaExecucao; detalhe?: string | undefined }
+  /** D124: `de_fora`, o disparo trouxe texto de fora (um e-mail, um webhook): o "Permitir tudo" não vale. */
+  | { tipo: "execucao"; execucao: string; n: number; plano: string; motivo: MotivoDaExecucao; detalhe?: string | undefined; de_fora?: boolean | undefined }
   | { tipo: "etapa"; execucao: string; etapa: string; provedor: Provedor; modelo: string; via: string; escolha?: string | undefined; retomada?: boolean | undefined }
   | {
       tipo: "acao";
@@ -628,6 +629,8 @@ export interface EntradaDaConversa {
   projeto?: { nome: string; instrucoes?: string | undefined } | undefined;
   /** D120: o que faz o plano começar sozinho, já escolhido ("quando chegar ou mudar um arquivo…"). */
   comeca?: string | undefined;
+  /** D124: o que começa é um arquivo numa pasta (a IA ouve para não salvar o que a dispara de novo). */
+  comecaPorArquivo?: boolean | undefined;
 }
 
 /** As instruções da IA da conversa: responder, ou propor o plano (D114). */
@@ -660,8 +663,8 @@ export function instrucoesDaSessao(e: EntradaDaConversa): string {
     "- depois_de: os números (1, 2…) das etapas que precisam terminar antes desta. [] para começar junto com outras independentes. Sem o campo: depois da anterior.",
     ...(e.comeca
       ? [
-          `- Este plano vai começar sozinho ${e.comeca}: a pessoa já escolheu isso e o hub vigia. Deixe "quando" vazio, não escreva "gatilho", não planeje etapa para esperar nem vigiar, e escreva as etapas para o que acontece a cada vez (o nome do arquivo novo chega junto com o pedido de cada execução).`,
-          `- ${SALVAR_FORA_DO_GATILHO}`,
+          `- Este plano vai começar sozinho ${e.comeca}: a pessoa já escolheu isso e o hub vigia. Deixe "quando" vazio, não escreva "gatilho", não planeje etapa para esperar nem vigiar, e escreva as etapas para o que acontece a cada vez (o que aconteceu, como o arquivo novo ou o e-mail, chega junto com o pedido de cada execução).`,
+          ...(e.comecaPorArquivo ? [`- ${SALVAR_FORA_DO_GATILHO}`] : []),
         ]
       : []),
     '- quando: se o pedido diz que repete ou tem horário ("toda segunda às 8h", "amanhã às 14h"), escreva como a pessoa disse; senão, "".',
@@ -794,7 +797,13 @@ export const GatilhoDaSessao = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("commit"), repositorio: z.string().trim().min(1, "diga o repositório"), ramo: z.string().trim().default("") }),
   z.strictObject({ tipo: z.literal("conversa"), sessao: z.string().trim().min(1), quando: z.enum(["feita", "falhou", "qualquer"]).default("feita") }),
   z.strictObject({ tipo: z.literal("limite"), falhas_acima_de: z.number().int().min(1).max(1000) }),
-]);
+  /** D124: um e-mail novo no Gmail, com um filtro obrigatório (o remetente, o assunto ou os dois). */
+  z.strictObject({ tipo: z.literal("email"), de: z.string().trim().max(200).default(""), assunto: z.string().trim().max(200).default("") }),
+  /** D124: um programa deste computador chama o endereço da tarefa, com a chave dela. */
+  z.strictObject({ tipo: z.literal("webhook") }),
+]).superRefine((g, ctx) => {
+  if (g.tipo === "email" && !g.de && !g.assunto) ctx.addIssue({ code: "custom", message: "Diga o remetente ou uma palavra do assunto: o hub não começa com qualquer e-mail." });
+});
 export type GatilhoDaSessao = z.infer<typeof GatilhoDaSessao>;
 
 export interface Gatilho {
@@ -815,6 +824,8 @@ export interface Gatilho {
    * segunda, o hub não começa de novo: pode ser a própria tarefa salvando o arquivo que a dispara.
    */
   seguidas?: number | undefined;
+  /** D124: o que chegou pelo webhook com a conversa ocupada, esperando a vez (no máximo 10). */
+  fila?: string[] | undefined;
 }
 
 /** "*.csv", "pedido-*.xlsx; *.pdf": o nome combina com algum dos padrões (vazio: qualquer). */
@@ -837,5 +848,9 @@ export function descreverGatilhoDaSessao(g: GatilhoDaSessao, nomeDaSessao: (id: 
       return `quando "${nomeDaSessao(g.sessao)}" ${g.quando === "feita" ? "terminar" : g.quando === "falhou" ? "falhar" : "terminar ou falhar"}`;
     case "limite":
       return `quando as IAs falharem mais de ${g.falhas_acima_de} vezes em 24 horas`;
+    case "email":
+      return `quando chegar um e-mail${g.de ? ` de ${g.de}` : ""}${g.assunto ? ` com "${g.assunto}" no assunto` : ""}`;
+    case "webhook":
+      return "quando um programa deste computador chamar o endereço da tarefa";
   }
 }

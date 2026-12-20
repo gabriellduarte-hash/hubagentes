@@ -1799,6 +1799,23 @@ button.r-linha:hover {
 .pedido-texto .fraco {
   color: var(--ap);
 }
+/* D124: a chave do webhook, uma vez só. */
+.chave-nova {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--realce);
+}
+/* A caixa já é --realce: os botões dela sobem um tom para não sumir. */
+.chave-nova .botao {
+  background: var(--forte);
+}
+.chave-nova pre {
+  margin: 10px 0;
+  overflow-x: auto;
+  font: 12px/1.5 var(--mono);
+  white-space: pre;
+}
 .pedido pre {
   max-height: 180px;
   margin: 8px 0;

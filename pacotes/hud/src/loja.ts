@@ -119,7 +119,10 @@ export interface Loja {
   /** Baixa a conversa inteira em Markdown, com os comandos, as saídas e os erros. */
   baixarLog(): void;
   apagar(id: string): Promise<void>;
-  criarGatilho(gatilho: GatilhoDaSessao): Promise<void>;
+  /** O webhook volta com a chave, que só aparece desta vez (D124). */
+  criarGatilho(gatilho: GatilhoDaSessao): Promise<string | undefined>;
+  /** D124: troca a chave do webhook e devolve a nova. */
+  novaChave(id: string): Promise<string | undefined>;
   mudarGatilho(id: string, acao: "ativar" | "pausar" | "remover"): Promise<void>;
   avisar(texto: string | undefined): void;
   pedirFoco(): void;
@@ -433,7 +436,20 @@ export const useLoja = create<Loja>()((set, get) => {
       }
     },
 
-    criarGatilho: (gatilho) => naAberta((sessao) => pedir("/api/gatilhos", { sessao, gatilho })),
+    async criarGatilho(gatilho) {
+      let chave: string | undefined;
+      await naAberta(async (sessao) => {
+        chave = (await pedir<{ gatilho: { chave?: string } }>("/api/gatilhos", { sessao, gatilho })).gatilho.chave;
+      });
+      return chave;
+    },
+    async novaChave(id) {
+      let chave: string | undefined;
+      await naAberta(async () => {
+        chave = (await pedir<{ chave: string }>(`/api/gatilhos/${encodeURIComponent(id)}/chave`, {})).chave;
+      });
+      return chave;
+    },
     mudarGatilho: (id, acao) => naAberta(() => pedir(`/api/gatilhos/${encodeURIComponent(id)}/${acao}`, {})),
 
     avisar(texto) {

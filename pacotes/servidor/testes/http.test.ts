@@ -234,6 +234,39 @@ describe("D114: o hub como servidor MCP", () => {
   });
 });
 
+describe("Etapa 50: o webhook pelo HTTP", () => {
+  it("só com a chave; uma página de fora é recusada; texto puro e JSON começam a tarefa", async () => {
+    const { hub, post, conversa } = await hubComIa();
+    const { sessao } = (await post("/api/sessoes")).corpo as { sessao: Sessao };
+    await post(`/api/sessoes/${sessao.id}/falar`, { texto: "Crie uma planilha de vendas" });
+    const c = await esperar(() => conversa(sessao.id), (x) => x.eventos.some((e) => e.tipo === "plano"));
+    const plano = c.eventos.find((e) => e.tipo === "plano");
+    await post(`/api/sessoes/${sessao.id}/comecar`, { plano: plano?.tipo === "plano" ? plano.plano.id : "" });
+    await esperar(() => conversa(sessao.id), (x) => x.eventos.some((e) => e.tipo === "fim"));
+    const criado = await post("/api/gatilhos", { sessao: sessao.id, gatilho: { tipo: "webhook" } });
+    const { id, chave } = criado.corpo.gatilho as { id: string; chave: string };
+    expect(chave).toBeTruthy();
+    const endereco = `${hub.url}/api/gatilhos/${id}/chamar`;
+    const chamar = (corpo: string, cabecalhos: Record<string, string>) => fetch(endereco, { method: "POST", headers: cabecalhos, body: corpo });
+
+    expect((await chamar("oi", {})).status).toBe(401);
+    expect((await chamar("oi", { Authorization: `Bearer ${chave}`, Origin: "https://site-mau.exemplo" })).status).toBe(403);
+    const r = await chamar("Pedido 42 chegou", { Authorization: `Bearer ${chave}`, "Content-Type": "text/plain" });
+    expect(r.status).toBe(202);
+    expect(((await r.json()) as { estado: string }).estado).toBe("comecou");
+    const depois = await esperar(() => conversa(sessao.id), (x) => x.eventos.filter((e) => e.tipo === "fim").length === 2);
+    const segunda = depois.eventos.filter((e) => e.tipo === "execucao")[1];
+    expect(segunda).toMatchObject({ motivo: "gatilho", de_fora: true, detalhe: "Chamado pelo webhook, com este texto:\nPedido 42 chegou" });
+
+    // JSON com "texto"; e a chave nova derruba a antiga.
+    const nova = (await post(`/api/gatilhos/${id}/chave`)).corpo.chave as string;
+    expect((await chamar(JSON.stringify({ texto: "x" }), { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" })).status).toBe(401);
+    const j = await chamar(JSON.stringify({ texto: "Pedido 43" }), { Authorization: `Bearer ${nova}`, "Content-Type": "application/json" });
+    expect(j.status).toBe(202);
+    await esperar(() => conversa(sessao.id), (x) => x.eventos.some((e) => e.tipo === "execucao" && e.detalhe?.endsWith("Pedido 43")));
+  });
+});
+
 describe("D114: os gatilhos", () => {
   function montar() {
     const casa = pastaTemporaria();

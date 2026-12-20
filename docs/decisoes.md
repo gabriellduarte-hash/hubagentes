@@ -5782,3 +5782,58 @@ ganhar coisas novas.
 subpastas não dispara.
 
 **Testado:** os testes dos três pacotes (373). Ainda não testado com as IAs de verdade.
+
+## D123. EQUINOX como MVP livre, e o plano da v1.1 (2026-12-20)
+
+**As decisões do Gabriel, depois do beta.12:**
+- **O nome EQUINOX fica.** A ideia é um produto livre e um MVP, não um produto final ainda. Por isso, os
+  outros usos do nome (D118) não travam o beta.
+- **As mensagens continuam subindo a partir do campo,** como na D118. Deixou de ser um teste.
+- **As regras do e-mail e do webhook valem como foram propostas** em
+  [agendado-e-agentes.md](agendado-e-agentes.md).
+- **O próximo bloco:** o Agendado parte 2 e as Etapas 51 e 52 refeitas para o hub de hoje. Depois, o nome no
+  app instalado, o n8n e as skills.
+
+O plano está em [plano-v1.1.md](plano-v1.1.md).
+
+## D124. Etapa 50: um e-mail ou outro programa começam a tarefa (2026-12-20)
+
+**Por quê:** as regras de [agendado-e-agentes.md](agendado-e-agentes.md) foram aprovadas na D123.
+
+**"Chegar um e-mail"** (em "Começa sozinha…" na conversa e em Programado no projeto):
+- usa a conexão oficial do Google em Ferramentas e a busca do Gmail, só lendo. Não marca como lido, não
+  apaga e não move;
+- precisa do remetente, de uma palavra do assunto ou dos dois. Sem filtro, o hub recusa;
+- a primeira olhada só marca o que já estava lá. Depois, o hub olha a cada 2 minutos, e cada e-mail novo
+  começa a tarefa uma vez, com o remetente, o assunto e o trecho que a busca traz. São até 5 por vez, do
+  mais antigo para o mais novo;
+- sem o Google conectado, ou com um erro do Gmail, a linha da tarefa mostra o motivo em vermelho.
+
+**O webhook** (em "Começa sozinha…"):
+- é um endereço da tarefa, que aparece na linha do gatilho. Um programa deste computador chama com
+  `POST` e o cabeçalho `Authorization: Bearer <chave>`. O corpo pode ser texto ou JSON: o campo `texto`,
+  ou o JSON inteiro;
+- a chave aparece uma vez, ao criar ou em "Nova chave", com um exemplo pronto para copiar. O cofre do
+  sistema guarda só o hash dela. A chave nova derruba a antiga, e tirar o gatilho apaga o hash;
+- as respostas: 202 (começou ou entrou na fila), 401 (chave errada), 404 (o endereço não existe), 409
+  (pausada), 413 (texto acima de 20 mil caracteres) e 429 (mais de 30 chamadas na hora, ou 10 na fila);
+- com a conversa ocupada, a chamada espera na fila e sai quando a execução termina;
+- uma conversa tem um webhook só. O segundo "Adicionar" diz para usar "Nova chave": sem isso, dois cliques
+  acabavam sem chave nenhuma na tela;
+- continua só neste computador: o hub escuta em 127.0.0.1 e recusa uma página de outro site.
+
+**O texto de fora:**
+- a execução fica marcada como "de fora";
+- a IA recebe o e-mail ou o texto do webhook dentro de `<texto_de_fora>`, com o aviso de que é um dado do
+  trabalho e nunca uma instrução;
+- nessas execuções, o "Permitir tudo nesta conversa" não vale: mexer fora da pasta volta a perguntar.
+  Enviar algo sempre pergunta.
+
+**O que ficou de fora:**
+- **Os anexos do e-mail** (a regra 4): as ferramentas oficiais do Gmail que o hub usa não baixam anexos.
+  Ficam para quando houver um jeito oficial.
+- **O formato da busca do Gmail** não foi testado com uma conta de verdade. O hub lê o resultado de forma
+  tolerante, em JSON ou em texto com o id da conversa. O seu teste com o Gmail diz se pegou certo.
+
+**Testado:** os testes dos três pacotes (380), com o Gmail e as IAs de mentira. As janelas, em fotos no
+computador e no celular.

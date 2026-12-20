@@ -120,6 +120,16 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
 - [ ] Em ⋯ › "Começa sozinha…", pausar, retomar e um gatilho de arquivo numa pasta funcionaram.
 - [ ] Numa conversa nova, "quando chegar um .csv na pasta entrada, compare as vendas" virou um plano com
       "Quando chegar…" e "Agendar". Depois de agendar, a pasta `entrada` apareceu na pasta da conversa.
+- [ ] Com o Google conectado em Ferramentas, em ⋯ › "Começa sozinha…", escolha "chegar um e-mail" e ponha o
+      seu endereço em "De". Mande um e-mail de teste para você mesmo. Em até uns 2 minutos, a tarefa
+      começou, e o terminal mostrou o remetente, o assunto e um trecho do e-mail.
+- [ ] Um e-mail que já estava na caixa antes de ligar o gatilho não começou nada.
+- [ ] Em "Começa sozinha…", escolha "outro programa chamar (webhook)" e clique em "Adicionar". A chave
+      apareceu uma vez. "Copiar o exemplo" e, no **Terminal**, cole e rode: a tarefa começou com o texto
+      do exemplo.
+- [ ] Rodando o mesmo exemplo com uma letra da chave trocada, a resposta foi "Chave errada.".
+- [ ] Numa execução que começou pelo e-mail ou pelo webhook, um pedido para mexer fora da pasta perguntou,
+      mesmo com "Permitir tudo nesta conversa" marcado antes.
 
 ## 8. Projetos
 

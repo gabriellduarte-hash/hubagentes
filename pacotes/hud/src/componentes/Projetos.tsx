@@ -3,7 +3,7 @@
  * começar uma conversa nele, as conversas recentes e o que vale para todas: as instruções, o contexto
  * (arquivos de consulta) e o que roda sozinho.
  */
-import { lerAgendamento, LIMITES_DO_PROJETO, nomeDaPasta, quandoEmPalavras, type Sessao } from "@hubagentes/nucleo";
+import { descreverGatilhoDaSessao, type GatilhoDaSessao, lerAgendamento, LIMITES_DO_PROJETO, nomeDaPasta, quandoEmPalavras, type Sessao } from "@hubagentes/nucleo";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { anexar } from "../anexos";
 import { mensagemDe } from "../api";
@@ -445,20 +445,23 @@ function Programado(props: { projeto: ProjetoNaTela; tarefas: readonly Sessao[];
 function Programar(props: { projeto: ProjetoNaTela; aoFechar: () => void }) {
   const { pasta } = props.projeto;
   const [oque, setOque] = useState("");
-  const [tipo, setTipo] = useState<"horario" | "arquivo">("horario");
+  const [tipo, setTipo] = useState<"horario" | "arquivo" | "email">("horario");
   const [horario, setHorario] = useState("");
   const [onde, setOnde] = useState(pasta);
   const [padrao, setPadrao] = useState("");
+  const [de, setDe] = useState("");
+  const [assunto, setAssunto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const agendamento = tipo === "horario" ? lerAgendamento(horario) : undefined;
-  const pronto = !!oque.trim() && (tipo === "horario" ? !!agendamento : !!onde.trim());
+  const pronto = !!oque.trim() && (tipo === "horario" ? !!agendamento : tipo === "email" ? !!(de.trim() || assunto.trim()) : !!onde.trim());
 
   const montar = async () => {
     if (!pronto || enviando) return;
     setEnviando(true);
-    const arquivo = { tipo: "arquivo" as const, pasta: onde.trim(), padrao: padrao.trim() };
-    const quando = agendamento ? quandoEmPalavras(agendamento) : `Sempre que chegar ou mudar um arquivo${arquivo.padrao ? ` ${arquivo.padrao}` : ""} em ${arquivo.pasta}`;
-    const ok = await useLoja.getState().enviar(`${oque.trim()}\n\nQuando: ${quando}.`, undefined, agendamento ? { agendamento } : { gatilho: arquivo });
+    // D124: o e-mail também começa uma tarefa do projeto (o filtro é obrigatório).
+    const gatilho: GatilhoDaSessao = tipo === "email" ? { tipo: "email", de: de.trim(), assunto: assunto.trim() } : { tipo: "arquivo", pasta: onde.trim(), padrao: padrao.trim() };
+    const quando = agendamento ? quandoEmPalavras(agendamento) : `Sempre que ${descreverGatilhoDaSessao(gatilho).replace(/^quando /, "")}`;
+    const ok = await useLoja.getState().enviar(`${oque.trim()}\n\nQuando: ${quando}.`, undefined, agendamento ? { agendamento } : { gatilho });
     if (!ok) setEnviando(false);
   };
 
@@ -471,9 +474,10 @@ function Programar(props: { projeto: ProjetoNaTela; aoFechar: () => void }) {
       <div className="formulario">
         <label className="campo">
           Quando
-          <select value={tipo} onChange={(e) => setTipo(e.target.value as "horario" | "arquivo")}>
+          <select value={tipo} onChange={(e) => setTipo(e.target.value as "horario" | "arquivo" | "email")}>
             <option value="horario">num horário</option>
             <option value="arquivo">chegar um arquivo</option>
+            <option value="email">chegar um e-mail</option>
           </select>
         </label>
         {tipo === "horario" ? (
@@ -481,6 +485,17 @@ function Programar(props: { projeto: ProjetoNaTela; aoFechar: () => void }) {
             Horário
             <input value={horario} placeholder="toda segunda às 8h" onChange={(e) => setHorario(e.target.value)} />
           </label>
+        ) : tipo === "email" ? (
+          <>
+            <label className="campo">
+              De
+              <input value={de} placeholder="fornecedor@empresa.com" onChange={(e) => setDe(e.target.value)} />
+            </label>
+            <label className="campo largo">
+              Assunto contém
+              <input value={assunto} placeholder="pedido" onChange={(e) => setAssunto(e.target.value)} />
+            </label>
+          </>
         ) : (
           <>
             <label className="campo estreito">
@@ -497,7 +512,9 @@ function Programar(props: { projeto: ProjetoNaTela; aoFechar: () => void }) {
       <p className="prosa">
         {tipo === "horario" && horario.trim() && !agendamento
           ? 'Escreva com o dia e a hora: "todo dia às 18h", "toda segunda às 8h", "amanhã às 14h".'
-          : "A IA monta o plano numa conversa do projeto. Você confere e clica em Agendar."}
+          : tipo === "email"
+            ? "Pelo Google conectado em Ferramentas, só lendo. A IA monta o plano numa conversa do projeto, e o texto de cada e-mail chega a ela como texto de fora."
+            : "A IA monta o plano numa conversa do projeto. Você confere e clica em Agendar."}
       </p>
       <div className="acoes">
         <span className="mola" />

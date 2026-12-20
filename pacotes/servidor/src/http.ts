@@ -9,7 +9,9 @@
  *                      /tentar, /desfazer; GET /log: a conversa inteira em Markdown (D115)
  *   /api/pedidos/<id>  POST {permitir, tudo?}: a resposta da pessoa a um pedido de confirmação
  *   /api/resumo       GET (?desde=<ISO>): o que rodou sozinho (horário ou gatilho), sem chamar IA
- *   /api/gatilhos      GET; POST {sessao, gatilho}; POST /<id>/ativar, /pausar, /remover
+ *   /api/gatilhos      GET; POST {sessao, gatilho}; POST /<id>/ativar, /pausar, /remover, /chave
+ *                      POST /<id>/chamar: o webhook (D124), com "Authorization: Bearer <chave>" e
+ *                      um texto (JSON {"texto": …}, outro JSON ou texto puro)
  *   /api/projetos      POST {nome, pasta?}: cria; POST /mudar, /juntar, /tirar, /esquecer e /abrir
  *                      {pasta, …} (D120). A lista vem com a das conversas, em /api/sessoes
  *   /api/pastas        GET ?caminho=: as pastas dentro de uma pasta (o seletor de pasta);
@@ -66,7 +68,7 @@ import { criarCodex } from "./codex";
 import { type Cofre, criarCofre } from "./cofre";
 import { type Copias, criarCopias } from "./copias";
 import { montarDiagnostico } from "./diagnostico";
-import { criarGatilhos } from "./gatilhos";
+import { criarGatilhos, emailsDaBusca, LIMITES_DE_FORA } from "./gatilhos";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
 import { clienteGoogleEmbutido, comecarLogin, type LoginPendente, lerCredencialGoogle, revogarGoogle, terminarLogin, testarGoogle } from "./google";
 import { criarGoogleMcp } from "./google-mcp";
@@ -210,12 +212,12 @@ async function lerCorpo(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-async function lerBytes(req: IncomingMessage, limite: number): Promise<Uint8Array> {
+async function lerBytes(req: IncomingMessage, limite: number, grandeDemais = "O anexo passa de 25 MB."): Promise<Uint8Array> {
   const partes: Buffer[] = [];
   let tamanho = 0;
   for await (const parte of req) {
     tamanho += (parte as Buffer).length;
-    if (tamanho > limite) throw new ErroHttp(413, "O anexo passa de 25 MB.");
+    if (tamanho > limite) throw new ErroHttp(413, grandeDemais);
     partes.push(parte as Buffer);
   }
   return new Uint8Array(Buffer.concat(partes));
@@ -324,7 +326,16 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   const gatilhos = criarGatilhos({
     banco,
     permissoes,
-    rodar: (id, motivo, detalhe) => sessoes.rodarPlanoGuardado(id, motivo, detalhe),
+    rodar: (id, motivo, detalhe, deFora) => sessoes.rodarPlanoGuardado(id, motivo, detalhe, deFora),
+    cofre,
+    // D124: o gatilho de e-mail lê o Gmail pela conexão oficial do Google (só a busca, que não muda nada).
+    buscarEmails: async (consulta) => {
+      if (!google.conta()) throw new Error("o Google não está conectado");
+      if (!google.ferramenta("google__gmail__search_threads")) await google.atualizarFerramentas();
+      const r = await google.chamar("google__gmail__search_threads", { query: consulta }, async () => undefined);
+      if (r.erro) throw new Error(r.texto.slice(0, 200) || "o Gmail recusou a busca");
+      return emailsDaBusca(r.texto);
+    },
     pastaDaConversa: (id) => {
       try {
         return sessoes.pastaDaConversa(id);
@@ -515,9 +526,27 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     const partes = caminho.slice("/api/gatilhos".length).split("/").filter(Boolean).map(decodeURIComponent);
     if (req.method === "GET" && !partes.length) return enviarJson(res, 200, { gatilhos: gatilhos.lista() });
     if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+    // D124: o webhook. Outro programa deste computador chama, com a chave e um texto.
+    if (partes.length === 2 && partes[1] === "chamar") {
+      const chave = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization ?? ""))?.[1] ?? "";
+      const bruto = Buffer.from(await lerBytes(req, LIMITES_DE_FORA.texto * 4 + 4_096, `O texto passa de ${LIMITES_DE_FORA.texto.toLocaleString("pt-BR")} caracteres.`)).toString("utf8");
+      let texto = bruto.trim();
+      if (/json/i.test(String(req.headers["content-type"] ?? "")) && texto) {
+        try {
+          const json = JSON.parse(texto) as unknown;
+          texto = json && typeof json === "object" && typeof (json as { texto?: unknown }).texto === "string" ? (json as { texto: string }).texto.trim() : JSON.stringify(json, null, 2);
+        } catch {
+          throw new ErroHttp(400, "JSON inválido.");
+        }
+      }
+      const r = gatilhos.chamar(partes[0]!, chave, texto);
+      if (!r.ok) throw new ErroHttp(r.status, r.mensagem);
+      return enviarJson(res, 202, { estado: r.estado, ...(r.execucao ? { execucao: r.execucao } : {}) });
+    }
     const corpo = objeto(await lerCorpo(req));
     if (!partes.length) return enviarJson(res, 200, { gatilho: await comErro400(() => gatilhos.criar(textoDe(corpo.sessao), corpo.gatilho)) });
     const [id, acao] = partes;
+    if (acao === "chave") return enviarJson(res, 200, { chave: await comErro400(() => gatilhos.novaChave(id!)) });
     if (acao === "ativar" || acao === "pausar") return enviarJson(res, 200, { gatilho: await comErro400(() => gatilhos.ativar(id!, acao === "ativar")) });
     if (acao === "remover") {
       gatilhos.remover(id!);

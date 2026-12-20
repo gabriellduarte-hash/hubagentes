@@ -109,6 +109,8 @@ No menu ⋯ da conversa, ou em Programado na página do projeto, o plano guardad
 - **por um gatilho:**
   - um arquivo novo ou mudado numa pasta ou nas subpastas dela (até 3 níveis). Também dá para pedir por
     texto: "quando chegar um .csv na pasta entrada, compare as vendas";
+  - um e-mail que chega no Gmail, de um remetente ou com uma palavra no assunto;
+  - outro programa deste computador chamando o endereço da tarefa (webhook), com uma chave;
   - um commit num repositório;
   - o fim de outra conversa;
   - as IAs falhando demais nas últimas 24 horas.
@@ -120,6 +122,14 @@ O gatilho de arquivo (D122):
 - não dispara com o que a própria conversa escreveu;
 - guarda o que chegou durante uma execução para a próxima;
 - se a tarefa salva o próprio arquivo que a dispara, para na segunda vez e mostra o motivo.
+
+O e-mail e o webhook (D124):
+- o e-mail usa a conexão do Google em Ferramentas, só lendo, e precisa de um filtro. O hub olha a cada 2
+  minutos, e só o que chega depois de ligar começa a tarefa. Os anexos ainda não vão para a pasta;
+- o webhook só aceita programas deste computador, com a chave da tarefa, até 30 vezes por hora. A chave
+  aparece uma vez; "Nova chave" troca;
+- o texto que chega por eles vai para a IA como texto de fora, nunca como instrução, e o "Permitir tudo
+  nesta conversa" não vale nessas execuções.
 
 O Duet e os dots não entram no Agendado, por enquanto
 ([`docs/agendado-e-agentes.md`](docs/agendado-e-agentes.md)).
