@@ -63,6 +63,9 @@ const TAMBEM_NOMES = conjunto("pesquisa lista compara analisa envia de ajuste");
 
 const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
+/** "do iniciante ao avançado", "Norte e Sul": cortar depois da primeira metade muda o sentido. */
+const CONTINUA = conjunto("a ao aos ate e ou");
+
 /** Corta no limite, sem parar no meio de uma palavra nem numa de ligação ("Comparar preços e"). */
 function encurtar(p: readonly string[]): string {
   const ficam: string[] = [];
@@ -70,7 +73,13 @@ function encurtar(p: readonly string[]): string {
     if (ficam.length && [...ficam, palavra].join(" ").length > LIMITE) break;
     ficam.push(palavra);
   }
-  while (ficam.length > 1 && (ficam.length < p.length || LIGACOES.has(limpa(ficam.at(-1)!))) && LIGACOES.has(limpa(ficam.at(-1)!))) ficam.pop();
+  const cortou = ficam.length < p.length;
+  while (ficam.length > 1 && LIGACOES.has(limpa(ficam.at(-1)!))) ficam.pop();
+  if (cortou && CONTINUA.has(limpa(p[ficam.length]!))) {
+    // A expressão sai inteira, se antes dela sobrar um nome com pelo menos duas palavras que dizem algo.
+    const i = ficam.findLastIndex((x) => LIGACOES.has(limpa(x)));
+    if (i > 0 && ficam.slice(0, i).filter((x) => !LIGACOES.has(limpa(x))).length > 1) ficam.length = i;
+  }
   const nome = ficam.join(" ").replace(/[\s,;:.!?–—-]+$/u, "");
   return nome.length > LIMITE ? `${nome.slice(0, LIMITE - 1)}…` : nome;
 }

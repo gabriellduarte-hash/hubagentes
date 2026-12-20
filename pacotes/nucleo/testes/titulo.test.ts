@@ -22,6 +22,8 @@ describe("D118: o nome de uma conversa", () => {
     ["Mude o título da página", "Mudança do título da página"],
     ["Transforme o PDF em planilha", "PDF em planilha"],
     ["Ajuste de estoque", "Ajuste de estoque"],
+    ["Pesquise cursos de Python do iniciante ao avançado", "Pesquisa de cursos de Python"],
+    ["Monte um relatório de vendas das lojas do Norte e do Sul", "Relatório de vendas das lojas"],
     ["O que é um CSV?", "CSV"],
     ["qual a capital da França?", "Capital da França"],
     ["\n# Crie uma planilha\nmais coisa", "Planilha"],
