@@ -46,7 +46,7 @@ Na máquina limpa não precisa de Node: o app já traz tudo. O roteiro completo 
 
 1. **Primeiro uso.** Abra o hubagentes pelo menu Iniciar: sem IA, ele abre na página IAs.
 2. **Uma IA.** Escolha uma destas:
-   - o **Codex**, o **Claude Code** ou o **Antigravity**. **No app:** clique em "Instalar" na IA
+   - o **Codex**, o **Claude Code**, o **Antigravity** ou o **Grok Build**. **No app:** clique em "Instalar" na IA
      da sua conta e espere as linhas do instalador terminarem. Depois, "Entrar no navegador". Se a
      página de login mostrar um código, cole no app. Nada para digitar no PowerShell. O Claude
      Code no Windows precisa do Git for Windows;

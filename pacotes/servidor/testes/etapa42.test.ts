@@ -314,7 +314,7 @@ describe("Etapa 42: pelo painel (/api/ia/clis)", () => {
       return { status: r.status, corpo: (await r.json()) as Record<string, unknown> };
     };
     const procurados = (await post("procurar", {})).corpo.clis as { cli: string; caminho?: string }[];
-    expect(procurados.map((c) => c.cli)).toEqual(["codex", "claude_code", "antigravity"]);
+    expect(procurados.map((c) => c.cli)).toEqual(["codex", "claude_code", "antigravity", "grok"]);
     expect(procurados[0]!.caminho).toBe(doNpm);
     expect((await post("instalar", { cli: "antigravity" })).status).toBe(200);
     const estado = async () => ((await (await fetch(`${hub.url}/api/ia/clis`)).json()) as { clis: { cli: string; instalacao?: { fase: string }; caminho?: string }[] }).clis;

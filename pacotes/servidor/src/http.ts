@@ -712,7 +712,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   async function tratarClis(acao: string, corpo: Record<string, unknown>): Promise<unknown> {
     const cli = CLIS.find((c) => c === corpo.cli);
     if (acao === "procurar") return { clis: await clis.procurarTodos() };
-    if (!cli) throw new ErroHttp(400, "Diga qual IA: codex, claude_code ou antigravity.");
+    if (!cli) throw new ErroHttp(400, "Diga qual IA: codex, claude_code, antigravity ou grok.");
     if (acao === "instalar") return { instalacao: clis.instalar(cli, { atualizar: corpo.atualizar === true }) };
     if (acao === "cancelar") {
       clis.cancelarInstalacao(cli);

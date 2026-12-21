@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidatosRecomendados, conversar, detectarProvedor, ErroMotor, erroDoProvedor, listarModelos, type ModeloIa, modeloDoPerfil, modeloReserva, testarIa } from "../src";
+import { adaptadorDaIa, candidatosRecomendados, conversar, detectarProvedor, ErroMotor, erroDoProvedor, listarModelos, type ModeloIa, modeloDoPerfil, modeloReserva, nomeCurto, PROVEDORES, testarIa, tipoDeIa } from "../src";
 
 const m = (...ids: string[]): ModeloIa[] => ids.map((id) => ({ id, nome: id }));
 
@@ -107,16 +107,19 @@ describe("perfis de modelo e modelo reserva (etapa 4)", () => {
 });
 
 describe("conexão fluida (rodada v5)", () => {
-  it("D131: o Grok lista os modelos da xAI e recomenda um Grok de texto", async () => {
+  it("D133: o Grok entra pelo Grok Build (CLI oficial, sem chave): o núcleo não chama a API da xAI", async () => {
     const pedidos: string[] = [];
-    const buscar = (async (url: string, init?: RequestInit) => {
-      pedidos.push(`${url} ${new Headers(init?.headers).get("authorization")}`);
-      return new Response(JSON.stringify({ data: [{ id: "grok-imagine-image" }, { id: "grok-3-mini" }, { id: "grok-4" }, { id: "grok-4-fast" }] }), { headers: { "content-type": "application/json" } });
+    const buscar = (async (url: string) => {
+      pedidos.push(url);
+      return new Response("{}");
     }) as typeof fetch;
-    const modelos = await listarModelos("grok", "xai-chave", buscar);
-    expect(pedidos).toEqual(["https://api.x.ai/v1/models Bearer xai-chave"]);
-    expect(modelos.map((m) => m.id)).not.toContain("grok-imagine-image");
-    expect(candidatosRecomendados("grok", modelos)[0]!.id).toBe("grok-4");
+    expect(await listarModelos("grok", "", buscar)).toEqual([{ id: "padrão", nome: "Modelo padrão do Grok Build", recomendado: true }]);
+    expect(pedidos).toEqual([]);
+    expect(PROVEDORES.grok).toMatchObject({ nome: "Grok Build (xAI)", conecta: "app", plano: "assinatura", base: "" });
+    expect(PROVEDORES.grok.prefixo).toBeUndefined();
+    expect(tipoDeIa("grok")).toBe("assinatura");
+    expect(adaptadorDaIa("grok")).toBe("acp");
+    expect(nomeCurto("grok")).toBe("Grok Build");
   });
 
   it("descobre a IA pela chave colada", () => {
@@ -124,7 +127,8 @@ describe("conexão fluida (rodada v5)", () => {
     expect(detectarProvedor("  AIzaSyXYZ ").provedor).toBe("gemini");
     // D132: o Groq saiu do hub; a chave dele não é reconhecida.
     expect(detectarProvedor("gsk_123").provedor).toBeUndefined();
-    expect(detectarProvedor("xai-abc123").provedor).toBe("grok");
+    // D133: a chave da xAI não conecta: o Grok entra pelo Grok Build, com a conta.
+    expect(detectarProvedor("xai-abc123")).toEqual({ aviso: expect.stringMatching(/Grok Build/) });
     expect(detectarProvedor("github_pat_11AB").provedor).toBe("github");
     expect(detectarProvedor("sk-proj-123").provedor).toBe("openai");
     expect(detectarProvedor("a".repeat(32)).provedor).toBe("mistral");

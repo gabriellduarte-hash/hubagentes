@@ -16,7 +16,11 @@
  * - **O que o hub não controla:** o hub não tira ferramentas de um agente ACP. O que ele fizer sem
  *   pedir permissão fica registrado na conversa, marcado "sem pedir ao hub".
  * - **O login** é do próprio agente: o hub nunca vê a conta. Se ele pedir login, o hub diz para
- *   entrar pelo terminal dele.
+ *   entrar pelo terminal dele (ou, num agente que o hub instala, pelo botão da página IAs).
+ *   D133: o hub pode pedir ao agente que use o login que ele já guardou (`authenticate`, com um
+ *   dos `authMethods` que ele ofereceu, como o `cached_token` do Grok Build).
+ * - **O modelo:** o hub lê o modelo da sessão nas `configOptions` (categoria "model") que o agente
+ *   devolve ao abrir, para mostrar o modelo de verdade e a lista para escolher.
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -227,12 +231,74 @@ const nomeDoAgente = (inicio: Inicio) => {
   return nome ? `${nome}${inicio.agentInfo?.version ? ` ${inicio.agentInfo.version}` : ""}` : "o agente ACP";
 };
 
-/** Um pedido de login do agente vira a orientação para a pessoa entrar pelo terminal dele. */
-function erroDaSessao(erro: unknown, agente: string): Error {
-  if (erro instanceof ErroDoAgente && (erro.codigo === -32000 || /auth/i.test(erro.message))) {
-    return new ErroMotor("config", `${agente} pede login. Entre nele pelo terminal, como ele ensina, e tente de novo: o hub nunca vê a sua conta.`);
+/** Como o agente entra na conta, para quem o hub conhece (D133). */
+export interface LoginDoAgente {
+  /** O `authMethods[].id` que o hub pede (`authenticate`), se o agente oferecer. */
+  autenticar?: string | undefined;
+  /** O que a pessoa faz quando o agente pede login ("Em IAs, no Grok Build, clique em…"). */
+  comoEntrar?: string | undefined;
+}
+
+const ehPedidoDeLogin = (erro: unknown) => erro instanceof ErroDoAgente && (erro.codigo === -32000 || /auth|login|credential|token/i.test(erro.message));
+
+/** Um pedido de login do agente vira a orientação para a pessoa entrar (pelo terminal dele, ou como o hub ensina). */
+function erroDaSessao(erro: unknown, agente: string, login?: LoginDoAgente): Error {
+  if (ehPedidoDeLogin(erro)) {
+    const como = login?.comoEntrar ?? "Entre nele pelo terminal, como ele ensina,";
+    return new ErroMotor("config", `${agente} pede login. ${como} e tente de novo: o hub nunca vê a sua conta.`);
   }
   return erro instanceof Error ? erro : new Error(String(erro));
+}
+
+/** Pede ao agente que use o login que ele guardou, quando ele oferece esse jeito. */
+async function autenticar(conexao: Conexao, inicio: Inicio, agente: string, login?: LoginDoAgente): Promise<void> {
+  const id = login?.autenticar;
+  if (!id || !(inicio.authMethods ?? []).some((m) => objeto(m).id === id)) return;
+  await conexao.pedir("authenticate", { methodId: id, _meta: { headless: true } }, ESPERA_PARA_ABRIR).catch((erro: unknown) => {
+    // Qualquer recusa aqui é de login: o agente não tem a conta guardada.
+    if (erro instanceof ErroDoAgente) throw erroDaSessao(new ErroDoAgente(-32000, erro.message), agente, login);
+    throw erro;
+  });
+}
+
+/** Um modelo que o agente oferece na sessão. */
+export interface ModeloDoAgente {
+  id: string;
+  nome: string;
+}
+
+/**
+ * O modelo da sessão e os que o agente oferece: das `configOptions` (a opção de categoria ou id
+ * "model", com as opções soltas ou em grupos) ou do formato antigo (`models`).
+ */
+export function modeloDaSessao(resposta: unknown): { atual?: string; opcoes: ModeloDoAgente[] } | undefined {
+  const r = objeto(resposta);
+  const config = (Array.isArray(r.configOptions) ? r.configOptions : []).map(objeto).find((o) => o.category === "model" || o.id === "model");
+  if (config) {
+    const opcoes: ModeloDoAgente[] = [];
+    const juntar = (lista: unknown) => {
+      for (const item of (Array.isArray(lista) ? lista : []).map(objeto)) {
+        if (Array.isArray(item.options)) juntar(item.options);
+        else {
+          const id = texto(item.value);
+          if (id && !opcoes.some((o) => o.id === id)) opcoes.push({ id, nome: texto(item.name) ?? id });
+        }
+      }
+    };
+    juntar(config.options);
+    const atual = texto(config.currentValue);
+    return { ...(atual ? { atual } : {}), opcoes };
+  }
+  const antigo = objeto(r.models);
+  if (Object.keys(antigo).length) {
+    const opcoes = (Array.isArray(antigo.availableModels) ? antigo.availableModels : []).map(objeto).flatMap((m) => {
+      const id = texto(m.modelId);
+      return id ? [{ id, nome: texto(m.name) ?? id }] : [];
+    });
+    const atual = texto(antigo.currentModelId);
+    return { ...(atual ? { atual } : {}), opcoes };
+  }
+  return undefined;
 }
 
 export interface TesteDoAcp {
@@ -241,13 +307,17 @@ export interface TesteDoAcp {
   carregaSessao: boolean;
   /** As ferramentas do hub chegam a ele (MCP por HTTP). */
   ferramentasDoHub: boolean;
+  /** O modelo da sessão nova (D133), quando o agente diz. */
+  modelo?: string | undefined;
+  /** Os modelos que o agente oferece (D133). */
+  modelos?: ModeloDoAgente[] | undefined;
 }
 
 /**
  * Etapa 49: o teste da conexão: abre o agente, confere a versão e abre uma sessão (sem mandar
  * pedido nenhum, para não gastar a cota da pessoa).
  */
-export async function testarAcp(comando: readonly string[], cwd: string): Promise<TesteDoAcp> {
+export async function testarAcp(comando: readonly string[], cwd: string, login?: LoginDoAgente): Promise<TesteDoAcp> {
   const conexao = abrirConexao(
     comando,
     cwd,
@@ -259,10 +329,18 @@ export async function testarAcp(comando: readonly string[], cwd: string): Promis
   try {
     const inicio = await iniciar(conexao);
     const agente = nomeDoAgente(inicio);
-    await conexao.pedir("session/new", { cwd, mcpServers: [] }, ESPERA_PARA_ABRIR).catch((erro: unknown) => {
-      throw erroDaSessao(erro, agente);
+    await autenticar(conexao, inicio, agente, login);
+    const nova = await conexao.pedir("session/new", { cwd, mcpServers: [] }, ESPERA_PARA_ABRIR).catch((erro: unknown) => {
+      throw erroDaSessao(erro, agente, login);
     });
-    return { agente, carregaSessao: !!inicio.agentCapabilities?.loadSession, ferramentasDoHub: !!inicio.agentCapabilities?.mcpCapabilities?.http };
+    const modelo = modeloDaSessao(nova);
+    return {
+      agente,
+      carregaSessao: !!inicio.agentCapabilities?.loadSession,
+      ferramentasDoHub: !!inicio.agentCapabilities?.mcpCapabilities?.http,
+      ...(modelo?.atual ? { modelo: modelo.atual } : {}),
+      ...(modelo?.opcoes.length ? { modelos: modelo.opcoes } : {}),
+    };
   } finally {
     conexao.fechar();
   }
@@ -321,7 +399,7 @@ export function pedidoDaChamada(c: Pick<Chamada, "titulo" | "tipo" | "entrada" |
   };
 }
 
-export interface RodadaNoAcp {
+export interface RodadaNoAcp extends LoginDoAgente {
   comando: readonly string[];
   cwd: string;
   instrucoes: string;
@@ -344,6 +422,8 @@ export interface RodadaNoAcp {
 export interface ResultadoDoAcp {
   texto: string;
   agente: string;
+  /** O modelo da sessão (D133), quando o agente diz. */
+  modelo?: string | undefined;
   ms: number;
   parada: "end_turn" | "max_tokens" | "max_turn_requests";
 }
@@ -358,6 +438,7 @@ export async function rodarNoAcp(r: RodadaNoAcp): Promise<ResultadoDoAcp> {
   /** Enquanto `session/load` repete a conversa de antes, as atualizações não contam. */
   let carregando = false;
   let textoFinal = "";
+  let modelo: string | undefined;
   const chamadas = new Map<string, Chamada>();
 
   const avisarFim = (c: Chamada) => {
@@ -408,6 +489,11 @@ export async function rodarNoAcp(r: RodadaNoAcp): Promise<ResultadoDoAcp> {
           return t ? [{ texto: t, estado: ESTADO_DO_AFAZER[texto(e.status) ?? ""] ?? "falta" }] : [];
         });
         r.aoAfazeres?.(itens);
+        return;
+      }
+      case "config_option_update": {
+        const atual = modeloDaSessao(u)?.atual;
+        if (atual) modelo = atual;
         return;
       }
       case "usage_update": {
@@ -464,13 +550,17 @@ export async function rodarNoAcp(r: RodadaNoAcp): Promise<ResultadoDoAcp> {
   try {
     const abertura = await iniciar(conexao);
     const agente = nomeDoAgente(abertura);
+    await autenticar(conexao, abertura, agente, r);
     const mcpServers = r.gateway && abertura.agentCapabilities?.mcpCapabilities?.http ? [{ type: "http", name: "hubagentes", url: r.gateway.url, headers: [] }] : [];
     // Continuar a conversa: só se o agente sabe carregar uma sessão; senão, uma nova (o pedido vai inteiro).
     if (r.retomar && abertura.agentCapabilities?.loadSession) {
       carregando = true;
       sessao = r.retomar;
       const ok = await conexao.pedir("session/load", { sessionId: r.retomar, cwd: r.cwd, mcpServers }, ESPERA_PARA_ABRIR).then(
-        () => true,
+        (carregada) => {
+          modelo = modeloDaSessao(carregada)?.atual ?? modelo;
+          return true;
+        },
         () => false,
       );
       carregando = false;
@@ -479,9 +569,10 @@ export async function rodarNoAcp(r: RodadaNoAcp): Promise<ResultadoDoAcp> {
     }
     if (!sessao) {
       const nova = await conexao.pedir<{ sessionId?: string }>("session/new", { cwd: r.cwd, mcpServers }, ESPERA_PARA_ABRIR).catch((erro: unknown) => {
-        throw erroDaSessao(erro, agente);
+        throw erroDaSessao(erro, agente, r);
       });
       if (!nova?.sessionId) throw new ErroMotor("resposta", `${agente} não abriu a sessão.`);
+      modelo = modeloDaSessao(nova)?.atual ?? modelo;
       sessao = nova.sessionId;
       r.aoSessao?.(sessao, false);
     }
@@ -500,6 +591,7 @@ export async function rodarNoAcp(r: RodadaNoAcp): Promise<ResultadoDoAcp> {
     return {
       texto: textoFinal.trim(),
       agente,
+      ...(modelo ? { modelo } : {}),
       ms: Date.now() - comeco,
       parada: parada === "max_tokens" || parada === "max_turn_requests" ? parada : "end_turn",
     };

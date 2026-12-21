@@ -11,15 +11,19 @@ anote onde e tire um print: isso também é resultado do teste.
 1. **Terminal**, na pasta do projeto: `npm install` e depois `npm run hub`. O painel abre em
    http://localhost:4321.
    - No Windows, também dá para testar pelo instalador que o CI gera ([windows.md](windows.md)).
-2. **Contas:** tenha à mão o login de pelo menos uma IA: ChatGPT (Codex), Claude (Claude Code) ou
-   Google (Antigravity). Uma chave grátis (Gemini ou Mistral) também serve.
+2. **Contas:** tenha à mão o login de pelo menos uma IA: ChatGPT (Codex), Claude (Claude Code),
+   Google (Antigravity) ou grok.com (Grok Build). Uma chave grátis (Gemini ou Mistral) também serve.
 
 ## 1. As IAs e as ferramentas
 
 **Painel:** sem nenhuma IA, o painel abre na página IAs.
 
-- [ ] As linhas do Codex, do Claude Code e do Antigravity mostram um botão só por vez: "Instalar" ou
-      "Entrar no navegador". Quem já entrou aparece em "Conectadas".
+- [ ] As linhas do Codex, do Claude Code, do Antigravity e do Grok Build mostram um botão só por vez:
+      "Instalar" ou "Entrar no navegador". Quem já entrou aparece em "Conectadas".
+- [ ] **Grok Build (D133):** "Instalar" pôs o `grok` em `~/.grok/bin`; "Entrar" abriu o login do
+      grok.com e voltou sozinho para "Conectadas", com o nome do modelo (por exemplo, "Grok 4.5").
+      "Testar" respondeu sem gastar pedido. Uma pergunta respondida pelo Grok Build mostra
+      "Grok Build" e o modelo. Anote se o plano grátis recusou por limite.
 - [ ] "Entrar no navegador" abriu o login da própria IA e terminou em "Conectadas", com a versão.
 - [ ] Uma chave grátis (Gemini ou Mistral) conectou.
 - [ ] "Testar" mostrou em quanto tempo a IA respondeu, e "Tornar principal" mudou a principal.

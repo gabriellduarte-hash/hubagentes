@@ -1,6 +1,7 @@
 /**
- * Etapa 42 (D103): as IAs de terminal (Codex, Claude Code e o Antigravity do Google, o `agy`)
- * achadas, instaladas e logadas pelo hub, sem a pessoa copiar comandos para o terminal.
+ * Etapa 42 (D103): as IAs de terminal (Codex, Claude Code, o Antigravity do Google, o `agy`, e o
+ * Grok Build da xAI, o `grok`, D133) achadas, instaladas e logadas pelo hub, sem a pessoa copiar
+ * comandos para o terminal.
  *
  * - **Achar antes de instalar:** o hub procura cada programa nas pastas dos instaladores oficiais,
  *   do npm (com nvm, Volta, pnpm, bun), do Homebrew, do WinGet e no PATH, e confere cada cópia
@@ -12,12 +13,14 @@
  * - **A pasta é do hub:** ao instalar, o hub diz ao instalador oficial onde pôr o programa (Codex:
  *   CODEX_INSTALL_DIR; agy: --dir / -d). É a pasta oficial de cada um, a mesma que o instalador
  *   usaria: se a pessoa instalar pelo terminal depois, cai na mesma cópia, não numa segunda. O
- *   instalador do Claude Code não deixa escolher (sempre ~/.local/bin).
+ *   instalador do Claude Code não deixa escolher (sempre ~/.local/bin); o do Grok Build também não
+ *   (sempre ~/.grok/bin, com um link em ~/.local/bin).
  * - **Instalar:** o hub baixa o script oficial (o mesmo do `curl … | bash` e do `irm … | iex` das
  *   documentações), roda sem perguntas e mostra as linhas no progresso. O próprio script confere o
  *   download (sha256 ou sha512).
  * - **Entrar:** o login é do próprio programa; o hub nunca vê senha nem token. Claude Code:
- *   `claude auth login`; agy: `agy login --no-browser`. O hub lê o endereço da página de login, o
+ *   `claude auth login`; agy: `agy login --no-browser`; Grok Build: `grok login` (abre o navegador
+ *   sozinho, sem código). O hub lê o endereço da página de login, o
  *   painel abre no navegador e, se a página mostrar um código, a pessoa cola no hub, que passa ao
  *   programa. Se o programa não aceitar o login assim, o hub abre o login numa janela de terminal.
  *   O Codex entra pelo app-server (codex.ts).
@@ -29,8 +32,8 @@ import { delimiter, dirname, join, win32 } from "node:path";
 import { lerConfig, mudarConfig } from "./integracoes";
 import { comandoParaRodar, encerrarProcesso, localizarPrograma } from "./programas";
 
-export type Cli = "codex" | "claude_code" | "antigravity";
-export const CLIS = ["codex", "claude_code", "antigravity"] as const satisfies readonly Cli[];
+export type Cli = "codex" | "claude_code" | "antigravity" | "grok";
+export const CLIS = ["codex", "claude_code", "antigravity", "grok"] as const satisfies readonly Cli[];
 
 /** Por onde a cópia foi instalada (pela pasta onde está). */
 export type OrigemDaCopia = "oficial" | "npm" | "homebrew" | "winget" | "app" | "caminho" | "ambiente";
@@ -79,7 +82,7 @@ export interface EstadoDoCli {
   doHub: boolean;
   /** Onde o hub instala. */
   pasta: string;
-  /** O instalador não deixa escolher a pasta (o Claude Code). */
+  /** O instalador não deixa escolher a pasta (o Claude Code e o Grok Build). */
   pastaFixa: boolean;
   /** Todas as cópias achadas, a escolhida primeiro. */
   copias: CopiaDoCli[];
@@ -144,7 +147,7 @@ export interface ClisDoHub {
   /** Instala (ou atualiza) pelo instalador oficial. Achando uma cópia que funciona, não instala outra. */
   instalar(cli: Cli, opcoes?: { atualizar?: boolean }): ProgressoDaInstalacao;
   cancelarInstalacao(cli: Cli): void;
-  /** Começa o login do programa (Claude Code e agy). Espera o endereço da página por uns segundos. */
+  /** Começa o login do programa (Claude Code, agy e Grok Build). Espera o endereço da página por uns segundos. */
   entrar(cli: Exclude<Cli, "codex">): Promise<LoginDoCli>;
   /** O código que a página de login mostrou, para o programa. */
   codigo(cli: Exclude<Cli, "codex">, texto: string): LoginDoCli;
@@ -155,17 +158,22 @@ export interface ClisDoHub {
   parar(): void;
 }
 
-const NOMES: Record<Cli, string> = { codex: "Codex", claude_code: "Claude Code", antigravity: "Antigravity" };
+const NOMES: Record<Cli, string> = { codex: "Codex", claude_code: "Claude Code", antigravity: "Antigravity", grok: "Grok Build" };
 /** O nome do programa no terminal. */
-export const PROGRAMAS: Record<Cli, string> = { codex: "codex", claude_code: "claude", antigravity: "agy" };
+export const PROGRAMAS: Record<Cli, string> = { codex: "codex", claude_code: "claude", antigravity: "agy", grok: "grok" };
 /** O comando de mentira dos testes e do hub de teste. */
-const VARIAVEIS: Record<Cli, string> = { codex: "HUBAGENTES_CODEX", claude_code: "HUBAGENTES_CLAUDE_CODE", antigravity: "HUBAGENTES_AGY" };
+const VARIAVEIS: Record<Cli, string> = { codex: "HUBAGENTES_CODEX", claude_code: "HUBAGENTES_CLAUDE_CODE", antigravity: "HUBAGENTES_AGY", grok: "HUBAGENTES_GROK" };
+/** Os instaladores que não deixam escolher a pasta. */
+const PASTA_FIXA: ReadonlySet<Cli> = new Set(["claude_code", "grok"]);
 
 /**
  * Os instaladores oficiais (conferidos nas documentações e nos scripts em 2026-12-17):
  * - Claude Code: claude.ai/install.sh | install.ps1 → ~/.local/bin/claude (sem escolha de pasta).
  * - Codex: chatgpt.com/codex/install.sh | install.ps1 → CODEX_INSTALL_DIR (CODEX_NON_INTERACTIVE=1).
  * - agy: antigravity.google/cli/install.sh (--dir) | install.ps1 (-d).
+ * - Grok Build (D133, conferido em docs.grok.com/build em 2026-12-21): x.ai/cli/unified/install.sh |
+ *   install.ps1 → ~/.grok/bin/grok (o .sh põe um link em ~/.local/bin). Os dois conferem o sha256 e
+ *   não perguntam nada. A pasta muda só com GROK_HOME, que muda também o login: o hub não mexe.
  */
 function receitasOficiais(windows: boolean): Record<Cli, Receita> {
   const powershell = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"];
@@ -176,12 +184,14 @@ function receitasOficiais(windows: boolean): Record<Cli, Receita> {
       claude_code: { url: "https://claude.ai/install.ps1", interpretador: powershell, extensao: ".ps1", args: () => [], env: nada },
       codex: { url: "https://chatgpt.com/codex/install.ps1", interpretador: powershell, extensao: ".ps1", args: () => [], env: codexEnv },
       antigravity: { url: "https://antigravity.google/cli/install.ps1", interpretador: powershell, extensao: ".ps1", args: (pasta) => ["-d", pasta], env: nada },
+      grok: { url: "https://x.ai/cli/unified/install.ps1", interpretador: powershell, extensao: ".ps1", args: () => [], env: nada },
     };
   }
   return {
     claude_code: { url: "https://claude.ai/install.sh", interpretador: ["bash"], extensao: ".sh", args: () => [], env: nada },
     codex: { url: "https://chatgpt.com/codex/install.sh", interpretador: ["sh"], extensao: ".sh", args: () => [], env: codexEnv },
     antigravity: { url: "https://antigravity.google/cli/install.sh", interpretador: ["bash"], extensao: ".sh", args: (pasta) => ["--dir", pasta], env: nada },
+    grok: { url: "https://x.ai/cli/unified/install.sh", interpretador: ["bash"], extensao: ".sh", args: () => [], env: nada },
   };
 }
 
@@ -190,10 +200,16 @@ export function receitaOficial(cli: Cli, plataforma: NodeJS.Platform = process.p
   return receitasOficiais(plataforma === "win32")[cli];
 }
 
-/** O login de cada programa: como começar, como saber se entrou, e se abre o navegador sozinho. */
-const LOGINS: Record<Exclude<Cli, "codex">, { entrar: string[]; status: string[]; abreSozinho: boolean }> = {
-  claude_code: { entrar: ["auth", "login"], status: ["auth", "status"], abreSozinho: true },
-  antigravity: { entrar: ["login", "--no-browser"], status: ["login", "--status"], abreSozinho: false },
+/**
+ * O login de cada programa: como começar, como saber se entrou (sem `status`: pelo arquivo do
+ * login), se abre o navegador sozinho e se a página pode mostrar um código para colar no hub.
+ * Grok Build: `grok login` abre o navegador e volta sozinho; não há comando de status, e o login
+ * fica em ~/.grok/auth.json (o hub só confere se o arquivo existe, nunca lê).
+ */
+const LOGINS: Record<Exclude<Cli, "codex">, { entrar: string[]; status?: string[]; abreSozinho: boolean; pedeCodigo: boolean }> = {
+  claude_code: { entrar: ["auth", "login"], status: ["auth", "status"], abreSozinho: true, pedeCodigo: true },
+  antigravity: { entrar: ["login", "--no-browser"], status: ["login", "--status"], abreSozinho: false, pedeCodigo: true },
+  grok: { entrar: ["login"], abreSozinho: true, pedeCodigo: false },
 };
 
 /** "2.1.400 (Claude Code)", "codex-cli 0.98.0" → "2.1.400", "0.98.0". */
@@ -273,8 +289,12 @@ export function criarClis(op: OpcoesClis): ClisDoHub {
   const local = ambiente.LOCALAPPDATA ?? caminhos.join(casa, "AppData", "Local");
   const roaming = ambiente.APPDATA ?? caminhos.join(casa, "AppData", "Roaming");
 
+  /** A pasta do Grok Build (GROK_HOME, quando a pessoa mudou; o login fica nela também). */
+  const pastaDoGrok = () => ambiente.GROK_HOME || caminhos.join(casa, ".grok");
+
   /** Onde o hub instala cada um (a pasta oficial). */
   const pastaDoHub = (cli: Cli): string => {
+    if (cli === "grok") return caminhos.join(pastaDoGrok(), "bin");
     if (windows) {
       if (cli === "codex") return caminhos.join(local, "Programs", "OpenAI", "Codex", "bin");
       if (cli === "antigravity") return caminhos.join(local, "agy", "bin");
@@ -318,6 +338,8 @@ export function criarClis(op: OpcoesClis): ClisDoHub {
       if (cli === "claude_code") lista.push({ pasta: caminhos.join(casa, ".claude", "local"), origem: "npm" });
     } else {
       if (cli === "claude_code") lista.push({ pasta: join(casa, ".claude", "local"), origem: "npm" });
+      // O instalador do Grok Build também põe um link aqui (o mesmo arquivo: conta como uma cópia).
+      if (cli === "grok") lista.push({ pasta: join(casa, ".local", "bin"), origem: "oficial" });
       lista.push(
         { pasta: join(casa, ".npm-global", "bin"), origem: "npm" },
         ...(ambiente.NVM_BIN ? [{ pasta: ambiente.NVM_BIN, origem: "npm" as const }] : []),
@@ -374,7 +396,7 @@ export function criarClis(op: OpcoesClis): ClisDoHub {
       nome: NOMES[cli],
       doHub: false,
       pasta: pastaDoHub(cli),
-      pastaFixa: cli === "claude_code",
+      pastaFixa: PASTA_FIXA.has(cli),
       copias: [],
       doAmbiente: !!doAmbiente(cli),
       ...(guardados[cli] ? { caminho: guardados[cli].caminho, escolha: guardados[cli].escolha, doHub: !!guardados[cli].doHub } : {}),
@@ -393,7 +415,7 @@ export function criarClis(op: OpcoesClis): ClisDoHub {
 
   async function procurarJa(cli: Cli): Promise<EstadoDoCli> {
     const pasta = pastaDoHub(cli);
-    const base = { cli, nome: NOMES[cli], pasta, pastaFixa: cli === "claude_code" };
+    const base = { cli, nome: NOMES[cli], pasta, pastaFixa: PASTA_FIXA.has(cli) };
     const doAmb = doAmbiente(cli);
     if (doAmb) {
       const c = await conferir(doAmb);
@@ -502,7 +524,7 @@ export function criarClis(op: OpcoesClis): ClisDoHub {
         writeFileSync(arquivo, script);
         if (!windows) chmodSync(arquivo, 0o700);
         progresso.fase = "instalando";
-        progresso.linhas.push(cli === "claude_code" ? `Instalando em ${pasta} (a pasta do instalador oficial)` : `Instalando em ${pasta}`);
+        progresso.linhas.push(PASTA_FIXA.has(cli) ? `Instalando em ${pasta} (a pasta do instalador oficial)` : `Instalando em ${pasta}`);
         avisar(cli);
         const [interpretador, ...antes] = receita.interpretador;
         const codigo = await new Promise<number | null>((pronto) => {
@@ -566,7 +588,9 @@ export function criarClis(op: OpcoesClis): ClisDoHub {
   async function logado(cli: Exclude<Cli, "codex">): Promise<boolean | undefined> {
     const programa = programaAchado(cli) ?? ((await procurar(cli)).caminho ? programaAchado(cli) : undefined);
     if (!programa) return undefined;
-    const r = await executar(programa, LOGINS[cli].status, 15_000);
+    const status = LOGINS[cli].status;
+    if (!status) return ehArquivo(caminhos.join(pastaDoGrok(), "auth.json"));
+    const r = await executar(programa, status, 15_000);
     if (r.codigo === null) return undefined;
     if (cli === "claude_code") {
       try {
@@ -621,7 +645,7 @@ export function criarClis(op: OpcoesClis): ClisDoHub {
     const programaDoLogin = achado ?? ((await procurar(cli)).caminho ? programaAchado(cli) : undefined);
     if (!programaDoLogin) throw new Error(`O ${NOMES[cli]} não está instalado. Clique em Instalar primeiro.`);
     const receita = LOGINS[cli];
-    const l: Login = { estado: { fase: "abrindo", abreSozinho: receita.abreSozinho, pedeCodigo: true } };
+    const l: Login = { estado: { fase: "abrindo", abreSozinho: receita.abreSozinho, pedeCodigo: receita.pedeCodigo } };
     logins.set(cli, l);
     if (await logado(cli)) {
       entrou(cli);

@@ -77,7 +77,7 @@ export interface EstadoDasIas {
   reais?: Record<string, string> | undefined;
 }
 
-export type Cli = "codex" | "claude_code" | "antigravity";
+export type Cli = "codex" | "claude_code" | "antigravity" | "grok";
 
 export interface CopiaDoCli {
   caminho: string;

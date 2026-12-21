@@ -26,6 +26,8 @@ export const NOMES_DOS_ADAPTADORES: Record<AdaptadorDeIa, string> = {
 };
 
 export function adaptadorDaIa(provedor: Provedor): AdaptadorDeIa {
+  // D133: o Grok Build fala o ACP (o hub dá o comando, a pessoa entra pelo navegador).
+  if (provedor === "grok") return "acp";
   return provedor === "claude" || provedor === "codex" || provedor === "claude_code" || provedor === "antigravity" || provedor === "acp" ? provedor : "chat";
 }
 

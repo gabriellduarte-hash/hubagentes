@@ -19,7 +19,7 @@ export interface InfoProvedor {
   /**
    * oauth = login com a conta; chave = colar uma chave; local = sem chave (no computador);
    * codex = pelo Codex instalado (o hub abre o login do ChatGPT); app = um programa que a pessoa
-   * instalou e em que ELA entrou (Claude Code, D39): o hub só confere; antigravity = o CLI do
+   * instalou e em que ELA entrou (Claude Code, D39; Grok Build, D133): o hub só confere; antigravity = o CLI do
    * Google (`agy`), com a conta Google da pessoa (Etapa 43, D104). Etapa 42: o hub instala os três.
    * acp = um agente que fala o ACP, pelo comando que a pessoa deu (Etapa 49, D113).
    */
@@ -173,23 +173,25 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     privacidade: "No plano grátis, o Google pode usar o conteúdo para melhorar os produtos. Evite dados reais de clientes.",
     recomendados: [/^gemini-\d+(\.\d+)?-flash$/, /^gemini-flash-latest$/, /^gemini-\d+(\.\d+)?-flash-lite$/, /flash/],
   },
+  // D133: o Grok entra pelo Grok Build, o CLI oficial da xAI, com a conta do grok.com (sem chave).
   grok: {
-    nome: "Grok (xAI)",
-    base: "https://api.x.ai/v1",
-    conecta: "chave",
-    plano: "pago",
+    nome: "Grok Build (xAI)",
+    base: "",
+    conecta: "app",
+    plano: "assinatura",
     navegador: false,
-    criarChave: "https://console.x.ai",
-    rotuloCriar: "Abrir o console da xAI",
-    resumo: "Os modelos Grok, da xAI. Pago por uso: precisa de crédito no console da xAI (a assinatura do X ou do Grok não vale aqui).",
+    criarChave: "https://docs.grok.com/build/overview",
+    rotuloCriar: "Sobre o Grok Build",
+    resumo: "O Grok da xAI pelo Grok Build (o CLI oficial, grok), com a sua conta do grok.com. O plano grátis tem poucos pedidos. Experimental.",
     passos: [
-      "Abra o console da xAI e entre (ou crie a conta).",
-      "Em Billing, adicione crédito.",
-      `Em "API Keys", clique em "Create API Key", dê um nome (por exemplo, ${NOME_DO_APP}), copie e cole aqui.`,
+      "Clique em Instalar: o hub baixa o instalador oficial da xAI.",
+      "Clique em Entrar e entre com a sua conta do grok.com no navegador. O login volta sozinho para o hub.",
     ],
-    prefixo: "xai-",
-    limites: "Cobra por uso. Defina um limite de gasto no console da xAI.",
-    recomendados: [/^grok-\d+(\.\d+)?$/, /^grok-\d+(\.\d+)?-fast/, /^grok-\d+(\.\d+)?-mini/, /^grok-/],
+    limites: "Vale o limite do seu plano no grok.com (o grátis tem poucos pedidos do Grok Build).",
+    privacidade: "O Grok Build trabalha na pasta de trabalho do hub e pede permissão ao hub para mexer em arquivos, rodar comandos e abrir páginas. A conversa de cada etapa fica no próprio Grok Build, para continuar quando você refaz a etapa.",
+    recomendados: ["padrão"],
+    modeloExtra: { id: "padrão", nome: "Modelo padrão do Grok Build" },
+    experimental: true,
   },
   github: {
     nome: "GitHub Models",
@@ -307,7 +309,7 @@ const enderecoOllama = (globalThis as { process?: { env?: Record<string, string 
 if (enderecoOllama) PROVEDORES.ollama.base = `${enderecoOllama.replace(/\/+$/, "")}/v1`;
 
 /** A ordem em que as IAs aparecem: as grátis mais fáceis primeiro. */
-export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "github", "mistral", "ollama", "openai", "claude", "grok", "antigravity", "acp"];
+export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "github", "mistral", "ollama", "openai", "claude", "antigravity", "grok", "acp"];
 
 /**
  * De qual IA é a chave, pelo jeito que ela começa (para a pessoa só colar). Sem certeza,
@@ -319,7 +321,7 @@ export function detectarProvedor(chave: string): { provedor?: Provedor; aviso?: 
   if (c.startsWith("AIza")) return { provedor: "gemini" };
   if (c.startsWith("github_pat_") || c.startsWith("ghp_")) return { provedor: "github" };
   if (c.startsWith("sk-ant-")) return { aviso: "É uma chave da Anthropic (Claude): ainda não está entre as IAs do hub." };
-  if (c.startsWith("xai-")) return { provedor: "grok" };
+  if (c.startsWith("xai-")) return { aviso: "É uma chave da xAI: o Grok entra pelo Grok Build, com a sua conta do grok.com, sem chave." };
   if (c.startsWith("sk-")) return { provedor: "openai" };
   if (/^[A-Za-z0-9]{32}$/.test(c)) return { provedor: "mistral" };
   return {};
@@ -753,8 +755,9 @@ export async function listarModelos(provedor: Provedor, chave: string | undefine
   // D39: o Claude só pelo SDK oficial, no servidor; aqui a lista conhecida.
   if (provedor === "claude") return [...MODELOS_CLAUDE];
   if (provedor === "claude_code") return [...MODELOS_CLAUDE_CODE];
-  // Etapa 49: o agente ACP usa o modelo dele.
+  // Etapa 49: o agente ACP usa o modelo dele. D133: os do Grok Build vêm do próprio Grok Build (no servidor).
   if (provedor === "acp") return [{ id: "padrão", nome: "Modelo do próprio agente", recomendado: true }];
+  if (provedor === "grok") return [{ id: "padrão", nome: "Modelo padrão do Grok Build", recomendado: true }];
   let modelos: ModeloIa[];
   if (provedor === "openrouter") {
     // A lista do OpenRouter é pública. Grátis: id com ":free" ou preço "0".
@@ -985,7 +988,7 @@ export type TipoDeIa = "local" | "assinatura" | "nuvem";
 
 export function tipoDeIa(provedor: Provedor): TipoDeIa {
   if (provedor === "ollama") return "local";
-  if (provedor === "codex" || provedor === "claude_code" || provedor === "antigravity" || provedor === "acp") return "assinatura";
+  if (provedor === "codex" || provedor === "claude_code" || provedor === "antigravity" || provedor === "grok" || provedor === "acp") return "assinatura";
   return "nuvem";
 }
 

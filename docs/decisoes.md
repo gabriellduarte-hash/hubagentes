@@ -6107,3 +6107,39 @@ Espera o OK dele.
 **Testado:** os testes dos três pacotes, com casos novos para a chave do Groq apagada ao abrir, o plano
 guardado com o Groq e a conversa com o Groq no seletor.
 
+
+## D133. O Grok entra pelo Grok Build, o CLI oficial (2026-12-21)
+
+Pedido dele: "adicione apenas o Grok build como oficial mesmo".
+
+**O que mudou:** o Grok (xAI) deixou de ser uma IA por chave paga (D131) e passou a ser uma IA de
+terminal, como o Codex, o Claude Code e o Antigravity: "Instalar" e "Entrar", sem chave. A chave da
+xAI não conecta mais; colada, o hub explica que o Grok entra pelo Grok Build. A IA por chave nunca
+foi publicada (só estava nos commits locais da D131), então não há conexão antiga para migrar.
+
+**Como funciona** (pelas páginas oficiais da xAI lidas em 2026-12-21):
+- **Instalar:** o instalador unificado da xAI (`x.ai/cli/unified/install.sh`; no Windows,
+  `install.ps1`), que confere o sha256 e não pergunta nada. Ele põe o `grok` em `~/.grok/bin` (no
+  Linux e no macOS, também um link em `~/.local/bin`, que o hub conta como a mesma cópia). A pasta
+  não muda: o `GROK_HOME`, que mudaria a pasta, muda também o lugar do login.
+- **Entrar:** `grok login` abre o navegador sozinho, com a conta do grok.com, e volta sozinho, sem
+  código. Se não abrir, "Entrar numa janela de terminal" roda o mesmo comando. O login fica em
+  `~/.grok/auth.json`: o hub só confere se o arquivo existe, nunca lê.
+- **Rodar:** pelo conector ACP (D113), como `grok agent [--model <id>] stdio`. O hub pede ao Grok
+  Build que use o login guardado (`authenticate` com `cached_token`). A permissão de cada ação dele
+  (arquivos, comandos, páginas) passa pelo hub, com as mesmas regras do agente ACP.
+- **O modelo de verdade:** o Grok Build diz o modelo da sessão e a lista de modelos nas
+  `configOptions`. O teste abre uma sessão sem mandar pedido (não gasta a cota) e guarda o modelo
+  (D131); a lista fica guardada por uma hora. O escolhido vai no `--model`.
+- **Conectado sozinho:** instalado e com o login, ele aparece em "Conectadas" (como o Claude Code e o
+  Antigravity); se o login some, sai.
+- **Experimental:** só a etiqueta, como o Antigravity. O plano grátis do grok.com tem "poucos pedidos
+  do Grok Build" (a página de preços não diz quantos); os pagos vão de US$ 8 a US$ 200 por mês.
+
+**O que falta:** o teste com o Grok Build de verdade, na máquina dele (instalar, entrar, uma
+pergunta, uma etapa com edição). Não foi instalado aqui: os testes usam um Grok Build de mentira.
+Se o `grok login` não funcionar sem terminal, o caminho é o "Entrar numa janela de terminal".
+
+**Testado:** os testes dos três pacotes (casos novos para o instalador, a pasta, o link, o login
+sem código, o `authenticate`, o modelo nas `configOptions`, uma etapa com o modelo escolhido e a
+conexão automática) e a página IAs num hub de teste com o Grok Build de mentira.

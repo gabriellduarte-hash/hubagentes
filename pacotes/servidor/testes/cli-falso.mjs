@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * Etapa 42: uma IA de terminal de mentira (Claude Code ou agy), para os testes do clis.ts.
+ * Etapa 42: uma IA de terminal de mentira (Claude Code, agy ou Grok Build), para os testes do clis.ts.
  *
  * - CLI_FALSO_VERSAO: o que o --version diz ("quebrado": sai com erro).
  * - CLI_FALSO_ESTADO: um arquivo; existir = a pessoa entrou. Os argumentos do login vão em <estado>.args.
  * - CLI_FALSO_SOZINHO: o login termina sem código (como a volta pelo navegador).
+ * - D133: `agent [--model x] stdio` vira o agente ACP de mentira, como o Grok Build (o login dele
+ *   é o arquivo de CLI_FALSO_ESTADO).
  */
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -13,6 +15,13 @@ const args = process.argv.slice(2);
 const versao = process.env.CLI_FALSO_VERSAO ?? "1.0.0";
 const estado = process.env.CLI_FALSO_ESTADO;
 const logado = () => !!estado && existsSync(estado);
+const ehAgente = args[0] === "agent" && args.at(-1) === "stdio";
+
+if (ehAgente) {
+  process.env.ACP_FALSO_GROK = "1";
+  if (estado) process.env.ACP_FALSO_AUTH = estado;
+  await import("./acp-falso.mjs");
+}
 
 if (args[0] === "--version") {
   if (versao === "quebrado") process.exit(3);
@@ -49,7 +58,7 @@ if ((args[0] === "auth" && args[1] === "login") || args[0] === "login") {
       process.exit(1);
     });
   }
-} else {
+} else if (!ehAgente) {
   console.error(`não sei: ${args.join(" ")}`);
   process.exit(9);
 }

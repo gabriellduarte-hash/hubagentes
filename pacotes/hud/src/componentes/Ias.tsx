@@ -2,8 +2,8 @@
  * D117: a página IAs. D131: as conectadas ficam numa lista numerada, na ordem em que assumem uma
  * tarefa (a primeira é a principal; a seguinte assume se ela falhar), cada uma com o seu modelo num
  * botão e as ações em ícones (tornar principal, testar, desconectar). As outras ficam numa galeria,
- * com o "+" para conectar. O hub instala o programa oficial do Codex, do Claude Code e do Antigravity
- * e abre o login; as outras entram por conta, chave ou comando (ACP).
+ * com o "+" para conectar. O hub instala o programa oficial do Codex, do Claude Code, do Antigravity
+ * e do Grok Build (D133) e abre o login; as outras entram por conta, chave ou comando (ACP).
  */
 import { desafioS256, enderecoDeConexao, novoVerificador, PROVEDORES, type Provedor, trocarCodigo } from "@hubagentes/nucleo";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -17,9 +17,9 @@ import { Logo } from "./Logo";
 import { Pagina } from "./Paginas";
 import { SeletorDeIa } from "./Seletor";
 
-const FONTE: Record<Cli, string> = { codex: "chatgpt.com/codex", claude_code: "claude.ai", antigravity: "antigravity.google" };
+const FONTE: Record<Cli, string> = { codex: "chatgpt.com/codex", claude_code: "claude.ai", antigravity: "antigravity.google", grok: "x.ai/cli" };
 /** A galeria "Para conectar", nesta ordem: as de terminal, a do computador, as grátis e as pagas. */
-const GALERIA: Provedor[] = ["codex", "claude_code", "antigravity", "ollama", "openrouter", "gemini", "mistral", "github", "grok", "openai", "claude", "acp"];
+const GALERIA: Provedor[] = ["codex", "claude_code", "antigravity", "grok", "ollama", "openrouter", "gemini", "mistral", "github", "openai", "claude", "acp"];
 const deTerminal = (p: Provedor): p is Cli => (IAS_DE_TERMINAL as readonly string[]).includes(p);
 const nomeNaPagina = (p: Provedor) => (p === "acp" ? "Outro agente" : nomeDaIa(p));
 
@@ -367,7 +367,7 @@ function LinhaDeTerminal(props: {
     });
   const url = cli === "codex" ? props.loginDoCodex?.url : estado?.login?.url;
   const codex = deteccao?.codex.conta;
-  const conta = cli === "codex" && codex?.plano ? `conta ChatGPT, plano ${codex.plano}` : `${NOTA_DA_IA[cli]}${cli === "antigravity" ? ", experimental" : ""}`;
+  const conta = cli === "codex" && codex?.plano ? `conta ChatGPT, plano ${codex.plano}` : `${NOTA_DA_IA[cli]}${cli === "antigravity" || cli === "grok" ? ", experimental" : ""}`;
   const outras = (estado?.copias ?? []).filter((c) => c.caminho !== estado?.caminho);
 
   const abaixo =

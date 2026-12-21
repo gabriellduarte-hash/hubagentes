@@ -6,7 +6,7 @@ import { type DadosDoEventoDaSessao, type EventoDaSessao, type Gatilho, iasDoPla
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { baseDasIas, iaEModelo, modeloNaTela, nomeDaIa, nomeDoModeloNaTela } from "../src/ias";
+import { baseDasIas, iaEModelo, modeloNaTela, nomeDaIa, nomeDoModeloNaTela, notaDoModelo } from "../src/ias";
 import { comoMostrarPlano, etapasDoCabecalho, pedidosPendentes, QuemTrabalha } from "../src/componentes/Conversa";
 import { Etapas } from "../src/componentes/Etapas";
 import { Execucao, fazendo } from "../src/componentes/Execucao";
@@ -450,7 +450,7 @@ describe("as IAs, os seletores e as páginas", () => {
     expect(nomeDaIa("groq" as never)).toBe("Groq");
     const semAuto = opcoesDeIa(["grok"], "claude_code", false);
     expect(semAuto.map((o) => [o.id, o.nome, o.nota])).toEqual([
-      ["grok", "Grok", "chave de API"],
+      ["grok", "Grok Build", "conta do grok.com"],
       ["claude_code", "Claude Code", "desconectada"],
     ]);
   });
@@ -490,6 +490,11 @@ describe("as IAs, os seletores e as páginas", () => {
     expect(nomeDoModeloNaTela("haiku")).toBe("Haiku 5.5");
     expect(nomeDoModeloNaTela("gpt-5.2-codex")).toBe("GPT-5.2 Codex");
     expect(nomeDoModeloNaTela("grok-4")).toBe("Grok 4");
+    // D133: os do Grok Build (das configOptions dele).
+    expect(nomeDoModeloNaTela("grok-4.5-fast")).toBe("Grok 4.5 Fast");
+    // O nome que a IA dá, igual ao da tela, não se repete como nota.
+    expect(notaDoModelo("grok-4.5-fast", "Grok 4.5 Fast")).toBe("");
+    expect(notaDoModelo("openai/gpt-oss-20b:free", "OpenAI: gpt-oss-20b (free)")).toBe("OpenAI: gpt-oss-20b (free)");
     expect(nomeDoModeloNaTela("gemini-2.5-flash")).toBe("Gemini 2.5 Flash");
     expect(nomeDoModeloNaTela("llama-3.3-70b-versatile")).toBe("Llama 3.3 70B Versatile");
     expect(nomeDoModeloNaTela("openai/gpt-oss-20b:free")).toBe("GPT-OSS 20B (grátis)");

@@ -13,7 +13,7 @@ export const NOME_CURTO: Record<Provedor, string> = {
   ollama: "Ollama",
   openrouter: "OpenRouter",
   gemini: "Gemini",
-  grok: "Grok",
+  grok: "Grok Build",
   github: "GitHub Models",
   mistral: "Mistral",
   openai: "OpenAI",
@@ -29,7 +29,7 @@ export const NOTA_DA_IA: Record<Provedor, string> = {
   ollama: "no computador",
   openrouter: "conta OpenRouter",
   gemini: "chave de API",
-  grok: "chave de API",
+  grok: "conta do grok.com",
   github: "chave de API",
   mistral: "chave de API",
   openai: "chave de API",
@@ -45,7 +45,7 @@ export const DESCRICAO_CURTA: Record<Provedor, string> = {
   ollama: "no computador, sem conta",
   openrouter: "entra com a conta, modelos grátis",
   gemini: "chave grátis do Google AI Studio",
-  grok: "os modelos da xAI, chave paga",
+  grok: "conta do grok.com, experimental",
   github: "grátis com a conta do GitHub",
   mistral: "chave grátis, boa em português",
   openai: "chave paga da API",
@@ -154,14 +154,16 @@ export const nomeDoModelo = (modelo: string | undefined, reais?: Record<string, 
 export function notaDoModelo(id: string, nome?: string): string {
   const familia = /^(?:claude-)?(opus|sonnet|haiku)\b/i.exec(id)?.[1]?.toLowerCase();
   if (familia) return NOTA_DA_FAMILIA[familia]!;
-  return nome && nome !== id && !/^modelo (do|padrão)/i.test(nome) ? nome : "";
+  // D133: o nome que a IA dá igual ao da tela ("Grok 4.5 Fast") não se repete na nota.
+  const igual = nome?.trim().toLowerCase() === nomeDoModeloNaTela(id).toLowerCase();
+  return nome && nome !== id && !igual && !/^modelo (do|padrão)/i.test(nome) ? nome : "";
 }
 
 /** A nota do modelo automático de uma IA: o da conta (as de assinatura) ou o recomendado. */
 export const notaDoAutomatico = (provedor: Provedor) => (tipoDeIa(provedor) === "assinatura" ? "o da sua conta" : "o recomendado");
 
 /** As IAs que o hub instala e em que a pessoa entra pelo navegador. */
-export const IAS_DE_TERMINAL = ["codex", "claude_code", "antigravity"] as const;
+export const IAS_DE_TERMINAL = ["codex", "claude_code", "antigravity", "grok"] as const;
 
 /** O que aparece na linha de uma etapa: "Claude Code · Sonnet 5.5"; no Automático, a IA que vai rodar. */
 export const iaEModelo = (provedor: Provedor | "auto" | undefined, modelo: string | undefined, vai?: Provedor | undefined, reais?: Record<string, string>) =>

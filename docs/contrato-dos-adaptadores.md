@@ -99,7 +99,7 @@ diz "continuou a conversa".
 | | IAs pela API (compatíveis com a OpenAI) | Claude pela API | Codex (plano do ChatGPT) | Claude Code (plano do Claude) | Antigravity (experimental) |
 |---|---|---|---|---|---|
 | **Onde** | `motorDeChat` → `rodarAgente` (núcleo) | `motorClaude` (SDK oficial da Anthropic) | `codex.ts` (`codex app-server`, JSON-RPC) | `claude-code.ts` (o `claude` da pessoa, `-p` e `stream-json`) | `antigravity.ts` (o `agy` da pessoa, `stream-json` na entrada e na saída; D104) |
-| **IAs** | Gemini, Mistral, OpenRouter, GitHub Models, OpenAI, Grok (xAI), Ollama | Claude | Codex | Claude Code | Antigravity |
+| **IAs** | Gemini, Mistral, OpenRouter, GitHub Models, OpenAI, Ollama | Claude | Codex | Claude Code | Antigravity |
 | **Começar** | mensagem de sistema + mensagem da pessoa | `system` + mensagem | `thread/start` + `turn/start` (ou só `turn/start`, ao continuar) | `--append-system-prompt-file` + entrada padrão, com `--session-id` (ou `--resume`) | uma linha `user` na entrada padrão, com as instruções da etapa no começo da mensagem (o `agy` não tem instruções de sistema); `--conversation` para continuar |
 | **Texto ao vivo** | `stream: true`, os pedaços `delta.content` | `messages.stream`, os pedaços `text_delta` | `item/agentMessage/delta` | `text_delta` do `stream-json` | `text_delta` dos `step_update` |
 | **Ferramentas** | `tools` no formato da OpenAI; o laço do núcleo chama `executar` | `tools` do SDK; o laço do adaptador chama `executar` | `dynamicTools` no `thread/start`; o Codex chama com `item/tool/call` (D50) | Tool Gateway: um endereço MCP só da etapa, com só as ferramentas do hub (D39) | Tool Gateway pelo `.agents/mcp_config.json` da pasta de trabalho da etapa |
@@ -108,6 +108,11 @@ diz "continuou a conversa".
 | **Uso** | `usage` da resposta | `usage` do SDK | o fim do turno | o evento `result` | o `usage` do evento `result` |
 | **Voltas por etapa** | a política (`turnos_etapa`, padrão 8) | a política | o laço do Codex | `--max-turns 30` | o laço do Antigravity |
 | **Login** | a chave no cofre do sistema | a chave no cofre | o login do próprio Codex (o hub não vê) | o login do próprio Claude Code (o hub não vê) | o login do próprio `agy`, com a conta Google (o hub não vê) |
+
+O conector ACP (`acp.ts`, D113) é o sexto: serve aos agentes que a pessoa conecta pelo comando e ao
+Grok Build (D133), que o hub instala e roda como `grok agent [--model <id>] stdio`. Ele pede ao Grok
+Build que use o login guardado (`authenticate` com `cached_token`) e lê o modelo da sessão nas
+`configOptions`. A permissão de cada ação dele passa pelo hub (`session/request_permission`).
 
 ## A passagem entre IAs
 

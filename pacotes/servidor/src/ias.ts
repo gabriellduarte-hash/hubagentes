@@ -37,7 +37,7 @@ import type { ClisDoHub, EstadoDoCli } from "./clis";
 import type { CodexDoHub, ContaCodex } from "./codex";
 import type { Cofre, ConexaoIa } from "./cofre";
 import type { Gateway } from "./gateway";
-import { type CriarClaude, type MotorDeExecucao, motorAcp, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat } from "./motores";
+import { comandoDoGrok, type CriarClaude, LOGIN_DO_GROK, type MotorDeExecucao, motorAcp, motorAntigravity, motorClaude, motorClaudeCode, motorCodex, motorDeChat, motorGrok } from "./motores";
 import { criarBaixador, detectarOllama, type EstadoOllama } from "./ollama";
 
 export interface IaEscolhidaNoHub {
@@ -118,7 +118,7 @@ export interface IasDoHub {
 }
 
 /** As IAs de terminal: o modelo "padrão" é o do plano da pessoa. */
-const DE_TERMINAL = new Set<Provedor>(["codex", "claude_code", "antigravity", "acp"]);
+const DE_TERMINAL = new Set<Provedor>(["codex", "claude_code", "antigravity", "grok", "acp"]);
 
 export function criarIas(op: OpcoesIas): IasDoHub {
   const buscar = op.buscar ?? fetch;
@@ -144,6 +144,8 @@ export function criarIas(op: OpcoesIas): IasDoHub {
   };
 
   function motorDe(provedor: Provedor): MotorDeExecucao {
+    // D133: o Grok Build fala o ACP, com o programa que o hub achou ou instalou.
+    if (provedor === "grok") return motorGrok(() => op.clis?.comando("grok") ?? ["grok"], op.gateway, pastaVazia);
     switch (adaptadorDaIa(provedor)) {
       case "claude":
         return motorClaude(op.criarClaude);
@@ -206,7 +208,7 @@ export function criarIas(op: OpcoesIas): IasDoHub {
   // ───────────── D131: o modelo de verdade ─────────────
 
   /** Os nomes que não são modelo (o motor diz quem respondeu quando não sabe o modelo). */
-  const NAO_E_MODELO = new Set(["", "padrão", "auto", "Codex", "Claude Code", "Antigravity"]);
+  const NAO_E_MODELO = new Set(["", "padrão", "auto", "Codex", "Claude Code", "Antigravity", "Grok Build"]);
   const reais = (): Record<string, string> => {
     const r = op.banco.config<unknown>("ias_modelos_reais");
     return r && typeof r === "object" ? (r as Record<string, string>) : {};
@@ -292,6 +294,48 @@ export function criarIas(op: OpcoesIas): IasDoHub {
     return { modelo: "padrão", respondeu: t.agente, ms: Date.now() - inicio, totalModelos: 1, ferramentas: t.ferramentasDoHub && !!op.gateway, streaming: true };
   }
 
+  /** D133: os modelos do Grok Build (das configOptions da sessão), guardados por uma hora. */
+  let doGrok: { quando: number; modelos: Promise<ModeloIa[]> } | undefined;
+
+  /**
+   * D133: o Grok Build instalado e com login: abre uma sessão ACP sem mandar pedido (não gasta a
+   * cota da pessoa), lê o modelo e a lista de modelos.
+   */
+  async function abrirGrok(modelo?: string): Promise<{ agente: string; modelo?: string | undefined; modelos: ModeloIa[]; ferramentas: boolean }> {
+    if (!op.clis) throw new ErroMotor("config", "O Grok Build não está disponível neste hub.");
+    const logado = await op.clis.logado("grok");
+    if (logado === undefined) throw new ErroMotor("config", "O Grok Build não está instalado neste computador.", undefined, { texto: "Em IAs, no Grok Build, clique em Instalar." });
+    if (!logado) throw new ErroMotor("chave", "O Grok Build está instalado, mas ninguém entrou nele.", undefined, { texto: "Em IAs, no Grok Build, clique em Entrar no navegador." });
+    const t = await testarAcp(comandoDoGrok(op.clis.comando("grok"), modelo ?? ""), pastaVazia(), LOGIN_DO_GROK);
+    const modelos = (t.modelos ?? []).map((m) => ({ id: m.id, nome: m.nome }));
+    if (modelos.length) doGrok = { quando: Date.now(), modelos: Promise.resolve(modelos) };
+    lembrarModelo("grok", modelo ?? "", t.modelo);
+    return { agente: t.agente, modelo: t.modelo, modelos, ferramentas: t.ferramentasDoHub };
+  }
+
+  async function testarGrok(modelo?: string): Promise<ResultadoTeste> {
+    const inicio = Date.now();
+    const t = await abrirGrok(modelo);
+    return { modelo: modelo ?? "padrão", respondeu: t.modelo ?? "Grok Build", ms: Date.now() - inicio, totalModelos: Math.max(1, t.modelos.length), ferramentas: t.ferramentas && !!op.gateway, streaming: true };
+  }
+
+  const modelosDoGrok = (): Promise<ModeloIa[]> => {
+    if (doGrok && Date.now() - doGrok.quando < 60 * 60_000) return doGrok.modelos;
+    const modelos = abrirGrok().then((t) => t.modelos);
+    const guardado = { quando: Date.now(), modelos };
+    doGrok = guardado;
+    // Sem lista (ou sem login), procura de novo na próxima vez.
+    modelos.then(
+      (l) => {
+        if (!l.length && doGrok === guardado) doGrok = undefined;
+      },
+      () => {
+        if (doGrok === guardado) doGrok = undefined;
+      },
+    );
+    return modelos;
+  };
+
   async function testarCodex(): Promise<ResultadoTeste> {
     if (!op.codex) throw new ErroMotor("config", "O Codex não está disponível neste hub.");
     const r = await op.codex.rodar({ instrucoes: "Você testa uma conexão.", pedido: "Responda apenas com a palavra: pronto", cwd: pastaVazia(), perguntar: async () => false });
@@ -350,7 +394,9 @@ export function criarIas(op: OpcoesIas): IasDoHub {
             ? await testarClaudeCode(modelo)
             : provedor === "antigravity"
               ? await testarAntigravity(modelo)
-              : provedor === "acp"
+              : provedor === "grok"
+                ? await testarGrok(modelo)
+                : provedor === "acp"
                 ? await testarAgenteAcp(limpa)
                 : await testarIa(provedor, limpa, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
       // Do agente ACP, o comando em partes (lido do mesmo jeito em cada etapa).
@@ -367,6 +413,7 @@ export function criarIas(op: OpcoesIas): IasDoHub {
       op.cofre.apagar(provedor);
       listas.delete(provedor);
       if (provedor === "codex") void op.codex?.sair().catch(() => undefined);
+      if (provedor === "grok") doGrok = undefined;
       avisar();
     },
 
@@ -377,6 +424,7 @@ export function criarIas(op: OpcoesIas): IasDoHub {
       if (provedor === "claude") return testarClaude(chave, modelo);
       if (provedor === "claude_code") return testarClaudeCode(modelo);
       if (provedor === "antigravity") return testarAntigravity(modelo);
+      if (provedor === "grok") return testarGrok(modelo);
       if (provedor === "acp") return testarAgenteAcp(chave);
       return testarIa(provedor, chave, { buscar, completo: true, ...(modelo ? { modelo } : {}) });
     },
@@ -393,6 +441,10 @@ export function criarIas(op: OpcoesIas): IasDoHub {
       if (provedor === "antigravity" && op.antigravity) {
         const lista = await op.antigravity.modelos().catch(() => []);
         return [{ id: "padrão", nome: "Modelo padrão do Antigravity", recomendado: true }, ...lista.map((m) => ({ id: m.id, nome: m.nome }))];
+      }
+      if (provedor === "grok") {
+        const lista = await modelosDoGrok().catch(() => []);
+        return [{ id: "padrão", nome: "Modelo padrão do Grok Build", recomendado: true }, ...lista.filter((m) => m.id !== "padrão")];
       }
       if (provedor === "acp") return [{ id: "padrão", nome: "O modelo do agente", recomendado: true }];
       return listaDe(provedor);
@@ -438,11 +490,28 @@ export function criarIas(op: OpcoesIas): IasDoHub {
           avisar();
         }
       }
+      // D133: o Grok Build instalado e com login conta como conectado (o login é dele).
+      let grokLogado: boolean | undefined;
+      if (op.clis && clis?.find((c) => c.cli === "grok")?.caminho) {
+        grokLogado = await op.clis.logado("grok").catch(() => undefined);
+        if (grokLogado && chaveDe("grok") === undefined) {
+          op.cofre.guardar("grok", "");
+          conectou("grok");
+        }
+        if (grokLogado === false && chaveDe("grok") !== undefined) {
+          op.cofre.apagar("grok");
+          doGrok = undefined;
+          avisar();
+        }
+      }
       if (clis) {
-        deteccao.clis = clis.map((c) => ({
-          ...c,
-          logado: c.cli === "codex" ? (deteccao.codex.conta ? !!deteccao.codex.conta.tipo : undefined) : c.cli === "claude_code" ? deteccao.claudeCode.conta?.logado : antigravity?.logado,
-        }));
+        const logadoEm: Record<string, boolean | undefined> = {
+          codex: deteccao.codex.conta ? !!deteccao.codex.conta.tipo : undefined,
+          claude_code: deteccao.claudeCode.conta?.logado,
+          antigravity: antigravity?.logado,
+          grok: grokLogado,
+        };
+        deteccao.clis = clis.map((c) => ({ ...c, logado: logadoEm[c.cli] }));
       }
       return deteccao;
     },

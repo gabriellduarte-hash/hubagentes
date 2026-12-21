@@ -7,7 +7,7 @@
  * usadas e os tokens.
  *
  * - chat: as IAs no formato compatível com a OpenAI (OpenRouter, Gemini, GitHub, Mistral,
- *   Grok, Ollama, OpenAI), pelo laço de agente do núcleo;
+ *   Ollama, OpenAI), pelo laço de agente do núcleo;
  * - claude: a API da Anthropic pelo SDK oficial (@anthropic-ai/sdk), com streaming e as
  *   ferramentas no formato do Claude (só no hub; a chave fica no cofre);
  * - codex e claude_code: programas que a pessoa instalou e em que ELA entrou. Trazem o próprio
@@ -37,7 +37,7 @@ import {
   type SessaoDoMotor,
   type UsoDeFerramenta,
 } from "@hubagentes/nucleo";
-import { comandoDoAcp, rodarNoAcp } from "./acp";
+import { comandoDoAcp, type LoginDoAgente, rodarNoAcp } from "./acp";
 import type { AntigravityDoHub } from "./antigravity";
 import type { ClaudeCodeDoHub } from "./claude-code";
 import type { CodexDoHub, ItemDoCodex, PedidoDoCodex } from "./codex";
@@ -508,14 +508,23 @@ export function motorAntigravity(antigravity: AntigravityDoHub | undefined, gate
   });
 }
 
+/** Um agente ACP que o hub conhece (D133): o comando vem do hub, não da pessoa. */
+export interface AgenteConhecido {
+  /** O nome na tela, quando o agente não diz o modelo. */
+  nome: string;
+  /** O comando para o modelo escolhido ("padrão": o do agente). */
+  comando(modelo: string): string[];
+  login: LoginDoAgente;
+}
+
 /**
  * Etapa 49 (D113): um agente que fala o ACP. A "chave" dele é o comando que a pessoa deu (fica no
  * cofre, como as outras conexões). O agente trabalha na pasta de trabalho do hub; as ferramentas do
  * hub vão pelo Tool Gateway; cada pedido de permissão dele passa pela decisão do hub.
  */
-export function motorAcp(gateway: Gateway | undefined, pastaPadrao: () => string): MotorDeExecucao {
+export function motorAcp(gateway: Gateway | undefined, pastaPadrao: () => string, conhecido?: AgenteConhecido): MotorDeExecucao {
   return comFim("acp", "gateway", async (e) => {
-    const comando = comandoDoAcp(e.chave);
+    const comando = conhecido ? conhecido.comando(e.modelo) : comandoDoAcp(e.chave);
     if (!comando.length) throw new ErroMotor("config", "Falta o comando do agente ACP. Conecte de novo na página IAs.");
     const usos: UsoDeFerramenta[] = [];
     let sessao: SessaoDoMotor | undefined;
@@ -524,6 +533,7 @@ export function motorAcp(gateway: Gateway | undefined, pastaPadrao: () => string
     try {
       const r = await rodarNoAcp({
         comando,
+        ...conhecido?.login,
         cwd: e.cwd ?? pastaPadrao(),
         instrucoes: e.instrucoes,
         pedido: e.pedido,
@@ -547,9 +557,25 @@ export function motorAcp(gateway: Gateway | undefined, pastaPadrao: () => string
           e.aoEvento?.({ tipo: "sessao", id, retomada });
         },
       });
-      return { texto: r.texto, modelo: r.agente, ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 }, sessao };
+      return { texto: r.texto, modelo: r.modelo ?? conhecido?.nome ?? r.agente, ms: r.ms, usos, tokens: { entrada: 0, saida: 0, chamadas: 1 }, sessao };
     } finally {
       aberto?.fechar();
     }
   });
+}
+
+/** D133: o Grok Build usa o login que ele guardou; sem login, a pessoa entra pelo botão da página IAs. */
+export const LOGIN_DO_GROK: LoginDoAgente = { autenticar: "cached_token", comoEntrar: "Em IAs, no Grok Build, clique em Entrar no navegador" };
+
+/** O comando do Grok Build como agente ACP (`grok agent [--model <id>] stdio`). */
+export function comandoDoGrok(programa: readonly string[], modelo: string): string[] {
+  return [...programa, "agent", ...(modelo && modelo !== "padrão" ? ["--model", modelo] : []), "stdio"];
+}
+
+/**
+ * D133: o Grok Build da xAI, o CLI oficial (`grok`), com a conta do grok.com da pessoa. Fala o
+ * ACP: roda como o motor ACP, com o programa que o hub achou ou instalou e o modelo escolhido.
+ */
+export function motorGrok(programa: () => string[], gateway: Gateway | undefined, pastaPadrao: () => string): MotorDeExecucao {
+  return motorAcp(gateway, pastaPadrao, { nome: "Grok Build", comando: (modelo) => comandoDoGrok(programa(), modelo), login: LOGIN_DO_GROK });
 }

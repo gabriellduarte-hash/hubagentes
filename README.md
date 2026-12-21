@@ -149,10 +149,11 @@ O Duet e os dots não entram no Agendado, por enquanto
 | ChatGPT (Codex) | "Instalar" e "Entrar no navegador": o hub instala o Codex oficial (se ainda não houver um no computador) e abre o login do ChatGPT. O login fica no Codex | o do seu plano |
 | Claude Code | "Instalar" e "Entrar no navegador": o hub instala o Claude Code oficial (se ainda não houver um) e abre o login da sua conta do Claude. O login fica no Claude Code | o do seu plano |
 | Antigravity (Google) | "Instalar" e "Entrar no navegador": o hub instala o `agy` oficial do Google e abre o login da sua conta Google. Experimental | o da sua conta Google |
+| Grok Build (xAI) | "Instalar" e "Entrar": o hub instala o `grok` oficial da xAI e abre o login da sua conta do grok.com. O login fica no Grok Build, sem chave. Experimental (D133) | o do seu plano no grok.com (o grátis tem poucos pedidos) |
 | OpenRouter | "Entrar com o OpenRouter" (entra com a conta, sem copiar chave) | grátis |
 | Gemini, Mistral, GitHub Models | a chave (ou o token) de cada uma | grátis, com limites |
 | Ollama | sem chave, roda no seu computador. O hub sugere o modelo pela memória e baixa com barra de progresso | sem custo |
-| OpenAI, Claude (API), Grok (xAI) | a chave da plataforma | pago (a xAI usa créditos comprados antes) |
+| OpenAI, Claude (API) | a chave da plataforma | pago |
 | Agente ACP | o comando do agente (D113). Experimental | o do agente |
 
 A lista da página IAs é a ordem em que elas assumem (D131): a primeira é a principal, a que responde
