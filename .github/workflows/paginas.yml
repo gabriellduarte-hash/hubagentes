@@ -1,6 +1,6 @@
 # O site público (D47): a política de privacidade e os termos do beta, no GitHub Pages.
 # Publica quando esses textos mudam no main, ou à mão (Actions › paginas › Run workflow).
-# Endereço: https://gabriellduarte-hash.github.io/hubagentes/
+# Endereço: https://gabriellduarte-hash.github.io/equinox/
 name: paginas
 
 on:

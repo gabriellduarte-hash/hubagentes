@@ -6143,3 +6143,28 @@ Se o `grok login` não funcionar sem terminal, o caminho é o "Entrar numa janel
 **Testado:** os testes dos três pacotes (casos novos para o instalador, a pasta, o link, o login
 sem código, o `authenticate`, o modelo nas `configOptions`, uma etapa com o modelo escolhido e a
 conexão automática) e a página IAs num hub de teste com o Grok Build de mentira.
+
+## D134. O repositório vira `equinox`; a licença continua fechada (2026-12-21)
+
+Pedido dele: "renomear o github". Sobre a licença, a resposta dele: "deixar o projeto fechado, sem
+que ninguém possa fazer uma cópia e comercializar ou fazer sua própria versão".
+
+**O nome:** o repositório passou de `gabriellduarte-hash/hubagentes` para `gabriellduarte-hash/equinox`.
+- O GitHub redireciona o endereço antigo: a página, o `git`, o feed das versões
+  (`releases.atom`) e os downloads (`releases/download/…`) foram conferidos (301 para o novo). Quem
+  tem o beta.12 continua recebendo a atualização. Para isso valer, **não se cria outro repositório
+  com o nome `hubagentes`** nesta conta.
+- O site dos termos e da privacidade mudou para https://gabriellduarte-hash.github.io/equinox/. O
+  endereço antigo (`…/hubagentes/`) não redireciona (o GitHub Pages não faz isso). O app não usa
+  esses endereços; o Google, sim, se o projeto do OAuth já tiver a página inicial e a privacidade
+  cadastradas (trocar lá pelos endereços novos).
+- No código: o `publish` do instalador (`electron-builder.yml`), o endereço do site
+  (`scripts/paginas.ts`, `scripts/notas.mjs`) e os documentos. O remoto local aponta para o novo.
+- O resto continua `hubagentes` (pacotes, pasta de dados, variáveis `HUBAGENTES_*`, o `appId`),
+  como na D128.
+
+**A licença:** continua a do `LICENSE` (todos os direitos reservados; o código fica visível só para
+consulta). Com o repositório público, o GitHub deixa qualquer pessoa ver o código e fazer um "fork"
+dentro do próprio GitHub (os termos do GitHub permitem); o que impede usar, mudar ou vender é o
+`LICENSE`. Um repositório privado esconderia o código, mas, no plano grátis, tiraria o site (Pages) e
+a atualização automática pelo GitHub.

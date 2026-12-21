@@ -38,5 +38,5 @@ mac:
 publish:
   provider: github
   owner: gabriellduarte-hash
-  repo: hubagentes
+  repo: equinox
   releaseType: draft

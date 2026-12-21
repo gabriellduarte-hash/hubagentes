@@ -18,4 +18,4 @@ if (inicio < 0) {
 const resto = texto.slice(inicio).split("\n");
 const fim = resto.findIndex((linha, i) => i > 0 && linha.startsWith("## "));
 const secao = (fim > 0 ? resto.slice(1, fim) : resto.slice(1)).join("\n").trim();
-console.log(`${secao}\n\nInstale pelo arquivo do seu sistema abaixo. Quem já tem o hubagentes recebe a atualização sozinho.\nTermos do beta: https://gabriellduarte-hash.github.io/hubagentes/termos.html · Privacidade: https://gabriellduarte-hash.github.io/hubagentes/privacidade.html`);
+console.log(`${secao}\n\nInstale pelo arquivo do seu sistema abaixo. Quem já tem o hubagentes recebe a atualização sozinho.\nTermos do beta: https://gabriellduarte-hash.github.io/equinox/termos.html · Privacidade: https://gabriellduarte-hash.github.io/equinox/privacidade.html`);

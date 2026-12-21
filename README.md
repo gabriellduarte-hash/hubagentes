@@ -271,4 +271,4 @@ npm run app          # o app desktop (Electron)
 - [`LICENSE`](LICENSE): todos os direitos reservados (beta fechado, D47). Quem participa do beta
   usa os instaladores nos [termos do beta](docs/termos-do-beta.md). A
   [política de privacidade](docs/privacidade.md) diz o que fica no computador e o que sai. As duas
-  estão publicadas em https://gabriellduarte-hash.github.io/hubagentes/.
+  estão publicadas em https://gabriellduarte-hash.github.io/equinox/.

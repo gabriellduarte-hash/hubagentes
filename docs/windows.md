@@ -92,8 +92,8 @@ conversa.
 **Terminal (PowerShell):**
 
 ```powershell
-git clone https://github.com/gabriellduarte-hash/hubagentes.git
-cd hubagentes
+git clone https://github.com/gabriellduarte-hash/equinox.git
+cd equinox
 npm ci
 npm test
 npm run build

@@ -122,7 +122,7 @@ A expiração de 7 dias é documentada só para o modo de teste.
 Em **Google Auth Platform › Central de verificação**, o Google pede:
 
 - **a página inicial e a política de privacidade:** já existem
-  (https://gabriellduarte-hash.github.io/hubagentes/ e …/privacidade.html);
+  (https://gabriellduarte-hash.github.io/equinox/ e …/privacidade.html);
 - **o domínio verificado:** o `gabriellduarte-hash.github.io`, pelo Google Search Console. O
   Search Console dá um arquivo `google….html`, que precisa ficar na raiz do endereço
   (`https://gabriellduarte-hash.github.io/google….html`). O site do hub fica em `/hubagentes/`, então

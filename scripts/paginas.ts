@@ -1,12 +1,12 @@
 // O site público do hubagentes (GitHub Pages, D47): só a política de privacidade e os termos do
 // beta, convertidos de docs/ com o mesmo Markdown dos e-mails do hub. O workflow "paginas"
-// publica a pasta site/. Endereço: https://gabriellduarte-hash.github.io/hubagentes/
+// publica a pasta site/. Endereço: https://gabriellduarte-hash.github.io/equinox/
 //   npx tsx scripts/paginas.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { markdownParaHtml, VERSAO } from "../pacotes/nucleo/src/index";
 
-export const BASE_DO_SITE = "https://gabriellduarte-hash.github.io/hubagentes";
+export const BASE_DO_SITE = "https://gabriellduarte-hash.github.io/equinox";
 const raiz = join(import.meta.dirname, "..");
 const saida = join(raiz, "site");
 
