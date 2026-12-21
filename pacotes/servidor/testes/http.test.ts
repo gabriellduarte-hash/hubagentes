@@ -16,14 +16,14 @@ import { pastaTemporaria } from "./apoio";
 
 type Corpo = { messages: { role: string; content: string | null }[] };
 
-/** Uma IA no formato da OpenAI (o Groq): o teste de conexão, o plano na conversa e a entrega na etapa. */
+/** Uma IA no formato da OpenAI (o Mistral): o teste de conexão, o plano na conversa e a entrega na etapa. */
 function iaFalsa(pedidos: string[]) {
   return (async (url: string | URL | Request, init?: RequestInit) => {
-    if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "mistral-small-latest" }] });
     const corpo = JSON.parse(String(init?.body)) as Corpo;
     const pedido = String(corpo.messages.find((m) => m.role === "user")?.content ?? "");
     pedidos.push(pedido);
-    const responder = (content: string) => Response.json({ model: "openai/gpt-oss-120b", choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
+    const responder = (content: string) => Response.json({ model: "mistral-small-latest", choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
     if (pedido.includes("Responda apenas com a palavra: pronto") || pedido.includes("Responda: ok")) return responder("pronto");
     if (pedido.includes("## A mensagem nova")) {
       return responder('<plano>{"titulo":"Planilha de vendas","resumo":"Crio a planilha com dados fictícios.","quando":"","etapas":[{"titulo":"Criar a planilha","descricao":"Crio vendas.csv com dados fictícios."}]}</plano>');
@@ -58,7 +58,7 @@ async function hubComIa(extra: Partial<Parameters<typeof iniciarServidor>[0]> = 
     return { status: r.status, corpo: (await r.json()) as Record<string, unknown> };
   };
   const conversa = async (id: string) => (await (await fetch(`${hub.url}/api/sessoes/${id}`)).json()) as { sessao: Sessao; eventos: EventoDaSessao[]; pasta: string };
-  expect((await post("/api/ia/conectar", { provedor: "groq", chave: "gsk_falsa" })).status).toBe(200);
+  expect((await post("/api/ia/conectar", { provedor: "mistral", chave: "chave-falsa" })).status).toBe(200);
   return { hub, post, conversa, pedidos, casa };
 }
 
@@ -117,12 +117,12 @@ describe("D114: o painel (HTTP)", () => {
 
     // Trocar a IA do cartão e começar.
     const planoId = plano?.tipo === "plano" ? plano.plano.id : "";
-    expect((await post(`/api/sessoes/${id}/ajustar`, { plano: planoId, etapa: "e1", ia: "groq", modelo: "openai/gpt-oss-120b" })).status).toBe(200);
+    expect((await post(`/api/sessoes/${id}/ajustar`, { plano: planoId, etapa: "e1", ia: "mistral", modelo: "mistral-small-latest" })).status).toBe(200);
     expect((await post(`/api/sessoes/${id}/comecar`, { plano: planoId })).status).toBe(200);
     const fim = (await esperar(() => conversa(id), (c) => c.eventos.some((e) => e.tipo === "fim"))).eventos.find((e) => e.tipo === "fim");
     expect(fim).toMatchObject({ estado: "feita" });
     const final = await conversa(id);
-    expect(final.eventos.find((e) => e.tipo === "etapa")).toMatchObject({ provedor: "groq", modelo: "openai/gpt-oss-120b" });
+    expect(final.eventos.find((e) => e.tipo === "etapa")).toMatchObject({ provedor: "mistral", modelo: "mistral-small-latest" });
     expect(final.eventos.find((e) => e.tipo === "entrega")).toMatchObject({ texto: expect.stringContaining("vendas.csv") });
     // Só os eventos novos, pelo ?desde=.
     const ultimo = final.eventos.at(-1)!.seq;
@@ -147,13 +147,13 @@ describe("D114: o painel (HTTP)", () => {
     expect(await ler(`desde=${ultimo}&rev=${rev}`)).toMatchObject({ eventos: [], trocados: [], completo: false });
     // Ajustar troca o evento do plano no lugar (o seq fica): ele volta em "trocados".
     const planoId = plano.tipo === "plano" ? plano.plano.id : "";
-    expect((await post(`/api/sessoes/${id}/ajustar`, { plano: planoId, etapa: "e1", ia: "groq", modelo: "openai/gpt-oss-120b" })).status).toBe(200);
+    expect((await post(`/api/sessoes/${id}/ajustar`, { plano: planoId, etapa: "e1", ia: "mistral", modelo: "mistral-small-latest" })).status).toBe(200);
     const depois = await ler(`desde=${ultimo}&rev=${rev}`);
     expect(depois.completo).toBe(false);
     expect(depois.rev).toBeGreaterThan(rev);
     expect(depois.trocados).toEqual([expect.objectContaining({ id: plano.id, seq: plano.seq, tipo: "plano" })]);
     const trocado = depois.trocados[0]!;
-    expect(trocado.tipo === "plano" && trocado.plano.etapas[0]).toMatchObject({ ia: "groq", modelo: "openai/gpt-oss-120b" });
+    expect(trocado.tipo === "plano" && trocado.plano.etapas[0]).toMatchObject({ ia: "mistral", modelo: "mistral-small-latest" });
     // Uma revisão que o hub não conhece (ele reiniciou): manda tudo de novo.
     expect(await ler(`desde=${ultimo}&rev=${depois.rev + 1000}`)).toMatchObject({ completo: true, trocados: [] });
     expect((await ler(`desde=${ultimo}&rev=${depois.rev + 1000}`)).eventos.length).toBe(antes.eventos.length);

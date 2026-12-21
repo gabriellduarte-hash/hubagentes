@@ -65,7 +65,7 @@ export function Skills() {
   return (
     <Pagina
       titulo="Skills"
-      texto="Instruções prontas (pastas com um SKILL.md) que o Claude Code, o Codex e o Antigravity leem sozinhos quando o pedido combina. Para usar uma num projeto, abra o projeto e use Skills › Pôr. As IAs por chave (Gemini, Groq…) não usam skills."
+      texto="Instruções prontas (pastas com um SKILL.md) que o Claude Code, o Codex e o Antigravity leem sozinhos quando o pedido combina. Para usar uma num projeto, abra o projeto e use Skills › Pôr. As IAs por chave (Gemini, Mistral…) não usam skills."
     >
       {erro ? <p className="erro-texto">{erro}</p> : null}
       {dados

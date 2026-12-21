@@ -288,8 +288,6 @@ export function janelaDoModelo(provedor: string, modelo = "", ollama?: number): 
       return 1_000_000;
     case "openai":
       return /gpt-4o|gpt-4\.1|o\d/.test(m) || !m ? 128_000 : 128_000;
-    case "groq":
-      return /llama-3\.1-8b|gemma/.test(m) ? 8_000 : 128_000;
     case "grok":
       return 128_000;
     case "mistral":

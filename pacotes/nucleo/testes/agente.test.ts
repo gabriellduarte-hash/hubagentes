@@ -26,7 +26,7 @@ describe("agente com ferramentas", () => {
     }) as unknown as typeof fetch;
     const lidos: unknown[] = [];
     const r = await rodarAgente({
-      provedor: "groq",
+      provedor: "mistral",
       chave: "k",
       modelo: "m",
       instrucoes: "i",
@@ -71,7 +71,7 @@ describe("agente com ferramentas", () => {
       return resposta(chamada("listar_pasta", "{}"));
     }) as unknown as typeof fetch;
     const r = await rodarAgente({
-      provedor: "groq",
+      provedor: "mistral",
       chave: "k",
       modelo: "m",
       instrucoes: "i",

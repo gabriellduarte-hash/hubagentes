@@ -13,7 +13,6 @@ export const NOME_CURTO: Record<Provedor, string> = {
   ollama: "Ollama",
   openrouter: "OpenRouter",
   gemini: "Gemini",
-  groq: "Groq",
   grok: "Grok",
   github: "GitHub Models",
   mistral: "Mistral",
@@ -30,7 +29,6 @@ export const NOTA_DA_IA: Record<Provedor, string> = {
   ollama: "no computador",
   openrouter: "conta OpenRouter",
   gemini: "chave de API",
-  groq: "chave de API",
   grok: "chave de API",
   github: "chave de API",
   mistral: "chave de API",
@@ -47,7 +45,6 @@ export const DESCRICAO_CURTA: Record<Provedor, string> = {
   ollama: "no computador, sem conta",
   openrouter: "entra com a conta, modelos grátis",
   gemini: "chave grátis do Google AI Studio",
-  groq: "modelos abertos rápidos, chave grátis",
   grok: "os modelos da xAI, chave paga",
   github: "grátis com a conta do GitHub",
   mistral: "chave grátis, boa em português",
@@ -133,7 +130,8 @@ export const ordemDasIas = (ias: EstadoDasIas): Provedor[] => ias.ordem?.map((x)
 /** O modelo de uma IA na ordem ("" = o automático dela). */
 export const modeloNaOrdem = (ias: EstadoDasIas, provedor: Provedor): string => ias.ordem?.find((x) => x.provedor === provedor)?.modelo ?? "";
 
-export const nomeDaIa = (p: Provedor | "auto" | undefined) => (!p || p === "auto" ? "Automático" : (NOME_CURTO[p] ?? PROVEDORES[p]?.nome ?? p));
+// Uma IA que saiu do hub (D132) ainda aparece no histórico, com o id em maiúscula ("Groq").
+export const nomeDaIa = (p: Provedor | "auto" | undefined) => (!p || p === "auto" ? "Automático" : (NOME_CURTO[p] ?? PROVEDORES[p]?.nome ?? p.charAt(0).toUpperCase() + p.slice(1)));
 
 /** D116: o que decide o "Automático": a IA da conversa e as conectadas (a mesma regra do servidor). */
 export interface BaseDasIas {

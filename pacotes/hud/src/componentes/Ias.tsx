@@ -19,7 +19,7 @@ import { SeletorDeIa } from "./Seletor";
 
 const FONTE: Record<Cli, string> = { codex: "chatgpt.com/codex", claude_code: "claude.ai", antigravity: "antigravity.google" };
 /** A galeria "Para conectar", nesta ordem: as de terminal, a do computador, as grátis e as pagas. */
-const GALERIA: Provedor[] = ["codex", "claude_code", "antigravity", "ollama", "openrouter", "gemini", "groq", "mistral", "github", "grok", "openai", "claude", "acp"];
+const GALERIA: Provedor[] = ["codex", "claude_code", "antigravity", "ollama", "openrouter", "gemini", "mistral", "github", "grok", "openai", "claude", "acp"];
 const deTerminal = (p: Provedor): p is Cli => (IAS_DE_TERMINAL as readonly string[]).includes(p);
 const nomeNaPagina = (p: Provedor) => (p === "acp" ? "Outro agente" : nomeDaIa(p));
 

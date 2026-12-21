@@ -6,7 +6,7 @@ import { type DadosDoEventoDaSessao, type EventoDaSessao, type Gatilho, iasDoPla
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { baseDasIas, iaEModelo, modeloNaTela, nomeDoModeloNaTela } from "../src/ias";
+import { baseDasIas, iaEModelo, modeloNaTela, nomeDaIa, nomeDoModeloNaTela } from "../src/ias";
 import { comoMostrarPlano, etapasDoCabecalho, pedidosPendentes, QuemTrabalha } from "../src/componentes/Conversa";
 import { Etapas } from "../src/componentes/Etapas";
 import { Execucao, fazendo } from "../src/componentes/Execucao";
@@ -40,7 +40,7 @@ const plano = (extra: Partial<PlanoDaSessao> = {}): PlanoDaSessao => ({
   estado: "proposto",
   etapas: [
     { id: "e1", titulo: "Criar a planilha", descricao: "Crio vendas.csv.", depois_de: [], ia: "auto", modelo: "" },
-    { id: "e2", titulo: "Escrever as regras", descricao: "Escrevo notas.md.", depois_de: [], ia: "groq", modelo: "openai/gpt-oss-120b" },
+    { id: "e2", titulo: "Escrever as regras", descricao: "Escrevo notas.md.", depois_de: [], ia: "mistral", modelo: "openai/gpt-oss-120b" },
     { id: "e3", titulo: "Montar o relatório da semana inteira", descricao: "Junto tudo.", depois_de: ["e1", "e2"], ia: "auto", modelo: "" },
   ],
   ...extra,
@@ -59,17 +59,17 @@ function conversaFeita(): EventoDaSessao[] {
   seq = 0;
   return [
     ev({ tipo: "voce", texto: "Crie uma planilha fictícia e um relatório" }),
-    ev({ tipo: "ia", texto: "Vou montar isso em três etapas.", via: "groq", provedor: "groq", modelo: "openai/gpt-oss-120b" }),
-    ev({ tipo: "plano", plano: plano({ estado: "aprovado" }), via: "groq" }),
+    ev({ tipo: "ia", texto: "Vou montar isso em três etapas.", via: "mistral", provedor: "mistral", modelo: "openai/gpt-oss-120b" }),
+    ev({ tipo: "plano", plano: plano({ estado: "aprovado" }), via: "mistral" }),
     ev({ tipo: "execucao", execucao: "x1", n: 1, plano: "p1", motivo: "voce" }),
-    ev({ tipo: "etapa", execucao: "x1", etapa: "e1", provedor: "groq", modelo: "openai/gpt-oss-120b", via: "groq" }),
-    ev({ tipo: "etapa", execucao: "x1", etapa: "e2", provedor: "groq", modelo: "openai/gpt-oss-120b", via: "groq" }),
+    ev({ tipo: "etapa", execucao: "x1", etapa: "e1", provedor: "mistral", modelo: "openai/gpt-oss-120b", via: "mistral" }),
+    ev({ tipo: "etapa", execucao: "x1", etapa: "e2", provedor: "mistral", modelo: "openai/gpt-oss-120b", via: "mistral" }),
     ev({ tipo: "acao", execucao: "x1", etapa: "e1", resumo: "Salvou vendas.csv", equivalente: "salvar_arquivo", alvo: "vendas.csv", mais: 3, menos: 0, ok: true }),
     ev({ tipo: "acao", execucao: "x1", etapa: "e2", resumo: "Leu dados.xlsx (1.204 caracteres)", equivalente: "ler_arquivo", alvo: "dados.xlsx", ok: true }),
     // Etapas ao mesmo tempo (eventos antigos, sem o "sem"): cada uma viu o arquivo da outra.
     ev({ tipo: "entrega", execucao: "x1", etapa: "e1", texto: "Salvei vendas.csv.", ms: 2000, mudancas: mudancas("c1", ["vendas.csv", "notas.md"]) }),
     ev({ tipo: "entrega", execucao: "x1", etapa: "e2", texto: "Salvei notas.md.", ms: 2000, mudancas: mudancas("c2", ["vendas.csv", "notas.md"]) }),
-    ev({ tipo: "etapa", execucao: "x1", etapa: "e3", provedor: "groq", modelo: "openai/gpt-oss-120b", via: "groq" }),
+    ev({ tipo: "etapa", execucao: "x1", etapa: "e3", provedor: "mistral", modelo: "openai/gpt-oss-120b", via: "mistral" }),
     ev({ tipo: "entrega", execucao: "x1", etapa: "e3", texto: "## Relatório\n\nMarço teve o **maior** total.", ms: 3000, mudancas: mudancas("c3", ["relatorio.md"]) }),
     ev({ tipo: "fim", execucao: "x1", estado: "feita", ms: 19_000 }),
   ];
@@ -81,7 +81,7 @@ describe("a conversa como num CLI (transcricao)", () => {
   it("os blocos na ordem: você, a IA, o plano (uma vez, na versão nova) e a execução com as etapas", () => {
     const evs = conversaFeita();
     // O plano proposto e depois o aprovado (o mesmo id): um bloco só, já aprovado e fechado.
-    evs.splice(2, 0, ev({ tipo: "plano", plano: plano(), via: "groq" }));
+    evs.splice(2, 0, ev({ tipo: "plano", plano: plano(), via: "mistral" }));
     const blocos = blocosDaConversa(evs);
     expect(blocos.map((b) => b.tipo)).toEqual(["voce", "ia", "plano", "execucao"]);
     const p = blocos[2]!;
@@ -90,9 +90,9 @@ describe("a conversa como num CLI (transcricao)", () => {
     if (x.tipo !== "execucao") throw new Error("sem execução");
     const etapas = x.partes.flatMap((e) => (e.tipo === "etapa" ? [e] : []));
     expect(etapas.map((e) => [e.n, e.titulo, e.provedor])).toEqual([
-      [1, "Criar a planilha", "groq"],
-      [2, "Escrever as regras", "groq"],
-      [3, "Montar o relatório da semana inteira", "groq"],
+      [1, "Criar a planilha", "mistral"],
+      [2, "Escrever as regras", "mistral"],
+      [3, "Montar o relatório da semana inteira", "mistral"],
     ]);
     // Salvar com +/- vira a linha de arquivo; ler vira a linha de ação (verbo + resto).
     expect(etapas[0]!.linhas).toEqual([expect.objectContaining({ tipo: "arquivo", verbo: "Criou", caminho: "vendas.csv", mais: 3 })]);
@@ -103,9 +103,9 @@ describe("a conversa como num CLI (transcricao)", () => {
     seq = 0;
     const blocos = blocosDaConversa([
       ev({ tipo: "voce", texto: "Faça um relatório" }),
-      ev({ tipo: "plano", plano: plano({ id: "p0", estado: "trocado" }), via: "groq" }),
+      ev({ tipo: "plano", plano: plano({ id: "p0", estado: "trocado" }), via: "mistral" }),
       ev({ tipo: "voce", texto: "Mude o plano: só duas etapas" }),
-      ev({ tipo: "plano", plano: plano(), via: "groq" }),
+      ev({ tipo: "plano", plano: plano(), via: "mistral" }),
     ]);
     expect(blocos.flatMap((b) => (b.tipo === "plano" ? [[b.plano.id, b.ativo]] : []))).toEqual([
       ["p0", false],
@@ -116,7 +116,7 @@ describe("a conversa como num CLI (transcricao)", () => {
   it("o pedido de confirmação mostra a resposta; tentar de novo e o recado aparecem na etapa", () => {
     seq = 0;
     const evs = [
-      ev({ tipo: "plano", plano: plano({ estado: "aprovado" }), via: "groq" }),
+      ev({ tipo: "plano", plano: plano({ estado: "aprovado" }), via: "mistral" }),
       ev({ tipo: "execucao", execucao: "x1", n: 1, plano: "p1", motivo: "agenda" }),
       ev({ tipo: "etapa", execucao: "x1", etapa: "e1", provedor: "codex", modelo: "", via: "codex" }),
       ev({ tipo: "pedido", pedido: "q1", execucao: "x1", etapa: "e1", verbo: "enviar e-mail para", caminho: "ana@exemplo.com", motivo: "sai do computador" }),
@@ -173,7 +173,7 @@ describe("a conversa como num CLI (transcricao)", () => {
 describe("o cabeçalho e o plano", () => {
   it("as pílulas: o plano proposto antes de começar; depois, a última execução", () => {
     seq = 0;
-    const antes = etapasDoCabecalho([ev({ tipo: "plano", plano: plano(), via: "groq" })]);
+    const antes = etapasDoCabecalho([ev({ tipo: "plano", plano: plano(), via: "mistral" })]);
     expect(antes.etapas.map((e) => [e.titulo, e.estado])).toEqual([
       ["Criar a planilha", "na_fila"],
       ["Escrever as regras", "na_fila"],
@@ -181,7 +181,7 @@ describe("o cabeçalho e o plano", () => {
     ]);
     expect(antes.plano?.estado).toBe("proposto");
     // D118: agendada, antes da primeira vez: as etapas que o horário vai rodar.
-    expect(etapasDoCabecalho([ev({ tipo: "plano", plano: plano({ estado: "aprovado" }), via: "groq" })])).toMatchObject({ plano: { id: "p1" }, etapas: [{ estado: "na_fila" }, {}, {}] });
+    expect(etapasDoCabecalho([ev({ tipo: "plano", plano: plano({ estado: "aprovado" }), via: "mistral" })])).toMatchObject({ plano: { id: "p1" }, etapas: [{ estado: "na_fila" }, {}, {}] });
     const depois = etapasDoCabecalho(conversaFeita());
     expect(depois.execucao?.id).toBe("x1");
     expect(depois.etapas.map((e) => e.estado)).toEqual(["feita", "feita", "feita"]);
@@ -194,10 +194,10 @@ describe("o cabeçalho e o plano", () => {
     const ias = baseDasIas(undefined, { conexoes, principal: codex });
     expect(ias?.base).toEqual(codex);
     const vao = iasDoPlano(plano(), ias!.base, ias!.conectadas);
-    expect(plano().etapas.map((e) => iaEModelo(e.ia, e.modelo, vao.get(e.id)?.provedor))).toEqual(["Automático · Codex", "Groq · GPT-OSS 120B", "Automático · Codex"]);
+    expect(plano().etapas.map((e) => iaEModelo(e.ia, e.modelo, vao.get(e.id)?.provedor))).toEqual(["Automático · Codex", "Mistral · GPT-OSS 120B", "Automático · Codex"]);
     // O seletor da conversa vale mais que a principal, se a IA dele ainda está conectada.
     expect(baseDasIas({ provedor: "claude_code", modelo: "opus" }, { conexoes, principal: codex })?.base.provedor).toBe("claude_code");
-    expect(baseDasIas({ provedor: "groq", modelo: "" }, { conexoes, principal: codex })?.base.provedor).toBe("codex");
+    expect(baseDasIas({ provedor: "mistral", modelo: "" }, { conexoes, principal: codex })?.base.provedor).toBe("codex");
     expect(baseDasIas(undefined, { conexoes: [] })).toBeUndefined();
     // D131: nunca "padrão": o nome do modelo de verdade, ou "Automático" enquanto o hub não sabe.
     expect(iaEModelo("codex", "padrão", "claude_code")).toBe("Codex · Automático");
@@ -444,7 +444,10 @@ describe("as IAs, os seletores e as páginas", () => {
   });
 
   it("D131: as IAs do seletor: Automático e as conectadas na ordem da página IAs; a atual fica mesmo desconectada", () => {
-    expect(opcoesDeIa(["groq", "codex"], "auto", true).map((o) => o.id)).toEqual(["auto", "groq", "codex"]);
+    expect(opcoesDeIa(["mistral", "codex"], "auto", true).map((o) => o.id)).toEqual(["auto", "mistral", "codex"]);
+    // D132: o Groq saiu do hub; numa conversa antiga, ele não aparece no menu, e o histórico mostra o nome.
+    expect(opcoesDeIa(["codex"], "groq" as never, true).map((o) => o.id)).toEqual(["auto", "codex"]);
+    expect(nomeDaIa("groq" as never)).toBe("Groq");
     const semAuto = opcoesDeIa(["grok"], "claude_code", false);
     expect(semAuto.map((o) => [o.id, o.nome, o.nota])).toEqual([
       ["grok", "Grok", "chave de API"],
@@ -471,9 +474,9 @@ describe("as IAs, os seletores e as páginas", () => {
       ["sonnet", "Sonnet 5.5"],
     ]);
     expect(opcoesDeModelo("claude_code", lista, reais, "opus").map((o) => o.id)).toEqual(["", "opus", "sonnet"]);
-    expect(opcoesDeModelo("groq", [])[0]!.nota).toBe("o recomendado");
+    expect(opcoesDeModelo("mistral", [])[0]!.nota).toBe("o recomendado");
     // Sem a lista (sem internet), o escolhido continua no menu.
-    expect(opcoesDeModelo("groq", undefined, {}, "llama-3.3-70b-versatile").map((o) => [o.id, o.nome])).toEqual([
+    expect(opcoesDeModelo("mistral", undefined, {}, "llama-3.3-70b-versatile").map((o) => [o.id, o.nome])).toEqual([
       ["", "Automático"],
       ["llama-3.3-70b-versatile", "Llama 3.3 70B Versatile"],
     ]);
@@ -502,7 +505,7 @@ describe("as IAs, os seletores e as páginas", () => {
 
   it("a lista de conversas diz o que está acontecendo em cada uma", () => {
     const s = { id: "s1", titulo: "x", criada_em: "", atualizada_em: new Date().toISOString(), ativa: true, execucoes: 0 } as Sessao;
-    const trabalho = { execucao: "x", etapa: "e1", provedor: "groq", modelo: "", via: "", inicio: "", fase: "pensando", vez: 1 } as const;
+    const trabalho = { execucao: "x", etapa: "e1", provedor: "mistral", modelo: "", via: "", inicio: "", fase: "pensando", vez: 1 } as const;
     expect(estadoNaLista(s, { trabalhos: {}, pedidos: ["q1"] })).toEqual({ texto: "esperando você", ponto: "espera" });
     expect(estadoNaLista(s, { trabalhos: { e1: trabalho, e2: { ...trabalho, etapa: "e2" } }, pedidos: [] })).toEqual({ texto: "2 etapas trabalhando", ponto: "rodando" });
     expect(estadoNaLista({ ...s, ativa: false, agendamento: { tipo: "semanal", dias: ["seg"], hora: "08:00" } }, undefined).texto).toMatch(/^pausada · toda segunda/);
@@ -630,7 +633,7 @@ describe("a loja", () => {
 
   it("juntar eventos: os novos no fim, os trocados no lugar; a resposta completa troca tudo", () => {
     seq = 0;
-    const proposto = ev({ tipo: "plano", plano: plano(), via: "groq" });
+    const proposto = ev({ tipo: "plano", plano: plano(), via: "mistral" });
     const voce = ev({ tipo: "voce", texto: "oi" });
     const aprovado = { ...proposto, plano: plano({ estado: "aprovado" }) } as EventoDaSessao;
     const novo = ev({ tipo: "execucao", execucao: "x1", n: 1, plano: "p1", motivo: "voce" });

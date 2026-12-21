@@ -12,7 +12,7 @@ anote onde e tire um print: isso também é resultado do teste.
    http://localhost:4321.
    - No Windows, também dá para testar pelo instalador que o CI gera ([windows.md](windows.md)).
 2. **Contas:** tenha à mão o login de pelo menos uma IA: ChatGPT (Codex), Claude (Claude Code) ou
-   Google (Antigravity). Uma chave grátis (Groq ou Gemini) também serve.
+   Google (Antigravity). Uma chave grátis (Gemini ou Mistral) também serve.
 
 ## 1. As IAs e as ferramentas
 
@@ -21,7 +21,7 @@ anote onde e tire um print: isso também é resultado do teste.
 - [ ] As linhas do Codex, do Claude Code e do Antigravity mostram um botão só por vez: "Instalar" ou
       "Entrar no navegador". Quem já entrou aparece em "Conectadas".
 - [ ] "Entrar no navegador" abriu o login da própria IA e terminou em "Conectadas", com a versão.
-- [ ] Uma chave grátis (Gemini ou Groq) conectou.
+- [ ] Uma chave grátis (Gemini ou Mistral) conectou.
 - [ ] "Testar" mostrou em quanto tempo a IA respondeu, e "Tornar principal" mudou a principal.
 - [ ] Ferramentas é outra página, com e-mail, GitHub, Google, Notion, Slack, servidores MCP e "Fluxo do n8n".
 - [ ] "Fazer o primeiro pedido" leva à conversa nova.

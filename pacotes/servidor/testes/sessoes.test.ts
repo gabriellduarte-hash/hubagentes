@@ -471,6 +471,26 @@ describe("D131: a ordem das IAs", () => {
   });
 });
 
+describe("D132: uma IA que saiu do hub", () => {
+  it("um plano guardado com o Groq na etapa roda no Automático; a conversa com o Groq no seletor vai para a principal", async () => {
+    const codex = motorFalso("codex", (e) => (e.pedido.includes("## A mensagem nova") && e.pedido.includes("planilha") ? plano([{ titulo: "Criar" }]) : "Criei."));
+    const a = montar({ codex }, { principal: "codex" });
+    const { sessao, plano: p } = await comPlano(a);
+    const evento = eventosDe(a, sessao).find((e) => e.tipo === "plano")!;
+    if (evento.tipo !== "plano") throw new Error("sem plano");
+    a.banco.trocarEvento(evento.id, { tipo: "plano", via: evento.via, plano: { ...evento.plano, etapas: evento.plano.etapas.map((e) => ({ ...e, ia: "groq" as never, modelo: "llama" })) } });
+    a.sessoes.comecar(sessao, p.id);
+    await ate(() => execucoesDaSessao(eventosDe(a, sessao))[0]?.fim?.estado, (e) => e === "feita");
+    expect(execucoesDaSessao(eventosDe(a, sessao))[0]!.etapas[0]).toMatchObject({ provedor: "codex", entrega: "Criei." });
+
+    const s = a.sessoes.criar();
+    a.sessoes.mudar(s.id, { ia: { provedor: "groq" as never, modelo: "" } });
+    a.sessoes.falar(s.id, { texto: "oi" });
+    await ate(() => tipos(eventosDe(a, s.id)), (t) => t.includes("ia"));
+    expect(eventosDe(a, s.id).find((e) => e.tipo === "ia")).toMatchObject({ provedor: "codex" });
+  });
+});
+
 describe("D114: agendar", () => {
   it("o horário roda o plano guardado, com o aviso de que começou sozinha", async () => {
     let agora = new Date(2026, 11, 14, 7, 0); // segunda, 7h

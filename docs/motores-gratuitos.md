@@ -1,7 +1,8 @@
 # Motores gratuitos e conectores (pesquisa de 2026-11-24)
 
 Fotografia do que estava disponível de graça quando a decisão D11 foi tomada. **Planos
-gratuitos mudam com frequência**: confira as fontes antes de confiar nos números.
+gratuitos mudam com frequência**: confira as fontes antes de confiar nos números. O Groq saiu do
+hub em 2026-12-21 (D132); a linha dele fica aqui como registro da pesquisa.
 
 ## Motores que o usuário liga com uma conta gratuita
 

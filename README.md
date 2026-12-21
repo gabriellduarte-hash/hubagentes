@@ -150,7 +150,7 @@ O Duet e os dots não entram no Agendado, por enquanto
 | Claude Code | "Instalar" e "Entrar no navegador": o hub instala o Claude Code oficial (se ainda não houver um) e abre o login da sua conta do Claude. O login fica no Claude Code | o do seu plano |
 | Antigravity (Google) | "Instalar" e "Entrar no navegador": o hub instala o `agy` oficial do Google e abre o login da sua conta Google. Experimental | o da sua conta Google |
 | OpenRouter | "Entrar com o OpenRouter" (entra com a conta, sem copiar chave) | grátis |
-| Gemini, Groq, Mistral, GitHub Models | a chave (ou o token) de cada uma | grátis, com limites |
+| Gemini, Mistral, GitHub Models | a chave (ou o token) de cada uma | grátis, com limites |
 | Ollama | sem chave, roda no seu computador. O hub sugere o modelo pela memória e baixa com barra de progresso | sem custo |
 | OpenAI, Claude (API), Grok (xAI) | a chave da plataforma | pago (a xAI usa créditos comprados antes) |
 | Agente ACP | o comando do agente (D113). Experimental | o do agente |

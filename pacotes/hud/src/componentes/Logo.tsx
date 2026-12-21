@@ -12,7 +12,6 @@ import github from "../logos/github.svg";
 import gmail from "../logos/gmail.svg";
 import google from "../logos/google.svg";
 import grok from "../logos/grok.svg";
-import groq from "../logos/groq.svg";
 import mcp from "../logos/mcp.svg";
 import mistral from "../logos/mistral.svg";
 import n8n from "../logos/n8n.svg";
@@ -25,7 +24,7 @@ import { Desenho, Simbolo } from "./icones";
 
 export type NomeDoLogo = Provedor | "auto" | "gmail" | "google" | "notion" | "slack" | "mcp" | "n8n" | "email" | "busca";
 
-const COLORIDOS: Partial<Record<NomeDoLogo, string>> = { codex, claude_code: claude, claude, antigravity, gemini, openrouter, groq, mistral, google, gmail, slack, n8n };
+const COLORIDOS: Partial<Record<NomeDoLogo, string>> = { codex, claude_code: claude, claude, antigravity, gemini, openrouter, mistral, google, gmail, slack, n8n };
 const PRETOS: Partial<Record<NomeDoLogo, string>> = { ollama, openai, github, notion, mcp, grok };
 
 export function Logo(props: { nome: NomeDoLogo; tam?: number }) {

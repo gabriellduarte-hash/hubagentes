@@ -3,7 +3,7 @@ import { adaptadorDaIa, capacidadesDaIa, capacidadesQueFaltam, descreverCapacida
 
 describe("Etapa 23: o contrato da v0.4 (núcleo)", () => {
   it("cada IA cai num dos quatro adaptadores", () => {
-    expect(adaptadorDaIa("groq")).toBe("chat");
+    expect(adaptadorDaIa("mistral")).toBe("chat");
     expect(adaptadorDaIa("ollama")).toBe("chat");
     expect(adaptadorDaIa("claude")).toBe("claude");
     expect(adaptadorDaIa("codex")).toBe("codex");
@@ -17,7 +17,7 @@ describe("Etapa 23: o contrato da v0.4 (núcleo)", () => {
     expect(capacidadesDaIa("claude").proprias).toEqual([]);
     expect(capacidadesDaIa("gemini")).toMatchObject({ retomar: false, ajudaColegas: true, mcpDeFora: true, imagem: true });
     // Nas IAs em que depende do modelo, o hub não conta com imagem.
-    expect(capacidadesDaIa("groq").imagem).toBe(false);
+    expect(capacidadesDaIa("mistral").imagem).toBe(false);
     expect(capacidadesDaIa("ollama").imagem).toBe(false);
   });
 
@@ -35,7 +35,7 @@ describe("Etapa 23: o contrato da v0.4 (núcleo)", () => {
       "janela de 200 mil tokens",
     ]);
     expect(capacidadesQueFaltam(codex, { ajudaColegas: true, ferramentas: true })).toEqual(["ajudaColegas"]);
-    expect(capacidadesQueFaltam(capacidadesDaIa("groq"), { ajudaColegas: true })).toEqual([]);
+    expect(capacidadesQueFaltam(capacidadesDaIa("mistral"), { ajudaColegas: true })).toEqual([]);
     expect(textoDaJanela(1_000_000)).toBe("1 milhão de tokens");
     expect(textoDaJanela(1_048_576)).toBe("1 milhão de tokens");
     expect(textoDaJanela(2_000_000)).toBe("2 milhões de tokens");

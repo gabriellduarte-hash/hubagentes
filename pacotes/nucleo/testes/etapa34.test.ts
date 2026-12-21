@@ -7,7 +7,7 @@ describe("Etapa 34: cada IA com as ferramentas dela", () => {
     expect(FERRAMENTAS_PROPRIAS.codex).toEqual(["arquivos", "terminal"]);
     expect(FERRAMENTAS_PROPRIAS.antigravity).toEqual([]);
     expect(FERRAMENTAS_PROPRIAS.chat).toEqual([]);
-    expect(capacidadesDaIa("groq").proprias).toEqual([]);
+    expect(capacidadesDaIa("mistral").proprias).toEqual([]);
     // Cada serviço próprio tem as ferramentas do Claude Code e as do hub que deixam de ir.
     for (const s of ["arquivos", "terminal", "web"] as const) {
       expect(FERRAMENTAS_DO_CLAUDE_CODE[s].length).toBeGreaterThan(0);

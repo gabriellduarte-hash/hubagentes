@@ -6,8 +6,8 @@
  * a sua IA do jeito dela e devolve o mesmo resultado: o texto, o modelo, o tempo, as ferramentas
  * usadas e os tokens.
  *
- * - chat: as IAs no formato compatível com a OpenAI (OpenRouter, Gemini, Groq, GitHub, Mistral,
- *   Ollama, OpenAI), pelo laço de agente do núcleo;
+ * - chat: as IAs no formato compatível com a OpenAI (OpenRouter, Gemini, GitHub, Mistral,
+ *   Grok, Ollama, OpenAI), pelo laço de agente do núcleo;
  * - claude: a API da Anthropic pelo SDK oficial (@anthropic-ai/sdk), com streaming e as
  *   ferramentas no formato do Claude (só no hub; a chave fica no cofre);
  * - codex e claude_code: programas que a pessoa instalou e em que ELA entrou. Trazem o próprio

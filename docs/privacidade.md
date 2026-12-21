@@ -42,7 +42,7 @@ Você apaga tudo apagando essas pastas e as credenciais "hubagentes" do cofre do
 
 Só quando você conecta e usa cada serviço, e direto para ele:
 
-- **A IA que você escolhe** (por exemplo, Claude, ChatGPT/Codex, Gemini, Groq, Grok, OpenRouter). Recebe
+- **A IA que você escolhe** (por exemplo, Claude, ChatGPT/Codex, Gemini, Grok, OpenRouter). Recebe
   o pedido, o texto dos arquivos que você anexou e o que as ferramentas leram, para fazer a
   etapa. O Ollama roda no seu computador e não envia nada. Numa etapa que você marca para fazer
   em várias IAs, cada IA marcada recebe o mesmo material, e a que escolhe recebe as versões.

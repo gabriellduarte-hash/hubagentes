@@ -173,24 +173,6 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     privacidade: "No plano grátis, o Google pode usar o conteúdo para melhorar os produtos. Evite dados reais de clientes.",
     recomendados: [/^gemini-\d+(\.\d+)?-flash$/, /^gemini-flash-latest$/, /^gemini-\d+(\.\d+)?-flash-lite$/, /flash/],
   },
-  groq: {
-    nome: "Groq",
-    base: "https://api.groq.com/openai/v1",
-    conecta: "chave",
-    plano: "gratis",
-    navegador: true,
-    criarChave: "https://console.groq.com/keys",
-    rotuloCriar: "Abrir o console do Groq",
-    resumo: "Modelos abertos muito rápidos, com cota grátis por modelo.",
-    passos: [
-      "Abra o console do Groq e entre (Google, GitHub ou e-mail).",
-      `Clique em "Create API Key", dê um nome (por exemplo, ${NOME_DO_APP}) e confirme.`,
-      "Copie a chave (começa com gsk_) e cole aqui. Ela só aparece uma vez.",
-    ],
-    prefixo: "gsk_",
-    limites: "Grátis por modelo (ex.: 1.000 pedidos e 200 mil tokens por dia no gpt-oss-120b). Números de nov/2026.",
-    recomendados: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "moonshotai/kimi-k2-instruct", /qwen3/],
-  },
   grok: {
     nome: "Grok (xAI)",
     base: "https://api.x.ai/v1",
@@ -325,7 +307,7 @@ const enderecoOllama = (globalThis as { process?: { env?: Record<string, string 
 if (enderecoOllama) PROVEDORES.ollama.base = `${enderecoOllama.replace(/\/+$/, "")}/v1`;
 
 /** A ordem em que as IAs aparecem: as grátis mais fáceis primeiro. */
-export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "claude", "grok", "antigravity", "acp"];
+export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "github", "mistral", "ollama", "openai", "claude", "grok", "antigravity", "acp"];
 
 /**
  * De qual IA é a chave, pelo jeito que ela começa (para a pessoa só colar). Sem certeza,
@@ -335,7 +317,6 @@ export function detectarProvedor(chave: string): { provedor?: Provedor; aviso?: 
   const c = chave.trim();
   if (c.startsWith("sk-or-")) return { provedor: "openrouter" };
   if (c.startsWith("AIza")) return { provedor: "gemini" };
-  if (c.startsWith("gsk_")) return { provedor: "groq" };
   if (c.startsWith("github_pat_") || c.startsWith("ghp_")) return { provedor: "github" };
   if (c.startsWith("sk-ant-")) return { aviso: "É uma chave da Anthropic (Claude): ainda não está entre as IAs do hub." };
   if (c.startsWith("xai-")) return { provedor: "grok" };
@@ -937,7 +918,6 @@ export const PERFIS: Readonly<Record<PerfilModelo, { nome: string; descricao: st
 const PREFERENCIAS: Readonly<Record<PerfilModelo, Partial<Record<Provedor, (string | RegExp)[]>>>> = {
   economico: {
     gemini: [/^gemini-[\d.]+-flash-lite$/, /^gemini-[\d.]+-flash$/],
-    groq: ["llama-3.1-8b-instant", "openai/gpt-oss-20b"],
     github: [/gpt-4\.1-nano$/, /gpt-4o-mini$/],
     mistral: [/^ministral-8b/, "mistral-small-latest"],
     openai: [/^gpt-5(\.\d+)?-nano$/, /^gpt-4\.1-nano$/, /^gpt-4o-mini$/],
@@ -948,7 +928,6 @@ const PREFERENCIAS: Readonly<Record<PerfilModelo, Partial<Record<Provedor, (stri
   raciocinio: {
     openrouter: [/deepseek.*r1.*:free$/, "openrouter/free"],
     gemini: [/^gemini-[\d.]+-pro$/, /^gemini-[\d.]+-flash$/],
-    groq: ["openai/gpt-oss-120b", /qwen3/],
     github: [/o4-mini$/, /o3-mini$/, /deepseek-r1/],
     mistral: [/^magistral-medium/, /^magistral/, "mistral-large-latest"],
     openai: [/^o\d+(-mini)?$/, /^gpt-5(\.\d+)?$/],
@@ -957,7 +936,6 @@ const PREFERENCIAS: Readonly<Record<PerfilModelo, Partial<Record<Provedor, (stri
   codigo: {
     openrouter: [/coder.*:free$/, /qwen3.*:free$/, "openrouter/free"],
     gemini: [/^gemini-[\d.]+-pro$/, /^gemini-[\d.]+-flash$/],
-    groq: [/qwen3/, "openai/gpt-oss-120b"],
     github: [/codestral/, /gpt-4\.1$/],
     mistral: [/^devstral/, /^codestral/],
     ollama: [/coder/, /qwen3/],
@@ -966,7 +944,6 @@ const PREFERENCIAS: Readonly<Record<PerfilModelo, Partial<Record<Provedor, (stri
   visao: {
     openrouter: [/(vl|vision).*:free$/, "openrouter/free"],
     gemini: [/^gemini-[\d.]+-flash$/],
-    groq: [/llama-4-(scout|maverick)/],
     github: [/gpt-4o$/, /gpt-4\.1$/],
     mistral: [/^pixtral/, /mistral-medium/],
     ollama: [/vl|llava|vision/],
@@ -1013,7 +990,8 @@ export function tipoDeIa(provedor: Provedor): TipoDeIa {
 }
 
 /** O nome para usar no meio de uma frase: "Gemini", "Ollama" (sem o parêntese). O do ChatGPT é "Codex", como no painel. */
-export const nomeCurto = (provedor: Provedor) => (provedor === "codex" ? "Codex" : PROVEDORES[provedor].nome.replace(/ \(.*\)$/, ""));
+// Uma IA que saiu do hub (D132) ainda pode estar no histórico: fica com o id.
+export const nomeCurto = (provedor: Provedor) => (provedor === "codex" ? "Codex" : (PROVEDORES[provedor]?.nome.replace(/ \(.*\)$/, "") ?? provedor));
 
 /** O selo "via" da atividade: "Gemini · gemini-2.5-flash"; sem modelo (o hub escolheu a IA e ela usa o padrão dela), só "Gemini". */
 export const viaDoMotor = (provedor: Provedor, modelo: string) => (modelo.trim() ? `${nomeCurto(provedor)} · ${modelo}` : nomeCurto(provedor));

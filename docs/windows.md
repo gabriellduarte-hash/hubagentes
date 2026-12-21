@@ -51,7 +51,7 @@ Na máquina limpa não precisa de Node: o app já traz tudo. O roteiro completo 
      página de login mostrar um código, cole no app. Nada para digitar no PowerShell. O Claude
      Code no Windows precisa do Git for Windows;
    - na mesma lista: o **Ollama** (o app sugere o modelo e o download) ou uma
-     **chave grátis** do Gemini ou do Groq.
+     **chave grátis** do Gemini ou do Mistral.
 3. **Pedido simples.** "Resuma este texto: …".
 4. **Pedido com pesquisa.** "Pesquise o preço da resma de papel A4". Confira no terminal por onde
    a busca foi.

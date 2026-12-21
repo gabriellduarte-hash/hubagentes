@@ -380,7 +380,8 @@ export function iasDoPlano(plano: Pick<PlanoDaSessao, "etapas">, base: { provedo
   const semFerramentas = (p: Provedor) => adaptadorDaIa(p) === "antigravity";
   const paraEntregar = semFerramentas(base.provedor) ? conectadas.find((p) => !semFerramentas(p)) : undefined;
   for (const e of plano.etapas) {
-    if (e.ia !== "auto") ias.set(e.id, { provedor: e.ia, modelo: e.modelo });
+    // Uma IA que saiu do hub (D132) num plano guardado vale como o Automático.
+    if (e.ia !== "auto" && e.ia in PROVEDORES) ias.set(e.id, { provedor: e.ia, modelo: e.modelo });
     else if (e.entrega && paraEntregar) ias.set(e.id, { provedor: paraEntregar, modelo: "", escolha: `Automático: ${nomeCurto(base.provedor)} não recebe as ferramentas de envio do hub` });
     else if (!juntas.has(e.id)) ias.set(e.id, { provedor: base.provedor, modelo: base.modelo });
     else {

@@ -58,6 +58,9 @@ export interface Cofre {
 
 const SERVICO = "hubagentes";
 
+/** D132: as IAs que saíram do hub. A conexão e a chave guardada delas somem quando o hub abre. */
+const SAIRAM = new Set(["groq"]);
+
 interface EntradaCofre {
   setPassword(senha: string): void;
   getPassword(): string | null | undefined;
@@ -124,7 +127,7 @@ export function criarCofre(pasta: string, preferencia = process.env.HUBAGENTES_C
 
   const chavesDoArquivo = () => lerJson<Record<string, string>>(arquivoChaves, {});
 
-  return {
+  const cofre: Cofre = {
     chave(provedor) {
       const conexao = lerConexoes().find((c) => c.provedor === provedor);
       if (!conexao) return undefined;
@@ -197,4 +200,8 @@ export function criarCofre(pasta: string, preferencia = process.env.HUBAGENTES_C
 
     conexoes: () => lerConexoes().filter((c): c is ConexaoIa & { provedor: Provedor } => !SERVICOS.has(c.provedor) && !DE_PACOTE.test(c.provedor) && !DE_MCP.test(c.provedor) && !DE_WEBHOOK.test(c.provedor) && !DE_FLUXO.test(c.provedor)),
   };
+  // D132: uma IA que saiu do hub não deixa a chave para trás (o cofre do sistema só é aberto se houver uma).
+  for (const p of Object.keys(lerJson<Record<string, unknown>>(arquivoConexoes, {}))) if (SAIRAM.has(p)) cofre.apagar(p as IdCofre);
+  for (const p of Object.keys(chavesDoArquivo())) if (SAIRAM.has(p)) cofre.apagar(p as IdCofre);
+  return cofre;
 }

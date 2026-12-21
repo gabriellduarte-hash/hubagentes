@@ -21,7 +21,7 @@ export interface OpcaoDoSeletor {
  * aparece mesmo se saiu.
  */
 export function opcoesDeIa(conectadas: readonly Provedor[], atual: Provedor | "auto", comAuto: boolean): OpcaoDoSeletor[] {
-  const ids = [...conectadas.filter((p) => p in PROVEDORES), ...(atual !== "auto" && !conectadas.includes(atual) ? [atual] : [])];
+  const ids = [...conectadas.filter((p) => p in PROVEDORES), ...(atual !== "auto" && atual in PROVEDORES && !conectadas.includes(atual) ? [atual] : [])];
   return [
     ...(comAuto ? [{ id: "auto", nome: "Automático", nota: "o hub escolhe" }] : []),
     ...ids.map((p) => ({ id: p, nome: nomeDaIa(p), nota: conectadas.includes(p) ? NOTA_DA_IA[p] : "desconectada" })),
@@ -90,7 +90,10 @@ export function SeletorDeIa(props: {
   const [lugar, setLugar] = useState<{ lado: string; altura?: number }>({ lado: "" });
   const caixa = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const { provedor, modelo } = props;
+  // Uma IA que saiu do hub (D132), numa conversa ou num plano guardado, aparece como o Automático.
+  const saiu = props.provedor !== "auto" && !(props.provedor in PROVEDORES);
+  const provedor = saiu ? "auto" : props.provedor;
+  const modelo = saiu ? "" : props.modelo;
 
   useEffect(() => {
     if (!aberto) return;

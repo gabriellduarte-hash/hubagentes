@@ -28,7 +28,7 @@ describe("IA da equipe: modelo recomendado", () => {
   });
 
   it("sem nenhum preferido na lista, tenta os grátis", () => {
-    expect(candidatosRecomendados("groq", [{ id: "x", nome: "x", gratis: true }]).map((x) => x.id)).toEqual(["x"]);
+    expect(candidatosRecomendados("mistral", [{ id: "x", nome: "x", gratis: true }]).map((x) => x.id)).toEqual(["x"]);
   });
 });
 
@@ -40,7 +40,7 @@ describe("IA da equipe: erros que dizem o que fazer", () => {
   });
 
   it("modelo fora do ar, chave recusada e cota", () => {
-    expect(erroDoProvedor("groq", 404, "The model `x` does not exist or you do not have access to it.", "x").tipo).toBe("modelo");
+    expect(erroDoProvedor("mistral", 404, "The model `x` does not exist or you do not have access to it.", "x").tipo).toBe("modelo");
     expect(erroDoProvedor("github", 401, "Bad credentials").ajuda?.texto).toMatch(/Models/);
     expect(erroDoProvedor("gemini", 400, "API key not valid. Please pass a valid API key.").tipo).toBe("chave");
     expect(erroDoProvedor("gemini", 429, "Resource exhausted").tipo).toBe("cota");
@@ -52,26 +52,26 @@ describe("IA da equipe: teste de conexão", () => {
   it("modelo fora do ar: passa para o próximo recomendado", async () => {
     const tentados: string[] = [];
     const buscar = (async (url: string, init?: RequestInit) => {
-      if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }, { id: "llama-3.3-70b-versatile" }] });
+      if (url.endsWith("/models")) return Response.json({ data: [{ id: "mistral-small-latest" }, { id: "mistral-medium-latest" }] });
       const { model } = JSON.parse(String(init?.body)) as { model: string };
       tentados.push(model);
-      return model === "openai/gpt-oss-120b"
-        ? Response.json({ error: { message: "The model `openai/gpt-oss-120b` does not exist" } }, { status: 404 })
+      return model === "mistral-small-latest"
+        ? Response.json({ error: { message: "The model `mistral-small-latest` does not exist" } }, { status: 404 })
         : Response.json({ model, choices: [{ message: { content: "pronto" } }] });
     }) as unknown as typeof fetch;
-    const r = await testarIa("groq", "gsk_x", { buscar });
-    expect(tentados).toEqual(["openai/gpt-oss-120b", "llama-3.3-70b-versatile"]);
-    expect(r.modelo).toBe("llama-3.3-70b-versatile");
+    const r = await testarIa("mistral", "k", { buscar });
+    expect(tentados).toEqual(["mistral-small-latest", "mistral-medium-latest"]);
+    expect(r.modelo).toBe("mistral-medium-latest");
   });
 
   it("chave recusada para na hora", async () => {
     let chats = 0;
     const buscar = (async (url: string) => {
-      if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }, { id: "llama-3.3-70b-versatile" }] });
+      if (url.endsWith("/models")) return Response.json({ data: [{ id: "mistral-small-latest" }, { id: "mistral-medium-latest" }] });
       chats++;
       return Response.json({ error: { message: "Invalid API Key" } }, { status: 401 });
     }) as unknown as typeof fetch;
-    await expect(testarIa("groq", "gsk_x", { buscar })).rejects.toBeInstanceOf(ErroMotor);
+    await expect(testarIa("mistral", "k", { buscar })).rejects.toBeInstanceOf(ErroMotor);
     expect(chats).toBe(1);
   });
 
@@ -84,18 +84,18 @@ describe("IA da equipe: teste de conexão", () => {
 });
 
 describe("perfis de modelo e modelo reserva (etapa 4)", () => {
-  const groq = m("openai/gpt-oss-120b", "llama-3.1-8b-instant", "qwen/qwen3-32b", "llama-3.3-70b-versatile").map((x) => ({ ...x, gratis: true }));
+  const mistral = m("mistral-medium-latest", "ministral-8b-latest", "devstral-small-latest", "mistral-small-latest").map((x) => ({ ...x, gratis: true }));
   it("cada perfil acha o seu modelo na mesma IA; sem nada que case, fica o da equipe", () => {
-    expect(modeloDoPerfil("groq", "economico", groq, "openai/gpt-oss-120b")).toBe("llama-3.1-8b-instant");
-    expect(modeloDoPerfil("groq", "codigo", groq, "openai/gpt-oss-120b")).toBe("qwen/qwen3-32b");
-    expect(modeloDoPerfil("groq", "equilibrado", groq, "openai/gpt-oss-120b")).toBe("openai/gpt-oss-120b");
-    expect(modeloDoPerfil("groq", "visao", groq, "openai/gpt-oss-120b")).toBe("openai/gpt-oss-120b");
+    expect(modeloDoPerfil("mistral", "economico", mistral, "mistral-small-latest")).toBe("ministral-8b-latest");
+    expect(modeloDoPerfil("mistral", "codigo", mistral, "mistral-small-latest")).toBe("devstral-small-latest");
+    expect(modeloDoPerfil("mistral", "equilibrado", mistral, "mistral-small-latest")).toBe("mistral-small-latest");
+    expect(modeloDoPerfil("mistral", "raciocinio", mistral, "mistral-small-latest")).toBe("mistral-small-latest");
     const gemini = m("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemini-2.5-pro-preview-03-25");
     expect(modeloDoPerfil("gemini", "raciocinio", gemini, "gemini-2.5-flash")).toBe("gemini-2.5-pro");
   });
 
   it("reserva: outro modelo da mesma IA, e grátis só troca por grátis", () => {
-    expect(modeloReserva("groq", groq, ["openai/gpt-oss-120b"])).toBe("llama-3.3-70b-versatile");
+    expect(modeloReserva("mistral", mistral, ["mistral-small-latest"])).toBe("mistral-medium-latest");
     const misturado = [
       { id: "a:free", nome: "a", gratis: true },
       { id: "pago", nome: "p", gratis: false },
@@ -122,8 +122,8 @@ describe("conexão fluida (rodada v5)", () => {
   it("descobre a IA pela chave colada", () => {
     expect(detectarProvedor("sk-or-v1-abc").provedor).toBe("openrouter");
     expect(detectarProvedor("  AIzaSyXYZ ").provedor).toBe("gemini");
-    expect(detectarProvedor("gsk_123").provedor).toBe("groq");
-    // D131: o Grok (xAI) é outra IA, e outra empresa, que o Groq.
+    // D132: o Groq saiu do hub; a chave dele não é reconhecida.
+    expect(detectarProvedor("gsk_123").provedor).toBeUndefined();
     expect(detectarProvedor("xai-abc123").provedor).toBe("grok");
     expect(detectarProvedor("github_pat_11AB").provedor).toBe("github");
     expect(detectarProvedor("sk-proj-123").provedor).toBe("openai");
@@ -149,7 +149,7 @@ describe("conexão fluida (rodada v5)", () => {
       ]);
     }) as unknown as typeof fetch;
     const pedacos: string[] = [];
-    const r = await conversar("groq", "k", "m", [{ role: "user", content: "oi" }], { buscar, aoTexto: (p) => pedacos.push(p) });
+    const r = await conversar("mistral", "k", "m", [{ role: "user", content: "oi" }], { buscar, aoTexto: (p) => pedacos.push(p) });
     expect(pedacos).toEqual(["Olá, ", "mundo"]);
     expect(r).toMatchObject({ texto: "Olá, mundo", modelo: "m1", transmitida: true, uso: { entrada: 10, saida: 4 } });
     expect(r.chamadas).toEqual([{ id: "c1", type: "function", function: { name: "ler_arquivo", arguments: '{"caminho":"a"}' } }]);
@@ -157,13 +157,13 @@ describe("conexão fluida (rodada v5)", () => {
 
   it("teste completo: diz se o modelo chama ferramenta e se responde em streaming", async () => {
     const buscar = (async (url: string, init?: RequestInit) => {
-      if (url.endsWith("/models")) return Response.json({ data: [{ id: "llama-3.3-70b-versatile" }] });
+      if (url.endsWith("/models")) return Response.json({ data: [{ id: "mistral-small-latest" }] });
       const corpo = JSON.parse(String(init?.body)) as { tools?: unknown; stream?: boolean };
       if (corpo.stream) return sse([{ choices: [{ delta: { content: "ok" } }] }]);
       if (corpo.tools) return Response.json({ choices: [{ message: { content: null, tool_calls: [{ id: "x", type: "function", function: { name: "verificar", arguments: '{"ok":"sim"}' } }] } }] });
       return Response.json({ choices: [{ message: { content: "pronto" } }] });
     }) as unknown as typeof fetch;
-    const r = await testarIa("groq", "gsk_x", { buscar, completo: true });
-    expect(r).toMatchObject({ modelo: "llama-3.3-70b-versatile", ferramentas: true, streaming: true });
+    const r = await testarIa("mistral", "k", { buscar, completo: true });
+    expect(r).toMatchObject({ modelo: "mistral-small-latest", ferramentas: true, streaming: true });
   });
 });

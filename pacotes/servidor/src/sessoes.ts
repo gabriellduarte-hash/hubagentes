@@ -290,7 +290,7 @@ function formasDoCaminho(bruto: string): string[] {
 }
 
 /** Os provedores com pouco espaço para o histórico (os modelos do computador e as chaves grátis). */
-const ESPACO_CURTO = new Set<Provedor>(["ollama", "groq", "github", "mistral"]);
+const ESPACO_CURTO = new Set<Provedor>(["ollama", "github", "mistral"]);
 const espacoDoHistorico = (p: Provedor) => (ESPACO_CURTO.has(p) ? LIMITES_DA_SESSAO.historicoCurto : LIMITES_DA_SESSAO.historico);
 
 /** D120: o texto dos arquivos do projeto, no espaço que a IA tem. */
@@ -549,7 +549,8 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
   function iaDaEtapa(s: Sessao, plano: PlanoDaSessao, etapa: EtapaDoPlano): IaDaEtapa {
     const conectadas = op.ias.conectadas();
     if (!conectadas.length) throw new ErroMotor("config", "Nenhuma IA conectada.", undefined, { texto: "Conecte uma IA em IAs e clique em Tentar de novo." });
-    if (etapa.ia !== "auto") {
+    // Uma IA que saiu do hub (D132) num plano guardado vale como o Automático.
+    if (etapa.ia !== "auto" && etapa.ia in PROVEDORES) {
       if (!conectadas.includes(etapa.ia)) throw new ErroMotor("config", `${PROVEDORES[etapa.ia].nome} não está conectada.`, undefined, { texto: "Conecte em IAs, ou troque a IA da etapa." });
       return { provedor: etapa.ia, modelo: etapa.modelo };
     }
@@ -824,7 +825,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
   async function rodarEtapa(sessaoId: string, execucaoId: string, plano: PlanoDaSessao, etapa: EtapaDoPlano, como: ComoRodar = {}): Promise<void> {
     const { troca, vez = 1 } = como;
     /** D131: a IA veio do Automático: se ela falhar, a seguinte da ordem assume. */
-    const automatico = etapa.ia === "auto" && !como.escolhida;
+    const automatico = (etapa.ia === "auto" || !(etapa.ia in PROVEDORES)) && !como.escolhida;
     let pedidoDeModelo = "";
     const chave = chaveDaEtapa(execucaoId, etapa.id);
     const controle = new AbortController();
@@ -1572,7 +1573,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       const etapa = aberta.plano.etapas.find((e) => e.id === etapaId);
       if (!estado || !etapa) throw new Error("Essa etapa não existe.");
       if (estado.estado !== "falhou") throw new Error("Essa etapa não falhou.");
-      if (ia && !op.ias.conectadas().includes(ia.provedor)) throw new Error(`${PROVEDORES[ia.provedor].nome} não está conectada.`);
+      if (ia && !op.ias.conectadas().includes(ia.provedor)) throw new Error(`${PROVEDORES[ia.provedor]?.nome ?? ia.provedor} não está conectada.`);
       void rodarEtapa(id, aberta.id, aberta.plano, etapa, { troca: ia ?? (estado.provedor ? { provedor: estado.provedor, modelo: estado.modelo ?? "" } : undefined), ...(ia ? { escolhida: true } : {}) });
     },
 

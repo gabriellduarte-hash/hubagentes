@@ -6074,3 +6074,36 @@ Grok.
 nomes dos modelos, o menu) e as telas num hub de teste com quatro IAs de chave falsa e sem internet: a
 ordem, "Tornar principal", o menu do modelo, a troca automática na conversa (Gemini → Grok → OpenRouter
 → Groq), as ferramentas e as páginas de detalhe, em 1440, 900 e 700 px de largura.
+
+## D132. O Groq sai do hub; o Grok Build pesquisado (2026-12-21)
+
+Pedido dele, depois de ver que a IA que queria era o Grok (xAI): "o Groq pode ser removido".
+
+**O que saiu:** o Groq da lista de IAs (núcleo, servidor e painel), o logo, a detecção da chave `gsk_`
+e as preferências de modelo dele. Os testes que usavam o Groq como exemplo de IA por chave usam o
+Mistral.
+
+**O que fica de quem já tinha o Groq:**
+- **A chave:** quando o hub abre, a conexão do Groq e a chave guardada (no cofre do sistema ou no
+  arquivo) são apagadas. O cofre do sistema só é aberto se houver uma conexão do Groq.
+- **Conversas e planos guardados:** uma conversa com o Groq no seletor responde pela principal; uma
+  etapa com o Groq escolhido roda no Automático (e pode passar para a seguinte da ordem, D131). No
+  seletor, aparece "Automático".
+- **O histórico** (o que já rodou no Groq) continua, com o nome "Groq" e o ícone genérico.
+
+**O Grok Build (pesquisado, não feito):** a xAI tem um CLI oficial, o `grok` (Grok Build; o app do
+Cursor também passou a se chamar Grok Build em 2026-11-30). Pelas páginas oficiais lidas hoje:
+- entra pelo navegador com a conta do grok.com (`grok login --device-auth` sem navegador), ou com
+  `XAI_API_KEY`; o login fica em `~/.grok/auth.json`;
+- a página de preços lista o plano grátis com "Limited Grok Build agent requests", sem dizer o limite
+  nem separar o CLI do app; os planos pagos vão de US$ 8 a US$ 200 por mês;
+- instala pelo script oficial (macOS, Linux e Windows pelo PowerShell); código Apache 2.0;
+- roda sem tela (`grok -p`, `--output-format streaming-json`, `-m`, `--cwd`, `-r`/`-c` para continuar,
+  `--always-approve`) e fala ACP (`grok agent stdio`), o mesmo protocolo do conector ACP do hub (D113).
+
+Entraria como o Codex, o Claude Code e o Antigravity ("Instalar" e "Entrar no navegador"), sem chave.
+Espera o OK dele.
+
+**Testado:** os testes dos três pacotes, com casos novos para a chave do Groq apagada ao abrir, o plano
+guardado com o Groq e a conversa com o Groq no seletor.
+

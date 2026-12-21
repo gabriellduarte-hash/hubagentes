@@ -18,7 +18,7 @@ export const texto = z.string().trim().min(1, "não pode ficar vazio");
  * As IAs que o hub conecta, com a conta da pessoa. A chave nunca fica aqui: vai para o cofre do
  * sistema (cofre.ts).
  */
-export const ProvedorMotor = z.enum(["openrouter", "gemini", "groq", "grok", "github", "mistral", "ollama", "openai", "codex", "claude", "claude_code", "antigravity", "acp"]);
+export const ProvedorMotor = z.enum(["openrouter", "gemini", "grok", "github", "mistral", "ollama", "openai", "codex", "claude", "claude_code", "antigravity", "acp"]);
 export type ProvedorMotor = z.infer<typeof ProvedorMotor>;
 
 // ───────────────────────────── Agendamento ─────────────────────────────────────────────────────────
