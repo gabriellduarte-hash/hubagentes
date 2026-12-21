@@ -191,6 +191,24 @@ export const PROVEDORES: Record<Provedor, InfoProvedor> = {
     limites: "Grátis por modelo (ex.: 1.000 pedidos e 200 mil tokens por dia no gpt-oss-120b). Números de nov/2026.",
     recomendados: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "moonshotai/kimi-k2-instruct", /qwen3/],
   },
+  grok: {
+    nome: "Grok (xAI)",
+    base: "https://api.x.ai/v1",
+    conecta: "chave",
+    plano: "pago",
+    navegador: false,
+    criarChave: "https://console.x.ai",
+    rotuloCriar: "Abrir o console da xAI",
+    resumo: "Os modelos Grok, da xAI. Pago por uso: precisa de crédito no console da xAI (a assinatura do X ou do Grok não vale aqui).",
+    passos: [
+      "Abra o console da xAI e entre (ou crie a conta).",
+      "Em Billing, adicione crédito.",
+      `Em "API Keys", clique em "Create API Key", dê um nome (por exemplo, ${NOME_DO_APP}), copie e cole aqui.`,
+    ],
+    prefixo: "xai-",
+    limites: "Cobra por uso. Defina um limite de gasto no console da xAI.",
+    recomendados: [/^grok-\d+(\.\d+)?$/, /^grok-\d+(\.\d+)?-fast/, /^grok-\d+(\.\d+)?-mini/, /^grok-/],
+  },
   github: {
     nome: "GitHub Models",
     base: "https://models.github.ai/inference",
@@ -307,11 +325,11 @@ const enderecoOllama = (globalThis as { process?: { env?: Record<string, string 
 if (enderecoOllama) PROVEDORES.ollama.base = `${enderecoOllama.replace(/\/+$/, "")}/v1`;
 
 /** A ordem em que as IAs aparecem: as grátis mais fáceis primeiro. */
-export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "claude", "antigravity", "acp"];
+export const ORDEM_PROVEDORES: Provedor[] = ["codex", "claude_code", "openrouter", "gemini", "groq", "github", "mistral", "ollama", "openai", "claude", "grok", "antigravity", "acp"];
 
 /**
  * De qual IA é a chave, pelo jeito que ela começa (para a pessoa só colar). Sem certeza,
- * devolve undefined e a tela pergunta. Claude e Grok ainda não são motores do hub.
+ * devolve undefined e a tela pergunta. O Claude pela API entra só pela página dele.
  */
 export function detectarProvedor(chave: string): { provedor?: Provedor; aviso?: string } {
   const c = chave.trim();
@@ -320,7 +338,7 @@ export function detectarProvedor(chave: string): { provedor?: Provedor; aviso?: 
   if (c.startsWith("gsk_")) return { provedor: "groq" };
   if (c.startsWith("github_pat_") || c.startsWith("ghp_")) return { provedor: "github" };
   if (c.startsWith("sk-ant-")) return { aviso: "É uma chave da Anthropic (Claude): ainda não está entre as IAs do hub." };
-  if (c.startsWith("xai-")) return { aviso: "É uma chave da xAI (Grok): ainda não está entre as IAs do hub." };
+  if (c.startsWith("xai-")) return { provedor: "grok" };
   if (c.startsWith("sk-")) return { provedor: "openai" };
   if (/^[A-Za-z0-9]{32}$/.test(c)) return { provedor: "mistral" };
   return {};
@@ -730,7 +748,7 @@ export async function gerarTexto(
   return { texto: r.texto, modelo: r.modelo, ms: Date.now() - inicio, uso: r.uso };
 }
 
-const NAO_E_TEXTO = /whisper|tts|guard|playai|orpheus|speech|embed|audio|realtime|transcribe|image|dall-e|moderation|search|computer-use|veo|imagen|lyria|aqa/i;
+const NAO_E_TEXTO = /whisper|tts|guard|playai|orpheus|speech|embed|audio|realtime|transcribe|image|imagine|video|dall-e|moderation|search|computer-use|veo|imagen|lyria|aqa/i;
 
 /** Põe o recomendado em primeiro, depois os grátis, depois em ordem alfabética. */
 export function ordenarModelos(provedor: Provedor, modelos: ModeloIa[]): ModeloIa[] {

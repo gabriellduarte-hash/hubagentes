@@ -87,7 +87,13 @@ export function Inicio() {
   const aoVivo = useLoja((s) => s.aoVivo);
   const resumo = useLoja((s) => s.resumo);
   const irPara = useLoja((s) => s.irPara);
-  const [exemplo, setExemplo] = useState<string | undefined>();
+  // D131: o "Experimente" de uma ferramenta chega aqui já escrito (e sai do rascunho).
+  const [exemplo, setExemplo] = useState<string | undefined>(() => {
+    const { rascunho } = useLoja.getState();
+    if (!rascunho.texto) return undefined;
+    useLoja.setState({ rascunho: { ...rascunho, texto: undefined } });
+    return rascunho.texto;
+  });
   const pilulas = pilulasDoInicio({ sessoes, projetos, aoVivo, resumo: resumo?.linhas ?? [] });
 
   const abrir = (p: Pilula) => irPara(p.tipo === "projeto" ? { tela: "projeto", pasta: p.id } : { tela: "conversa", id: p.id });

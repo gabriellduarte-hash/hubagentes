@@ -345,6 +345,8 @@ describe("D114: quando algo dá errado", () => {
     const ollama = motorFalso("ollama", () => "Criei no Ollama.");
     const a = montar({ codex, ollama }, { principal: "codex" });
     const { sessao, plano: p } = await comPlano(a);
+    // A pessoa escolheu o Codex para a etapa: nenhuma outra assume sozinha (D131).
+    a.sessoes.ajustar(sessao, p.id, "e1", "codex", "");
     a.sessoes.comecar(sessao, p.id);
     await ate(() => eventosDe(a, sessao).find((e) => e.tipo === "falha"), Boolean);
     expect(execucaoAberta(eventosDe(a, sessao))?.etapas[0]!.estado).toBe("falhou");
@@ -396,6 +398,76 @@ describe("D114: quando algo dá errado", () => {
     await ate(() => execucoesDaSessao(eventosDe(a, sessao))[0]?.fim?.estado, (e) => e === "parada");
     expect(execucoesDaSessao(eventosDe(a, sessao))[0]!.etapas[0]!.estado).toBe("parada");
     expect(eventosDe(a, sessao).some((e) => e.tipo === "falha")).toBe(false);
+  });
+});
+
+describe("D131: a ordem das IAs", () => {
+  it("no Automático, se a IA da etapa falha, a seguinte da ordem assume (com uma nota); se todas falham, espera a pessoa", async () => {
+    const codex = motorFalso("codex", (e) => {
+      if (e.pedido.includes("## A mensagem nova")) return plano([{ titulo: "Criar" }]);
+      throw new ErroMotor("cota", "O limite do plano acabou por agora.");
+    });
+    const ollama = motorFalso("ollama", () => ({ texto: "Criei no Ollama.", modelo: "qwen3:8b" }));
+    const a = montar({ ollama, codex }, { principal: "codex" });
+    const { sessao, plano: p } = await comPlano(a);
+    a.sessoes.comecar(sessao, p.id);
+    await ate(() => execucoesDaSessao(eventosDe(a, sessao))[0]?.fim?.estado, (e) => e === "feita");
+    expect(execucoesDaSessao(eventosDe(a, sessao))[0]!.etapas[0]).toMatchObject({ provedor: "ollama", entrega: "Criei no Ollama." });
+    const nota = eventosDe(a, sessao).find((e) => e.tipo === "nota" && e.etapa === "e1");
+    expect(nota).toMatchObject({ texto: expect.stringMatching(/^Codex falhou: o limite do plano acabou por agora\. Ollama assumiu a etapa, por ser a seguinte na ordem definida em IAs\.$/) });
+    expect(eventosDe(a, sessao).some((e) => e.tipo === "falha")).toBe(false);
+
+    // Todas falham: cada uma tenta uma vez, e a etapa espera a pessoa.
+    const ruim = motorFalso("ollama", () => {
+      throw new ErroMotor("rede", "Sem conexão com o Ollama.");
+    });
+    const b = montar({ codex, ollama: ruim }, { principal: "codex" });
+    const outro = await comPlano(b);
+    b.sessoes.comecar(outro.sessao, outro.plano.id);
+    await ate(() => eventosDe(b, outro.sessao).find((e) => e.tipo === "falha"), Boolean);
+    expect(ruim.pedidos.length).toBe(1);
+    expect(execucaoAberta(eventosDe(b, outro.sessao))?.etapas[0]).toMatchObject({ estado: "falhou", provedor: "ollama" });
+  });
+
+  it("depois de um 'não' da pessoa, a falha é a resposta dela: nenhuma outra IA assume", async () => {
+    const ollama = motorFalso("ollama", async (e) => {
+      if (e.pedido.includes("## A mensagem nova")) return plano([{ titulo: "Salvar fora" }]);
+      await e.executar("salvar_arquivo", { caminho: join(pastaTemporaria(), "x.md"), conteudo: "x" }).catch(() => undefined);
+      throw new ErroMotor("config", "Não deu para continuar sem a permissão.");
+    });
+    const codex = motorFalso("codex", () => "Salvei.");
+    const a = montar({ ollama, codex }, { principal: "ollama" });
+    const { sessao, plano: p } = await comPlano(a);
+    a.sessoes.comecar(sessao, p.id);
+    const pedido = await ate(() => eventosDe(a, sessao).find((e) => e.tipo === "pedido"), Boolean);
+    a.sessoes.responder(idDoPedido(pedido), false);
+    await ate(() => eventosDe(a, sessao).find((e) => e.tipo === "falha"), Boolean);
+    expect(codex.pedidos.length).toBe(0);
+  });
+
+  it("na conversa, sem IA escolhida no seletor, a seguinte responde quando a principal falha; o hub lembra o modelo de verdade", async () => {
+    const codex = motorFalso("codex", () => {
+      throw new ErroMotor("chave", "A conta do Codex saiu.");
+    });
+    const ollama = motorFalso("ollama", () => ({ texto: "Um CSV separa as colunas por vírgula.", modelo: "qwen3:8b" }));
+    const a = montar({ codex, ollama }, { principal: "codex" });
+    const s = a.sessoes.criar();
+    a.sessoes.falar(s.id, { texto: "O que é um CSV?" });
+    await ate(() => tipos(eventosDe(a, s.id)), (t) => t.includes("ia"));
+    const ev = eventosDe(a, s.id);
+    expect(tipos(ev)).toEqual(["voce", "nota", "ia"]);
+    expect(ev[1]).toMatchObject({ texto: expect.stringMatching(/^Codex falhou: a conta do Codex saiu\. Ollama assumiu a resposta/) });
+    expect(ev[2]).toMatchObject({ provedor: "ollama", texto: "Um CSV separa as colunas por vírgula." });
+    // A mensagem vai uma vez só para a IA que assumiu (a nota não entra no histórico).
+    expect(ollama.pedidos[0]!.pedido.match(/O que é um CSV\?/g)?.length).toBe(1);
+
+    // Com uma IA escolhida no seletor, ela responde (ou falha) sozinha.
+    const t = a.sessoes.criar();
+    a.sessoes.mudar(t.id, { ia: { provedor: "codex", modelo: "" } });
+    a.sessoes.falar(t.id, { texto: "E um TSV?" });
+    await ate(() => tipos(eventosDe(a, t.id)), (x) => x.includes("ia"));
+    expect(eventosDe(a, t.id).find((e) => e.tipo === "ia")).toMatchObject({ provedor: "codex", erro: expect.stringMatching(/Codex saiu/) });
+    expect(ollama.pedidos.length).toBe(1);
   });
 });
 

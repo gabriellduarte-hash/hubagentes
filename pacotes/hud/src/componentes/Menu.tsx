@@ -1,12 +1,18 @@
 /** O que abre em cima da tela e fecha com Esc ou com um clique fora: o menu ⋯ e o campo que troca um nome. */
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Reticencias } from "./icones";
+import { Desenho, Reticencias } from "./icones";
 
 /**
  * Um botão que abre uma lista. `children` recebe o fechar, e só existe com o menu aberto (o que ele
  * lembrava, como "Apagar mesmo", some ao fechar).
  */
-export function Menu(props: { rotulo: string; botao?: { texto: string; titulo?: string | undefined }; lado?: "a-direita" | "para-cima"; children: (fechar: () => void) => ReactNode }) {
+export function Menu(props: {
+  rotulo: string;
+  /** `classe`: outro botão (o "Adicionar ▾" verde, D131); `seta`: o ▾ depois do texto. */
+  botao?: { texto: string; titulo?: string | undefined; classe?: string | undefined; seta?: boolean | undefined };
+  lado?: "a-direita" | "para-cima";
+  children: (fechar: () => void) => ReactNode;
+}) {
   const [aberto, setAberto] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -29,8 +35,9 @@ export function Menu(props: { rotulo: string; botao?: { texto: string; titulo?: 
   return (
     <div className="menu-caixa" ref={caixa}>
       {props.botao ? (
-        <button type="button" className="texto-botao" aria-label={props.rotulo} aria-expanded={aberto} title={props.botao.titulo} onClick={() => setAberto(!aberto)}>
+        <button type="button" className={props.botao.classe ?? "texto-botao"} aria-label={props.rotulo} aria-expanded={aberto} title={props.botao.titulo} onClick={() => setAberto(!aberto)}>
           {props.botao.texto}
+          {props.botao.seta ? <Desenho nome="baixo" tam={14} /> : null}
         </button>
       ) : (
         <button type="button" className="botao-icone" aria-label={props.rotulo} aria-expanded={aberto} onClick={() => setAberto(!aberto)}>

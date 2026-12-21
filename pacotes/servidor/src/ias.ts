@@ -3,8 +3,13 @@
  * motor certo para cada uma (motores.ts). As chaves ficam no cofre do sistema; quem entra no Codex,
  * no Claude Code e no Antigravity é a própria pessoa, no programa dela.
  *
- * A IA principal (a que responde a conversa quando nada foi escolhido) fica nas configurações
- * deste computador (banco.ts), não mais no caderno.
+ * D131: as IAs conectadas ficam numa ordem, guardada nas configurações deste computador (banco.ts):
+ * a primeira é a principal (a que responde quando o seletor está no Automático) e, se ela falhar, a
+ * seguinte assume. Cada uma guarda o seu modelo ("" = o automático dela).
+ *
+ * O hub também lembra o modelo de verdade que cada IA usou quando ninguém escolheu (o Claude Code
+ * diz "claude-sonnet-5-5", o Codex marca o padrão na lista dele), para a tela mostrar o nome do
+ * modelo em vez de "padrão".
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -41,9 +46,14 @@ export interface IaEscolhidaNoHub {
 }
 
 export interface EstadoDasIas {
+  /** As conexões, na ordem em que as IAs assumem (D131). */
   conexoes: ConexaoIa[];
-  /** A IA principal (a da conversa quando nada foi escolhido). */
+  /** A IA principal (a da conversa quando nada foi escolhido): a primeira da ordem. */
   principal?: IaEscolhidaNoHub | undefined;
+  /** D131: as conectadas, na ordem em que assumem, cada uma com o seu modelo. */
+  ordem: IaEscolhidaNoHub[];
+  /** D131: o modelo que cada IA usou de verdade, por "<ia>:<o que foi pedido>" ("codex:padrão"). */
+  reais: Record<string, string>;
 }
 
 export interface ResultadoConexao {
@@ -87,7 +97,14 @@ export interface IasDoHub {
   /** O modelo de uma IA quando ninguém escolheu ("padrão" nas de terminal; o recomendado nas outras). */
   modeloPadrao(provedor: Provedor): Promise<string>;
   principal(): IaEscolhidaNoHub | undefined;
+  /** D131: as conectadas, na ordem em que assumem (a primeira é a principal). */
+  fila(): IaEscolhidaNoHub[];
+  /** D131: leva a IA para o topo da ordem (o modelo vazio mantém o que ela já tinha). */
   definirPrincipal(ia: IaEscolhidaNoHub | undefined): void;
+  /** D131: o modelo de uma IA da ordem ("" = o automático dela). */
+  definirModelo(provedor: Provedor, modelo: string): void;
+  /** D131: o modelo que a IA usou de verdade quando o pedido foi `pedido` ("" ou "padrão": ninguém escolheu). */
+  lembrarModelo(provedor: Provedor, pedido: string, usado: string | undefined): void;
   conectar(provedor: Provedor, chave: string, modelo?: string): Promise<ResultadoConexao>;
   desconectar(provedor: Provedor): void;
   testar(provedor: Provedor, modelo?: string): Promise<ResultadoTeste>;
@@ -143,21 +160,65 @@ export function criarIas(op: OpcoesIas): IasDoHub {
     }
   }
 
-  const principalGuardada = () => op.banco.config<IaEscolhidaNoHub>("ia_principal");
+  // ───────────── D131: a ordem em que as IAs assumem ─────────────
+
+  const conectada = (p: Provedor) => chaveDe(p) !== undefined;
+  const valida = (x: unknown): x is IaEscolhidaNoHub =>
+    !!x && typeof x === "object" && typeof (x as IaEscolhidaNoHub).provedor === "string" && (x as IaEscolhidaNoHub).provedor in PROVEDORES;
+
+  /**
+   * A ordem guardada, e depois as IAs que nunca entraram nela (na ordem do hub). Antes da D131 só
+   * havia a principal: ela vem primeiro.
+   */
+  function ordem(): IaEscolhidaNoHub[] {
+    const guardada = op.banco.config<unknown[]>("ias_ordem");
+    const lista: IaEscolhidaNoHub[] = [];
+    const por = (x: IaEscolhidaNoHub) => {
+      if (!lista.some((l) => l.provedor === x.provedor)) lista.push({ provedor: x.provedor, modelo: typeof x.modelo === "string" ? x.modelo : "" });
+    };
+    if (Array.isArray(guardada)) {
+      for (const x of guardada) if (valida(x)) por(x);
+    } else {
+      const antiga = op.banco.config<unknown>("ia_principal");
+      if (valida(antiga)) por(antiga);
+    }
+    for (const p of ORDEM_PROVEDORES) por({ provedor: p, modelo: "" });
+    return lista;
+  }
+  /** Guarda só as conectadas, na ordem (as outras voltam para o fim quando conectarem de novo). */
+  const gravarOrdem = (lista: IaEscolhidaNoHub[]) => op.banco.gravarConfig("ias_ordem", lista.filter((x) => conectada(x.provedor)));
+  const fila = () => ordem().filter((x) => conectada(x.provedor));
 
   function principal(): IaEscolhidaNoHub | undefined {
-    const guardada = principalGuardada();
-    if (guardada && chaveDe(guardada.provedor) !== undefined) return guardada;
-    const primeira = ORDEM_PROVEDORES.find((p) => chaveDe(p) !== undefined);
-    return primeira ? { provedor: primeira, modelo: "" } : undefined;
+    return fila()[0];
   }
 
-  /** Sem IA principal ainda: esta passa a ser. */
-  function virarPrincipal(provedor: Provedor, modelo: string): boolean {
-    const atual = principalGuardada();
-    if (atual && chaveDe(atual.provedor) !== undefined) return false;
-    op.banco.gravarConfig("ia_principal", { provedor, modelo });
-    return true;
+  /**
+   * Uma IA acabou de conectar: entra no fim da ordem (sem outra conectada, vira a principal).
+   * Devolve se virou a principal.
+   */
+  function entrarNaOrdem(provedor: Provedor, modelo: string): boolean {
+    const outras = fila().filter((x) => x.provedor !== provedor);
+    gravarOrdem([...outras, { provedor, modelo }]);
+    return outras.length === 0;
+  }
+
+  // ───────────── D131: o modelo de verdade ─────────────
+
+  /** Os nomes que não são modelo (o motor diz quem respondeu quando não sabe o modelo). */
+  const NAO_E_MODELO = new Set(["", "padrão", "auto", "Codex", "Claude Code", "Antigravity"]);
+  const reais = (): Record<string, string> => {
+    const r = op.banco.config<unknown>("ias_modelos_reais");
+    return r && typeof r === "object" ? (r as Record<string, string>) : {};
+  };
+  function lembrarModelo(provedor: Provedor, pedido: string, usado: string | undefined) {
+    const real = (usado ?? "").trim();
+    if (NAO_E_MODELO.has(real) || real.length > 120 || provedor === "acp") return;
+    const chave = `${provedor}:${!pedido || pedido === "auto" ? "padrão" : pedido}`;
+    const atuais = reais();
+    if (atuais[chave] === real) return;
+    op.banco.gravarConfig("ias_modelos_reais", { ...atuais, [chave]: real });
+    avisar();
   }
 
   async function testarClaude(chave: string, modelo = MODELOS_CLAUDE[0]!.id): Promise<ResultadoTeste> {
@@ -201,6 +262,7 @@ export function criarIas(op: OpcoesIas): IasDoHub {
       aoTexto: () => pedacos++,
       semSessao: true,
     });
+    lembrarModelo("claude_code", modelo ?? "", r.modelo);
     return { modelo: modelo ?? "padrão", respondeu: r.modelo ?? "Claude Code", ms: r.ms, totalModelos: MODELOS_CLAUDE_CODE.length, ferramentas: !!op.gateway, streaming: pedacos > 0 };
   }
 
@@ -217,6 +279,7 @@ export function criarIas(op: OpcoesIas): IasDoHub {
       sinal: AbortSignal.timeout(120_000),
       aoTexto: () => pedacos++,
     });
+    lembrarModelo("antigravity", modelo ?? "", r.modelo);
     return { modelo: modelo ?? "padrão", respondeu: r.modelo, ms: r.ms, totalModelos: 1, ferramentas: !!op.gateway, streaming: pedacos > 0 };
   }
 
@@ -236,17 +299,24 @@ export function criarIas(op: OpcoesIas): IasDoHub {
   }
 
   const conectou = (provedor: Provedor) => {
-    virarPrincipal(provedor, "");
+    entrarNaOrdem(provedor, "");
     avisar();
   };
 
   return {
-    estado: () => ({ conexoes: op.cofre.conexoes(), principal: principal() }),
-    conectadas: () => ORDEM_PROVEDORES.filter((p) => chaveDe(p) !== undefined),
+    estado: () => {
+      const f = fila();
+      const posicao = new Map(f.map((x, i) => [x.provedor, i]));
+      const conexoes = [...op.cofre.conexoes()].sort((a, b) => (posicao.get(a.provedor) ?? 99) - (posicao.get(b.provedor) ?? 99));
+      return { conexoes, principal: f[0], ordem: f, reais: reais() };
+    },
+    conectadas: () => fila().map((x) => x.provedor),
+    fila,
     chaveDe,
     motorDe,
     principal,
     pastaVazia,
+    lembrarModelo,
 
     async modeloPadrao(provedor) {
       if (DE_TERMINAL.has(provedor)) return "padrão";
@@ -257,7 +327,15 @@ export function criarIas(op: OpcoesIas): IasDoHub {
     },
 
     definirPrincipal(ia) {
-      op.banco.gravarConfig("ia_principal", ia);
+      if (!ia) return;
+      const atual = ordem();
+      const antes = atual.find((x) => x.provedor === ia.provedor);
+      gravarOrdem([{ provedor: ia.provedor, modelo: ia.modelo || antes?.modelo || "" }, ...atual.filter((x) => x.provedor !== ia.provedor)]);
+      avisar();
+    },
+
+    definirModelo(provedor, modelo) {
+      gravarOrdem(ordem().map((x) => (x.provedor === provedor ? { provedor, modelo: modelo === "auto" || modelo === "padrão" ? "" : modelo } : x)));
       avisar();
     },
 
@@ -278,7 +356,9 @@ export function criarIas(op: OpcoesIas): IasDoHub {
       // Do agente ACP, o comando em partes (lido do mesmo jeito em cada etapa).
       const conexao = op.cofre.guardar(provedor, provedor === "acp" ? JSON.stringify(comandoDoAcp(limpa)) : limpa);
       listas.delete(provedor);
-      const virou = virarPrincipal(provedor, DE_TERMINAL.has(provedor) ? "" : teste.modelo);
+      // D131: entra no fim da ordem, com o modelo automático (o teste mostra qual é).
+      const virou = entrarNaOrdem(provedor, "");
+      lembrarModelo(provedor, "", DE_TERMINAL.has(provedor) ? teste.respondeu : teste.modelo);
       avisar();
       return { conexao, teste, principal: virou };
     },
@@ -305,6 +385,9 @@ export function criarIas(op: OpcoesIas): IasDoHub {
       // Os do Codex vêm do próprio Codex (model/list). Sem resposta, só o do plano.
       if (provedor === "codex" && op.codex) {
         const lista = await op.codex.modelos().catch(() => []);
+        // D131: o Codex marca o modelo padrão do plano: é ele que roda no "Automático".
+        const padrao = lista.find((m) => m.padrao);
+        if (padrao) lembrarModelo("codex", "", padrao.id);
         return [{ id: "padrão", nome: "Modelo do seu plano", recomendado: true }, ...lista.map((m) => ({ id: m.id, nome: m.nome }))];
       }
       if (provedor === "antigravity" && op.antigravity) {

@@ -270,7 +270,8 @@ describe("D116: a IA de cada etapa", () => {
     expect(quem(juntas, ["openrouter", "claude_code", "codex"]).map((e) => e[1])).toEqual(["codex", "claude_code", "codex", "codex"]);
     expect(iasDoPlano({ etapas: juntas }, { provedor: "codex", modelo: "" }, ["claude_code", "codex"]).get("e2")?.escolha).toContain("Codex, Claude Code");
     expect(quem(juntas, ["codex"]).map((e) => e[1])).toEqual(["codex", "codex", "codex", "codex"]);
-    // O painel e o servidor listam as conectadas em ordens diferentes: o resultado é o mesmo.
-    expect(quem(juntas, ["ollama", "claude_code", "codex"])).toEqual(quem(juntas, ["codex", "claude_code", "ollama"]));
+    // D131: o painel e o servidor passam a mesma ordem (a de IAs), e é ela que decide quem ajuda.
+    expect(quem(juntas, ["codex", "claude_code", "ollama"]).map((e) => e[1])).toEqual(["codex", "claude_code", "ollama", "codex"]);
+    expect(quem(juntas, ["codex", "ollama", "claude_code"]).map((e) => e[1])).toEqual(["codex", "ollama", "claude_code", "codex"]);
   });
 });

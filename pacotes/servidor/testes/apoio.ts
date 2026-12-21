@@ -60,14 +60,23 @@ export const ateParar = (sinal: AbortSignal) =>
   });
 
 /** As IAs do hub, de mentira: só as que o teste conectou, cada uma com o seu motor. */
-export function iasFalsas(motores: Partial<Record<Provedor, MotorDeExecucao>>, pastaVazia: string, principal?: Provedor): IasDoHub {
-  const conectadas = Object.keys(motores) as Provedor[];
+export function iasFalsas(motores: Partial<Record<Provedor, MotorDeExecucao>>, pastaVazia: string, principal?: Provedor): IasDoHub & { lembrados: string[] } {
+  const todas = Object.keys(motores) as Provedor[];
+  // D131: a ordem em que assumem: a principal, e depois as outras na ordem em que o teste passou.
+  const conectadas = principal ? [principal, ...todas.filter((p) => p !== principal)] : todas;
+  const lembrados: string[] = [];
   const falta = () => {
     throw new Error("não usado nos testes");
   };
   return {
+    lembrados,
     estado: () => ({ conexoes: [], principal: undefined }) as unknown as ReturnType<IasDoHub["estado"]>,
     conectadas: () => conectadas,
+    fila: () => conectadas.map((p) => ({ provedor: p, modelo: "" })),
+    lembrarModelo: (p: Provedor, pedido: string, usado: string | undefined) => {
+      lembrados.push(`${p}:${pedido || "padrão"}=${usado ?? ""}`);
+    },
+    definirModelo: falta,
     chaveDe: () => "chave-falsa",
     motorDe: (p: Provedor) => motores[p] ?? falta(),
     modeloPadrao: async (p: Provedor) => (CAPACIDADES_DOS_ADAPTADORES[adaptadorDaIa(p)].lacoProprio ? "padrão" : "modelo-falso"),
@@ -82,7 +91,7 @@ export function iasFalsas(motores: Partial<Record<Provedor, MotorDeExecucao>>, p
     modelos: async () => [],
     detectar: falta,
     pastaVazia: () => pastaVazia,
-  } as unknown as IasDoHub;
+  } as unknown as IasDoHub & { lembrados: string[] };
 }
 
 export interface AmbienteDeTeste {

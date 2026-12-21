@@ -61,6 +61,7 @@ export function Entrada(props: {
 
   const ia = sessao ? sessao.ia : rascunho.ia;
   const principal = useLoja((s) => baseDasIas(undefined, s.ias)?.base.provedor);
+  const modeloDaPrincipal = useLoja((s) => baseDasIas(undefined, s.ias)?.base.modelo);
   const pasta = sessao ? sessao.pasta : rascunho.pasta;
 
   const lerArquivos = async (lista: FileList | File[]) => {
@@ -153,7 +154,7 @@ export function Entrada(props: {
           props.situacao
         ) : (
           <>
-            <SeletorDeIa provedor={ia?.provedor ?? "auto"} modelo={ia?.modelo ?? ""} aoMudar={mudarIa} rotulo="da conversa" vai={principal} />
+            <SeletorDeIa provedor={ia?.provedor ?? "auto"} modelo={ia?.modelo ?? ""} aoMudar={mudarIa} rotulo="da conversa" vai={principal} vaiModelo={modeloDaPrincipal} />
             {props.projeto ? null : <SeletorDeProjeto pasta={pasta} aoMudar={mudarPasta} aoProcurar={() => setEscolherPasta(true)} />}
             <button type="button" className="texto-botao" onClick={() => arquivo.current?.click()}>
               anexar

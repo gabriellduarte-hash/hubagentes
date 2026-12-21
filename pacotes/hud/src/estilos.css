@@ -1,22 +1,29 @@
 /*
  * D118: o visual do EQUINOX. Preto, branco e cinzas escuros. Nada é separado por linha: o que divide
  * é o espaço e a diferença de tom (o menu e o terminal são os mais escuros; o campo, o plano e as
- * etapas, os mais claros). O verde marca só o detalhe que está vivo (o símbolo, o prompt, o que trabalha,
+ * etapas, os mais claros). O verde marca o detalhe que está vivo (o símbolo, o prompt, o que trabalha,
  * o que deu certo; D119) e o vermelho, o que deu errado; as marcas das IAs e das ferramentas ficam nas
  * cores delas. Tudo em Geist Mono, como um terminal; o que é para ler com calma (a resposta, a entrega,
  * as explicações) em Geist.
+ *
+ * D131: mais preto, cinzas mais escuros e o verde em mais pontos: o item aberto do menu, o botão de
+ * conectar (o verde cheio e o suave, com o "+" da galeria) e os selos de estado (a IA principal, o que
+ * está conectado). Os ícones continuam em contorno; as ações das listas viram ícones.
  */
 
 :root {
-  --fundo: #161616;
-  --base: #0c0c0c;
-  --alto: #212121;
-  --realce: #2e2e2e;
-  --forte: #3d3d3d;
-  --texto: #ffffff;
-  --ap: #bdbdbd;
-  --fraco: #989898;
-  --vivo: #4cc38a;
+  --fundo: #0a0a0a;
+  --base: #000000;
+  --alto: #121212;
+  --realce: #1c1c1c;
+  --forte: #2a2a2a;
+  --texto: #f4f4f4;
+  --ap: #a6a6a6;
+  --fraco: #8a8a8a;
+  --vivo: #4fd18f;
+  --verde-fundo: #0e2219;
+  --verde-texto: #6ee3a4;
+  --verde-tinta: #03140b;
   --erro: #ff9a94;
   --inv: #ffffff;
   --inv-t: #000000;
@@ -36,6 +43,9 @@
   --ap: #404040;
   --fraco: #5e5e5e;
   --vivo: #187a48;
+  --verde-fundo: #e2f4ea;
+  --verde-texto: #11653a;
+  --verde-tinta: #ffffff;
   --erro: #b3261e;
   --inv: #000000;
   --inv-t: #ffffff;
@@ -368,17 +378,18 @@ a:hover,
   text-align: left;
   white-space: nowrap;
 }
-.nav:hover,
-.nav[aria-current="page"] {
+.nav:hover {
   background: var(--realce);
   color: var(--texto);
+}
+/* D131: o item aberto ganha o verde (o fundo suave e o ícone). */
+.nav[aria-current="page"] {
+  background: var(--verde-fundo);
+  color: var(--verde-texto);
 }
 .nav:focus-visible,
 .recente:focus-visible {
   outline-offset: -2px;
-}
-.nav[aria-current="page"] {
-  box-shadow: inset 2px 0 0 var(--vivo);
 }
 .nav-icone {
   position: relative;
@@ -2101,6 +2112,519 @@ button.r-linha:hover {
 /* O caminho de uma pasta é comprido: ganha uma linha. */
 .campo.largo {
   flex: 1 1 340px;
+}
+
+/* ───────────── D131: os botões verdes e as ações em ícones ───────────── */
+
+.botao-verde,
+.botao-suave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.botao-verde {
+  background: var(--vivo);
+  color: var(--verde-tinta);
+  font-weight: 500;
+}
+.botao-verde:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.botao-suave,
+.mais {
+  background: var(--verde-fundo);
+  color: var(--verde-texto);
+}
+.botao-suave:hover:not(:disabled),
+.botao-suave[aria-expanded="true"],
+.mais:hover:not(:disabled),
+.mais[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--verde-fundo) 78%, var(--vivo));
+}
+:is(.botao-verde, .botao-suave, .mais, .acao):disabled {
+  opacity: 0.4;
+}
+.formulario > :is(.botao-verde, .botao-suave) {
+  min-height: 38px;
+}
+.mais {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+}
+.acoes-linha {
+  display: grid;
+  gap: 2px;
+  flex: none;
+}
+.acao,
+.acao-vazia {
+  width: 34px;
+  height: 34px;
+}
+.acao {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ap);
+}
+.acao:hover:not(:disabled),
+.acao[aria-expanded="true"] {
+  background: var(--realce);
+  color: var(--texto);
+}
+.acao.perigo:hover:not(:disabled) {
+  color: var(--erro);
+}
+/* O nome da ação aparece ao passar o mouse (ou com o foco do teclado). */
+:is(.acao, .mais)[data-dica]:is(:hover, :focus-visible)::after {
+  content: attr(data-dica);
+  position: absolute;
+  z-index: 25;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--inv);
+  color: var(--inv-t);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.selo {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--realce);
+  color: var(--ap);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.selo.vivo {
+  background: var(--verde-fundo);
+  color: var(--verde-texto);
+}
+.contagem {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--realce);
+  color: var(--ap);
+  font-size: 11.5px;
+}
+.chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--realce);
+  color: var(--ap);
+  font-size: 12.5px;
+}
+.nota-grupo {
+  margin-top: 10px;
+  color: var(--fraco);
+  font-size: 12.5px;
+}
+.seletor > svg:last-child {
+  flex: none;
+  color: var(--fraco);
+}
+.linha-teste {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+/* ───────────── D131: as IAs, na ordem em que assumem ───────────── */
+
+.ordem-ias {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ordem-ias > li {
+  border-radius: 12px;
+  background: var(--alto);
+}
+.linha-ia {
+  display: grid;
+  grid-template-columns: 18px 22px minmax(0, 1fr) 200px 112px auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+.posicao {
+  color: var(--fraco);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.e-principal > .linha-ia > .posicao {
+  color: var(--vivo);
+}
+.linha-ia > .seletor-caixa {
+  justify-self: start;
+  max-width: 100%;
+}
+.so-modelo .seletor {
+  min-height: 30px;
+  padding: 0 8px 0 10px;
+  border-radius: 8px;
+  background: var(--realce);
+  font-size: 13px;
+}
+.so-modelo .seletor > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.so-modelo .seletor:hover,
+.so-modelo .seletor[aria-expanded="true"] {
+  background: var(--forte);
+}
+.ordem-ias > li > :is(.linha-teste, .painel, .instalador, .copias, .erro-texto, .formulario) {
+  margin: -2px 12px 12px 76px;
+}
+
+/* ───────────── D131: a galeria (IAs e Ferramentas) ───────────── */
+
+.galeria {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.galeria.uma {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cel {
+  min-width: 0;
+  border-radius: 12px;
+  background: var(--alto);
+}
+.cel-aberta {
+  grid-column: 1 / -1;
+}
+.cel-linha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px;
+}
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--realce);
+}
+.tile.grande {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+}
+.cel-nome {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+.cel-abrir {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.cel-abrir:hover > span:first-child {
+  text-decoration: underline;
+  text-decoration-color: var(--fraco);
+  text-underline-offset: 4px;
+}
+.cel-sub {
+  overflow: hidden;
+  color: var(--fraco);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cel > :is(.linha-teste, .painel, .instalador, .copias, .erro-texto, .formulario) {
+  margin: -2px 12px 12px 64px;
+}
+.busca.busca-pilula {
+  flex: 0 1 260px;
+  height: 36px;
+  margin: 0;
+  padding: 0 16px;
+  border-radius: 999px;
+}
+
+/* ───────────── D131: a página de uma ferramenta ───────────── */
+
+.voltar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 20px;
+  padding: 4px 10px 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ap);
+}
+.voltar:hover {
+  background: var(--realce);
+  color: var(--texto);
+}
+.detalhe-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+.detalhe-titulo {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.detalhe-titulo h1 {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+.detalhe-titulo p {
+  margin-top: 4px;
+  color: var(--ap);
+  font: 400 14.5px/1.5 var(--sans);
+}
+.detalhe-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  align-items: start;
+  gap: 40px;
+  margin-top: 28px;
+}
+.detalhe-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  min-width: 0;
+}
+.detalhe-secao h2 {
+  margin-bottom: 10px;
+  color: var(--fraco);
+  font-size: 13px;
+}
+.caixa-entra {
+  padding: 4px 16px;
+  border-radius: 12px;
+  background: var(--alto);
+}
+.caixa-entra summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  list-style: none;
+  cursor: pointer;
+}
+.caixa-entra summary::-webkit-details-marker {
+  display: none;
+}
+.caixa-entra summary svg {
+  color: var(--fraco);
+  transition: transform 0.12s ease-out;
+}
+.caixa-entra details:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.caixa-entra dl {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0 0 14px 22px;
+  font-size: 13px;
+}
+.caixa-entra dt {
+  color: var(--fraco);
+}
+.caixa-entra dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.endereco {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.endereco code {
+  min-width: 0;
+  font: 12.5px var(--mono);
+  overflow-wrap: anywhere;
+}
+.endereco .acao {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+.exemplos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.exemplo {
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--alto);
+  font: 400 14px/1.45 var(--sans);
+  text-align: left;
+}
+.exemplo::before {
+  content: "“";
+  color: var(--vivo);
+}
+.exemplo::after {
+  content: "”";
+  color: var(--vivo);
+}
+.exemplo:hover {
+  background: var(--verde-fundo);
+  color: var(--verde-texto);
+}
+.detalhe-lado dl {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+}
+.detalhe-lado dt {
+  margin-top: 14px;
+  color: var(--fraco);
+  font-size: 12.5px;
+}
+.detalhe-lado dt:first-child {
+  margin-top: 0;
+}
+.detalhe-lado dd {
+  margin: 0;
+  font: 400 13.5px/1.5 var(--sans);
+}
+.detalhe-lado h3 {
+  margin: 24px 0 8px;
+  color: var(--fraco);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.links-lado {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font: 400 13.5px/1.4 var(--sans);
+}
+.passos-conectar {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.passo-conectar {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 12px;
+}
+.passo-conectar > .posicao {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--verde-fundo);
+  color: var(--verde-texto);
+}
+.passo-conectar strong {
+  font-weight: 500;
+}
+.passo-conectar p,
+.forma p {
+  margin: 2px 0 10px;
+  color: var(--ap);
+  font: 400 14px/1.5 var(--sans);
+}
+.formas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.forma {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--alto);
+}
+.forma h3 {
+  font-size: 14px;
+}
+/* Os campos dentro de um cartão: um tom acima do cartão, para aparecerem. */
+.forma .campo input,
+.forma .campo select,
+.cel .campo input,
+.cel .campo select {
+  background: var(--realce);
+}
+.detalhe-secao > .erro-texto,
+.detalhe-secao > .painel-links + .erro-texto {
+  margin-top: 10px;
+}
+.detalhe > .grupo {
+  margin-top: 40px;
+}
+
+@media (max-width: 900px) {
+  .detalhe-corpo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+@media (max-width: 760px) {
+  .galeria,
+  .formas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .linha-ia {
+    grid-template-columns: 18px 22px minmax(0, 1fr) auto;
+  }
+  .linha-ia > :is(.seletor-caixa, .seletor-vazio) {
+    grid-row: 2;
+    grid-column: 3;
+  }
+  .linha-ia > .selo {
+    grid-row: 2;
+    grid-column: 4;
+    justify-self: end;
+  }
+  .linha-ia > .acoes-linha {
+    grid-row: 1;
+    grid-column: 4;
+  }
+  .ordem-ias > li > :is(.linha-teste, .painel, .instalador, .copias, .erro-texto, .formulario),
+  .cel > :is(.linha-teste, .painel, .instalador, .copias, .erro-texto, .formulario) {
+    margin-left: 12px;
+  }
 }
 
 /* ───────────── telas estreitas e menos movimento ───────────── */

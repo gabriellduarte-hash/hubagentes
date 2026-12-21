@@ -6011,3 +6011,66 @@ Antigravity). Os testes automáticos usam uma pasta pessoal de mentira.
 
 **Testado:** `testes/etapa55.test.ts` (o cabeçalho do SKILL.md, as skills de cada IA, pôr, tirar, os
 limites e as rotas do HTTP), o `--tools` do Claude Code e os testes dos três pacotes.
+
+## D131. A ordem das IAs, o modelo de verdade, ações em ícones e a galeria de ferramentas (2026-12-21)
+
+Da segunda rodada do teste de identidade (o modelo visual aprovado com mudanças), e da correção do nome:
+a IA que ele queria era o **Grok, da xAI**, e não o Groq.
+
+**A ordem das IAs (`pacotes/servidor/src/ias.ts`):**
+- As conectadas ficam numa ordem guardada nas configurações deste computador (`ias_ordem`, com o
+  modelo de cada uma). A primeira é a principal. Sem a ordem guardada (antes da D131), a principal de
+  antes vai na frente e as outras seguem a ordem do hub.
+- Uma IA que conecta entra no fim (sem outra conectada, vira a principal). "Tornar principal" leva a
+  IA para o topo e as outras descem uma posição. Desconectar tira da ordem.
+- `iasDoPlano` (núcleo) usa essa ordem para dividir as etapas que rodam juntas. O painel e o servidor
+  passam a mesma ordem, então o cartão mostra antes a IA que vai rodar.
+
+**Quando uma IA falha (`pacotes/servidor/src/sessoes.ts`):**
+- **Na etapa:** só quando a etapa está no Automático e a pessoa não escolheu a IA (nem no cartão, nem no
+  "Tentar de novo"). A seguinte da ordem que ainda não tentou assume, com uma nota ("Codex falhou: o
+  limite do plano acabou por agora. Ollama assumiu a etapa, por ser a seguinte na ordem definida em
+  IAs."). Cada IA tenta uma vez; se todas falharem, a etapa espera a pessoa, como antes.
+- **Nunca depois de um "não" da pessoa:** aí a falha é a resposta dela, não da IA.
+- **Na conversa:** só com o seletor no Automático. A nota fica na conversa e a mensagem vai uma vez só
+  para a IA que assumiu (a nota não entra no histórico).
+- O erro passageiro que a IA sabe continuar segue como antes (a mesma IA continua, uma vez).
+
+**O nome do modelo, nunca "padrão":**
+- O hub guarda o modelo que cada IA usou de verdade (`ias_modelos_reais`, por IA e pelo modelo pedido):
+  o do evento de início do Claude Code (`system.model`), o padrão da lista do Codex (`model/list`), o
+  do teste ao conectar e o de cada resposta e etapa.
+- A tela mostra o nome legível: `claude-sonnet-5-5` → "Sonnet 5.5", `grok-4` → "Grok 4",
+  `gemini-2.5-flash` → "Gemini 2.5 Flash", `openai/gpt-oss-20b:free` → "GPT-OSS 20B (grátis)". Enquanto
+  o hub não sabe qual é, aparece só o nome da IA (ou "Automático" no menu).
+- **Um botão só** para a IA e o modelo: o logo, a IA e o modelo, e o menu com as duas listas. Na página
+  IAs, o botão de cada linha troca só o modelo dela (`POST /api/ia/modelo`). O modelo escolhido aparece
+  no menu mesmo quando a lista não veio (sem internet, por exemplo).
+
+**A página IAs:** a lista numerada na ordem, com o selo "principal" ou "se a N falhar", e as ações em
+ícones, em colunas fixas (tornar principal, testar, desconectar), com o nome no passar do mouse. Para
+conectar, uma galeria de cartões com o "+" (o Codex, o Claude Code e o Antigravity mantêm o "Instalar").
+
+**A página Ferramentas (a mistura pedida da galeria do ChatGPT com a página de detalhe do Claude):**
+- A galeria: busca, "Adicionar" (servidor MCP ou fluxo do n8n), "Conectadas" e "Para conectar" em
+  cartões de duas colunas, com as ações em ícones.
+- A página de cada ferramenta (`#/ferramentas/<id>`): o que é, o que entra (com o endereço dos
+  servidores MCP oficiais e, depois de conectar, a lista de ferramentas), como conectar em passos,
+  exemplos que viram o pedido na tela inicial, e ao lado quem faz, para onde os dados vão, quando pede
+  confirmação, o login, a categoria e os links oficiais.
+
+**O Grok (xAI)** entrou como IA por chave: `https://api.x.ai/v1`, compatível com a OpenAI, chave criada
+em console.x.ai e paga com créditos comprados antes. A lista de modelos esconde os de imagem e vídeo e
+recomenda o `grok-N` mais novo. O prefixo `xai-` da chave serve só para reconhecer a chave colada; as
+páginas oficiais não o confirmam. O Groq (outra empresa) continua.
+
+**A identidade:** mais preto, cinzas mais escuros e mais verde (fundos e textos verdes nos selos, no
+menu ativo e nos botões de conectar). Os ícones continuam em contorno.
+
+**Falta:** ver com as IAs de verdade o nome do modelo aprendido (Claude Code, Codex) e uma chave real do
+Grok.
+
+**Testado:** os testes dos três pacotes (a ordem, a troca na etapa e na conversa, o "não" da pessoa, os
+nomes dos modelos, o menu) e as telas num hub de teste com quatro IAs de chave falsa e sem internet: a
+ordem, "Tornar principal", o menu do modelo, a troca automática na conversa (Gemini → Grok → OpenRouter
+→ Groq), as ferramentas e as páginas de detalhe, em 1440, 900 e 700 px de largura.

@@ -1,11 +1,18 @@
 /**
- * D117: a página Ferramentas, uma linha por conector: o que as IAs usam além da pasta da conversa.
- * Enviar algo para fora sempre pede a confirmação da pessoa, em qualquer um deles.
+ * D117: a página Ferramentas: o que as IAs usam além da pasta da conversa. D131: uma galeria, como a
+ * do ChatGPT (a busca, o "Adicionar", as conectadas com as ações em ícones e as que dá para conectar,
+ * com o "+"), e uma página para cada uma, como a do Claude: o que entra, como conectar, para onde os
+ * dados vão, o que pede confirmação e exemplos que abrem uma conversa nova.
+ * Enviar algo para fora sempre pede a confirmação da pessoa, em qualquer uma delas.
  */
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { abrirFora, mensagemDe, pedir } from "../api";
+import { useLoja } from "../loja";
+import { Acao, Acoes, Mais, SemAcao } from "./Acoes";
+import { Desenho } from "./icones";
 import { Logo, type NomeDoLogo } from "./Logo";
-import { Grupo, Pagina } from "./Paginas";
+import { Menu, Opcao } from "./Menu";
+import { semAcento } from "./Paginas";
 
 interface EstadoEmail {
   conectada: boolean;
@@ -83,7 +90,224 @@ function useAcao() {
   return { erro, ocupado, fazer };
 }
 
+
+// ───────────── o catálogo ─────────────
+
+type Id = "google" | "email" | "github" | "busca" | "notion" | "slack" | "mcp" | "n8n";
+
+interface DoCatalogo {
+  nome: string;
+  logo: NomeDoLogo;
+  /** A linha da galeria. */
+  curta: string;
+  /** A linha embaixo do nome, na página dela. */
+  linha: string;
+  sobre: string;
+  /** Os serviços que entram (o endereço e o login); as ferramentas aparecem depois de conectar. */
+  entra?: { chave: string; nome: string; endereco?: string; login: string }[];
+  de: string;
+  dados: string;
+  confirmacao: string;
+  login: string;
+  categoria: string;
+  links: { rotulo: string; url: string }[];
+  experimente: string[];
+  relacionadas: Id[];
+}
+
+/** A ordem da galeria. */
+const ORDEM: Id[] = ["google", "email", "github", "busca", "notion", "slack", "mcp", "n8n"];
+
+const CATALOGO: Record<Id, DoCatalogo> = {
+  google: {
+    nome: "Gmail, Agenda e Drive",
+    logo: "google",
+    curta: "servidores MCP oficiais do Google",
+    linha: "Do Google, pelos servidores MCP oficiais. E-mails, eventos e arquivos.",
+    sobre:
+      "As IAs leem e escrevem no seu Gmail, na sua Agenda e no seu Drive pelos servidores MCP oficiais do Google. O login usa um cliente OAuth seu, do tipo App para computador, criado uma vez no Google Cloud: como o cliente é seu e só serve para a sua conta, o Google não pede verificação.",
+    entra: [
+      { chave: "gmail", nome: "Gmail", endereco: "https://gmailmcp.googleapis.com/mcp/v1", login: "obrigatório, com o seu cliente OAuth" },
+      { chave: "agenda", nome: "Agenda", endereco: "https://calendarmcp.googleapis.com/mcp/v1", login: "obrigatório, com o seu cliente OAuth" },
+      { chave: "drive", nome: "Drive", endereco: "https://drivemcp.googleapis.com/mcp/v1", login: "obrigatório, com o seu cliente OAuth" },
+    ],
+    de: "Google",
+    dados: "Os servidores do Google (gmailmcp, calendarmcp e drivemcp.googleapis.com), direto deste computador.",
+    confirmacao: "Ler vai sem perguntar. Enviar, mudar ou apagar algo pede a sua confirmação, a cada vez.",
+    login: "A sua conta Google, com o seu cliente OAuth.",
+    categoria: "E-mail e agenda",
+    links: [{ rotulo: "Os acessos da sua conta Google", url: "https://myaccount.google.com/permissions" }],
+    experimente: [
+      "Liste os e-mails não lidos de hoje e resuma os importantes.",
+      "Veja a minha agenda de amanhã e sugira um horário livre de uma hora.",
+      "Procure no Drive a planilha de vendas mais recente e faça um resumo.",
+    ],
+    relacionadas: ["email", "slack", "notion", "mcp"],
+  },
+  email: {
+    nome: "E-mail",
+    logo: "gmail",
+    curta: "a IA manda e-mails em seu nome",
+    linha: "Pela sua conta: o Gmail (entrar com o Google) ou outro e-mail (SMTP).",
+    sobre:
+      "Com uma conta conectada, as etapas mandam e-mails em seu nome: um relatório pronto, um aviso, um anexo. Cada envio mostra o destinatário e o texto e espera a sua confirmação.",
+    de: "O seu provedor de e-mail",
+    dados: "O servidor da sua conta de e-mail (o do Google, ou o SMTP que você informar).",
+    confirmacao: "Todo envio pede a sua confirmação, com o destinatário e o texto.",
+    login: "Entrar com o Google, ou o usuário e uma senha de app (SMTP).",
+    categoria: "E-mail e agenda",
+    links: [{ rotulo: "Senhas de app do Google", url: "https://myaccount.google.com/apppasswords" }],
+    experimente: ["Monte um resumo dos arquivos desta pasta e mande para o meu e-mail.", "Quando o relatório ficar pronto, mande por e-mail com o PDF anexo."],
+    relacionadas: ["google", "slack"],
+  },
+  github: {
+    nome: "GitHub",
+    logo: "github",
+    curta: "issues, PRs e repositórios, com um token seu",
+    linha: "Pelo seu token: repositórios, issues e pull requests.",
+    sobre: "As etapas leem os seus repositórios, issues e pull requests, e podem abrir uma issue, comentar ou criar um pull request. O token fica no cofre do sistema.",
+    de: "GitHub",
+    dados: "A API do GitHub (api.github.com).",
+    confirmacao: "Ler vai sem perguntar. Abrir uma issue, comentar ou criar um pull request pede a sua confirmação.",
+    login: "Um token fine-grained seu.",
+    categoria: "Código",
+    links: [{ rotulo: "Criar um token no GitHub", url: "https://github.com/settings/personal-access-tokens/new" }],
+    experimente: ["Liste as issues abertas do meu repositório e agrupe por assunto.", "Resuma o que mudou nos últimos pull requests."],
+    relacionadas: ["mcp", "n8n"],
+  },
+  busca: {
+    nome: "Busca na web",
+    logo: "busca",
+    curta: "funciona sem conta",
+    linha: "Pesquisa na web e cita as fontes. Funciona sem conta.",
+    sobre:
+      "As IAs pesquisam na web e leem as páginas que acharem. Sem conta, o hub usa a Tavily no modo sem chave e, de reserva, o DuckDuckGo. Com uma chave sua da Tavily, vale a cota da sua conta.",
+    de: "Tavily, com o DuckDuckGo de reserva",
+    dados: "Só o texto da busca sai do computador (para a Tavily ou o DuckDuckGo). As páginas são lidas daqui mesmo.",
+    confirmacao: "Pesquisar vai sem perguntar.",
+    login: "Nenhum. A chave da Tavily é opcional.",
+    categoria: "Pesquisa",
+    links: [{ rotulo: "Criar uma chave na Tavily", url: "https://app.tavily.com" }],
+    experimente: ["Pesquise as novidades desta semana sobre IA e faça um resumo com as fontes."],
+    relacionadas: ["github", "google"],
+  },
+  notion: {
+    nome: "Notion",
+    logo: "notion",
+    curta: "lê e escreve páginas",
+    linha: "Pelo servidor MCP oficial do Notion.",
+    sobre: "As etapas leem e escrevem páginas e bancos de dados do seu Notion. O login abre no navegador, na sua conta do Notion.",
+    entra: [{ chave: "notion", nome: "Notion", endereco: "https://mcp.notion.com/mcp", login: "obrigatório, na sua conta do Notion" }],
+    de: "Notion",
+    dados: "O servidor MCP do Notion (mcp.notion.com).",
+    confirmacao: "Cada uso pede a sua confirmação.",
+    login: "A sua conta do Notion.",
+    categoria: "Documentos",
+    links: [],
+    experimente: ["Crie uma página no Notion com as notas desta conversa.", "Resuma a página de planejamento do Notion."],
+    relacionadas: ["slack", "google", "mcp"],
+  },
+  slack: {
+    nome: "Slack",
+    logo: "slack",
+    curta: "lê canais e manda mensagens",
+    linha: "Pelo servidor MCP oficial do Slack, com um app seu.",
+    sobre: "As etapas leem canais e mandam mensagens no seu Slack. O Slack pede um app seu (o Client ID e o Client Secret dele); depois, o login abre no navegador.",
+    entra: [{ chave: "slack", nome: "Slack", endereco: "https://mcp.slack.com/mcp", login: "obrigatório, com o seu app do Slack" }],
+    de: "Slack",
+    dados: "O servidor MCP do Slack (mcp.slack.com).",
+    confirmacao: "Cada uso pede a sua confirmação.",
+    login: "A sua conta do Slack, pelo seu app.",
+    categoria: "Mensagens",
+    links: [{ rotulo: "Criar o app do Slack", url: "https://api.slack.com/apps" }],
+    experimente: ["Resuma as mensagens de hoje do canal #geral.", "Avise no Slack que o relatório ficou pronto."],
+    relacionadas: ["notion", "email", "google"],
+  },
+  mcp: {
+    nome: "Servidor MCP",
+    logo: "mcp",
+    curta: "qualquer serviço que fale MCP",
+    linha: "Pelo endereço (HTTP) ou pelo comando que abre o servidor.",
+    sobre:
+      "Um servidor MCP dá ferramentas novas às IAs: um banco de dados, uma planilha, um sistema da empresa. O hub conecta pelo endereço (com login, quando o servidor pede) ou roda o comando neste computador.",
+    de: "Quem fez o servidor",
+    dados: "O endereço do servidor, ou o programa que o comando abre neste computador.",
+    confirmacao: "Cada uso pede a sua confirmação.",
+    login: "O que o servidor pedir.",
+    categoria: "Desenvolvimento",
+    links: [{ rotulo: "O que é o MCP", url: "https://modelcontextprotocol.io" }],
+    experimente: [],
+    relacionadas: ["n8n", "notion", "slack"],
+  },
+  n8n: {
+    nome: "Fluxo do n8n",
+    logo: "n8n",
+    curta: "uma etapa chama um fluxo seu",
+    linha: "Pelo webhook do fluxo; a etapa usa a resposta.",
+    sobre:
+      "Uma etapa chama um fluxo do seu n8n pelo webhook dele e usa a resposta: registrar um pedido numa planilha, avisar um sistema, buscar um dado. O contrário também vale: um fluxo pode começar uma tarefa do hub, pelo gatilho de webhook dela.",
+    de: "n8n",
+    dados: "O endereço do webhook que você informar.",
+    confirmacao: "Cada chamada pede a sua confirmação, a não ser que você marque o fluxo para ir sem perguntar.",
+    login: "Uma chave opcional, que vai no cabeçalho do webhook.",
+    categoria: "Automação",
+    links: [{ rotulo: "A documentação do n8n", url: "https://docs.n8n.io" }],
+    experimente: ["Chame o fluxo do n8n para registrar este pedido na planilha."],
+    relacionadas: ["mcp", "github"],
+  },
+};
+
+interface Estados {
+  email: EstadoEmail | null;
+  carregarEmail: Carregar<EstadoEmail>;
+  google: EstadoGoogle | null;
+  carregarGoogle: Carregar<EstadoGoogle>;
+  github: EstadoGitHub | null;
+  carregarGitHub: Carregar<EstadoGitHub>;
+  busca: EstadoBusca | null;
+  carregarBusca: Carregar<EstadoBusca>;
+  mcp: EstadoMcp | null;
+  carregarMcp: Carregar<EstadoMcp>;
+  fluxos: EstadoFluxos | null;
+  carregarFluxos: Carregar<EstadoFluxos>;
+}
+
+const servidorDe = (est: Estados, nome: string) => est.mcp?.servidores.find((s) => s.nome === nome);
+
+/** Já está na lista das conectadas (o Notion e o Slack, mesmo esperando o login). */
+function conectada(id: Id, est: Estados): boolean {
+  switch (id) {
+    case "google":
+      return !!est.google?.conectado;
+    case "email":
+      return !!est.email?.conectada;
+    case "github":
+      return !!est.github?.conectado;
+    case "busca":
+      return !!est.busca;
+    case "notion":
+    case "slack":
+      return !!servidorDe(est, id);
+    default:
+      return false;
+  }
+}
+
+/** O hub respondeu sobre ela (sem resposta, a ferramenta não aparece). */
+function existe(id: Id, est: Estados): boolean {
+  if (id === "notion" || id === "slack") return !!est.mcp?.prontos.some((p) => p.nome === id);
+  if (id === "mcp") return !!est.mcp;
+  if (id === "n8n") return !!est.fluxos;
+  return !!{ google: est.google, email: est.email, github: est.github, busca: est.busca }[id];
+}
+
+const irPara = (id: Id) => useLoja.getState().irPara({ tela: "ferramenta", id });
+const contagem = (n: number) => (n === 1 ? "1 ferramenta" : `${n} ferramentas`);
+
+// ───────────── a página ─────────────
+
 export function Ferramentas() {
+  const rota = useLoja((s) => s.rota);
   const [email, carregarEmail] = useEstado<EstadoEmail>("/api/email");
   const [google, carregarGoogle] = useEstado<EstadoGoogle>("/api/google");
   const [github, carregarGitHub] = useEstado<EstadoGitHub>("/api/github");
@@ -102,74 +326,464 @@ export function Ferramentas() {
     return () => window.removeEventListener("focus", conferir);
   }, [carregarEmail, carregarGoogle, carregarMcp]);
 
-  const linhas: { ligada: boolean; linha: ReactNode }[] = [];
-  if (email) linhas.push({ ligada: email.conectada, linha: <Email key="email" e={email} carregar={carregarEmail} /> });
-  if (github) linhas.push({ ligada: github.conectado, linha: <GitHub key="github" g={github} carregar={carregarGitHub} /> });
-  if (busca) linhas.push({ ligada: true, linha: <Busca key="busca" b={busca} carregar={carregarBusca} /> });
-  if (google) linhas.push({ ligada: google.conectado, linha: <Google key="google" g={google} carregar={carregarGoogle} /> });
-  if (mcp) {
-    for (const p of mcp.prontos) {
-      const s = mcp.servidores.find((x) => x.nome === p.nome);
-      linhas.push({ ligada: !!s && !s.precisa_entrar, linha: <Servidor key={p.nome} nome={p.nome} pronto={p} servidor={s} carregar={carregarMcp} /> });
-    }
-    for (const s of mcp.servidores) {
-      if (!mcp.prontos.some((p) => p.nome === s.nome)) linhas.push({ ligada: !s.precisa_entrar, linha: <Servidor key={s.nome} nome={s.nome} servidor={s} carregar={carregarMcp} /> });
-    }
+  const est: Estados = { email, carregarEmail, google, carregarGoogle, github, carregarGitHub, busca, carregarBusca, mcp, carregarMcp, fluxos, carregarFluxos };
+  if (rota.tela === "ferramenta" && rota.id in CATALOGO) return <Detalhe key={rota.id} id={rota.id as Id} est={est} />;
+  return <Galeria est={est} />;
+}
+
+function Galeria(props: { est: Estados }) {
+  const { est } = props;
+  const [busca, setBusca] = useState("");
+  const palavras = semAcento(busca).split(/\s+/).filter(Boolean);
+  const casa = (...textos: string[]) => palavras.every((p) => semAcento(textos.join(" ")).includes(p));
+
+  const ligadas: ReactNode[] = [];
+  for (const id of ORDEM) {
+    if (existe(id, est) && conectada(id, est) && casa(CATALOGO[id].nome, CATALOGO[id].curta)) ligadas.push(<Conectada key={id} id={id} est={est} />);
   }
-  for (const f of fluxos?.fluxos ?? []) linhas.push({ ligada: true, linha: <FluxoDoN8n key={`fluxo:${f.id}`} f={f} carregar={carregarFluxos} /> });
-  const de = (ligada: boolean) => linhas.filter((l) => l.ligada === ligada).map((l) => l.linha);
+  for (const s of est.mcp?.servidores ?? []) {
+    if (!est.mcp?.prontos.some((p) => p.nome === s.nome) && casa(s.nome, "servidor mcp")) ligadas.push(<ServidorProprio key={`mcp:${s.nome}`} s={s} est={est} />);
+  }
+  for (const f of est.fluxos?.fluxos ?? []) if (casa(f.nome, "fluxo n8n", f.descricao)) ligadas.push(<FluxoDoN8n key={`fluxo:${f.id}`} f={f} est={est} />);
+  const para = ORDEM.filter((id) => existe(id, est) && !conectada(id, est) && casa(CATALOGO[id].nome, CATALOGO[id].curta));
 
   return (
-    <Pagina titulo="Ferramentas" texto="O que as IAs usam além da pasta da conversa. Enviar algo para fora sempre pede a sua confirmação.">
-      {linhas.some((l) => l.ligada) ? <Grupo nome="Conectadas">{de(true)}</Grupo> : null}
-      <Grupo nome="Para conectar">
-        {de(false)}
-        {mcp ? <NovoMcp carregar={carregarMcp} /> : null}
-        {fluxos ? <NovoFluxoDoN8n carregar={carregarFluxos} /> : null}
-      </Grupo>
-    </Pagina>
+    <div className="rolo">
+      <div className="pagina">
+        <div className="pagina-cab">
+          <h1>Ferramentas</h1>
+          <input className="busca busca-pilula" type="search" aria-label="Procurar ferramentas" placeholder="Procurar ferramentas" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <Menu rotulo="Adicionar uma ferramenta" botao={{ texto: "Adicionar", classe: "botao-suave", seta: true }}>
+            {(fechar) => (
+              <>
+                <Opcao
+                  nome="Servidor MCP"
+                  nota="endereço ou comando"
+                  aoEscolher={() => {
+                    fechar();
+                    irPara("mcp");
+                  }}
+                />
+                <Opcao
+                  nome="Fluxo do n8n"
+                  nota="pelo webhook"
+                  aoEscolher={() => {
+                    fechar();
+                    irPara("n8n");
+                  }}
+                />
+              </>
+            )}
+          </Menu>
+        </div>
+        <p className="prosa">O que as IAs usam além da pasta da conversa. Enviar algo para fora sempre pede a sua confirmação.</p>
+        {ligadas.length ? (
+          <section className="grupo" aria-label="Conectadas">
+            <h2>
+              Conectadas <span className="contagem">{ligadas.length}</span>
+            </h2>
+            <ul className="galeria">{ligadas}</ul>
+          </section>
+        ) : null}
+        {para.length ? (
+          <section className="grupo" aria-label="Para conectar">
+            <h2>Para conectar</h2>
+            <ul className="galeria">
+              {para.map((id) => (
+                <ParaConectar key={id} id={id} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        {busca && !ligadas.length && !para.length ? <p className="vazio">Nenhuma ferramenta com "{busca}".</p> : null}
+      </div>
+    </div>
   );
 }
 
-function Linha(props: { logo: NomeDoLogo; nome: string; nota: ReactNode; children?: ReactNode; abaixo?: ReactNode; erro?: string | undefined; /** O id do teste (só nas conectadas). */ testar?: string | undefined }) {
-  const [teste, setTeste] = useState<{ texto: string; tom: string } | undefined>();
-  const testar = async () => {
-    setTeste({ texto: "testando…", tom: "fraco" });
-    try {
-      const r = await pedir<{ ok: boolean; detalhe: string }>(`/api/conexoes/${encodeURIComponent(props.testar!)}/testar`, {});
-      setTeste({ texto: r.detalhe, tom: r.ok ? "vivo" : "erro" });
-    } catch (e) {
-      setTeste({ texto: mensagemDe(e), tom: "erro" });
-    }
-  };
+// ───────────── os cartões da galeria ─────────────
+
+function Cartao(props: {
+  logo: NomeDoLogo;
+  nome: string;
+  sub: ReactNode;
+  /** Abre a página dela. */
+  aoAbrir?: (() => void) | undefined;
+  acoes?: ReactNode;
+  teste?: { texto: string; tom: string } | undefined;
+  erro?: string | undefined;
+  abaixo?: ReactNode;
+}) {
   return (
-    <li>
-      <div className="linha-lista">
-        <Logo nome={props.logo} tam={22} />
-        <div className="linha-nome">
-          {props.nome}
-          <div className="linha-sub">
-            {props.nota} {teste ? <span className={teste.tom}>{teste.texto}</span> : null}
-          </div>
-        </div>
-        {props.testar ? (
-          <button type="button" className="botao" disabled={teste?.texto === "testando…"} onClick={() => void testar()}>
-            Testar
+    <li className={`cel${props.abaixo ? " cel-aberta" : ""}`}>
+      <div className="cel-linha">
+        <span className="tile">
+          <Logo nome={props.logo} tam={22} />
+        </span>
+        {props.aoAbrir ? (
+          <button type="button" className="cel-nome cel-abrir" onClick={props.aoAbrir}>
+            <span>{props.nome}</span>
+            <span className="cel-sub">{props.sub}</span>
           </button>
-        ) : null}
-        {props.children}
+        ) : (
+          <div className="cel-nome">
+            {props.nome}
+            <div className="cel-sub">{props.sub}</div>
+          </div>
+        )}
+        {props.acoes}
       </div>
-      {props.abaixo}
+      {props.teste ? (
+        <div className={`linha-teste ${props.teste.tom}`} role="status">
+          {props.teste.texto}
+        </div>
+      ) : null}
       {props.erro ? <div className="erro-texto">{props.erro}</div> : null}
+      {props.abaixo}
     </li>
   );
 }
 
-const Desconectar = (props: { texto?: string; aoClicar: () => void }) => (
-  <button type="button" className="texto-botao" onClick={props.aoClicar}>
-    {props.texto ?? "Desconectar"}
-  </button>
-);
+/** O teste de uma conexão: a resposta fica numa linha embaixo dela. */
+function useTeste(id: string) {
+  const [teste, setTeste] = useState<{ texto: string; tom: string } | undefined>();
+  const testar = async () => {
+    setTeste({ texto: "testando…", tom: "fraco" });
+    try {
+      const r = await pedir<{ ok: boolean; detalhe: string }>(`/api/conexoes/${encodeURIComponent(id)}/testar`, {});
+      setTeste({ texto: r.ok ? `funcionou: ${r.detalhe}` : r.detalhe, tom: r.ok ? "vivo" : "erro" });
+    } catch (e) {
+      setTeste({ texto: mensagemDe(e), tom: "erro" });
+    }
+  };
+  return { teste, testar, testando: teste?.texto === "testando…" };
+}
+
+function ParaConectar(props: { id: Id }) {
+  const info = CATALOGO[props.id];
+  const adicionar = props.id === "mcp" || props.id === "n8n";
+  return (
+    <Cartao
+      logo={info.logo}
+      nome={info.nome}
+      sub={info.curta}
+      aoAbrir={() => irPara(props.id)}
+      acoes={<Mais dica={adicionar ? "Adicionar" : "Conectar"} de={info.nome} aoClicar={() => irPara(props.id)} />}
+    />
+  );
+}
+
+/** Uma ferramenta do catálogo, conectada: Testar, um ajuste (ou entrar) e Desconectar, nas mesmas colunas. */
+function Conectada(props: { id: Id; est: Estados }) {
+  const { id, est } = props;
+  const info = CATALOGO[id];
+  const s = id === "notion" || id === "slack" ? servidorDe(est, id) : undefined;
+  const { teste, testar, testando } = useTeste(s ? `mcp:${s.nome}` : id);
+  const { erro, ocupado, fazer } = useAcao();
+  const [ajuste, setAjuste] = useState(false);
+  const precisaEntrar = !!s?.precisa_entrar;
+  const gmail = id === "email" && (est.email?.conta?.tipo === "google" || /gmail|googlemail/i.test(est.email?.conta?.host ?? ""));
+
+  const sub =
+    id === "email"
+      ? `envia como ${est.email?.conta?.usuario ?? "a sua conta"}`
+      : id === "google"
+        ? `${est.google?.conta?.email ?? "conectado"}, ${contagem(est.google?.ferramentas.length ?? 0)}`
+        : id === "github"
+          ? `conta ${est.github?.login ?? ""}`
+          : id === "busca"
+            ? `funciona sem conta. Agora: ${est.busca?.fonte ?? ""}`
+            : precisaEntrar
+              ? "falta entrar na conta"
+              : contagem(s?.ferramentas.length ?? 0);
+
+  const desconectar = (): (() => Promise<void>) | undefined => {
+    if (id === "email") return async () => est.carregarEmail(await pedir<EstadoEmail>("/api/email/desconectar", {}));
+    if (id === "google") return async () => est.carregarGoogle(await pedir<EstadoGoogle>("/api/google/desconectar", {}));
+    if (id === "github") return async () => est.carregarGitHub(await pedir<EstadoGitHub>("/api/github/desconectar", {}));
+    if (id === "busca") return est.busca?.conectada ? async () => est.carregarBusca(await pedir<EstadoBusca>("/api/busca/desconectar", {})) : undefined;
+    if (s) return async () => est.carregarMcp(await pedir<EstadoMcp>("/api/mcp/remover", { nome: s.nome }));
+    return undefined;
+  };
+  const tirar = desconectar();
+  const entrar = async () => {
+    const r = await pedir<EstadoMcp>("/api/mcp/entrar", { nome: s!.nome });
+    await est.carregarMcp(r);
+    if (r.entrar) abrirFora(r.entrar);
+  };
+
+  return (
+    <Cartao
+      logo={gmail ? "gmail" : id === "email" ? "email" : info.logo}
+      nome={info.nome}
+      sub={sub}
+      aoAbrir={() => irPara(id)}
+      teste={teste}
+      erro={erro}
+      acoes={
+        <Acoes>
+          {precisaEntrar ? <SemAcao /> : <Acao icone="testar" dica={testando ? "Testando…" : "Testar"} de={info.nome} desativado={testando} aoClicar={() => void testar()} />}
+          {precisaEntrar ? (
+            <Acao icone="abrir" dica="Entrar na conta" de={info.nome} desativado={ocupado} aoClicar={() => void fazer(entrar)} />
+          ) : id === "busca" && !est.busca?.conectada ? (
+            <Acao icone="ajustes" dica="Usar uma chave da Tavily" aberto={ajuste} aoClicar={() => setAjuste(!ajuste)} />
+          ) : (
+            <SemAcao />
+          )}
+          {tirar ? (
+            <Acao icone="desconectar" dica={id === "busca" ? "Tirar a chave da Tavily" : "Desconectar"} de={info.nome} tom="perigo" desativado={ocupado} aoClicar={() => void fazer(tirar)} />
+          ) : (
+            <SemAcao />
+          )}
+        </Acoes>
+      }
+      abaixo={ajuste && id === "busca" && est.busca ? <ConectarBusca b={est.busca} carregar={est.carregarBusca} aoConectar={() => setAjuste(false)} /> : null}
+    />
+  );
+}
+
+/** Um servidor MCP que a pessoa adicionou. */
+function ServidorProprio(props: { s: EstadoMcp["servidores"][number]; est: Estados }) {
+  const { s, est } = props;
+  const { teste, testar, testando } = useTeste(`mcp:${s.nome}`);
+  const { erro, ocupado, fazer } = useAcao();
+  const entrar = async () => {
+    const r = await pedir<EstadoMcp>("/api/mcp/entrar", { nome: s.nome });
+    await est.carregarMcp(r);
+    if (r.entrar) abrirFora(r.entrar);
+  };
+  return (
+    <Cartao
+      logo="mcp"
+      nome={s.nome}
+      sub={s.precisa_entrar ? "falta entrar na conta" : `${contagem(s.ferramentas.length)}, servidor MCP`}
+      teste={teste}
+      erro={erro}
+      acoes={
+        <Acoes>
+          {s.precisa_entrar ? <SemAcao /> : <Acao icone="testar" dica={testando ? "Testando…" : "Testar"} de={s.nome} desativado={testando} aoClicar={() => void testar()} />}
+          {s.precisa_entrar ? <Acao icone="abrir" dica="Entrar na conta" de={s.nome} desativado={ocupado} aoClicar={() => void fazer(entrar)} /> : <SemAcao />}
+          <Acao icone="tirar" dica="Tirar" de={s.nome} tom="perigo" desativado={ocupado} aoClicar={() => void fazer(async () => est.carregarMcp(await pedir<EstadoMcp>("/api/mcp/remover", { nome: s.nome })))} />
+        </Acoes>
+      }
+    />
+  );
+}
+
+function FluxoDoN8n(props: { f: FluxoNaTela; est: Estados }) {
+  const { f, est } = props;
+  const [aberto, setAberto] = useState(false);
+  const { erro, ocupado, fazer } = useAcao();
+  const salvar = (corpo: Record<string, unknown>) =>
+    void fazer(async () => {
+      await est.carregarFluxos(await pedir<EstadoFluxos>("/api/fluxos/adicionar", corpo));
+      setAberto(false);
+    });
+  return (
+    <Cartao
+      logo="n8n"
+      nome={f.nome}
+      sub={`fluxo do n8n, ${f.confiavel ? "vai sem perguntar" : "pergunta antes"}`}
+      erro={erro}
+      acoes={
+        <Acoes>
+          <SemAcao />
+          <Acao icone="editar" dica={aberto ? "Fechar" : "Editar"} de={f.nome} aberto={aberto} aoClicar={() => setAberto(!aberto)} />
+          <Acao icone="tirar" dica="Tirar" de={f.nome} tom="perigo" desativado={ocupado} aoClicar={() => void fazer(async () => est.carregarFluxos(await pedir<EstadoFluxos>("/api/fluxos/remover", { id: f.id })))} />
+        </Acoes>
+      }
+      abaixo={aberto ? <FormularioDoFluxo inicial={f} ocupado={ocupado} aoSalvar={salvar} /> : null}
+    />
+  );
+}
+
+// ───────────── a página de uma ferramenta ─────────────
+
+function Detalhe(props: { id: Id; est: Estados }) {
+  const { id, est } = props;
+  const info = CATALOGO[id];
+  const ligada = conectada(id, est);
+  const adicionar = id === "mcp" || id === "n8n";
+  const como = useRef<HTMLElement>(null);
+  const escrever = useLoja((s) => s.escrever);
+  const irParaComo = () => {
+    como.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    como.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+  };
+  /** As ferramentas que o hub já leu deste serviço (depois de conectar). */
+  const ferramentasDe = (chave: string): string[] | undefined => {
+    if (id === "google") return est.google?.conectado ? est.google.ferramentas.filter((f) => f.servico === chave).map((f) => f.nome) : undefined;
+    const s = servidorDe(est, chave);
+    return s && !s.precisa_entrar ? s.ferramentas : undefined;
+  };
+  const adicionados =
+    id === "mcp"
+      ? (est.mcp?.servidores ?? []).filter((s) => !est.mcp?.prontos.some((p) => p.nome === s.nome)).map((s) => <ServidorProprio key={s.nome} s={s} est={est} />)
+      : id === "n8n"
+        ? (est.fluxos?.fluxos ?? []).map((f) => <FluxoDoN8n key={f.id} f={f} est={est} />)
+        : [];
+  const conectar = conectorDe(id, est);
+
+  return (
+    <div className="rolo">
+      <div className="pagina detalhe">
+        <button type="button" className="voltar" onClick={() => useLoja.getState().irPara({ tela: "ferramentas" })}>
+          <Desenho nome="voltar" tam={16} /> Ferramentas
+        </button>
+        <div className="detalhe-cab">
+          <span className="tile grande">
+            <Logo nome={info.logo} tam={34} />
+          </span>
+          <div className="detalhe-titulo">
+            <h1>{info.nome}</h1>
+            <p>{info.linha}</p>
+          </div>
+          {ligada && !adicionar ? (
+            <span className="selo vivo">{id === "busca" ? "pronta" : "conectada"}</span>
+          ) : conectar ? (
+            <button type="button" className="botao-verde" onClick={irParaComo}>
+              {adicionar ? "Adicionar" : "Conectar"}
+            </button>
+          ) : null}
+        </div>
+        <div className="detalhe-corpo">
+          <div className="detalhe-texto">
+            <p className="prosa">{info.sobre}</p>
+            {ligada && !adicionar ? (
+              <ul className="galeria uma">
+                <Conectada id={id} est={est} />
+              </ul>
+            ) : null}
+            {adicionados.length ? (
+              <section className="detalhe-secao" aria-label="Adicionados">
+                <h2>Adicionados</h2>
+                <ul className="galeria uma">{adicionados}</ul>
+              </section>
+            ) : null}
+            {info.entra ? (
+              <section className="detalhe-secao" aria-label="O que entra">
+                <h2>O que entra</h2>
+                <div className="caixa-entra">
+                  {info.entra.map((e, i) => {
+                    const lista = ferramentasDe(e.chave);
+                    return (
+                      <details key={e.chave} open={i === 0}>
+                        <summary>
+                          <Desenho nome="baixo" tam={14} /> {e.nome}
+                        </summary>
+                        <dl>
+                          {e.endereco ? (
+                            <>
+                              <dt>Endereço</dt>
+                              <dd className="endereco">
+                                <code>{e.endereco}</code>
+                                <Acao icone="copiar" dica="Copiar o endereço" aoClicar={() => void navigator.clipboard?.writeText(e.endereco!)} />
+                              </dd>
+                            </>
+                          ) : null}
+                          <dt>Ferramentas</dt>
+                          <dd>{lista ? (lista.length ? lista.join(", ") : "nenhuma ainda") : "a lista aparece depois de conectar"}</dd>
+                          <dt>Login</dt>
+                          <dd>{e.login}</dd>
+                        </dl>
+                      </details>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
+            {conectar && (!ligada || adicionar || id === "busca") ? (
+              <section className="detalhe-secao" aria-label={adicionar ? "Adicionar" : "Como conectar"} ref={como}>
+                <h2>{adicionar ? "Adicionar" : id === "busca" ? "Usar uma chave da Tavily (opcional)" : "Como conectar"}</h2>
+                {conectar}
+              </section>
+            ) : null}
+            {info.experimente.length ? (
+              <section className="detalhe-secao" aria-label="Experimente">
+                <h2>Experimente</h2>
+                <div className="exemplos">
+                  {info.experimente.map((t) => (
+                    <button key={t} type="button" className="exemplo" title="Abrir uma conversa com este pedido" onClick={() => escrever(t)}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </div>
+          <aside className="detalhe-lado" aria-label={`Sobre: ${info.nome}`}>
+            <dl>
+              <dt>Quem faz</dt>
+              <dd>{info.de}</dd>
+              <dt>Para onde os dados vão</dt>
+              <dd>{info.dados}</dd>
+              <dt>Confirmação</dt>
+              <dd>{info.confirmacao}</dd>
+              <dt>Login</dt>
+              <dd>{info.login}</dd>
+              <dt>Categoria</dt>
+              <dd>
+                <span className="chip">{info.categoria}</span>
+              </dd>
+            </dl>
+            {info.links.length || (id === "google" && est.google) ? (
+              <>
+                <h3>Mais informações</h3>
+                <ul className="links-lado">
+                  {id === "google" && est.google ? (
+                    <li>
+                      <button type="button" className="link" onClick={() => abrirFora(est.google!.configuracao_rapida)}>
+                        Criar o cliente no Google Cloud
+                      </button>
+                    </li>
+                  ) : null}
+                  {info.links.map((l) => (
+                    <li key={l.url}>
+                      <button type="button" className="link" onClick={() => abrirFora(l.url)}>
+                        {l.rotulo}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </aside>
+        </div>
+        <section className="grupo" aria-label="Relacionadas">
+          <h2>Relacionadas</h2>
+          <ul className="galeria">
+            {info.relacionadas.filter((r) => existe(r, est)).map((r) => (conectada(r, est) ? <Conectada key={r} id={r} est={est} /> : <ParaConectar key={r} id={r} />))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** O "Como conectar" de cada ferramenta (sem resposta do hub, nada). */
+function conectorDe(id: Id, est: Estados): ReactNode {
+  switch (id) {
+    case "google":
+      return est.google ? <ConectarGoogle g={est.google} carregar={est.carregarGoogle} /> : null;
+    case "email":
+      return est.email ? <ConectarEmail e={est.email} carregar={est.carregarEmail} /> : null;
+    case "github":
+      return est.github ? <ConectarGitHub carregar={est.carregarGitHub} /> : null;
+    case "busca":
+      return est.busca && !est.busca.conectada ? <ConectarBusca b={est.busca} carregar={est.carregarBusca} /> : null;
+    case "notion":
+    case "slack": {
+      const pronto = est.mcp?.prontos.find((p) => p.nome === id);
+      return pronto ? <ConectarPronto pronto={pronto} carregar={est.carregarMcp} /> : null;
+    }
+    case "mcp":
+      return est.mcp ? <NovoMcp carregar={est.carregarMcp} /> : null;
+    case "n8n":
+      return est.fluxos ? <NovoFluxoDoN8n carregar={est.carregarFluxos} /> : null;
+  }
+}
+
+// ───────────── como conectar ─────────────
 
 function Campo(props: { rotulo: string; valor: string; aoMudar: (v: string) => void; tipo?: string; exemplo?: string }) {
   return (
@@ -180,28 +794,110 @@ function Campo(props: { rotulo: string; valor: string; aoMudar: (v: string) => v
   );
 }
 
-function Email(props: { e: EstadoEmail; carregar: Carregar<EstadoEmail> }) {
+
+/** Um passo do "Como conectar": o número, o que fazer e o que ajuda. */
+function Passo(props: { n: number; titulo: string; texto?: string; children?: ReactNode }) {
+  return (
+    <li className="passo-conectar">
+      <span className="posicao" aria-hidden="true">
+        {props.n}
+      </span>
+      <div>
+        <strong>{props.titulo}</strong>
+        {props.texto ? <p>{props.texto}</p> : null}
+        {props.children}
+      </div>
+    </li>
+  );
+}
+
+function ConectarGoogle(props: { g: EstadoGoogle; carregar: Carregar<EstadoGoogle> }) {
+  const { g, carregar } = props;
+  const [cliente, setCliente] = useState({ id: "", segredo: "" });
+  const { erro, ocupado, fazer } = useAcao();
+  return (
+    <>
+      <ol className="passos-conectar">
+        <Passo n={1} titulo="Crie o cliente OAuth no Google Cloud" texto="Do tipo App para computador. A página abre já com as APIs certas.">
+          <button type="button" className="link" onClick={() => abrirFora(g.configuracao_rapida)}>
+            Abrir o Google Cloud
+          </button>
+        </Passo>
+        <Passo n={2} titulo="Cole o Client ID e o Client Secret" texto="O segredo fica no cofre do sistema, nunca num arquivo.">
+          {g.cliente_configurado ? <p className="vivo">Cliente salvo. Para trocar, cole outro.</p> : null}
+          <div className="formulario">
+            <Campo rotulo="Client ID" valor={cliente.id} aoMudar={(id) => setCliente({ ...cliente, id })} />
+            <Campo rotulo="Client Secret" tipo="password" valor={cliente.segredo} aoMudar={(segredo) => setCliente({ ...cliente, segredo })} />
+            <button
+              type="button"
+              className="botao"
+              disabled={ocupado || !cliente.id.trim()}
+              onClick={() =>
+                void fazer(async () => {
+                  await carregar(await pedir<EstadoGoogle>("/api/google/cliente", { id: cliente.id.trim(), segredo: cliente.segredo.trim() }));
+                  setCliente({ id: "", segredo: "" });
+                })
+              }
+            >
+              Salvar
+            </button>
+          </div>
+        </Passo>
+        <Passo n={3} titulo="Entre com a sua conta Google" texto="O login abre no navegador. Depois, volte para cá.">
+          <button type="button" className="botao-verde" disabled={ocupado || !g.cliente_configurado} onClick={() => void fazer(async () => abrirFora((await pedir<{ url: string }>("/api/google/entrar", {})).url))}>
+            Entrar com o Google
+          </button>
+        </Passo>
+      </ol>
+      {erro ? <div className="erro-texto">{erro}</div> : null}
+    </>
+  );
+}
+
+function ConectarEmail(props: { e: EstadoEmail; carregar: Carregar<EstadoEmail> }) {
   const { e, carregar } = props;
-  const [forma, setForma] = useState<"" | "smtp" | "cliente">("");
   const [campos, setCampos] = useState({ host: "", porta: "465", usuario: "", senha: "", id: "", segredo: "" });
   const { erro, ocupado, fazer } = useAcao();
   const campo = (k: keyof typeof campos, rotulo: string, tipo?: string) => <Campo rotulo={rotulo} valor={campos[k]} aoMudar={(v) => setCampos({ ...campos, [k]: v })} {...(tipo ? { tipo } : {})} />;
-  if (e.conectada) {
-    const gmail = e.conta?.tipo === "google" || /gmail|googlemail/i.test(e.conta?.host ?? "");
-    return (
-      <Linha logo={gmail ? "gmail" : "email"} nome="E-mail" nota={`envia como ${e.conta?.usuario ?? "a sua conta"}`} testar="email" erro={erro}>
-        <Desconectar aoClicar={() => void fazer(async () => carregar(await pedir<EstadoEmail>("/api/email/desconectar", {})))} />
-      </Linha>
-    );
-  }
+  const comGoogle = e.google.configurado || e.google.embutido;
   return (
-    <Linha
-      logo="gmail"
-      nome="E-mail"
-      nota="para a IA mandar e-mails em seu nome"
-      erro={erro}
-      abaixo={
-        forma === "smtp" ? (
+    <>
+      <div className="formas">
+        <div className="forma">
+          <h3>Gmail</h3>
+          {comGoogle ? (
+            <>
+              <p>O login abre no navegador, na sua conta Google.</p>
+              <button type="button" className="botao-verde" disabled={ocupado} onClick={() => void fazer(async () => abrirFora((await pedir<{ url: string }>("/api/email/google/entrar", {})).url))}>
+                Entrar com o Google
+              </button>
+            </>
+          ) : (
+            <>
+              <p>Precisa de um cliente OAuth seu (do Google Cloud). Depois, o login abre no navegador.</p>
+              <div className="formulario">
+                {campo("id", "ID do cliente OAuth")}
+                {campo("segredo", "Segredo (se houver)", "password")}
+                <button
+                  type="button"
+                  className="botao"
+                  disabled={ocupado || !campos.id.trim()}
+                  onClick={() =>
+                    void fazer(async () => {
+                      await pedir("/api/email/google/cliente", { id: campos.id.trim(), segredo: campos.segredo.trim() });
+                      await carregar();
+                    })
+                  }
+                >
+                  Salvar
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+        <div className="forma">
+          <h3>Outro e-mail (SMTP)</h3>
+          <p>O servidor de envio da sua conta e uma senha de app.</p>
           <div className="formulario">
             {campo("host", "Servidor SMTP")}
             {campo("porta", "Porta")}
@@ -209,7 +905,7 @@ function Email(props: { e: EstadoEmail; carregar: Carregar<EstadoEmail> }) {
             {campo("senha", "Senha de app", "password")}
             <button
               type="button"
-              className="botao-p"
+              className="botao-verde"
               disabled={ocupado || !campos.host.trim() || !campos.usuario.trim() || !campos.senha}
               onClick={() =>
                 void fazer(async () => {
@@ -220,237 +916,112 @@ function Email(props: { e: EstadoEmail; carregar: Carregar<EstadoEmail> }) {
               Conectar
             </button>
           </div>
-        ) : forma === "cliente" ? (
-          <div className="formulario">
-            {campo("id", "ID do cliente OAuth (Google Cloud)")}
-            {campo("segredo", "Segredo (se houver)", "password")}
-            <button
-              type="button"
-              className="botao-p"
-              disabled={ocupado || !campos.id.trim()}
-              onClick={() =>
-                void fazer(async () => {
-                  await pedir("/api/email/google/cliente", { id: campos.id.trim(), segredo: campos.segredo.trim() });
-                  await carregar();
-                  setForma("");
-                })
-              }
-            >
-              Salvar
-            </button>
-          </div>
-        ) : null
-      }
-    >
-      {e.google.configurado || e.google.embutido ? (
-        <button type="button" className="botao" disabled={ocupado} onClick={() => void fazer(async () => abrirFora((await pedir<{ url: string }>("/api/email/google/entrar", {})).url))}>
-          Entrar com o Google
-        </button>
-      ) : (
-        <button type="button" className="botao" aria-expanded={forma === "cliente"} onClick={() => setForma(forma === "cliente" ? "" : "cliente")}>
-          Configurar o Gmail
-        </button>
-      )}
-      <button type="button" className="botao" aria-expanded={forma === "smtp"} onClick={() => setForma(forma === "smtp" ? "" : "smtp")}>
-        Outro e-mail
-      </button>
-    </Linha>
+        </div>
+      </div>
+      {erro ? <div className="erro-texto">{erro}</div> : null}
+    </>
   );
 }
 
-function Google(props: { g: EstadoGoogle; carregar: Carregar<EstadoGoogle> }) {
-  const { g, carregar } = props;
-  const [cliente, setCliente] = useState({ id: "", segredo: "" });
-  const [config, setConfig] = useState(false);
-  const { erro, ocupado, fazer } = useAcao();
-  const n = g.ferramentas.length;
-  if (g.conectado)
-    return (
-      <Linha logo="google" nome="Gmail, Agenda e Drive" nota={`${g.conta?.email ?? "conectado"}, ${n === 1 ? "1 ferramenta" : `${n} ferramentas`}`} testar="google" erro={erro}>
-        <Desconectar aoClicar={() => void fazer(async () => carregar(await pedir<EstadoGoogle>("/api/google/desconectar", {})))} />
-      </Linha>
-    );
-  return (
-    <Linha
-      logo="google"
-      nome="Gmail, Agenda e Drive"
-      nota="pelos servidores MCP oficiais do Google, com o seu cliente OAuth"
-      erro={erro}
-      abaixo={
-        config ? (
-          <div className="formulario">
-            <Campo rotulo="ID do cliente OAuth" valor={cliente.id} aoMudar={(id) => setCliente({ ...cliente, id })} />
-            <Campo rotulo="Segredo" tipo="password" valor={cliente.segredo} aoMudar={(segredo) => setCliente({ ...cliente, segredo })} />
-            <button
-              type="button"
-              className="botao-p"
-              disabled={ocupado || !cliente.id.trim()}
-              onClick={() =>
-                void fazer(async () => {
-                  await carregar(await pedir<EstadoGoogle>("/api/google/cliente", { id: cliente.id.trim(), segredo: cliente.segredo.trim() }));
-                  setConfig(false);
-                })
-              }
-            >
-              Salvar
-            </button>
-            <button type="button" className="link" onClick={() => abrirFora(g.configuracao_rapida)}>
-              Como criar o cliente
-            </button>
-          </div>
-        ) : null
-      }
-    >
-      {g.cliente_configurado ? (
-        <button type="button" className="botao" disabled={ocupado} onClick={() => void fazer(async () => abrirFora((await pedir<{ url: string }>("/api/google/entrar", {})).url))}>
-          Entrar com o Google
-        </button>
-      ) : (
-        <button type="button" className="botao" aria-expanded={config} onClick={() => setConfig(!config)}>
-          Configurar
-        </button>
-      )}
-    </Linha>
-  );
-}
-
-function GitHub(props: { g: EstadoGitHub; carregar: Carregar<EstadoGitHub> }) {
-  const { g, carregar } = props;
+function ConectarGitHub(props: { carregar: Carregar<EstadoGitHub> }) {
   const [token, setToken] = useState("");
-  const [aberto, setAberto] = useState(false);
   const { erro, ocupado, fazer } = useAcao();
-  if (g.conectado)
-    return (
-      <Linha logo="github" nome="GitHub" nota={`conta ${g.login ?? ""}`} testar="github" erro={erro}>
-        <Desconectar aoClicar={() => void fazer(async () => carregar(await pedir<EstadoGitHub>("/api/github/desconectar", {})))} />
-      </Linha>
-    );
   return (
-    <Linha
-      logo="github"
-      nome="GitHub"
-      nota="issues, PRs e repositórios, com um token seu"
-      erro={erro}
-      abaixo={
-        aberto ? (
+    <>
+      <ol className="passos-conectar">
+        <Passo n={1} titulo="Crie um token fine-grained" texto="Escolha os repositórios e as permissões (leitura de conteúdo, issues e pull requests; escrita, se quiser que a IA comente ou abra issues).">
+          <button type="button" className="link" onClick={() => abrirFora(CATALOGO.github.links[0]!.url)}>
+            Criar o token no GitHub
+          </button>
+        </Passo>
+        <Passo n={2} titulo="Cole o token" texto="Ele fica no cofre do sistema.">
           <div className="formulario">
-            <Campo rotulo="Token (fine-grained)" tipo="password" valor={token} aoMudar={setToken} exemplo="github_pat_…" />
-            <button type="button" className="botao-p" disabled={!token.trim() || ocupado} onClick={() => void fazer(async () => carregar(await pedir<EstadoGitHub>("/api/github/conectar", { token: token.trim() })))}>
+            <Campo rotulo="Token" tipo="password" valor={token} aoMudar={setToken} exemplo="github_pat_…" />
+            <button type="button" className="botao-verde" disabled={!token.trim() || ocupado} onClick={() => void fazer(async () => props.carregar(await pedir<EstadoGitHub>("/api/github/conectar", { token: token.trim() })))}>
               Conectar
             </button>
-            <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">
-              Criar um token
-            </a>
           </div>
-        ) : null
-      }
-    >
-      <button type="button" className="botao" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-        {aberto ? "Fechar" : "Conectar"}
-      </button>
-    </Linha>
+        </Passo>
+      </ol>
+      {erro ? <div className="erro-texto">{erro}</div> : null}
+    </>
   );
 }
 
-function Busca(props: { b: EstadoBusca; carregar: Carregar<EstadoBusca> }) {
-  const { b, carregar } = props;
+function ConectarBusca(props: { b: EstadoBusca; carregar: Carregar<EstadoBusca>; aoConectar?: () => void }) {
   const [chave, setChave] = useState("");
-  const [aberto, setAberto] = useState(false);
   const { erro, ocupado, fazer } = useAcao();
   return (
-    <Linha
-      logo="busca"
-      nome="Busca na web"
-      nota={`funciona sem conta. Agora: ${b.fonte}`}
-      testar="busca"
-      erro={erro}
-      abaixo={
-        aberto && !b.conectada ? (
-          <div className="formulario">
-            <Campo rotulo="Chave da Tavily (opcional)" tipo="password" valor={chave} aoMudar={setChave} exemplo="tvly-…" />
-            <button
-              type="button"
-              className="botao-p"
-              disabled={!chave.trim() || ocupado}
-              onClick={() =>
-                void fazer(async () => {
-                  await carregar(await pedir<EstadoBusca>("/api/busca/conectar", { chave: chave.trim() }));
-                  setChave("");
-                  setAberto(false);
-                })
-              }
-            >
-              Conectar
-            </button>
-          </div>
-        ) : null
-      }
-    >
-      {b.conectada ? (
-        <Desconectar texto="Tirar a chave" aoClicar={() => void fazer(async () => carregar(await pedir<EstadoBusca>("/api/busca/desconectar", {})))} />
-      ) : (
-        <button type="button" className="texto-botao" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-          {aberto ? "Fechar" : "Usar uma chave"}
+    <>
+      <div className="formulario">
+        <Campo rotulo="Chave da Tavily" tipo="password" valor={chave} aoMudar={setChave} exemplo="tvly-…" />
+        <button
+          type="button"
+          className="botao-verde"
+          disabled={!chave.trim() || ocupado}
+          onClick={() =>
+            void fazer(async () => {
+              await props.carregar(await pedir<EstadoBusca>("/api/busca/conectar", { chave: chave.trim() }));
+              setChave("");
+              props.aoConectar?.();
+            })
+          }
+        >
+          Conectar
         </button>
-      )}
-    </Linha>
+      </div>
+      {erro ? <div className="erro-texto">{erro}</div> : null}
+    </>
   );
 }
 
-const NOTA_DO_PRONTO: Record<string, string> = { notion: "lê e escreve páginas", slack: "lê canais e manda mensagens" };
-
-/** Um servidor MCP: o Notion e o Slack (prontos para ligar) ou um que a pessoa adicionou. */
-function Servidor(props: { nome: string; pronto?: EstadoMcp["prontos"][number]; servidor?: EstadoMcp["servidores"][number] | undefined; carregar: Carregar<EstadoMcp> }) {
-  const { pronto, servidor: s, carregar } = props;
+/** O Notion (um clique) e o Slack (um app da pessoa: o Client ID e o Client Secret). */
+function ConectarPronto(props: { pronto: EstadoMcp["prontos"][number]; carregar: Carregar<EstadoMcp> }) {
+  const { pronto, carregar } = props;
   const [cliente, setCliente] = useState({ id: "", segredo: "" });
-  const [aberto, setAberto] = useState(false);
   const { erro, ocupado, fazer } = useAcao();
-  const logo: NomeDoLogo = props.nome === "notion" || props.nome === "slack" ? props.nome : "mcp";
-  const depois = async (r: EstadoMcp) => {
-    await carregar(r);
-    if (r.entrar) abrirFora(r.entrar);
-  };
   const ligar = (extra: Record<string, string> = {}) =>
-    void fazer(async () => depois(await pedir<EstadoMcp>("/api/mcp/adicionar", { nome: props.nome, tipo: "http", url: pronto?.url ?? "", oauth: true, ...extra })));
-  const nome = pronto?.titulo ?? props.nome;
-  const n = s?.ferramentas.length ?? 0;
-  const nota = !s ? (NOTA_DO_PRONTO[props.nome] ?? "servidor MCP") : s.precisa_entrar ? "falta entrar na conta" : `${n === 1 ? "1 ferramenta" : `${n} ferramentas`}${pronto ? "" : ", servidor MCP"}`;
+    void fazer(async () => {
+      const r = await pedir<EstadoMcp>("/api/mcp/adicionar", { nome: pronto.nome, tipo: "http", url: pronto.url, oauth: true, ...extra });
+      await carregar(r);
+      if (r.entrar) abrirFora(r.entrar);
+    });
   return (
-    <Linha
-      logo={logo}
-      nome={nome}
-      nota={nota}
-      erro={erro}
-      testar={s && !s.precisa_entrar ? `mcp:${s.nome}` : undefined}
-      abaixo={
-        aberto && !s ? (
-          <div className="formulario">
-            <Campo rotulo={`Client ID do seu app do ${nome}`} valor={cliente.id} aoMudar={(id) => setCliente({ ...cliente, id })} />
-            <Campo rotulo="Client Secret (se houver)" tipo="password" valor={cliente.segredo} aoMudar={(segredo) => setCliente({ ...cliente, segredo })} />
-            <button type="button" className="botao-p" disabled={ocupado || !cliente.id.trim()} onClick={() => ligar({ cliente_id: cliente.id.trim(), cliente_segredo: cliente.segredo.trim() })}>
-              Conectar
-            </button>
-          </div>
-        ) : null
-      }
-    >
-      {!s ? (
-        <button type="button" className="botao" disabled={ocupado} aria-expanded={pronto?.clienteProprio ? aberto : undefined} onClick={() => (pronto?.clienteProprio ? setAberto(!aberto) : ligar())}>
-          {aberto ? "Fechar" : "Conectar"}
-        </button>
-      ) : s.precisa_entrar ? (
-        <button type="button" className="botao" disabled={ocupado} onClick={() => void fazer(async () => depois(await pedir<EstadoMcp>("/api/mcp/entrar", { nome: s.nome })))}>
-          Entrar
-        </button>
-      ) : null}
-      {s ? <Desconectar texto={pronto ? "Desconectar" : "Tirar"} aoClicar={() => void fazer(async () => carregar(await pedir<EstadoMcp>("/api/mcp/remover", { nome: s.nome })))} /> : null}
-    </Linha>
+    <>
+      {pronto.clienteProprio ? (
+        <ol className="passos-conectar">
+          <Passo n={1} titulo={`Crie um app do ${pronto.titulo}`} texto="Ele dá o Client ID e o Client Secret que o login usa.">
+            {CATALOGO[pronto.nome as Id]?.links[0] ? (
+              <button type="button" className="link" onClick={() => abrirFora(CATALOGO[pronto.nome as Id].links[0]!.url)}>
+                {CATALOGO[pronto.nome as Id].links[0]!.rotulo}
+              </button>
+            ) : null}
+          </Passo>
+          <Passo n={2} titulo="Cole os dados do app e entre" texto="O login abre no navegador.">
+            <div className="formulario">
+              <Campo rotulo="Client ID" valor={cliente.id} aoMudar={(id) => setCliente({ ...cliente, id })} />
+              <Campo rotulo="Client Secret (se houver)" tipo="password" valor={cliente.segredo} aoMudar={(segredo) => setCliente({ ...cliente, segredo })} />
+              <button type="button" className="botao-verde" disabled={ocupado || !cliente.id.trim()} onClick={() => ligar({ cliente_id: cliente.id.trim(), cliente_segredo: cliente.segredo.trim() })}>
+                Conectar
+              </button>
+            </div>
+          </Passo>
+        </ol>
+      ) : (
+        <div className="painel-links">
+          <p>O login abre no navegador, na sua conta do {pronto.titulo}.</p>
+          <button type="button" className="botao-verde" disabled={ocupado} onClick={() => ligar()}>
+            Conectar com o {pronto.titulo}
+          </button>
+        </div>
+      )}
+      {erro ? <div className="erro-texto">{erro}</div> : null}
+    </>
   );
 }
 
 function NovoMcp(props: { carregar: Carregar<EstadoMcp> }) {
   const [novo, setNovo] = useState({ nome: "", tipo: "http" as "http" | "stdio", endereco: "" });
-  const [aberto, setAberto] = useState(false);
   const { erro, ocupado, fazer } = useAcao();
   const adicionar = () =>
     void fazer(async () => {
@@ -460,37 +1031,25 @@ function NovoMcp(props: { carregar: Carregar<EstadoMcp> }) {
       await props.carregar(r);
       if (r.entrar) abrirFora(r.entrar);
       setNovo({ nome: "", tipo: "http", endereco: "" });
-      setAberto(false);
     });
   return (
-    <Linha
-      logo="mcp"
-      nome="Servidor MCP"
-      nota="qualquer serviço que fale MCP, pelo endereço ou pelo comando"
-      erro={erro}
-      abaixo={
-        aberto ? (
-          <div className="formulario">
-            <Campo rotulo="Nome" valor={novo.nome} aoMudar={(nome) => setNovo({ ...novo, nome })} />
-            <label className="campo estreito">
-              Tipo
-              <select value={novo.tipo} onChange={(e) => setNovo({ ...novo, tipo: e.target.value as "http" | "stdio" })}>
-                <option value="http">endereço (HTTP)</option>
-                <option value="stdio">comando</option>
-              </select>
-            </label>
-            <Campo rotulo={novo.tipo === "http" ? "Endereço" : "Comando"} valor={novo.endereco} aoMudar={(endereco) => setNovo({ ...novo, endereco })} exemplo={novo.tipo === "http" ? "https://…/mcp" : "npx servidor-mcp"} />
-            <button type="button" className="botao-p" disabled={!novo.nome.trim() || !novo.endereco.trim() || ocupado} onClick={adicionar}>
-              Adicionar
-            </button>
-          </div>
-        ) : null
-      }
-    >
-      <button type="button" className="botao" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-        {aberto ? "Fechar" : "Adicionar"}
-      </button>
-    </Linha>
+    <>
+      <div className="formulario">
+        <Campo rotulo="Nome" valor={novo.nome} aoMudar={(nome) => setNovo({ ...novo, nome })} />
+        <label className="campo estreito">
+          Tipo
+          <select value={novo.tipo} onChange={(e) => setNovo({ ...novo, tipo: e.target.value as "http" | "stdio" })}>
+            <option value="http">endereço (HTTP)</option>
+            <option value="stdio">comando</option>
+          </select>
+        </label>
+        <Campo rotulo={novo.tipo === "http" ? "Endereço" : "Comando"} valor={novo.endereco} aoMudar={(endereco) => setNovo({ ...novo, endereco })} exemplo={novo.tipo === "http" ? "https://…/mcp" : "npx servidor-mcp"} />
+        <button type="button" className="botao-verde" disabled={!novo.nome.trim() || !novo.endereco.trim() || ocupado} onClick={adicionar}>
+          Adicionar
+        </button>
+      </div>
+      {erro ? <div className="erro-texto">{erro}</div> : null}
+    </>
   );
 }
 
@@ -515,51 +1074,26 @@ function FormularioDoFluxo(props: { inicial?: FluxoNaTela; ocupado: boolean; aoS
           <option value="sim">vai sem perguntar</option>
         </select>
       </label>
-      <button type="button" className="botao-p" disabled={props.ocupado || !f.nome.trim() || !f.url.trim()} onClick={salvar}>
+      <button type="button" className="botao-verde" disabled={props.ocupado || !f.nome.trim() || !f.url.trim()} onClick={salvar}>
         {i ? "Salvar" : "Adicionar"}
       </button>
     </div>
   );
 }
 
-function FluxoDoN8n(props: { f: FluxoNaTela; carregar: Carregar<EstadoFluxos> }) {
-  const { f, carregar } = props;
-  const [aberto, setAberto] = useState(false);
-  const { erro, ocupado, fazer } = useAcao();
-  const salvar = (corpo: Record<string, unknown>) =>
-    void fazer(async () => {
-      await carregar(await pedir<EstadoFluxos>("/api/fluxos/adicionar", corpo));
-      setAberto(false);
-    });
-  return (
-    <Linha
-      logo="n8n"
-      nome={f.nome}
-      nota={`fluxo do n8n, ${f.confiavel ? "vai sem perguntar" : "pergunta antes de cada chamada"}`}
-      erro={erro}
-      abaixo={aberto ? <FormularioDoFluxo inicial={f} ocupado={ocupado} aoSalvar={salvar} /> : null}
-    >
-      <button type="button" className="botao" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-        {aberto ? "Fechar" : "Editar"}
-      </button>
-      <Desconectar texto="Tirar" aoClicar={() => void fazer(async () => carregar(await pedir<EstadoFluxos>("/api/fluxos/remover", { id: f.id })))} />
-    </Linha>
-  );
-}
-
 function NovoFluxoDoN8n(props: { carregar: Carregar<EstadoFluxos> }) {
-  const [aberto, setAberto] = useState(false);
+  const [vez, setVez] = useState(0);
   const { erro, ocupado, fazer } = useAcao();
   const adicionar = (corpo: Record<string, unknown>) =>
     void fazer(async () => {
       await props.carregar(await pedir<EstadoFluxos>("/api/fluxos/adicionar", corpo));
-      setAberto(false);
+      // Um formulário novo, vazio, para o próximo.
+      setVez((v) => v + 1);
     });
   return (
-    <Linha logo="n8n" nome="Fluxo do n8n" nota="uma etapa chama um fluxo seu pelo webhook dele e usa a resposta" erro={erro} abaixo={aberto ? <FormularioDoFluxo ocupado={ocupado} aoSalvar={adicionar} /> : null}>
-      <button type="button" className="botao" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-        {aberto ? "Fechar" : "Adicionar"}
-      </button>
-    </Linha>
+    <>
+      <FormularioDoFluxo key={vez} ocupado={ocupado} aoSalvar={adicionar} />
+      {erro ? <div className="erro-texto">{erro}</div> : null}
+    </>
   );
 }

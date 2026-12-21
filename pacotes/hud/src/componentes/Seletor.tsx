@@ -1,11 +1,13 @@
 /**
  * D117: um botão só para a IA e o modelo, com o logo. No Automático, ele mostra a IA que vai rodar
- * de verdade (D116). O menu traz as IAs conectadas e, embaixo, os modelos da escolhida.
+ * de verdade (D116). O menu traz as IAs conectadas (na ordem da página IAs, D131) e, embaixo, os
+ * modelos da escolhida. D131: o modelo aparece pelo nome ("Sonnet 5.5", "gpt-5.2-codex"), nunca "padrão".
  */
-import { PROVEDORES, type Provedor, tipoDeIa } from "@hubagentes/nucleo";
+import { PROVEDORES, type Provedor } from "@hubagentes/nucleo";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type BaseDasIas, baseDasIas, NOTA_DA_IA, nomeDaIa, notaDoModelo } from "../ias";
+import { type BaseDasIas, baseDasIas, modeloNaTela, NOTA_DA_IA, nomeDaIa, nomeDoModeloNaTela, notaDoAutomatico, notaDoModelo, ordemDasIas } from "../ias";
 import { useLoja } from "../loja";
+import { Desenho } from "./icones";
 import { Logo } from "./Logo";
 
 export interface OpcaoDoSeletor {
@@ -14,24 +16,34 @@ export interface OpcaoDoSeletor {
   nota?: string | undefined;
 }
 
-const ORDEM: Provedor[] = ["codex", "claude_code", "antigravity", "acp", "ollama", "claude", "openai", "gemini", "openrouter", "groq", "mistral", "github"];
-
-/** As IAs que dá para escolher: "Automático" e as conectadas (a atual aparece mesmo se saiu). */
+/**
+ * As IAs que dá para escolher: "Automático" e as conectadas, na ordem em que assumem (D131); a atual
+ * aparece mesmo se saiu.
+ */
 export function opcoesDeIa(conectadas: readonly Provedor[], atual: Provedor | "auto", comAuto: boolean): OpcaoDoSeletor[] {
-  const ids = ORDEM.filter((p) => conectadas.includes(p) || p === atual);
+  const ids = [...conectadas.filter((p) => p in PROVEDORES), ...(atual !== "auto" && !conectadas.includes(atual) ? [atual] : [])];
   return [
     ...(comAuto ? [{ id: "auto", nome: "Automático", nota: "o hub escolhe" }] : []),
     ...ids.map((p) => ({ id: p, nome: nomeDaIa(p), nota: conectadas.includes(p) ? NOTA_DA_IA[p] : "desconectada" })),
   ];
 }
 
-/** Os modelos de uma IA: "Automático" (o padrão dela) e a lista que ela dá. */
-export function opcoesDeModelo(provedor: Provedor | "auto", lista: readonly { id: string; nome: string }[] | undefined): OpcaoDoSeletor[] {
+/**
+ * Os modelos de uma IA. O primeiro é o automático dela, com o nome do modelo que ele é de verdade
+ * ("Sonnet 5.5 · o da sua conta"); quando o hub ainda não sabe, "Automático". Um modelo da lista que é
+ * o mesmo do automático não se repete (a não ser que seja o escolhido).
+ */
+export function opcoesDeModelo(provedor: Provedor | "auto", lista: readonly { id: string; nome: string }[] | undefined, reais?: Record<string, string>, atual = ""): OpcaoDoSeletor[] {
   if (provedor === "auto") return [{ id: "", nome: "Automático", nota: "o hub escolhe" }];
-  const padrao = tipoDeIa(provedor) === "assinatura" ? "o padrão da conta" : "o recomendado";
+  const doAutomatico = modeloNaTela(reais, provedor, "");
+  // O escolhido aparece sempre, mesmo quando a lista não veio (sem internet, por exemplo).
+  const todos = atual && atual !== "padrão" && !(lista ?? []).some((m) => m.id === atual) ? [{ id: atual, nome: atual }, ...(lista ?? [])] : (lista ?? []);
   return [
-    { id: "", nome: "Automático", nota: padrao },
-    ...(lista ?? []).filter((m) => m.id && m.id !== "padrão").map((m) => ({ id: m.id, nome: m.id, nota: notaDoModelo(m.id, m.nome) })),
+    { id: "", nome: doAutomatico ?? "Automático", nota: notaDoAutomatico(provedor) },
+    ...todos
+      .filter((m) => m.id && m.id !== "padrão")
+      .map((m) => ({ id: m.id, nome: modeloNaTela(reais, provedor, m.id) ?? nomeDoModeloNaTela(m.id), nota: notaDoModelo(m.id, m.nome) }))
+      .filter((o) => !doAutomatico || o.nome !== doAutomatico || o.id === atual),
   ];
 }
 
@@ -44,11 +56,13 @@ export function useBaseDasIas(): BaseDasIas | undefined {
 
 /** O logo e o nome de uma IA, sem menu (a etapa que já rodou). */
 export function NomeDaIa(props: { provedor: Provedor | "auto"; modelo?: string | undefined }) {
+  const reais = useLoja((s) => s.ias.reais);
+  const modelo = modeloNaTela(reais, props.provedor, props.modelo);
   return (
     <span className="ia-nome">
       <Logo nome={props.provedor} />
       <span>{nomeDaIa(props.provedor)}</span>
-      {props.modelo && props.modelo !== "padrão" ? <span className="ia-modelo">{props.modelo}</span> : null}
+      {modelo ? <span className="ia-modelo">{modelo}</span> : null}
     </span>
   );
 }
@@ -62,10 +76,14 @@ export function SeletorDeIa(props: {
   rotulo: string;
   /** No Automático, a IA que vai rodar. */
   vai?: Provedor | undefined;
+  /** No Automático, o modelo da IA que vai rodar ("" = o automático dela). */
+  vaiModelo?: string | undefined;
   /** Escolher já faz (tentar de novo noutra IA): o menu fecha sem perguntar o modelo. */
   soIa?: boolean | undefined;
+  /** D131: só o modelo (a IA é fixa): o botão mostra o nome do modelo, como na página IAs. */
+  soModelo?: boolean | undefined;
 }) {
-  const conexoes = useLoja((s) => s.ias.conexoes);
+  const ias = useLoja((s) => s.ias);
   const modelos = useLoja((s) => (props.provedor === "auto" ? undefined : s.modelos[props.provedor]));
   const carregarModelos = useLoja((s) => s.carregarModelos);
   const [aberto, setAberto] = useState(false);
@@ -112,20 +130,38 @@ export function SeletorDeIa(props: {
     });
   }, [aberto]);
 
-  const conectadas = conexoes.map((c) => c.provedor).filter((p) => p in PROVEDORES);
+  const conectadas = ordemDasIas(ias);
   const vai = provedor === "auto" ? props.vai : provedor;
-  const listaDeModelos = opcoesDeModelo(provedor, modelos);
-  const descricao = provedor === "auto" ? `Automático${vai ? `, agora ${nomeDaIa(vai)}` : ""}` : `${nomeDaIa(provedor)}${modelo ? `, modelo ${modelo}` : ""}`;
+  const listaDeModelos = opcoesDeModelo(provedor, modelos, ias.reais, modelo);
+  const doModelo = provedor === "auto" ? modeloNaTela(ias.reais, vai, props.vaiModelo) : modeloNaTela(ias.reais, provedor, modelo);
+  const descricao =
+    provedor === "auto"
+      ? `Automático${vai ? `, agora ${nomeDaIa(vai)}${doModelo ? ` ${doModelo}` : ""}` : ""}`
+      : `${nomeDaIa(provedor)}, modelo ${doModelo ?? "automático"}`;
 
   return (
-    <div className="seletor-caixa" ref={caixa}>
-      <button type="button" className="seletor" aria-haspopup="true" aria-expanded={aberto} aria-label={`IA ${props.rotulo}: ${descricao}`} onClick={() => setAberto(!aberto)}>
-        <Logo nome={vai ?? "auto"} />
-        <span>{vai ? nomeDaIa(vai) : "Automático"}</span>
-        {provedor === "auto" ? vai ? <span className="ia-modelo">auto</span> : null : modelo && modelo !== "padrão" ? <span className="ia-modelo">{modelo}</span> : null}
+    <div className={`seletor-caixa${props.soModelo ? " so-modelo" : ""}`} ref={caixa}>
+      <button
+        type="button"
+        className="seletor"
+        aria-haspopup="true"
+        aria-expanded={aberto}
+        aria-label={props.soModelo ? `Modelo ${props.rotulo}: ${doModelo ?? "automático"}` : `IA ${props.rotulo}: ${descricao}`}
+        title={provedor === "auto" && vai ? `Automático: o hub escolheu ${nomeDaIa(vai)}` : undefined}
+        onClick={() => setAberto(!aberto)}
+      >
+        {props.soModelo ? null : (
+          <>
+            <Logo nome={vai ?? "auto"} />
+            <span>{vai ? nomeDaIa(vai) : "Automático"}</span>
+          </>
+        )}
+        {props.soModelo ? <span>{doModelo ?? "Automático"}</span> : doModelo ? <span className="ia-modelo">{doModelo}</span> : null}
+        <Desenho nome="baixo" tam={14} />
       </button>
       {aberto ? (
         <div className={`menu seletor-menu${lugar.lado}`} style={{ maxHeight: lugar.altura }} ref={menu}>
+          {props.soModelo ? null : (
           <ul aria-label={`IA ${props.rotulo}`}>
             {opcoesDeIa(conectadas, provedor, props.comAuto !== false).map((o) => (
               <li key={o.id}>
@@ -146,9 +182,10 @@ export function SeletorDeIa(props: {
               </li>
             ))}
           </ul>
+          )}
           {provedor !== "auto" && !props.soIa ? (
             <>
-              <div className="menu-rotulo">Modelo</div>
+              {props.soModelo ? null : <div className="menu-rotulo">Modelo</div>}
               <ul aria-label={`Modelo ${props.rotulo}`}>
                 {listaDeModelos.map((o) => (
                   <li key={o.id}>

@@ -152,8 +152,13 @@ O Duet e os dots não entram no Agendado, por enquanto
 | OpenRouter | "Entrar com o OpenRouter" (entra com a conta, sem copiar chave) | grátis |
 | Gemini, Groq, Mistral, GitHub Models | a chave (ou o token) de cada uma | grátis, com limites |
 | Ollama | sem chave, roda no seu computador. O hub sugere o modelo pela memória e baixa com barra de progresso | sem custo |
-| OpenAI, Claude (API) | a chave da plataforma | pago |
+| OpenAI, Claude (API), Grok (xAI) | a chave da plataforma | pago (a xAI usa créditos comprados antes) |
 | Agente ACP | o comando do agente (D113). Experimental | o do agente |
+
+A lista da página IAs é a ordem em que elas assumem (D131): a primeira é a principal, a que responde
+no Automático. Se ela falhar, a seguinte assume a resposta ou a etapa, e assim por diante; "Tornar
+principal" leva uma IA para o topo. Uma IA que você escolheu no seletor (da conversa ou da etapa) não
+é trocada sozinha. Cada IA mostra o nome do modelo que usa de verdade, visto no último teste ou uso.
 
 Antes de instalar, o hub procura onde a IA já está. Achando uma cópia que funciona, usa essa.
 As chaves ficam no cofre do sistema (GNOME Keyring, KWallet ou Credential Manager). O hub nunca

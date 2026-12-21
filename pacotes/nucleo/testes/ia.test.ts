@@ -107,10 +107,24 @@ describe("perfis de modelo e modelo reserva (etapa 4)", () => {
 });
 
 describe("conexão fluida (rodada v5)", () => {
+  it("D131: o Grok lista os modelos da xAI e recomenda um Grok de texto", async () => {
+    const pedidos: string[] = [];
+    const buscar = (async (url: string, init?: RequestInit) => {
+      pedidos.push(`${url} ${new Headers(init?.headers).get("authorization")}`);
+      return new Response(JSON.stringify({ data: [{ id: "grok-imagine-image" }, { id: "grok-3-mini" }, { id: "grok-4" }, { id: "grok-4-fast" }] }), { headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const modelos = await listarModelos("grok", "xai-chave", buscar);
+    expect(pedidos).toEqual(["https://api.x.ai/v1/models Bearer xai-chave"]);
+    expect(modelos.map((m) => m.id)).not.toContain("grok-imagine-image");
+    expect(candidatosRecomendados("grok", modelos)[0]!.id).toBe("grok-4");
+  });
+
   it("descobre a IA pela chave colada", () => {
     expect(detectarProvedor("sk-or-v1-abc").provedor).toBe("openrouter");
     expect(detectarProvedor("  AIzaSyXYZ ").provedor).toBe("gemini");
     expect(detectarProvedor("gsk_123").provedor).toBe("groq");
+    // D131: o Grok (xAI) é outra IA, e outra empresa, que o Groq.
+    expect(detectarProvedor("xai-abc123").provedor).toBe("grok");
     expect(detectarProvedor("github_pat_11AB").provedor).toBe("github");
     expect(detectarProvedor("sk-proj-123").provedor).toBe("openai");
     expect(detectarProvedor("a".repeat(32)).provedor).toBe("mistral");

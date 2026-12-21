@@ -134,6 +134,7 @@ export function Execucao(props: {
         trabalho={vivo?.trabalhos[id]?.execucao === x.id ? vivo.trabalhos[id] : undefined}
         agora={agora}
         vai={vao?.get(id)?.provedor}
+        vaiModelo={vao?.get(id)?.modelo}
         desfeitas={desfeitas}
         pendentes={pedidos}
       />
@@ -231,6 +232,7 @@ function EtapaNoTerminal(props: {
   trabalho: TrabalhoAoVivo | undefined;
   agora: number;
   vai: EstadoDaEtapa["provedor"];
+  vaiModelo?: string | undefined;
   desfeitas: ReadonlySet<string>;
   pendentes: readonly string[];
 }) {
@@ -262,7 +264,7 @@ function EtapaNoTerminal(props: {
           Etapa {props.n}: {e.titulo} {junto ? <span className="junto">{junto}</span> : null}
         </span>
         {naFila && x.plano && doPlano ? (
-          <SeletorDeIa provedor={doPlano.ia} modelo={doPlano.modelo} aoMudar={(ia, modelo) => void loja().ajustar(x.plano!.id, e.id, ia, modelo)} rotulo={`da etapa ${props.n}`} vai={props.vai} />
+          <SeletorDeIa provedor={doPlano.ia} modelo={doPlano.modelo} aoMudar={(ia, modelo) => void loja().ajustar(x.plano!.id, e.id, ia, modelo)} rotulo={`da etapa ${props.n}`} vai={props.vai} vaiModelo={props.vaiModelo} />
         ) : (
           <NomeDaIa provedor={e.provedor ?? props.vai ?? doPlano?.ia ?? "auto"} modelo={e.provedor ? e.modelo : doPlano?.modelo} />
         )}

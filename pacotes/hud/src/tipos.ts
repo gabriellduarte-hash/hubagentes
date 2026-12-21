@@ -68,8 +68,13 @@ export interface ConexaoIa {
 }
 
 export interface EstadoDasIas {
+  /** As conexões, na ordem em que as IAs assumem (D131). */
   conexoes: ConexaoIa[];
   principal?: { provedor: Provedor; modelo: string } | undefined;
+  /** D131: as conectadas, na ordem em que assumem (a primeira é a principal), cada uma com o seu modelo. */
+  ordem?: { provedor: Provedor; modelo: string }[] | undefined;
+  /** D131: o modelo que cada IA usou de verdade, por "<ia>:<o que foi pedido>" ("claude_code:padrão"). */
+  reais?: Record<string, string> | undefined;
 }
 
 export type Cli = "codex" | "claude_code" | "antigravity";

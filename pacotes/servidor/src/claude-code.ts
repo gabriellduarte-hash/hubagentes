@@ -221,7 +221,9 @@ type Bloco = { type?: string; id?: string; name?: string; input?: Record<string,
 type Evento = {
   type?: string;
   subtype?: string;
-  message?: { content?: Bloco[] | string; usage?: Record<string, unknown> };
+  message?: { content?: Bloco[] | string; usage?: Record<string, unknown>; model?: string };
+  /** No `system`/`init`: o modelo da sessão (D131: a tela mostra o nome dele, não "padrão"). */
+  model?: string;
   event?: { delta?: { type?: string; text?: string } };
   result?: string;
   is_error?: boolean;
@@ -277,6 +279,7 @@ export function criarClaudeCode(qual: string[] | (() => string[]) = comandoPadra
       const [programa, ...antes] = comandoParaRodar(comandoAgora());
       const filho = spawn(programa!, [...antes, ...argumentosDaEtapa(op, arquivo, sessao, { restrito })], { cwd: op.cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       let final: Evento | undefined;
+      let modeloDaSessao: string | undefined;
       let erroTexto = "";
       let terminou = false;
       const acabar = (erro?: unknown, valor?: ResultadoClaudeCode) => {
@@ -310,6 +313,9 @@ export function criarClaudeCode(qual: string[] | (() => string[]) = comandoPadra
         }
         if (ev.type === "stream_event" && ev.event?.delta?.type === "text_delta" && ev.event.delta.text) op.aoTexto?.(ev.event.delta.text);
         if (ev.type === "result") final = ev;
+        // D131: o modelo principal da sessão (o modelUsage também lista os ajudantes, como o Haiku).
+        if (!modeloDaSessao && ev.type === "system" && typeof ev.model === "string" && ev.model) modeloDaSessao = ev.model;
+        if (!modeloDaSessao && ev.type === "assistant" && typeof ev.message?.model === "string" && ev.message.model) modeloDaSessao = ev.message.model;
         // Etapa 45: o contexto a cada resposta do modelo, e a lista de afazeres a cada TodoWrite.
         if (ev.type === "assistant") {
           const usados = contextoDaMensagem(ev.message?.usage);
@@ -339,7 +345,7 @@ export function criarClaudeCode(qual: string[] | (() => string[]) = comandoPadra
         op.sinal?.removeEventListener("abort", parar);
         if (terminou) return;
         if (final && final.subtype === "success" && !final.is_error && final.result?.trim()) {
-          const modelo = final.modelUsage ? Object.keys(final.modelUsage)[0] : undefined;
+          const modelo = modeloDaSessao ?? (final.modelUsage ? Object.keys(final.modelUsage)[0] : undefined);
           return acabar(undefined, {
             texto: final.result.trim(),
             ms: Date.now() - inicio,

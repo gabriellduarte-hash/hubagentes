@@ -218,6 +218,18 @@ export interface Sessoes {
 }
 
 /** Erros que costumam passar sozinhos: vale tentar de novo antes de chamar a pessoa. */
+/**
+ * D131: a nota de quando a seguinte da ordem assume. Só a primeira frase do erro (o conselho de
+ * "tentar de novo" não vale mais: outra IA já está tentando). "em IAs" leva o link para a página IAs.
+ */
+function notaDeQuemAssumiu(falhou: Provedor, mensagem: string, assumiu: Provedor, oQue: "a resposta" | "a etapa"): string {
+  let motivo = (mensagem.split(/(?<=[.!?])\s+/)[0] ?? mensagem).replace(/[.!?]+$/, "").trim();
+  const primeira = motivo.split(/\s/)[0] ?? "";
+  const nomes = new Set((Object.keys(PROVEDORES) as Provedor[]).map(nomeCurto));
+  if (!nomes.has(primeira) && /^[A-ZÀ-Ý][a-zà-ÿ]*$/.test(primeira)) motivo = motivo.charAt(0).toLowerCase() + motivo.slice(1);
+  return `${nomeCurto(falhou)} falhou: ${motivo || "sem resposta"}. ${nomeCurto(assumiu)} assumiu ${oQue}, por ser a seguinte na ordem definida em IAs.`;
+}
+
 function passageiro(erro: unknown): boolean {
   if (!(erro instanceof ErroMotor)) return false;
   if (erro.tipo === "resposta" || erro.tipo === "modelo") return true;
@@ -372,6 +384,10 @@ function ferramentasDoHub(provedor: Provedor, extras: { email: boolean; github: 
 interface ComoRodar {
   /** A IA desta vez (a de antes, ou outra que a pessoa escolheu). */
   troca?: { provedor: Provedor; modelo: string } | undefined;
+  /** D131: a pessoa escolheu a IA desta vez ("Tentar de novo noutra IA"): nenhuma outra assume. */
+  escolhida?: boolean;
+  /** D131: as IAs que já falharam nesta etapa (a seguinte da ordem é a primeira que não está aqui). */
+  tentadas?: Provedor[];
   vez?: number;
   /** O hub já pediu outra tentativa sozinho (uma por vez que a pessoa manda rodar). */
   insistiu?: boolean;
@@ -602,9 +618,14 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
 
   // ───────────── a resposta da conversa ─────────────
 
-  async function responder(sessaoId: string, mensagem: NovaMensagem) {
+  /**
+   * A resposta da conversa. D131: no Automático (nenhuma IA escolhida no seletor), se a IA falhar, a
+   * seguinte da ordem assume (`como.ia`), cada uma uma vez.
+   */
+  async function responder(sessaoId: string, mensagem: NovaMensagem, como: { ia?: { provedor: Provedor; modelo: string }; tentadas?: Provedor[] } = {}) {
     const s = sessaoOuErro(sessaoId);
-    const ia = iaDaConversa(s);
+    const automatico = !(s.ia && op.ias.conectadas().includes(s.ia.provedor));
+    const ia = como.ia ?? iaDaConversa(s);
     if (!ia) {
       acrescentar(sessaoId, {
         tipo: "ia",
@@ -619,6 +640,8 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     const controle = new AbortController();
     respostas.get(sessaoId)?.abort();
     respostas.set(sessaoId, controle);
+    let seguinte: { provedor: Provedor; modelo: string } | undefined;
+    let tentadas: Provedor[] = [];
     const modelo = await modeloOuPadrao(ia.provedor, ia.modelo).catch(() => ia.modelo);
     const via = viaDoMotor(ia.provedor, modelo);
     const vivo = vivoDe(sessaoId);
@@ -630,8 +653,9 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     const cwd = existe ? pasta.caminho : op.ias.pastaVazia();
     const leitura = permissoesDaSessao(op.permissoes, cwd, true);
     const eventos = banco.eventos(sessaoId);
-    // A última mensagem já está nos eventos: o histórico vai sem ela.
-    const historico = historicoEmTexto(eventos.slice(0, -1), espacoDoHistorico(ia.provedor));
+    // A última mensagem já está nos eventos: o histórico vai sem ela (e sem a nota de quando outra IA assumiu).
+    const ultima = eventos.findLastIndex((e) => e.tipo === "voce");
+    const historico = historicoEmTexto(ultima >= 0 ? eventos.slice(0, ultima) : eventos.slice(0, -1), espacoDoHistorico(ia.provedor));
     const projeto = op.projeto?.(pasta.caminho);
     const instrucoes = instrucoesDaSessao({
       pasta: pasta.caminho,
@@ -703,6 +727,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
         ...(op.buscar ? { buscar: op.buscar } : {}),
       });
       banco.registrarUso({ sessao: sessaoId, provedor: ia.provedor, modelo: r.modelo, entrada: r.tokens.entrada, saida: r.tokens.saida, ms: r.ms, ok: true });
+      op.ias.lembrarModelo(ia.provedor, ia.modelo, r.modelo);
       const { texto, nome } = separarNome(r.texto);
       const lida = lerResposta(texto, agora());
       nomear(sessaoId, lida.tipo === "plano" ? nomeDaIaLimpo(lida.plano.titulo) : nome, lida.tipo === "plano");
@@ -725,13 +750,20 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     } catch (erro) {
       if (!controle.signal.aborted) {
         banco.registrarUso({ sessao: sessaoId, provedor: ia.provedor, modelo, entrada: 0, saida: 0, ms: 0, ok: false });
-        acrescentar(sessaoId, { tipo: "ia", texto: "", via, provedor: ia.provedor, modelo, erro: textoDoErro(erro) });
+        tentadas = [...(como.tentadas ?? []), ia.provedor];
+        seguinte = automatico ? op.ias.fila().find((x) => !tentadas.includes(x.provedor)) : undefined;
+        if (seguinte) {
+          acrescentar(sessaoId, { tipo: "nota", texto: notaDeQuemAssumiu(ia.provedor, textoDoErro(erro), seguinte.provedor, "a resposta"), ir: "conectar" });
+        } else {
+          acrescentar(sessaoId, { tipo: "ia", texto: "", via, provedor: ia.provedor, modelo, erro: textoDoErro(erro) });
+        }
       }
     } finally {
       if (respostas.get(sessaoId) === controle) respostas.delete(sessaoId);
       vivo.resposta = undefined;
       avisar(sessaoId);
     }
+    if (seguinte && !fechado) await responder(sessaoId, mensagem, { ia: seguinte, tentadas });
   }
 
   /** Roda o motor; erros passageiros tentam de novo sozinhos (só antes de usar ferramenta). */
@@ -791,6 +823,9 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
 
   async function rodarEtapa(sessaoId: string, execucaoId: string, plano: PlanoDaSessao, etapa: EtapaDoPlano, como: ComoRodar = {}): Promise<void> {
     const { troca, vez = 1 } = como;
+    /** D131: a IA veio do Automático: se ela falhar, a seguinte da ordem assume. */
+    const automatico = etapa.ia === "auto" && !como.escolhida;
+    let pedidoDeModelo = "";
     const chave = chaveDaEtapa(execucaoId, etapa.id);
     const controle = new AbortController();
     const reg: { controle: AbortController; motivo?: "parar" | "recado"; sessaoDoMotor?: { provedor: Provedor; id: string } } = { controle };
@@ -843,6 +878,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     try {
       const escolhida: IaDaEtapa = troca ?? iaDaEtapa(s, plano, etapa);
       provedor = escolhida.provedor;
+      pedidoDeModelo = escolhida.modelo;
       modelo = await modeloOuPadrao(provedor, escolhida.modelo);
       const via = viaDoMotor(provedor, modelo);
       daConversa = criarPasta(sessaoId);
@@ -1118,6 +1154,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       );
       const mudancas = separada ? await juntarSeparada() : foto ? await mudancasDe(foto, escritas) : undefined;
       banco.registrarUso({ sessao: sessaoId, execucao: execucaoId, etapa: etapa.id, provedor, modelo: r.modelo, entrada: r.tokens.entrada, saida: r.tokens.saida, ms: r.ms, ok: true });
+      op.ias.lembrarModelo(provedor, pedidoDeModelo, r.modelo);
       const { texto, faltou } = lerEntrega(r.texto);
       if (faltou === undefined) {
         acrescentar(sessaoId, { tipo: "entrega", execucao: execucaoId, etapa: etapa.id, texto, ms: Date.now() - inicio, ...(mudancas ? { mudancas } : {}) });
@@ -1158,6 +1195,21 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
           await dormir(esperas[0] ?? 0, controle.signal).catch(() => undefined);
           if (parou()) return;
           return deNovo({ insistiu: true, tentativa: tentativaAnterior(banco.eventos(sessaoId), execucaoId, etapa.id, mensagem) });
+        }
+        // D131: no Automático, a seguinte da ordem das IAs assume a etapa (cada uma uma vez). Não
+        // depois de um "não" da pessoa: aí a falha é a resposta dela, não da IA.
+        const tentadas = [...(como.tentadas ?? []), ...(provedor ? [provedor] : [])];
+        const seguinte = provedor && automatico && !pessoaNegou(banco.eventos(sessaoId), execucaoId, etapa.id) ? op.ias.fila().find((x) => !tentadas.includes(x.provedor)) : undefined;
+        if (provedor && seguinte) {
+          acrescentar(sessaoId, {
+            tipo: "nota",
+            execucao: execucaoId,
+            etapa: etapa.id,
+            texto: notaDeQuemAssumiu(provedor, mensagem, seguinte.provedor, "a etapa"),
+            ...(mudancas ? { mudancas } : {}),
+          });
+          if (parou()) return;
+          return deNovo({ troca: seguinte, tentadas, insistiu: false, tentativa: tentativaAnterior(banco.eventos(sessaoId), execucaoId, etapa.id, mensagem) });
         }
         acrescentar(sessaoId, {
           tipo: "falha",
@@ -1521,7 +1573,7 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       if (!estado || !etapa) throw new Error("Essa etapa não existe.");
       if (estado.estado !== "falhou") throw new Error("Essa etapa não falhou.");
       if (ia && !op.ias.conectadas().includes(ia.provedor)) throw new Error(`${PROVEDORES[ia.provedor].nome} não está conectada.`);
-      void rodarEtapa(id, aberta.id, aberta.plano, etapa, { troca: ia ?? (estado.provedor ? { provedor: estado.provedor, modelo: estado.modelo ?? "" } : undefined) });
+      void rodarEtapa(id, aberta.id, aberta.plano, etapa, { troca: ia ?? (estado.provedor ? { provedor: estado.provedor, modelo: estado.modelo ?? "" } : undefined), ...(ia ? { escolhida: true } : {}) });
     },
 
     async desfazer(id, copia, arquivo) {

@@ -6,7 +6,7 @@ import { type DadosDoEventoDaSessao, type EventoDaSessao, type Gatilho, iasDoPla
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { baseDasIas, iaEModelo } from "../src/ias";
+import { baseDasIas, iaEModelo, modeloNaTela, nomeDoModeloNaTela } from "../src/ias";
 import { comoMostrarPlano, etapasDoCabecalho, pedidosPendentes, QuemTrabalha } from "../src/componentes/Conversa";
 import { Etapas } from "../src/componentes/Etapas";
 import { Execucao, fazendo } from "../src/componentes/Execucao";
@@ -194,12 +194,14 @@ describe("o cabeçalho e o plano", () => {
     const ias = baseDasIas(undefined, { conexoes, principal: codex });
     expect(ias?.base).toEqual(codex);
     const vao = iasDoPlano(plano(), ias!.base, ias!.conectadas);
-    expect(plano().etapas.map((e) => iaEModelo(e.ia, e.modelo, vao.get(e.id)?.provedor))).toEqual(["Automático · Codex", "Groq · openai/gpt-oss-120b", "Automático · Codex"]);
+    expect(plano().etapas.map((e) => iaEModelo(e.ia, e.modelo, vao.get(e.id)?.provedor))).toEqual(["Automático · Codex", "Groq · GPT-OSS 120B", "Automático · Codex"]);
     // O seletor da conversa vale mais que a principal, se a IA dele ainda está conectada.
     expect(baseDasIas({ provedor: "claude_code", modelo: "opus" }, { conexoes, principal: codex })?.base.provedor).toBe("claude_code");
     expect(baseDasIas({ provedor: "groq", modelo: "" }, { conexoes, principal: codex })?.base.provedor).toBe("codex");
     expect(baseDasIas(undefined, { conexoes: [] })).toBeUndefined();
-    expect(iaEModelo("codex", "padrão", "claude_code")).toBe("Codex · padrão");
+    // D131: nunca "padrão": o nome do modelo de verdade, ou "Automático" enquanto o hub não sabe.
+    expect(iaEModelo("codex", "padrão", "claude_code")).toBe("Codex · Automático");
+    expect(iaEModelo("claude_code", "", undefined, { "claude_code:padrão": "claude-sonnet-5-5" })).toBe("Claude Code · Sonnet 5.5");
   });
 
   it("D116: no fim, quem fez cada etapa", () => {
@@ -441,28 +443,61 @@ describe("as IAs, os seletores e as páginas", () => {
     expect(faseDaIa(cli({ instalacao: { fase: "baixando" } } as Partial<EstadoDoCli>), false, null, false)).toBe("instalando");
   });
 
-  it("as IAs do seletor: Automático e as conectadas na ordem; a atual fica mesmo desconectada", () => {
-    expect(opcoesDeIa(["groq", "codex"], "auto", true).map((o) => o.id)).toEqual(["auto", "codex", "groq"]);
-    const semAuto = opcoesDeIa(["groq"], "claude_code", false);
-    expect(semAuto.map((o) => [o.id, o.nota])).toEqual([
-      ["claude_code", "desconectada"],
-      ["groq", "chave de API"],
+  it("D131: as IAs do seletor: Automático e as conectadas na ordem da página IAs; a atual fica mesmo desconectada", () => {
+    expect(opcoesDeIa(["groq", "codex"], "auto", true).map((o) => o.id)).toEqual(["auto", "groq", "codex"]);
+    const semAuto = opcoesDeIa(["grok"], "claude_code", false);
+    expect(semAuto.map((o) => [o.id, o.nome, o.nota])).toEqual([
+      ["grok", "Grok", "chave de API"],
+      ["claude_code", "Claude Code", "desconectada"],
     ]);
   });
 
-  it("os modelos: Automático primeiro, sem o 'padrão' repetido", () => {
+  it("D131: os modelos pelo nome, nunca 'padrão'; o automático diz qual é de verdade", () => {
     expect(opcoesDeModelo("auto", undefined).map((o) => o.nome)).toEqual(["Automático"]);
-    const claude = opcoesDeModelo("claude_code", [
-      { id: "padrão", nome: "padrão" },
-      { id: "sonnet", nome: "sonnet" },
-      { id: "opus", nome: "opus" },
+    const lista = [
+      { id: "padrão", nome: "Modelo do seu plano" },
+      { id: "opus", nome: "Opus" },
+      { id: "sonnet", nome: "Sonnet" },
+    ];
+    expect(opcoesDeModelo("claude_code", lista).map((o) => [o.id, o.nome, o.nota])).toEqual([
+      ["", "Automático", "o da sua conta"],
+      ["opus", "Opus 5.5", "mais forte"],
+      ["sonnet", "Sonnet 5.5", "equilibrado"],
     ]);
-    expect(claude.map((o) => [o.id, o.nota])).toEqual([
-      ["", "o padrão da conta"],
-      ["sonnet", "equilibrado"],
-      ["opus", "mais forte"],
+    // Depois da primeira resposta, o hub sabe o modelo do plano: ele não se repete na lista.
+    const reais = { "claude_code:padrão": "claude-opus-5-5" };
+    expect(opcoesDeModelo("claude_code", lista, reais).map((o) => [o.id, o.nome])).toEqual([
+      ["", "Opus 5.5"],
+      ["sonnet", "Sonnet 5.5"],
     ]);
+    expect(opcoesDeModelo("claude_code", lista, reais, "opus").map((o) => o.id)).toEqual(["", "opus", "sonnet"]);
     expect(opcoesDeModelo("groq", [])[0]!.nota).toBe("o recomendado");
+    // Sem a lista (sem internet), o escolhido continua no menu.
+    expect(opcoesDeModelo("groq", undefined, {}, "llama-3.3-70b-versatile").map((o) => [o.id, o.nome])).toEqual([
+      ["", "Automático"],
+      ["llama-3.3-70b-versatile", "Llama 3.3 70B Versatile"],
+    ]);
+  });
+
+  it("D131: o nome do modelo na tela", () => {
+    expect(nomeDoModeloNaTela("claude-sonnet-5-5")).toBe("Sonnet 5.5");
+    expect(nomeDoModeloNaTela("claude-opus-4-1-20250805")).toBe("Opus 4.1");
+    expect(nomeDoModeloNaTela("claude-opus-4-20250514")).toBe("Opus 4");
+    expect(nomeDoModeloNaTela("claude-3-5-haiku-20241022")).toBe("Haiku 3.5");
+    expect(nomeDoModeloNaTela("haiku")).toBe("Haiku 5.5");
+    expect(nomeDoModeloNaTela("gpt-5.2-codex")).toBe("GPT-5.2 Codex");
+    expect(nomeDoModeloNaTela("grok-4")).toBe("Grok 4");
+    expect(nomeDoModeloNaTela("gemini-2.5-flash")).toBe("Gemini 2.5 Flash");
+    expect(nomeDoModeloNaTela("llama-3.3-70b-versatile")).toBe("Llama 3.3 70B Versatile");
+    expect(nomeDoModeloNaTela("openai/gpt-oss-20b:free")).toBe("GPT-OSS 20B (grátis)");
+    expect(nomeDoModeloNaTela("qwen3:8b")).toBe("Qwen3 8B");
+    expect(nomeDoModeloNaTela("mistral-small-latest")).toBe("Mistral Small");
+    expect(nomeDoModeloNaTela("o4-mini")).toBe("o4 Mini");
+    expect(nomeDoModeloNaTela("Modelo já escrito")).toBe("Modelo já escrito");
+    expect(modeloNaTela({ "codex:padrão": "gpt-5.2-codex" }, "codex", "padrão")).toBe("GPT-5.2 Codex");
+    expect(modeloNaTela({}, "codex", "")).toBeUndefined();
+    expect(modeloNaTela({ "claude_code:sonnet": "claude-sonnet-5-5" }, "claude_code", "sonnet")).toBe("Sonnet 5.5");
+    expect(modeloNaTela(undefined, "auto", "")).toBeUndefined();
   });
 
   it("a lista de conversas diz o que está acontecendo em cada uma", () => {
@@ -515,6 +550,9 @@ describe("as IAs, os seletores e as páginas", () => {
   it("D120: o endereço do projeto guarda a pasta, com espaços e barras do Windows", () => {
     for (const pasta of ["/d/Site da padaria", "C:\\Dados\\50% de desconto"]) expect(lerRota(hashDaRota({ tela: "projeto", pasta }))).toEqual({ tela: "projeto", pasta });
     expect(lerRota("#/projetos")).toEqual({ tela: "projetos" });
+    // D131: a página de uma ferramenta.
+    expect(lerRota(hashDaRota({ tela: "ferramenta", id: "google" }))).toEqual({ tela: "ferramenta", id: "google" });
+    expect(lerRota("#/ferramentas")).toEqual({ tela: "ferramentas" });
   });
 
   it("D120: a data do card e o que faz uma tarefa começar sozinha", () => {

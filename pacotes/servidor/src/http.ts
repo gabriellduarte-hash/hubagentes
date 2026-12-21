@@ -687,6 +687,9 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         case "principal":
           ias.definirPrincipal(corpo.provedor ? { provedor: provedorDe(corpo.provedor), modelo: textoDe(corpo.modelo) } : undefined);
           return enviarJson(res, 200, ias.estado());
+        case "modelo":
+          ias.definirModelo(provedorDe(corpo.provedor), textoDe(corpo.modelo));
+          return enviarJson(res, 200, ias.estado());
         case "codex/entrar":
           return enviarJson(res, 200, await ias.entrarNoCodex());
         case "ollama/baixar":

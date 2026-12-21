@@ -45,7 +45,7 @@ export function ListaDoPlano(props: { plano: PlanoDaSessao }) {
                   {e.titulo} {junto ? <span className="junto">{junto}</span> : null}
                   {e.descricao ? <div className="prosa">{e.descricao}</div> : null}
                 </div>
-                <SeletorDeIa provedor={e.ia} modelo={e.modelo} aoMudar={(ia, modelo) => void loja().ajustar(plano.id, e.id, ia, modelo)} rotulo={`da etapa ${i + 1}`} vai={vao?.get(e.id)?.provedor} />
+                <SeletorDeIa provedor={e.ia} modelo={e.modelo} aoMudar={(ia, modelo) => void loja().ajustar(plano.id, e.id, ia, modelo)} rotulo={`da etapa ${i + 1}`} vai={vao?.get(e.id)?.provedor} vaiModelo={vao?.get(e.id)?.modelo} />
               </div>
             </li>
           );

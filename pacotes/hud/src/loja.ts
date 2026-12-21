@@ -11,7 +11,7 @@ import type { AoVivo, ConversaAberta, EstadoDasIas, ListaDeSessoes } from "./tip
 /** As páginas do menu (o endereço de cada uma é o nome dela). */
 const PAGINAS = ["conversas", "projetos", "agendado", "ias", "ferramentas", "skills"] as const;
 export type Pagina = (typeof PAGINAS)[number];
-export type Rota = { tela: "nova" } | { tela: "conversa"; id: string } | { tela: "projeto"; pasta: string } | { tela: Pagina };
+export type Rota = { tela: "nova" } | { tela: "conversa"; id: string } | { tela: "projeto"; pasta: string } | { tela: "ferramenta"; id: string } | { tela: Pagina };
 
 export function lerRota(hash: string): Rota {
   const h = hash.replace(/^#\/?/, "");
@@ -19,16 +19,24 @@ export function lerRota(hash: string): Rota {
   if (h === "conectar") return { tela: "ias" };
   const pagina = PAGINAS.find((p) => p === h);
   if (pagina) return { tela: pagina };
-  const m = /^(c|projeto)\/(.+)$/.exec(h);
+  const m = /^(c|projeto|ferramentas)\/(.+)$/.exec(h);
   if (m) {
     const alvo = decodeURIComponent(m[2]!);
-    return m[1] === "c" ? { tela: "conversa", id: alvo } : { tela: "projeto", pasta: alvo };
+    return m[1] === "c" ? { tela: "conversa", id: alvo } : m[1] === "ferramentas" ? { tela: "ferramenta", id: alvo } : { tela: "projeto", pasta: alvo };
   }
   return { tela: "nova" };
 }
 
 export const hashDaRota = (r: Rota) =>
-  r.tela === "conversa" ? `#/c/${encodeURIComponent(r.id)}` : r.tela === "projeto" ? `#/projeto/${encodeURIComponent(r.pasta)}` : r.tela === "nova" ? "#/" : `#/${r.tela}`;
+  r.tela === "conversa"
+    ? `#/c/${encodeURIComponent(r.id)}`
+    : r.tela === "projeto"
+      ? `#/projeto/${encodeURIComponent(r.pasta)}`
+      : r.tela === "ferramenta"
+        ? `#/ferramentas/${encodeURIComponent(r.id)}`
+        : r.tela === "nova"
+          ? "#/"
+          : `#/${r.tela}`;
 
 export type Tema = "escuro" | "claro";
 
@@ -71,8 +79,8 @@ export interface Loja {
   aberta: ConversaAberta | undefined;
   ias: EstadoDasIas;
   modelos: Partial<Record<Provedor, ModeloIa[]>>;
-  /** A pasta e a IA escolhidas antes de a conversa existir. */
-  rascunho: { pasta?: string | undefined; ia?: { provedor: Provedor; modelo: string } | undefined };
+  /** A pasta e a IA escolhidas antes de a conversa existir; `texto`: um exemplo que já vem escrito (D131). */
+  rascunho: { pasta?: string | undefined; ia?: { provedor: Provedor; modelo: string } | undefined; texto?: string | undefined };
   aviso: string | undefined;
   tema: Tema;
   /** O menu da esquerda fica aberto (sem precisar do mouse em cima). */
@@ -86,6 +94,8 @@ export interface Loja {
 
   iniciar(): Promise<void>;
   irPara(rota: Rota): void;
+  /** D131: abre uma conversa nova com o texto já no campo (o "Experimente" das ferramentas). */
+  escrever(texto: string): void;
   carregarSessoes(): Promise<void>;
   carregarAberta(completa?: boolean): Promise<void>;
   carregarIas(): Promise<void>;
@@ -245,6 +255,11 @@ export const useLoja = create<Loja>()((set, get) => {
       const rota = get().rota;
       if (rota.tela === "conversa") await get().carregarAberta(true);
       else if (rota.tela === "nova" && !get().ias.conexoes.length) get().irPara({ tela: "ias" });
+    },
+
+    escrever(texto) {
+      set({ rascunho: { ...get().rascunho, texto } });
+      get().irPara({ tela: "nova" });
     },
 
     irPara(rota) {

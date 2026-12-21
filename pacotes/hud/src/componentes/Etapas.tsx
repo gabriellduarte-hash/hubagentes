@@ -60,7 +60,7 @@ export function Etapas(props: { plano?: PlanoDaSessao | undefined; /** O plano e
                       {junto ? <span className="junto">{junto}</span> : null}
                     </button>
                     {muda ? (
-                      <SeletorDeIa provedor={p.ia} modelo={p.modelo} aoMudar={(ia, modelo) => void loja().ajustar(plano.id, p.id, ia, modelo)} rotulo={`da etapa ${n}`} vai={vao?.get(p.id)?.provedor} />
+                      <SeletorDeIa provedor={p.ia} modelo={p.modelo} aoMudar={(ia, modelo) => void loja().ajustar(plano.id, p.id, ia, modelo)} rotulo={`da etapa ${n}`} vai={vao?.get(p.id)?.provedor} vaiModelo={vao?.get(p.id)?.modelo} />
                     ) : (
                       <NomeDaIa provedor={e?.provedor ?? vao?.get(p.id)?.provedor ?? p.ia} modelo={e?.provedor ? e.modelo : p.modelo} />
                     )}

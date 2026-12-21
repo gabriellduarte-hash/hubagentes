@@ -37,6 +37,18 @@ const DESENHOS = {
   instrucoes: "M5 3.5h10v13H5zM7.8 7.2h4.4M7.8 10h4.4M7.8 12.8h2.4",
   contexto: "M10 3.2 16.8 7 10 10.8 3.2 7zM3.2 10.4 10 14.2l6.8-3.8M3.2 13.6l6.8 3.8 6.8-3.8",
   conversa: "M3.5 5.5h13v8.5H9l-3.5 3v-3h-2z",
+  // D131: as ações das listas (IAs e Ferramentas), em contorno como o menu.
+  testar: "M2.5 10.5h3.2l2-5 4 9 2-4h3.8",
+  principal: "M4.5 3.5h11M10 16.5V7.5M6.2 11.2 10 7.4l3.8 3.8",
+  desconectar: "M10 3v6.5M6.1 5.6a6.2 6.2 0 1 0 7.8 0",
+  editar: "M12.6 4.1l3.3 3.3L7.6 15.7H4.3v-3.3z",
+  tirar: "M4 6h12M8.2 6V4h3.6v2M5.6 6l.8 10.2h7.2L14.4 6",
+  ajustes: "M3.5 6.5h7.5M14.5 6.5h2M3.5 13.5h2M9 13.5h7.5M12.7 4.7v3.6M7.2 11.7v3.6",
+  mais: "M10 4.5v11M4.5 10h11",
+  copiar: "M7 7h9v9H7zM4 13V4h9",
+  voltar: "M16 10H4.5M9 5.5 4.5 10 9 14.5",
+  abrir: "M7 4.5h8.5V13M15.5 4.5 5 15",
+  baixo: "M5.5 8 10 12.5 14.5 8",
 } as const;
 export type NomeDoDesenho = keyof typeof DESENHOS;
 

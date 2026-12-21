@@ -15,7 +15,18 @@ import { Agendado, Conversas } from "./componentes/Paginas";
 import { Projeto, Projetos } from "./componentes/Projetos";
 import { type Rota, useLoja } from "./loja";
 
-const TELAS: Record<Rota["tela"], () => React.ReactNode> = { nova: Inicio, conversa: Conversa, conversas: Conversas, projetos: Projetos, projeto: Projeto, agendado: Agendado, ias: Ias, ferramentas: Ferramentas, skills: Skills };
+const TELAS: Record<Rota["tela"], () => React.ReactNode> = {
+  nova: Inicio,
+  conversa: Conversa,
+  conversas: Conversas,
+  projetos: Projetos,
+  projeto: Projeto,
+  agendado: Agendado,
+  ias: Ias,
+  ferramentas: Ferramentas,
+  ferramenta: Ferramentas,
+  skills: Skills,
+};
 
 export function App() {
   const ligado = useLoja((s) => s.ligado);
