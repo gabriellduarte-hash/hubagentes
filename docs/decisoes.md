@@ -6168,3 +6168,30 @@ consulta). Com o repositório público, o GitHub deixa qualquer pessoa ver o có
 dentro do próprio GitHub (os termos do GitHub permitem); o que impede usar, mudar ou vender é o
 `LICENSE`. Um repositório privado esconderia o código, mas, no plano grátis, tiraria o site (Pages) e
 a atualização automática pelo GitHub.
+
+## D135. Agendado: o hub ou o n8n como motor dos eventos? (proposta, 2026-12-21)
+
+Pergunta dele: seguir só com as IAs no Agendado, ou usar o n8n instalado no computador como
+gerenciador e motor dos eventos do hub.
+
+**A análise** está em [`docs/agendado-e-n8n.md`](agendado-e-n8n.md), com as fontes oficiais lidas
+hoje. **A recomendação é o caminho C:** o hub continua o motor, com quatro melhorias. O n8n da
+pessoa entra como opção, ligado em um clique, e o EQUINOX não instala nem leva o n8n junto.
+
+As melhorias do hub:
+- manter o computador acordado perto de uma tarefa agendada;
+- avisar quando uma tarefa atrasada começa;
+- escolher, em cada tarefa, entre rodar e pular um horário perdido;
+- oferecer "Abrir junto com o computador" na primeira tarefa agendada.
+
+**Por que o n8n não vira o motor:**
+- o n8n 3.0 pede o Docker, ou o WSL no Windows, para instalar;
+- a licença dele não deixa as pessoas montarem os próprios fluxos por outro produto sem um contrato
+  à parte;
+- não resolve o computador desligado, porque o trabalho de IA continua no computador da pessoa.
+
+**As IAs criarem os próprios agentes** (as automações do Codex, as tarefas agendadas do Claude Code)
+só funciona dentro dos apps delas, com uma IA por tarefa, sem um jeito documentado de o hub criar ou
+ler. Fica como na D121.
+
+Espera a escolha dele: A, B ou C.
