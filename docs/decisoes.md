@@ -5971,3 +5971,43 @@ O passo a passo está em `docs/n8n.md`.
 
 **Testado:** `testes/etapa54.test.ts` (o cadastro, a chave no cofre, o POST, os erros, a etapa que
 pergunta e a que não pergunta, as rotas do HTTP) e os testes dos três pacotes.
+
+## D130. Etapa 55: as skills de cada IA e pôr uma num projeto (2026-12-21)
+
+**Onde cada IA lê as skills** (as páginas oficiais de cada uma, lidas em 2026-12-21):
+
+| IA | Na pasta pessoal | No projeto |
+| --- | --- | --- |
+| Claude Code | `~/.claude/skills/<skill>/` | `.claude/skills/<skill>/`, em cada pasta até a raiz do repositório |
+| Codex | `~/.agents/skills/<skill>/` (a página de criar skill ainda fala em `~/.codex/skills`) | `.agents/skills/<skill>/`, da pasta de trabalho até a raiz do repositório |
+| Antigravity (`agy`) | `~/.gemini/config/skills/`, `~/.agents/skills/`, `~/.gemini/antigravity-cli/skills/`, `~/.gemini/skills/` | `.agents/skills/` (e o antigo `.agent/skills/`) |
+
+O formato é o mesmo nas três: uma pasta com um `SKILL.md`, com `name` e `description` no cabeçalho YAML
+(o Codex exige os dois; o Claude Code e o Antigravity usam o nome da pasta se faltar o `name`). As três
+percebem uma skill nova sem reiniciar (o Codex pede reiniciar se ela não aparecer). Nenhuma das páginas diz
+que o Claude Code lê `.agents/skills` ou que o Codex lê `.claude/skills`.
+
+**O que o hub faz (`pacotes/servidor/src/skills.ts`):**
+- **A página Skills** mostra, por IA, as skills nas pastas pessoais (nome, descrição e se outra IA também
+  lê). Uma skill em `~/.agents/skills` aparece no Codex e no Antigravity; um atalho para a mesma pasta
+  conta uma vez só. Pastas que começam com ponto (as skills que vêm com o Codex) ficam de fora.
+- **"Skills › Pôr", na página do projeto,** copia a pasta da skill para `.claude/skills/` e
+  `.agents/skills/` do projeto: o bastante para as três IAs. Cópia, não atalho: o Windows só cria atalhos
+  com permissão de administrador. Sem `.git`, `node_modules` e atalhos de dentro; até 200 arquivos e 5 MB;
+  as duas cópias ou nenhuma.
+- **Só uma das skills listadas:** o pedido diz a pasta da skill, e o hub confere que ela está na lista das
+  pastas pessoais. Nunca copia uma pasta qualquer do computador.
+- **Tirar só o que o hub pôs:** a lista fica no banco (`skills:<pasta>`). Uma skill que a pessoa escreveu
+  na pasta do projeto aparece, mas sem o "x". Apagar pede um segundo clique.
+- **O Claude Code passa a receber a ferramenta "Skill"** (`--tools`). Sem ela, ele não usaria skill
+  nenhuma, nem as da pasta pessoal. O pedido de permissão dela, se vier, passa: o hub não a conhece, e ela
+  só carrega instruções. O que a skill manda fazer (ler, editar, rodar um script) continua pedindo pelas
+  regras de sempre; `~/.claude/skills` e `~/.agents/skills` já eram lugares de programas (D115).
+- **As IAs por chave (Gemini, Groq, Ollama…) não usam skills.** Ficou de fora, por enquanto, o hub
+  mandar a lista de skills do projeto para elas.
+
+**Falta:** testar com as IAs de verdade (a skill posta no projeto usada pelo Claude Code, pelo Codex e pelo
+Antigravity). Os testes automáticos usam uma pasta pessoal de mentira.
+
+**Testado:** `testes/etapa55.test.ts` (o cabeçalho do SKILL.md, as skills de cada IA, pôr, tirar, os
+limites e as rotas do HTTP), o `--tools` do Claude Code e os testes dos três pacotes.

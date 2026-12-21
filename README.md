@@ -34,10 +34,11 @@ o claro está no pé do menu.
 | Nova conversa | "O que faremos hoje?", poucas pílulas (o que espera você, as últimas conversas, o próximo horário, o projeto que mudou) e, na base, o campo com a IA, o projeto e os anexos |
 | Conversa | Tudo na ordem, com o mais novo perto do campo, preso na base. No topo ficam as etapas e a troca "Terminal \| Etapas"; no menu ⋯, "Começa sozinha…", Renomear, Abrir a pasta, Baixar o log e Apagar |
 | Conversas | A lista, com busca |
-| Projetos | Um card por projeto. Dentro: uma conversa nova, as recentes, Instruções, Contexto e Programado |
+| Projetos | Um card por projeto. Dentro: uma conversa nova, as recentes, Instruções, Contexto, Programado e Skills |
 | Agendado | O que começa sozinho, com o resumo do que rodou desde a última visita |
 | IAs | Uma linha por IA, com o logo: instalar, entrar, testar, tornar principal |
 | Ferramentas | O que as IAs usam além da pasta: busca na web, e-mail, GitHub, Google, Notion, Slack, servidores MCP e fluxos do n8n |
+| Skills | As skills (pastas com um SKILL.md) que o Claude Code, o Codex e o Antigravity leem, por IA |
 
 Os dados ficam em `~/.hubagentes/hub.db`, um banco SQLite. A pasta muda com `HUBAGENTES_DADOS`.
 O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o navegador fechado.
@@ -184,6 +185,22 @@ Na página Ferramentas:
     escolha "vai sem perguntar";
   - o caminho contrário, o n8n começando uma tarefa, usa o webhook da tarefa. O passo a passo dos dois
     está em [`docs/n8n.md`](docs/n8n.md).
+
+## Skills
+
+Uma skill é uma pasta com um `SKILL.md`: instruções prontas que a IA usa quando o pedido combina (D130).
+O Claude Code, o Codex e o Antigravity leem as skills sozinhos; as IAs por chave não usam.
+
+| IA | Na pasta pessoal | No projeto |
+| --- | --- | --- |
+| Claude Code | `~/.claude/skills` | `.claude/skills` |
+| Codex | `~/.agents/skills` (e o antigo `~/.codex/skills`) | `.agents/skills` |
+| Antigravity | `~/.gemini/config/skills`, `~/.agents/skills` e as pastas do `agy` | `.agents/skills` |
+
+- A página **Skills** mostra as de cada IA.
+- Na página do projeto, **Skills › Pôr** copia uma delas para `.claude/skills` e `.agents/skills` do
+  projeto, e as três IAs passam a ver. O "x" só aparece nas que o EQUINOX pôs, e apagar pede um segundo
+  clique. Uma skill que você escreveu na pasta nunca é apagada por aqui.
 
 ## O hub como servidor MCP
 

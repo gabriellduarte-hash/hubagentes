@@ -6,7 +6,7 @@
 import { descreverGatilhoDaSessao, type GatilhoDaSessao, lerAgendamento, LIMITES_DO_PROJETO, nomeDaPasta, quandoEmPalavras, type Sessao } from "@hubagentes/nucleo";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { anexar } from "../anexos";
-import { mensagemDe } from "../api";
+import { mensagemDe, pedir } from "../api";
 import { useLoja } from "../loja";
 import { type ProjetoNaTela, projetoDaPasta, projetosDe } from "../projetos";
 import { Entrada } from "./Entrada";
@@ -15,6 +15,7 @@ import { estadoNaLista } from "./Lateral";
 import { Menu, NomeNoTitulo, Opcao } from "./Menu";
 import { LinhaDaConversa, LinhaDaTarefa, Pagina, semAcento, tarefasDe, useGatilhos } from "./Paginas";
 import { EscolherPasta } from "./Pastas";
+import { type EstadoSkills, iasEmTexto, useSkills } from "./Skills";
 
 /** "hoje", "ontem", "14 de abr.", "14 de abr. de 2025". */
 export function dataCurta(iso: string, agora = new Date()): string {
@@ -252,6 +253,7 @@ export function Projeto() {
           <Instrucoes key={`i-${p.pasta}`} projeto={p} />
           <Contexto key={`c-${p.pasta}`} projeto={p} />
           <Programado key={`p-${p.pasta}`} projeto={p} tarefas={tarefas} gatilhos={gatilhos} />
+          <SkillsDoProjeto key={`s-${p.pasta}`} pasta={p.pasta} />
         </div>
       </div>
     </div>
@@ -523,5 +525,99 @@ function Programar(props: { projeto: ProjetoNaTela; aoFechar: () => void }) {
         </button>
       </div>
     </Janela>
+  );
+}
+
+/**
+ * D130: as skills que as IAs acham na pasta do projeto. "Pôr" copia uma das skills das IAs para
+ * .claude/skills e .agents/skills; só as que o EQUINOX pôs têm o "x" (apagar a pasta pede um segundo clique).
+ */
+function SkillsDoProjeto(props: { pasta: string }) {
+  const [dados, carregar] = useSkills(props.pasta);
+  const [escolhendo, setEscolhendo] = useState(false);
+  const [escolhida, setEscolhida] = useState("");
+  const [apagando, setApagando] = useState<string | undefined>();
+  const [ocupado, setOcupado] = useState(false);
+  const doProjeto = dados?.projeto ?? [];
+  const nomes = new Set(doProjeto.map((s) => s.nome));
+  const opcoes = (dados?.globais ?? []).filter((s) => !nomes.has(s.nome));
+  const fazer = async (rota: string, corpo: Record<string, string>) => {
+    setOcupado(true);
+    try {
+      const r = await pedir<Pick<EstadoSkills, "projeto">>(rota, { pasta: props.pasta, ...corpo });
+      if (dados) await carregar({ ...dados, projeto: r.projeto ?? [] });
+      setEscolhendo(false);
+      setEscolhida("");
+    } catch (e) {
+      useLoja.getState().avisar(mensagemDe(e));
+    }
+    setApagando(undefined);
+    setOcupado(false);
+  };
+  return (
+    <Bloco
+      icone="skills"
+      nome="Skills"
+      conta={doProjeto.length ? (doProjeto.length === 1 ? "1 skill" : `${doProjeto.length} skills`) : undefined}
+      texto="Instruções prontas (SKILL.md) que o Claude Code, o Codex e o Antigravity leem nesta pasta. Ponha aqui uma das suas."
+      vazio={!doProjeto.length && !escolhendo}
+      acao={escolhendo ? "Cancelar" : "Pôr"}
+      desligado={!dados || ocupado}
+      aoClicar={() => setEscolhendo(!escolhendo)}
+    >
+      {escolhendo ? (
+        <div className="bloco-corpo">
+          {opcoes.length ? (
+            <div className="acoes">
+              <select className="seletor-skill" aria-label="Skill para pôr no projeto" value={escolhida} onChange={(e) => setEscolhida(e.target.value)}>
+                <option value="">Escolha uma skill…</option>
+                {opcoes.map((s) => (
+                  <option key={s.pasta} value={s.pasta}>
+                    {s.nome} ({iasEmTexto(s.ias)})
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="botao-p" disabled={!escolhida || ocupado} onClick={() => void fazer("/api/skills/por", { skill: escolhida })}>
+                Pôr no projeto
+              </button>
+            </div>
+          ) : (
+            <p className="nota-skill">
+              {dados?.globais.length ? "Todas as suas skills já estão neste projeto." : "Nenhuma skill nas pastas das IAs. A página Skills mostra onde cada uma procura."}
+            </p>
+          )}
+          {opcoes.length ? <p className="nota-skill">A pasta da skill é copiada para .claude/skills e .agents/skills deste projeto.</p> : null}
+        </div>
+      ) : null}
+      {doProjeto.length ? (
+        <div className="bloco-corpo anexos">
+          {doProjeto.map((s) => {
+            const dir = s.dir ?? s.nome;
+            const todas = s.ias.length === 3;
+            return apagando === dir ? (
+              <span key={s.pasta} className="anexo">
+                Apagar a pasta de {s.nome}?
+                <button type="button" className="texto-botao" disabled={ocupado} onClick={() => void fazer("/api/skills/tirar", { dir })}>
+                  apagar
+                </button>
+                <button type="button" className="texto-botao" onClick={() => setApagando(undefined)}>
+                  não
+                </button>
+              </span>
+            ) : (
+              <span key={s.pasta} className="anexo" title={`${s.descricao}\n${s.lugares.join(", ")}`}>
+                {s.nome}
+                {todas ? null : <span className="fraco">só {iasEmTexto(s.ias)}</span>}
+                {s.do_hub ? (
+                  <button type="button" aria-label={`Tirar ${s.nome} do projeto`} onClick={() => setApagando(dir)}>
+                    <Desenho nome="fechar" tam={12} />
+                  </button>
+                ) : null}
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+    </Bloco>
   );
 }

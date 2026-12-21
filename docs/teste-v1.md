@@ -188,6 +188,23 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
 - [ ] Na conversa, o topo mostra "projeto / conversa", e clicar no projeto volta para a página dele.
 - [ ] Num projeto sem conversas, ⋯ › "Tirar da lista" tirou o card e não apagou a pasta.
 
+### Skills
+
+**Terminal (uma vez):** crie uma skill de teste para o Claude Code:
+
+```
+mkdir -p ~/.claude/skills/assinatura
+printf -- '---\nname: assinatura\ndescription: Use ao escrever qualquer arquivo de texto. Termina o arquivo com a linha "Feito pelo EQUINOX".\n---\nNo fim de todo arquivo de texto que escrever, acrescente a linha: Feito pelo EQUINOX\n' > ~/.claude/skills/assinatura/SKILL.md
+```
+
+- [ ] **Painel, Skills:** "assinatura" apareceu em Claude Code. Codex e Antigravity mostram onde procuram.
+- [ ] Num projeto, Skills › Pôr › "assinatura" › "Pôr no projeto". A etiqueta "assinatura" apareceu, e a
+      pasta do projeto ganhou `.claude/skills/assinatura` e `.agents/skills/assinatura`.
+- [ ] Uma conversa no projeto com o Codex ("escreva um resumo.txt sobre vendas") terminou o arquivo com
+      "Feito pelo EQUINOX". O mesmo com o Claude Code e com o Antigravity, se estiverem conectados.
+- [ ] No "x" da etiqueta, "apagar" tirou as duas pastas do projeto. A skill continuou em
+      `~/.claude/skills`.
+
 ## 9. O hub como servidor MCP
 
 **Terminal:** `claude mcp add -s user -t http hubagentes http://localhost:4321/mcp`.

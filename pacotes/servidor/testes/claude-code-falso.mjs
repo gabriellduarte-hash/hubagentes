@@ -84,8 +84,9 @@ if (mcp) {
   }
   await cliente.close();
 }
-// O TodoWrite (Etapa 45) só cuida da lista de afazeres: não conta como ferramenta que faz algo.
-const ligadasDeFato = (valor("--tools") ?? "").split(",").filter((t) => t && t !== "TodoWrite");
+// O TodoWrite (Etapa 45) só cuida da lista de afazeres e a Skill (D130) só lê as skills: não contam
+// como ferramenta que faz algo.
+const ligadasDeFato = (valor("--tools") ?? "").split(",").filter((t) => t && t !== "TodoWrite" && t !== "Skill");
 texto += `\nsem ferramentas próprias: ${ligadasDeFato.length === 0}; instruções: ${instrucoes.split("\n")[0]}`;
 // Etapa 45: com o TodoWrite ligado e CLAUDE_FALSO_LISTA=1, a lista de afazeres e o contexto de cada resposta.
 if (process.env.CLAUDE_FALSO_LISTA === "1" && (valor("--tools") ?? "").split(",").includes("TodoWrite")) {

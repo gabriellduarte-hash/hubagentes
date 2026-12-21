@@ -117,6 +117,7 @@ export function Lateral() {
 
       {item("ias", "IAs", { conta: conectadas ? String(conectadas) : "nenhuma" })}
       {item("ferramentas", "Ferramentas")}
+      {item("skills", "Skills")}
       <button type="button" className="nav" aria-label={tema === "escuro" ? "Usar o tema claro" : "Usar o tema escuro"} onClick={() => loja().mudarTema()}>
         <span className="nav-icone">
           <Desenho nome="tema" />

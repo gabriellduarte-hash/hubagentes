@@ -941,6 +941,38 @@ a:hover,
 .bloco-corpo {
   margin: 4px 6px 10px 32px;
 }
+/* D130: o seletor de "Pôr" nas skills do projeto e a confirmação de apagar dentro da etiqueta. */
+.seletor-skill {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--alto);
+}
+.seletor-skill:focus {
+  background: var(--realce);
+}
+.bloco .seletor-skill {
+  background: var(--realce);
+}
+.bloco .seletor-skill:focus {
+  background: var(--forte);
+}
+.nota-skill {
+  margin: 8px 0 0;
+  color: var(--fraco);
+  font-size: 12.5px;
+}
+.anexo .texto-botao {
+  width: auto;
+  padding: 0 2px;
+}
+.anexo .fraco {
+  font-size: 11.5px;
+}
 .bloco-corpo.instrucoes {
   max-height: 130px;
   overflow-y: auto;

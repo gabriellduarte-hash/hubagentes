@@ -190,7 +190,9 @@ export function argumentosDaEtapa(op: RodadaClaudeCode, arquivoDasInstrucoes: st
     "--append-system-prompt-file",
     arquivoDasInstrucoes,
     "--tools",
-    [...(proprias?.ferramentas ?? []), ...(op.lista ? ["TodoWrite"] : [])].join(","),
+    // D130: "Skill" deixa o Claude Code usar as skills (~/.claude/skills e .claude/skills da pasta).
+    // O pedido de permissão dela, se vier, passa: o hub não a conhece (é do próprio agente).
+    [...(proprias?.ferramentas ?? []), "Skill", ...(op.lista ? ["TodoWrite"] : [])].join(","),
     "--strict-mcp-config",
     ...(sessao ? [sessao.retomar ? "--resume" : "--session-id", sessao.id] : ["--no-session-persistence"]),
     "--max-turns",

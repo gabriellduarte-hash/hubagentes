@@ -34,7 +34,8 @@ describe("Claude Code da pessoa como motor (D39)", () => {
       "/tmp/instrucoes.md",
     );
     expect(args.slice(0, 5)).toEqual(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
-    expect(args[args.indexOf("--tools") + 1]).toBe("");
+    // D130: só a das skills.
+    expect(args[args.indexOf("--tools") + 1]).toBe("Skill");
     expect(args).toContain("--strict-mcp-config");
     expect(JSON.parse(args[args.indexOf("--mcp-config") + 1]!)).toEqual({ mcpServers: { hubagentes: { type: "http", url: "http://127.0.0.1:1/mcp/etapa/abc" } } });
     expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__hubagentes__ler_arquivo,mcp__hubagentes__listar_pasta");
@@ -51,7 +52,7 @@ describe("Claude Code da pessoa como motor (D39)", () => {
       proprias: { ferramentas: ["Read", "Edit", "Bash"], pastas: ["/p/docs", "/p/notas"] },
     };
     const args = argumentosDaEtapa(op, "/a", undefined, { restrito: true });
-    expect(args[args.indexOf("--tools") + 1]).toBe("Read,Edit,Bash");
+    expect(args[args.indexOf("--tools") + 1]).toBe("Read,Edit,Bash,Skill");
     expect(args).toContain("--restricted");
     expect(args[args.indexOf("--permission-mode") + 1]).toBe("default");
     expect(args[args.indexOf("--permission-prompt-tool") + 1]).toBe("mcp__hubagentes__permissao");
@@ -63,7 +64,7 @@ describe("Claude Code da pessoa como motor (D39)", () => {
     // Antes da 2.1.248, sem o --restricted; sem a permissão pelo hub, nada das próprias.
     expect(argumentosDaEtapa(op, "/a")).not.toContain("--restricted");
     const semHub = argumentosDaEtapa({ ...op, gateway: { ...op.gateway, permissao: false } }, "/a");
-    expect(semHub[semHub.indexOf("--tools") + 1]).toBe("");
+    expect(semHub[semHub.indexOf("--tools") + 1]).toBe("Skill");
     expect(semHub).not.toContain("--permission-prompt-tool");
   });
 

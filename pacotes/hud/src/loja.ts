@@ -9,7 +9,7 @@ import { mensagemDe, pedir } from "./api";
 import type { AoVivo, ConversaAberta, EstadoDasIas, ListaDeSessoes } from "./tipos";
 
 /** As páginas do menu (o endereço de cada uma é o nome dela). */
-const PAGINAS = ["conversas", "projetos", "agendado", "ias", "ferramentas"] as const;
+const PAGINAS = ["conversas", "projetos", "agendado", "ias", "ferramentas", "skills"] as const;
 export type Pagina = (typeof PAGINAS)[number];
 export type Rota = { tela: "nova" } | { tela: "conversa"; id: string } | { tela: "projeto"; pasta: string } | { tela: Pagina };
 

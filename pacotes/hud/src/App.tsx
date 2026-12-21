@@ -6,6 +6,7 @@ import { NOME_DO_APP } from "@hubagentes/nucleo";
 import { useEffect } from "react";
 import { Conversa } from "./componentes/Conversa";
 import { Ferramentas } from "./componentes/Ferramentas";
+import { Skills } from "./componentes/Skills";
 import { concluirOpenRouter, Ias } from "./componentes/Ias";
 import { Desenho, Simbolo } from "./componentes/icones";
 import { Inicio } from "./componentes/Inicio";
@@ -14,7 +15,7 @@ import { Agendado, Conversas } from "./componentes/Paginas";
 import { Projeto, Projetos } from "./componentes/Projetos";
 import { type Rota, useLoja } from "./loja";
 
-const TELAS: Record<Rota["tela"], () => React.ReactNode> = { nova: Inicio, conversa: Conversa, conversas: Conversas, projetos: Projetos, projeto: Projeto, agendado: Agendado, ias: Ias, ferramentas: Ferramentas };
+const TELAS: Record<Rota["tela"], () => React.ReactNode> = { nova: Inicio, conversa: Conversa, conversas: Conversas, projetos: Projetos, projeto: Projeto, agendado: Agendado, ias: Ias, ferramentas: Ferramentas, skills: Skills };
 
 export function App() {
   const ligado = useLoja((s) => s.ligado);

@@ -22,6 +22,7 @@
  *   /api/conexoes      GET: e-mail, GitHub, Google, busca e servidores MCP; POST /<id>/testar
  *   /api/google, /api/email, /api/github, /api/mcp, /api/busca   as conexões de sempre
  *   /api/fluxos        GET; POST /adicionar {nome, url, descricao, confiavel, chave?}, /remover {id} (D129)
+ *   /api/skills        GET (?pasta=: as do projeto também); POST /por {pasta, skill}, /tirar {pasta, dir} (D130)
  *   /oauth/google, /oauth/google-mcp, /oauth/mcp                  as voltas dos logins
  *   /api/anexos        POST: o original de um arquivo anexado (nome em X-Nome)
  *   /api/arquivo       GET ?caminho=: abrir um arquivo de uma pasta de conversa (o visualizador);
@@ -71,6 +72,7 @@ import { type Cofre, criarCofre } from "./cofre";
 import { type Copias, criarCopias } from "./copias";
 import { criarSeparadas } from "./separadas";
 import { criarFluxos } from "./fluxos";
+import { criarSkills } from "./skills";
 import { montarDiagnostico } from "./diagnostico";
 import { criarGatilhos, emailsDaBusca, LIMITES_DE_FORA } from "./gatilhos";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
@@ -316,6 +318,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
   const projetos = criarProjetos({ banco, permissoes, pastaSaidas });
   // D129: os fluxos do n8n que as etapas podem chamar.
   const fluxos = criarFluxos({ dados, cofre, ...(op.buscar ? { buscar: op.buscar } : {}) });
+  // D130: as skills (SKILL.md) de cada IA e as de cada projeto.
+  const skills = criarSkills({ banco, permissoes });
   const sessoes = criarSessoes({
     banco,
     ias,
@@ -890,6 +894,28 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     return enviarJson(res, 200, { fluxos: fluxos.lista() });
   }
 
+  /**
+   * D130: GET /api/skills → as skills de cada IA na pasta pessoal e onde cada uma procura; com ?pasta=,
+   * também as do projeto. POST /por {pasta, skill} copia uma delas para o projeto; POST /tirar
+   * {pasta, dir} apaga uma que o hub pôs.
+   */
+  async function tratarSkills(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const acao = caminho.slice("/api/skills".length);
+    if (acao === "" && req.method === "GET") {
+      const pasta = new URL(req.url ?? "/", "http://localhost").searchParams.get("pasta") ?? "";
+      return enviarJson(res, 200, {
+        globais: skills.globais(),
+        lugares: skills.lugares(),
+        ...(pasta ? { projeto: await comErro400(() => skills.doProjeto(pasta)) } : {}),
+      });
+    }
+    if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+    const corpo = objeto(await lerCorpo(req));
+    if (acao === "/por") return enviarJson(res, 200, { projeto: await comErro400(() => skills.por(textoDe(corpo.pasta), textoDe(corpo.skill))) });
+    if (acao === "/tirar") return enviarJson(res, 200, { projeto: await comErro400(() => skills.tirar(textoDe(corpo.pasta), textoDe(corpo.dir))) });
+    throw new ErroHttp(404, "Não encontrado.");
+  }
+
   async function tratarIntegracoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
     const corpo = req.method === "POST" ? objeto(await lerCorpo(req)) : {};
     const texto = (k: string) => textoDe(corpo[k]);
@@ -1117,6 +1143,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
       }
       if (pathname === "/api/entregas" && req.method === "GET") return enviarJson(res, 200, canaisDeEntrega());
       if (em("/api/fluxos")) return await tratarFluxos(pathname, req, res);
+      if (em("/api/skills")) return await tratarSkills(pathname, req, res);
       if (em("/api/gatilhos")) return await tratarGatilhos(pathname, req, res);
       if (em("/api/projetos")) return await tratarProjetos(pathname, req, res);
       if (em("/api/pastas")) return await tratarPastas(pathname, req, res);

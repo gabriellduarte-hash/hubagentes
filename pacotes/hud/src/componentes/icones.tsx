@@ -28,6 +28,7 @@ const DESENHOS = {
   agendado: "M10 3a7 7 0 1 0 .01 0M10 6.2V10l2.6 1.8",
   ias: "M6 6h8v8H6zM8 3v3M12 3v3M8 14v3M12 14v3M3 8h3M3 12h3M14 8h3M14 12h3",
   ferramentas: "M3.5 3.5h5v5h-5zM3.5 11.5h5v5h-5zM11.5 11.5h5v5h-5zM14 3.2v5.6M11.2 6h5.6",
+  skills: "M5.5 3.5h9v13L10 13.4l-4.5 3.1zM8 7h4",
   tema: "M10 3a7 7 0 1 0 .01 0M10 3v14",
   email: "M2.5 4.5h15v11h-15zM2.5 5.5l7.5 6 7.5-6",
   busca: "M8.8 3.2a5.6 5.6 0 1 0 .01 0M13 13l4 4",

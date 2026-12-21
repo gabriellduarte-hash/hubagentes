@@ -32,6 +32,10 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   mostra o que vai e pede a sua confirmação, a não ser que você escolha "vai sem perguntar". O caminho
   contrário, o n8n começando uma tarefa, usa o webhook da tarefa. O passo a passo dos dois está em
   `docs/n8n.md`. Ainda não testado com um n8n de verdade.
+- **Skills (D130).** A página Skills mostra as skills (pastas com um `SKILL.md`) que o Claude Code, o Codex
+  e o Antigravity têm na sua pasta pessoal. Na página do projeto, "Skills › Pôr" copia uma delas para o
+  projeto, onde as três IAs procuram. As etapas no Claude Code agora podem usar as skills (antes ficavam
+  de fora da lista de ferramentas).
 
 ## 0.2.0-beta.12 (2026-12-20)
 

@@ -55,9 +55,11 @@ essas conexões nas etapas. Isso cobre a "galeria de conectores" do plano antigo
 
 ### Etapa 55. Skills
 
-- [ ] Primeiro, entender onde o Claude Code, o Codex e o Antigravity leem as skills (o formato
-      `SKILL.md`)
-- [ ] Depois, uma página para ver as skills de cada IA e pôr uma skill num projeto
+- [x] Primeiro, entender onde o Claude Code, o Codex e o Antigravity leem as skills (o formato
+      `SKILL.md`) (D130)
+- [x] Depois, uma página para ver as skills de cada IA e pôr uma skill num projeto (D130)
+- [ ] Testar com as IAs de verdade: uma skill posta no projeto usada pelo Claude Code, pelo Codex e pelo
+      Antigravity
 
 ### Fica de fora, por enquanto
 
