@@ -5916,3 +5916,28 @@ conversa, como antes.
 **Testado:** os testes dos três pacotes (391), com o Git de verdade num repositório temporário. O
 Antigravity com as ferramentas dele fica para quando houver o agy de verdade para testar.
 
+## D128. Etapa 53: o nome EQUINOX no app instalado (2026-12-21)
+
+**O que mudou:**
+- **O instalador, o atalho, a entrada em "Aplicativos instalados" e o AppImage** se chamam EQUINOX
+  (`EQUINOX Setup <versão>.exe`). O título da janela e a bandeja já eram EQUINOX desde a D118.
+- **O título do pré-lançamento no GitHub** passa a ser "EQUINOX v…" (o workflow do desktop).
+
+**O que fica, para a atualização do beta.12 continuar valendo:**
+- **O `appId` (`dev.hubagentes.app`):** a atualização do Windows acha a instalação antiga por ele e instala
+  na mesma pasta. Uma instalação nova vai para a pasta `EQUINOX`.
+- **O executável (`hubagentes.exe`)** e o teste do CI que roda o app montado.
+- **A pasta de dados (`~/.hubagentes`)**, as variáveis `HUBAGENTES_*` e a conexão MCP.
+- **As configurações do painel** (o tema, o menu fixo): o Electron usa o `name` do package.json
+  (`@hubagentes/desktop`), não o nome do instalador. Conferido no app montado: o package.json dele não
+  tem `productName`, então a pasta não muda.
+
+**Falta:**
+- **O teste da atualização no Windows (do Gabriel):** do beta.12 para a versão nova, o atalho com o nome
+  novo, as conversas e as conexões no lugar, a bandeja.
+- **Renomear o repositório no GitHub:** precisa do OK dele na hora. O GitHub redireciona o endereço
+  antigo, mas a página dos termos e da privacidade muda de endereço.
+
+**Testado:** o app montado no Linux (sem instalador), com o nome e a pasta conferidos, e os testes dos
+três pacotes.
+

@@ -39,9 +39,9 @@ essas conexões nas etapas. Isso cobre a "galeria de conectores" do plano antigo
 
 ### Etapa 53. O nome EQUINOX no app instalado
 
-- [ ] O nome do app, do instalador, do atalho e da bandeja vira EQUINOX
-- [ ] A identidade interna (`dev.hubagentes.app`) e a pasta de dados ficam como estão, para a atualização
-      automática do beta.12 continuar valendo
+- [x] O nome do app, do instalador, do atalho e da bandeja vira EQUINOX (D128)
+- [x] A identidade interna (`dev.hubagentes.app`) e a pasta de dados ficam como estão, para a atualização
+      automática do beta.12 continuar valendo (D128)
 - [ ] O teste da atualização do beta.12 para a versão nova, no Windows (precisa de você)
 - [ ] **Renomear o repositório no GitHub** (precisa do seu OK na hora). O GitHub redireciona o endereço
       antigo, mas a página dos termos e da privacidade muda de endereço.

@@ -1,6 +1,7 @@
 /**
  * App desktop do EQUINOX (etapa 9, D23; nome visível desde a D82): o hub roda aqui dentro e o
- * painel abre numa janela. O nome técnico (appId, pasta de dados, instaladores) continua "hubagentes".
+ * painel abre numa janela. D128: o instalador e o atalho se chamam EQUINOX; o nome técnico (appId,
+ * executável, pasta de dados) continua "hubagentes".
  *
  * - Fechar a janela não desliga: o app fica na bandeja, e as conversas agendadas e as IAs seguem
  *   trabalhando sozinhas (D15, revista em D20). "Sair" na bandeja desliga tudo.
@@ -246,6 +247,9 @@ async function iniciar() {
   // Aberto pelo login do computador: começa só na bandeja.
   if (!process.argv.includes("--na-bandeja")) abrirJanela(url);
 }
+
+// D128: o instalador se chama EQUINOX, mas o nome do app para o Electron vem do package.json
+// ("@hubagentes/desktop"): as configurações do painel (o tema, o menu fixo) ficam na mesma pasta.
 
 if (!verificar && !app.requestSingleInstanceLock()) {
   app.quit();

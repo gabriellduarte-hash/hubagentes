@@ -25,6 +25,8 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   tempo numa pasta com Git, cada uma trabalha numa pasta separada (um worktree), e o hub traz o resultado
   de volta. Se as duas mexeram no mesmo arquivo, a versão da segunda fica ao lado, com um aviso, em vez de
   uma apagar a outra. O seu repositório não ganha commit nem branch.
+- **O app instalado se chama EQUINOX (D128):** o instalador, o atalho e a entrada em "Aplicativos
+  instalados". Quem atualiza continua na mesma pasta, com os mesmos dados e configurações.
 
 ## 0.2.0-beta.12 (2026-12-20)
 

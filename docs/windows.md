@@ -19,7 +19,7 @@ O instalador é gerado numa máquina Windows do GitHub (`.github/workflows/deskt
 2. Espere a execução terminar (uns 15 minutos). Ela roda os testes, monta o app e gera o
    instalador.
 3. **Navegador:** na execução, em Artifacts, baixe `hubagentes-windows-latest`. É um zip com o
-   instalador `hubagentes Setup 0.1.0.exe`.
+   instalador `EQUINOX Setup <versão>.exe` (até o beta.12, `hubagentes Setup <versão>.exe`).
 
 No próprio Windows também dá para gerar, com o projeto instalado (parte 2):
 `npm run build` e depois `npm run empacotar -w @hubagentes/desktop`. O instalador sai em

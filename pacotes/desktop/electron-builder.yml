@@ -4,8 +4,12 @@
 # D46: numa tag v*, o CI publica no Release (rascunho criado antes; publicado como pré-lançamento
 # no fim). O arquivo de atualização sai como latest.yml / latest-linux.yml; o app do beta lê esse
 # arquivo nos pré-lançamentos (allowPrerelease), então o canal beta vem do pré-lançamento.
+# D128: o nome que a pessoa vê (instalador, atalho, desinstalar, AppImage) é EQUINOX. O appId e o
+# executável ficam: a atualização do Windows acha a instalação antiga pelo appId e instala na mesma
+# pasta. Os dados (~/.hubagentes) e as configurações do painel (o Electron usa o "name" do
+# package.json, "@hubagentes/desktop") não mudam de lugar.
 appId: dev.hubagentes.app
-productName: hubagentes
+productName: EQUINOX
 executableName: hubagentes
 directories:
   output: release
