@@ -99,6 +99,7 @@ import type { Banco } from "./banco";
 import { type ContextoCaixa, curto, executarFerramenta, type PedidoDePermissao } from "./caixa";
 import type { Copias, FotoDaPasta } from "./copias";
 import type { Juntado, PastaSeparada, Separadas } from "./separadas";
+import { type Fluxos, PREFIXO_DO_FLUXO } from "./fluxos";
 import { caminhoDoAnexo } from "./anexos";
 import type { PedidoDoCodex } from "./codex";
 import type { DecisaoDoHub, PedidoDoMotor } from "./gateway";
@@ -156,6 +157,8 @@ export interface OpcoesSessoes {
   caixa?: Pick<ContextoCaixa, "integracoes" | "web" | "gerarPdf" | "drive"> | undefined;
   mcp?: ClientesMcp | undefined;
   google?: GoogleMcp | undefined;
+  /** D129: os fluxos do n8n cadastrados em Ferramentas (cada um vira uma ferramenta). */
+  fluxos?: Fluxos | undefined;
   buscar?: Buscar | undefined;
   agora?: (() => Date) | undefined;
   novoId?: (() => string) | undefined;
@@ -887,7 +890,12 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       const entregas = (x?.etapas ?? []).filter((e) => anteriores.has(e.id) && e.entrega).map((e) => ({ titulo: e.titulo, via: e.via, texto: e.entrega! }));
       const recados = recadosDa(eventos, execucaoId);
       const extras = { email: !!op.caixa?.integracoes?.contaEmail(), github: !!op.caixa?.integracoes?.tokenGithub() };
-      const doHub = [...ferramentasDoHub(provedor, extras), ...(op.google?.ferramentas() ?? []), ...(await op.mcp?.ferramentas().catch(() => []) ?? []).map((f) => f.ferramenta)];
+      const doHub = [
+        ...ferramentasDoHub(provedor, extras),
+        ...(op.google?.ferramentas() ?? []),
+        ...((await op.mcp?.ferramentas().catch(() => [])) ?? []).map((f) => f.ferramenta),
+        ...(op.fluxos?.ferramentas() ?? []),
+      ];
       // O agy trabalha na pasta da pessoa sem as ferramentas do hub (elas iriam num arquivo dentro dela).
       const oferecidas = adaptadorDaIa(provedor) === "antigravity" ? [] : doHub;
       const projeto = op.projeto?.(daConversa);
@@ -947,7 +955,13 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
       /** Uma ferramenta do hub: a caixa (com as regras da conversa), o Google ou um servidor MCP. */
       const executar = async (id: string, args: Record<string, unknown>): Promise<string> => {
         try {
-          const feito = id.startsWith("google__") ? await usarGoogle(id, args, perguntarAqui) : id.startsWith("mcp__") ? await usarMcp(id, args, perguntarAqui) : await executarFerramenta(id, args, ctx);
+          const feito = id.startsWith("google__")
+            ? await usarGoogle(id, args, perguntarAqui)
+            : id.startsWith("mcp__")
+              ? await usarMcp(id, args, perguntarAqui)
+              : id.startsWith(PREFIXO_DO_FLUXO)
+                ? await usarFluxo(id, args, perguntarAqui)
+                : await executarFerramenta(id, args, ctx);
           acao({ resumo: feito.resumo, equivalente: id, ...(feito.caminho ? { alvo: mostrar(feito.caminho) } : {}), ok: true });
           return feito.paraModelo;
         } catch (erro) {
@@ -1215,6 +1229,26 @@ export function criarSessoes(op: OpcoesSessoes): Sessoes {
     }
     const texto = await op.mcp.chamar(id, argumentos);
     return { paraModelo: texto, resumo: `Usou ${alvo.nomeOriginal} (${alvo.servidor.nome})`, caminho: "" };
+  }
+
+  /** D129: um fluxo do n8n. Cada chamada pergunta, a não ser que o fluxo seja confiável (como no MCP). */
+  async function usarFluxo(id: string, argumentos: Record<string, unknown>, perguntarAqui: Perguntar) {
+    const f = op.fluxos?.doId(id);
+    if (!f || !op.fluxos) throw new Error(`O fluxo ${id.slice(PREFIXO_DO_FLUXO.length)} não está mais em Ferramentas.`);
+    if (!f.confiavel) {
+      const ok = await perguntarAqui({
+        ferramenta: id,
+        acao: "executar",
+        caminho: `fluxo do n8n ${f.nome}`,
+        motivo: `mandar dados para o fluxo "${f.nome}" (marque o fluxo como confiável em Ferramentas para não perguntar)`,
+        verbo: "mandar para o",
+        sai: true,
+        detalhe: JSON.stringify(argumentos, null, 2).slice(0, 4_000),
+      });
+      if (!ok) throw new Error("A pessoa não permitiu chamar esse fluxo. Siga sem ele.");
+    }
+    const texto = await op.fluxos.chamar(id, argumentos);
+    return { paraModelo: texto, resumo: `Chamou o fluxo ${f.nome}`, caminho: "" };
   }
 
   /** O Google: ler é livre; mudar e enviar perguntam antes (é fora da pasta e em nome da pessoa). */

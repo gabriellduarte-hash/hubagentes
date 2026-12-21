@@ -5941,3 +5941,33 @@ Antigravity com as ferramentas dele fica para quando houver o agy de verdade par
 **Testado:** o app montado no Linux (sem instalador), com o nome e a pasta conferidos, e os testes dos
 três pacotes.
 
+
+## D129. Etapa 54: o n8n nos dois sentidos (2026-12-21)
+
+**O n8n começa uma tarefa:** nada novo no código. É o webhook da D124, chamado por um nó HTTP Request.
+O passo a passo está em `docs/n8n.md`.
+- **O EQUINOX continua só aceitando `localhost`** (a conferência do Host). O n8n no Docker Desktop chama
+  por `host.docker.internal` e é recusado; abrir essa porta deixaria outros endereços passarem. O guia
+  recomenda o n8n no computador (`npx n8n`) ou, no Linux, o Docker com `--network host`.
+
+**Uma etapa chama um fluxo do n8n (`pacotes/servidor/src/fluxos.ts`):**
+- **Em Ferramentas, "Fluxo do n8n":** o nome (vira o id da ferramenta, `fluxo__registrar_pedido`), o
+  endereço do webhook (só `http`/`https`, sem usuário e senha no endereço), o que o fluxo faz (a IA lê
+  isso para saber quando chamar) e uma chave opcional. No máximo 20 fluxos.
+- **A chave fica no cofre do sistema** (`fluxo:<id>`), nunca no config.json, e vai no cabeçalho
+  `Authorization: Bearer <chave>`, o formato do Header Auth do nó Webhook do n8n. Editar sem escrever a
+  chave mantém a que estava; o nome não muda ao editar (ele é o id da ferramenta e da chave).
+- **A chamada:** um POST com JSON (`{"texto": …, "dados": {…}}`), sem seguir redirecionamentos, até 60
+  segundos. A resposta do fluxo volta para a IA, até 20 mil caracteres. Os erros dizem o que conferir:
+  a chave (401/403), o fluxo publicado e a Production URL (404), o n8n ligado.
+- **Cada chamada pergunta, mostrando o que vai,** a não ser que a pessoa escolha "vai sem perguntar". É a
+  regra dos servidores MCP. O "Permitir tudo nesta conversa" não vale: algo sai do computador.
+- **Uma ferramenta como as outras:** os fluxos entram na lista das ferramentas do hub de cada etapa (menos
+  no Antigravity, que não recebe as ferramentas do hub). Não foi um servidor MCP porque o n8n já fala
+  webhook em qualquer versão, e o webhook é o que a pessoa vê na tela dele.
+- **Sem "Testar" na linha do fluxo:** chamar o fluxo pode fazer algo de verdade (criar um pedido).
+
+**Falta:** testar com um n8n de verdade. Os testes automáticos usam um n8n de mentira (o fetch).
+
+**Testado:** `testes/etapa54.test.ts` (o cadastro, a chave no cofre, o POST, os erros, a etapa que
+pergunta e a que não pergunta, as rotas do HTTP) e os testes dos três pacotes.

@@ -25,13 +25,15 @@ export type OndeGuarda = "sistema" | "arquivo";
 /** D64: "google_mcp" é o refresh token do Google da pessoa; "google_mcp_segredo", o segredo do cliente dela. */
 /** Etapa 13: "pacote:<id>:<credencial>" é uma credencial que a pessoa deu a uma integração instalada. */
 /** D124: "webhook:<gatilho>" é o hash da chave do webhook de uma tarefa (a chave em si não fica guardada). */
-export type IdCofre = Provedor | "tavily" | "email" | "github_api" | "google_cliente" | "google_mcp" | "google_mcp_segredo" | `pacote:${string}` | `mcp:${string}` | `webhook:${string}`;
+export type IdCofre = Provedor | "tavily" | "email" | "github_api" | "google_cliente" | "google_mcp" | "google_mcp_segredo" | `pacote:${string}` | `mcp:${string}` | `webhook:${string}` | `fluxo:${string}`;
 const SERVICOS = new Set(["tavily", "email", "github_api", "google_cliente", "google_mcp", "google_mcp_segredo"]);
 const DE_PACOTE = /^pacote:[a-z0-9.-]+:[a-z0-9_]+$/;
 /** Etapa 20 (D81): o login OAuth de um servidor MCP de fora (tokens e cliente). */
 const DE_MCP = /^mcp:[a-z0-9_-]{1,24}:(acesso|renovar|cliente)$/;
 const DE_WEBHOOK = /^webhook:[A-Za-z0-9_-]{1,64}$/;
-const eIdCofre = (x: string): x is IdCofre => SERVICOS.has(x) || DE_PACOTE.test(x) || DE_MCP.test(x) || DE_WEBHOOK.test(x) || ProvedorMotor.safeParse(x).success;
+/** D129: a chave de um fluxo do n8n (o que vai no cabeçalho Authorization). */
+const DE_FLUXO = /^fluxo:[a-z0-9_]{1,40}$/;
+const eIdCofre = (x: string): x is IdCofre => SERVICOS.has(x) || DE_PACOTE.test(x) || DE_MCP.test(x) || DE_WEBHOOK.test(x) || DE_FLUXO.test(x) || ProvedorMotor.safeParse(x).success;
 
 /** Onde o cofre guarda a credencial `credencial` do pacote `pacote` (Etapa 13). */
 export const chaveDaCredencial = (pacote: string, credencial: string): IdCofre => `pacote:${pacote}:${credencial}`;
@@ -193,6 +195,6 @@ export function criarCofre(pasta: string, preferencia = process.env.HUBAGENTES_C
       gravarConexoes(lerConexoes().filter((c) => c.provedor !== provedor));
     },
 
-    conexoes: () => lerConexoes().filter((c): c is ConexaoIa & { provedor: Provedor } => !SERVICOS.has(c.provedor) && !DE_PACOTE.test(c.provedor) && !DE_MCP.test(c.provedor) && !DE_WEBHOOK.test(c.provedor)),
+    conexoes: () => lerConexoes().filter((c): c is ConexaoIa & { provedor: Provedor } => !SERVICOS.has(c.provedor) && !DE_PACOTE.test(c.provedor) && !DE_MCP.test(c.provedor) && !DE_WEBHOOK.test(c.provedor) && !DE_FLUXO.test(c.provedor)),
   };
 }

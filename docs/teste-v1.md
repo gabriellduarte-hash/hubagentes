@@ -23,7 +23,7 @@ anote onde e tire um print: isso também é resultado do teste.
 - [ ] "Entrar no navegador" abriu o login da própria IA e terminou em "Conectadas", com a versão.
 - [ ] Uma chave grátis (Gemini ou Groq) conectou.
 - [ ] "Testar" mostrou em quanto tempo a IA respondeu, e "Tornar principal" mudou a principal.
-- [ ] Ferramentas é outra página, com e-mail, GitHub, Google, Notion, Slack e servidores MCP.
+- [ ] Ferramentas é outra página, com e-mail, GitHub, Google, Notion, Slack, servidores MCP e "Fluxo do n8n".
 - [ ] "Fazer o primeiro pedido" leva à conversa nova.
 
 ### O visual
@@ -151,6 +151,20 @@ em HTML, uma análise com insights, tudo junto num PDF, enviado para o seu e-mai
 - [ ] Rodando o mesmo exemplo com uma letra da chave trocada, a resposta foi "Chave errada.".
 - [ ] Numa execução que começou pelo e-mail ou pelo webhook, um pedido para mexer fora da pasta perguntou,
       mesmo com "Permitir tudo nesta conversa" marcado antes.
+
+### O n8n (se quiser testar; o passo a passo está em `docs/n8n.md`)
+
+**Terminal:** `npx n8n` e abra `http://localhost:5678`.
+
+- [ ] Um fluxo do n8n com um nó HTTP Request chamando o webhook de uma tarefa começou a tarefa, com o
+      texto mandado pelo n8n.
+- [ ] Um fluxo com um nó Webhook (POST, Header Auth) e um Respond to Webhook, publicado, entrou em
+      Ferramentas › Fluxo do n8n › Adicionar, com a chave. A linha dele apareceu em "Conectadas".
+- [ ] Pedindo algo que precisa do fluxo, a etapa mostrou um cartão com o que ia para o fluxo. Ao permitir,
+      o n8n recebeu o JSON e a resposta dele apareceu no que a IA escreveu.
+- [ ] Recusando, a etapa seguiu sem o fluxo e o n8n não recebeu nada.
+- [ ] Em "Editar", "Cada chamada: vai sem perguntar" e "Salvar": a próxima chamada foi sem cartão.
+- [ ] Com a chave errada no EQUINOX, a etapa mostrou "respondeu 403 (confira a chave)".
 
 ## 8. Projetos
 

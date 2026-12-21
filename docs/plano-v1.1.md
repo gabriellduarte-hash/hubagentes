@@ -48,9 +48,10 @@ essas conexões nas etapas. Isso cobre a "galeria de conectores" do plano antigo
 
 ### Etapa 54. O n8n
 
-- [ ] Um fluxo do n8n começa uma tarefa pelo webhook da Etapa 50 (com o passo a passo)
-- [ ] Uma etapa chama um fluxo do n8n: o endereço do fluxo entra em Ferramentas, e cada chamada pergunta,
-      a não ser que você marque o fluxo como confiável (a mesma regra dos servidores MCP)
+- [x] Um fluxo do n8n começa uma tarefa pelo webhook da Etapa 50 (com o passo a passo, `docs/n8n.md`)
+- [x] Uma etapa chama um fluxo do n8n: o endereço do fluxo entra em Ferramentas, e cada chamada pergunta,
+      a não ser que você marque o fluxo como confiável (a mesma regra dos servidores MCP) (D129)
+- [ ] Testar com um n8n de verdade (só testado com um de mentira)
 
 ### Etapa 55. Skills
 

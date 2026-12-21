@@ -37,7 +37,7 @@ o claro está no pé do menu.
 | Projetos | Um card por projeto. Dentro: uma conversa nova, as recentes, Instruções, Contexto e Programado |
 | Agendado | O que começa sozinho, com o resumo do que rodou desde a última visita |
 | IAs | Uma linha por IA, com o logo: instalar, entrar, testar, tornar principal |
-| Ferramentas | O que as IAs usam além da pasta: busca na web, e-mail, GitHub, Google, Notion, Slack e servidores MCP |
+| Ferramentas | O que as IAs usam além da pasta: busca na web, e-mail, GitHub, Google, Notion, Slack, servidores MCP e fluxos do n8n |
 
 Os dados ficam em `~/.hubagentes/hub.db`, um banco SQLite. A pasta muda com `HUBAGENTES_DADOS`.
 O painel atualiza ao vivo, e os horários disparam pelo servidor mesmo com o navegador fechado.
@@ -178,6 +178,12 @@ Na página Ferramentas:
   - por comando ou endereço;
   - o Notion e o Slack entram com login;
   - cada uso pede permissão, a não ser que você marque o servidor como confiável.
+- **Fluxos do n8n (D129):**
+  - pelo endereço do webhook do fluxo, com uma chave opcional, guardada no cofre do sistema;
+  - uma etapa chama o fluxo e usa a resposta dele. Cada chamada pede permissão, a não ser que você
+    escolha "vai sem perguntar";
+  - o caminho contrário, o n8n começando uma tarefa, usa o webhook da tarefa. O passo a passo dos dois
+    está em [`docs/n8n.md`](docs/n8n.md).
 
 ## O hub como servidor MCP
 

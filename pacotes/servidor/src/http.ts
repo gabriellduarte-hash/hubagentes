@@ -21,6 +21,7 @@
  *                      /clis/<acao>, /ollama/baixar, /ollama/cancelar
  *   /api/conexoes      GET: e-mail, GitHub, Google, busca e servidores MCP; POST /<id>/testar
  *   /api/google, /api/email, /api/github, /api/mcp, /api/busca   as conexões de sempre
+ *   /api/fluxos        GET; POST /adicionar {nome, url, descricao, confiavel, chave?}, /remover {id} (D129)
  *   /oauth/google, /oauth/google-mcp, /oauth/mcp                  as voltas dos logins
  *   /api/anexos        POST: o original de um arquivo anexado (nome em X-Nome)
  *   /api/arquivo       GET ?caminho=: abrir um arquivo de uma pasta de conversa (o visualizador);
@@ -69,6 +70,7 @@ import { criarCodex } from "./codex";
 import { type Cofre, criarCofre } from "./cofre";
 import { type Copias, criarCopias } from "./copias";
 import { criarSeparadas } from "./separadas";
+import { criarFluxos } from "./fluxos";
 import { montarDiagnostico } from "./diagnostico";
 import { criarGatilhos, emailsDaBusca, LIMITES_DE_FORA } from "./gatilhos";
 import { criarGateway, PREFIXO_DO_GATEWAY } from "./gateway";
@@ -312,6 +314,8 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     };
   };
   const projetos = criarProjetos({ banco, permissoes, pastaSaidas });
+  // D129: os fluxos do n8n que as etapas podem chamar.
+  const fluxos = criarFluxos({ dados, cofre, ...(op.buscar ? { buscar: op.buscar } : {}) });
   const sessoes = criarSessoes({
     banco,
     ias,
@@ -322,6 +326,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     pastaSaidas,
     mcp,
     google,
+    fluxos,
     ...(op.buscar ? { buscar: op.buscar } : {}),
     ...(op.esperasIa ? { esperas: op.esperasIa } : {}),
     caixa: {
@@ -858,6 +863,33 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
     }
   }
 
+  /**
+   * D129: GET /api/fluxos (a lista, sem as chaves); POST /api/fluxos/adicionar {nome, url, descricao,
+   * confiavel, chave?} (o mesmo nome troca o que já existe); POST /api/fluxos/remover {id}.
+   */
+  async function tratarFluxos(caminho: string, req: IncomingMessage, res: ServerResponse) {
+    const acao = caminho.slice("/api/fluxos".length);
+    if (acao === "" && req.method === "GET") return enviarJson(res, 200, { fluxos: fluxos.lista() });
+    if (req.method !== "POST") throw new ErroHttp(405, "Método não permitido.");
+    const corpo = objeto(await lerCorpo(req));
+    try {
+      if (acao === "/adicionar") {
+        fluxos.adicionar({
+          nome: textoDe(corpo.nome),
+          url: textoDe(corpo.url),
+          descricao: textoDe(corpo.descricao),
+          confiavel: corpo.confiavel === true,
+          ...(typeof corpo.chave === "string" ? { chave: corpo.chave } : {}),
+        });
+      } else if (acao === "/remover") fluxos.remover(textoDe(corpo.id));
+      else throw new ErroHttp(404, "Não encontrado.");
+    } catch (erro) {
+      if (erro instanceof ErroHttp) throw erro;
+      return enviarJson(res, 400, { erro: erro instanceof Error ? erro.message : String(erro) });
+    }
+    return enviarJson(res, 200, { fluxos: fluxos.lista() });
+  }
+
   async function tratarIntegracoes(caminho: string, req: IncomingMessage, res: ServerResponse) {
     const corpo = req.method === "POST" ? objeto(await lerCorpo(req)) : {};
     const texto = (k: string) => textoDe(corpo[k]);
@@ -1084,6 +1116,7 @@ export async function iniciarServidor(op: OpcoesHttp): Promise<ServidorHub> {
         return enviarJson(res, 200, { linhas: ordenarResumo(linhas) });
       }
       if (pathname === "/api/entregas" && req.method === "GET") return enviarJson(res, 200, canaisDeEntrega());
+      if (em("/api/fluxos")) return await tratarFluxos(pathname, req, res);
       if (em("/api/gatilhos")) return await tratarGatilhos(pathname, req, res);
       if (em("/api/projetos")) return await tratarProjetos(pathname, req, res);
       if (em("/api/pastas")) return await tratarPastas(pathname, req, res);

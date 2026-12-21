@@ -27,6 +27,11 @@ estão em [docs/decisoes.md](docs/decisoes.md) (o número D entre parênteses).
   uma apagar a outra. O seu repositório não ganha commit nem branch.
 - **O app instalado se chama EQUINOX (D128):** o instalador, o atalho e a entrada em "Aplicativos
   instalados". Quem atualiza continua na mesma pasta, com os mesmos dados e configurações.
+- **Fluxos do n8n (D129).** Em Ferramentas › Fluxo do n8n, ponha o endereço do webhook de um fluxo, o que
+  ele faz e, se ele pedir, uma chave. As etapas podem chamar o fluxo e usar a resposta dele. Cada chamada
+  mostra o que vai e pede a sua confirmação, a não ser que você escolha "vai sem perguntar". O caminho
+  contrário, o n8n começando uma tarefa, usa o webhook da tarefa. O passo a passo dos dois está em
+  `docs/n8n.md`. Ainda não testado com um n8n de verdade.
 
 ## 0.2.0-beta.12 (2026-12-20)
 

@@ -32,6 +32,18 @@ interface EstadoMcp {
   prontos: { nome: string; titulo: string; url: string; clienteProprio: boolean }[];
   entrar?: string;
 }
+/** D129: um fluxo do n8n que as etapas podem chamar (a chave nunca vem, só se existe). */
+interface FluxoNaTela {
+  id: string;
+  nome: string;
+  url: string;
+  descricao: string;
+  confiavel: boolean;
+  com_chave: boolean;
+}
+interface EstadoFluxos {
+  fluxos: FluxoNaTela[];
+}
 
 type Carregar<T> = (novo?: T) => Promise<void>;
 
@@ -77,6 +89,7 @@ export function Ferramentas() {
   const [github, carregarGitHub] = useEstado<EstadoGitHub>("/api/github");
   const [busca, carregarBusca] = useEstado<EstadoBusca>("/api/busca");
   const [mcp, carregarMcp] = useEstado<EstadoMcp>("/api/mcp");
+  const [fluxos, carregarFluxos] = useEstado<EstadoFluxos>("/api/fluxos");
 
   // Os logins terminam no navegador: ao voltar para a janela, confere o que mudou.
   useEffect(() => {
@@ -103,6 +116,7 @@ export function Ferramentas() {
       if (!mcp.prontos.some((p) => p.nome === s.nome)) linhas.push({ ligada: !s.precisa_entrar, linha: <Servidor key={s.nome} nome={s.nome} servidor={s} carregar={carregarMcp} /> });
     }
   }
+  for (const f of fluxos?.fluxos ?? []) linhas.push({ ligada: true, linha: <FluxoDoN8n key={`fluxo:${f.id}`} f={f} carregar={carregarFluxos} /> });
   const de = (ligada: boolean) => linhas.filter((l) => l.ligada === ligada).map((l) => l.linha);
 
   return (
@@ -111,6 +125,7 @@ export function Ferramentas() {
       <Grupo nome="Para conectar">
         {de(false)}
         {mcp ? <NovoMcp carregar={carregarMcp} /> : null}
+        {fluxos ? <NovoFluxoDoN8n carregar={carregarFluxos} /> : null}
       </Grupo>
     </Pagina>
   );
@@ -472,6 +487,76 @@ function NovoMcp(props: { carregar: Carregar<EstadoMcp> }) {
         ) : null
       }
     >
+      <button type="button" className="botao" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+        {aberto ? "Fechar" : "Adicionar"}
+      </button>
+    </Linha>
+  );
+}
+
+/**
+ * D129: o formulário de um fluxo do n8n. Ao editar, o nome fica (ele é o id da ferramenta e da
+ * chave no cofre) e a chave em branco mantém a que já estava.
+ */
+function FormularioDoFluxo(props: { inicial?: FluxoNaTela; ocupado: boolean; aoSalvar: (corpo: Record<string, unknown>) => void }) {
+  const i = props.inicial;
+  const [f, setF] = useState({ nome: i?.nome ?? "", url: i?.url ?? "", descricao: i?.descricao ?? "", chave: "", confiavel: i?.confiavel ?? false });
+  const salvar = () => props.aoSalvar({ nome: f.nome.trim(), url: f.url.trim(), descricao: f.descricao.trim(), confiavel: f.confiavel, ...(f.chave.trim() ? { chave: f.chave.trim() } : {}) });
+  return (
+    <div className="formulario">
+      {i ? null : <Campo rotulo="Nome" valor={f.nome} aoMudar={(nome) => setF({ ...f, nome })} exemplo="Registrar pedido" />}
+      <Campo rotulo="Endereço do webhook" valor={f.url} aoMudar={(url) => setF({ ...f, url })} exemplo="http://localhost:5678/webhook/…" />
+      <Campo rotulo="O que faz (para a IA)" valor={f.descricao} aoMudar={(descricao) => setF({ ...f, descricao })} exemplo="registra o pedido na planilha" />
+      <Campo rotulo={i?.com_chave ? "Chave (já guardada)" : "Chave (opcional)"} tipo="password" valor={f.chave} aoMudar={(chave) => setF({ ...f, chave })} exemplo={i?.com_chave ? "outra, para trocar" : undefined} />
+      <label className="campo estreito">
+        Cada chamada
+        <select value={f.confiavel ? "sim" : "nao"} onChange={(e) => setF({ ...f, confiavel: e.target.value === "sim" })}>
+          <option value="nao">pergunta antes</option>
+          <option value="sim">vai sem perguntar</option>
+        </select>
+      </label>
+      <button type="button" className="botao-p" disabled={props.ocupado || !f.nome.trim() || !f.url.trim()} onClick={salvar}>
+        {i ? "Salvar" : "Adicionar"}
+      </button>
+    </div>
+  );
+}
+
+function FluxoDoN8n(props: { f: FluxoNaTela; carregar: Carregar<EstadoFluxos> }) {
+  const { f, carregar } = props;
+  const [aberto, setAberto] = useState(false);
+  const { erro, ocupado, fazer } = useAcao();
+  const salvar = (corpo: Record<string, unknown>) =>
+    void fazer(async () => {
+      await carregar(await pedir<EstadoFluxos>("/api/fluxos/adicionar", corpo));
+      setAberto(false);
+    });
+  return (
+    <Linha
+      logo="n8n"
+      nome={f.nome}
+      nota={`fluxo do n8n, ${f.confiavel ? "vai sem perguntar" : "pergunta antes de cada chamada"}`}
+      erro={erro}
+      abaixo={aberto ? <FormularioDoFluxo inicial={f} ocupado={ocupado} aoSalvar={salvar} /> : null}
+    >
+      <button type="button" className="botao" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+        {aberto ? "Fechar" : "Editar"}
+      </button>
+      <Desconectar texto="Tirar" aoClicar={() => void fazer(async () => carregar(await pedir<EstadoFluxos>("/api/fluxos/remover", { id: f.id })))} />
+    </Linha>
+  );
+}
+
+function NovoFluxoDoN8n(props: { carregar: Carregar<EstadoFluxos> }) {
+  const [aberto, setAberto] = useState(false);
+  const { erro, ocupado, fazer } = useAcao();
+  const adicionar = (corpo: Record<string, unknown>) =>
+    void fazer(async () => {
+      await props.carregar(await pedir<EstadoFluxos>("/api/fluxos/adicionar", corpo));
+      setAberto(false);
+    });
+  return (
+    <Linha logo="n8n" nome="Fluxo do n8n" nota="uma etapa chama um fluxo seu pelo webhook dele e usa a resposta" erro={erro} abaixo={aberto ? <FormularioDoFluxo ocupado={ocupado} aoSalvar={adicionar} /> : null}>
       <button type="button" className="botao" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
         {aberto ? "Fechar" : "Adicionar"}
       </button>
